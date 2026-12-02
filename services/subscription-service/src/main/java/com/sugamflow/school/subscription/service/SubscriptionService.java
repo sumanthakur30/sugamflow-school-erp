@@ -145,26 +145,30 @@ public class SubscriptionService {
     Map<String, Long> jsonLimits =
         plan.getLimits() != null ? new LinkedHashMap<>(plan.getLimits()) : new LinkedHashMap<>();
 
-    List<PlanFeatureEntity> projectedFeatures =
-        planFeatureRepository.findByPlanIdOrderByFeatureCodeAsc(planId);
-    List<PlanLimitEntity> projectedLimits =
-        planLimitRepository.findByPlanIdOrderByLimitCodeAsc(planId);
-
-    Map<String, Boolean> projectionFlags = new LinkedHashMap<>();
-    for (PlanFeatureEntity row : projectedFeatures) {
-      projectionFlags.put(row.getFeatureCode(), row.isEnabled());
-    }
-    Map<String, Long> projectionLimits = new LinkedHashMap<>();
-    for (PlanLimitEntity row : projectedLimits) {
-      projectionLimits.put(row.getLimitCode(), row.getLimitValue());
-    }
-
     ReadMode mode = entitlementsProperties.resolvedMode();
     Map<String, Boolean> featureFlags;
     Map<String, Long> limits;
     String source;
-    switch (mode) {
-      case DUAL -> {
+    if (mode == ReadMode.JSON) {
+      featureFlags = jsonFlags;
+      limits = jsonLimits;
+      source = "json";
+    } else {
+      List<PlanFeatureEntity> projectedFeatures =
+          planFeatureRepository.findByPlanIdOrderByFeatureCodeAsc(planId);
+      List<PlanLimitEntity> projectedLimits =
+          planLimitRepository.findByPlanIdOrderByLimitCodeAsc(planId);
+
+      Map<String, Boolean> projectionFlags = new LinkedHashMap<>();
+      for (PlanFeatureEntity row : projectedFeatures) {
+        projectionFlags.put(row.getFeatureCode(), row.isEnabled());
+      }
+      Map<String, Long> projectionLimits = new LinkedHashMap<>();
+      for (PlanLimitEntity row : projectedLimits) {
+        projectionLimits.put(row.getLimitCode(), row.getLimitValue());
+      }
+
+      if (mode == ReadMode.DUAL) {
         featureFlags = new LinkedHashMap<>(jsonFlags);
         limits = new LinkedHashMap<>(jsonLimits);
         if (entitlementsProperties.isPreferProjection()) {
@@ -180,8 +184,7 @@ public class SubscriptionService {
           }
           source = "dual";
         }
-      }
-      case PROJECTION -> {
+      } else {
         if (!projectionFlags.isEmpty() || !projectionLimits.isEmpty()) {
           featureFlags =
               projectionFlags.isEmpty() ? new LinkedHashMap<>(jsonFlags) : projectionFlags;
@@ -192,11 +195,6 @@ public class SubscriptionService {
           limits = jsonLimits;
           source = "json";
         }
-      }
-      default -> {
-        featureFlags = jsonFlags;
-        limits = jsonLimits;
-        source = "json";
       }
     }
 
