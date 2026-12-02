@@ -60,6 +60,11 @@ public class FinanceController {
         wrap(() -> service.saveDefinition(FinanceCatalog.TYPE_FEE_STRUCTURE, body)));
   }
 
+  @PutMapping("/standard-fees")
+  public ApiResponse<Map<String, Object>> saveStandardFees(@RequestBody Map<String, Object> body) {
+    return ApiResponse.ok(wrap(() -> service.saveStandardFees(body)));
+  }
+
   @GetMapping("/concessions")
   public ApiResponse<List<Map<String, Object>>> concessions() {
     return ApiResponse.ok(wrap(() -> service.listDefinitions(FinanceCatalog.TYPE_CONCESSION)));
@@ -145,7 +150,11 @@ public class FinanceController {
   @PostMapping("/adjustments")
   public ApiResponse<Map<String, Object>> createAdjustment(@RequestBody Map<String, Object> body) {
     return ApiResponse.ok(
-        wrap(() -> adjustments.create(body, service.concessionApprovalRequired())));
+        wrap(
+            () -> {
+              service.assertFixedDiscountWithinLimits(body);
+              return adjustments.create(body, service.concessionApprovalRequired());
+            }));
   }
 
   @PostMapping("/adjustments/{id}/decision")

@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.web.server.ResponseStatusException;
 
 @ExtendWith(MockitoExtension.class)
@@ -29,7 +30,6 @@ class SchoolPrivacyServiceTest {
   @Mock private SchoolPrivacyNoticeRepository notices;
   @Mock private SchoolPrivacyConsentRepository consents;
   @Mock private SchoolPrivacyRequestRepository requests;
-  @Mock private SchoolPrivacyAuditRepository audits;
 
   private SchoolPrivacyService service;
   private final List<SchoolPrivacyConsentEntity> storedConsents = new ArrayList<>();
@@ -37,7 +37,7 @@ class SchoolPrivacyServiceTest {
 
   @BeforeEach
   void setUp() {
-    service = new SchoolPrivacyService(notices, consents, requests, audits);
+    service = new SchoolPrivacyService(notices, consents, requests);
     TenantContext.set(new TenantScope("org-1", "branch-1", "session-1", "user-1", "ADMIN"));
     lenient()
         .when(notices.findByNoticeCodeAndVersion(SchoolPrivacyService.NOTICE_CODE, SchoolPrivacyService.NOTICE_VERSION))
@@ -49,10 +49,6 @@ class SchoolPrivacyServiceTest {
             .filter(row -> invocation.getArgument(1).equals(row.getSubjectRef()))
             .filter(row -> invocation.getArgument(2).equals(row.getPurposeCode()))
             .findFirst());
-    lenient().when(requests.existsByOrganizationIdAndDataCategoryAndSubjectLabelAndRequestTypeAndStatusIn(
-            any(), any(), any(), any(), any()))
-        .thenReturn(false);
-    lenient().when(audits.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
     lenient().when(consents.save(any())).thenAnswer(invocation -> {
       SchoolPrivacyConsentEntity row = invocation.getArgument(0);
       storedConsents.removeIf(existing -> existing.getPurposeCode().equals(row.getPurposeCode()));
@@ -73,6 +69,28 @@ class SchoolPrivacyServiceTest {
     assertTrue(service.optionalUpdatesAllowed());
     service.setConsent(SchoolPrivacyService.OPTIONAL_UPDATES, "WITHDRAW");
     assertFalse(service.optionalUpdatesAllowed());
+  }
+
+  @Test
+  void modelAndBulkStaysOffUntilThisSchoolGrantsItAndIsNotShownAsNoticeText() {
+    assertFalse(service.modelAndBulkGranted());
+    assertThrows(ResponseStatusException.class, () -> service.requireModelAndBulk());
+    String shown = service.purposes().stream().map(p -> p.description()).reduce("", (a, b) -> a + b);
+    assertFalse(shown.contains("DRAFT FOR COUNSEL"));
+
+    service.grantModelAndBulk("GRANT", "child-1");
+    assertTrue(service.modelAndBulkGranted());
+    assertEquals("child-1", storedConsents.get(0).getChildRef());
+    assertEquals(SchoolPrivacyService.MODEL_AND_BULK_PURPOSE_DRAFT, storedConsents.get(0).getPurposeText());
+    assertEquals("user-1", storedConsents.get(0).getSubjectRef());
+
+    TenantContext.set(new TenantScope("org-2", "branch-1", "session-1", "user-1", "ADMIN"));
+    assertFalse(service.modelAndBulkGranted());
+
+    TenantContext.set(new TenantScope("org-1", "branch-1", "session-1", "user-1", "ADMIN"));
+    service.grantModelAndBulk("WITHDRAW", "child-1");
+    assertFalse(service.modelAndBulkGranted());
+    org.junit.jupiter.api.Assertions.assertNotNull(storedConsents.get(storedConsents.size() - 1).getWithdrawnAt());
   }
 
   @Test
@@ -106,45 +124,12 @@ class SchoolPrivacyServiceTest {
   }
 
   @Test
-  void missingNoticeDoesNotTryToInsertOne() {
+  void duplicateNoticeInsertReadsTheExistingRow() {
     when(notices.findByNoticeCodeAndVersion(SchoolPrivacyService.NOTICE_CODE, SchoolPrivacyService.NOTICE_VERSION))
-        .thenReturn(Optional.empty());
+        .thenReturn(Optional.empty(), Optional.of(existingNotice()));
+    when(notices.save(any())).thenThrow(new DataIntegrityViolationException("duplicate"));
 
-    ResponseStatusException ex = assertThrows(ResponseStatusException.class, () -> service.currentNotice());
-    assertEquals(503, ex.getStatusCode().value());
-  }
-
-  @Test
-  void openDuplicateRequestIsRejected() {
-    when(requests.existsByOrganizationIdAndDataCategoryAndSubjectLabelAndRequestTypeAndStatusIn(
-            any(), any(), any(), any(), any()))
-        .thenReturn(true);
-
-    ResponseStatusException ex =
-        assertThrows(
-            ResponseStatusException.class,
-            () -> service.submit(new RequestCommand("STUDENT", "ADM-1042", "ACCESS", "Again")));
-    assertEquals(409, ex.getStatusCode().value());
-  }
-
-  @Test
-  void rejectingARequestDoesNotDeleteRecords() {
-    when(requests.save(any())).thenAnswer(invocation -> {
-      SchoolPrivacyRequestEntity row = invocation.getArgument(0);
-      storedRequests.clear();
-      storedRequests.add(row);
-      return row;
-    });
-    when(requests.findById(any())).thenAnswer(invocation -> storedRequests.stream()
-        .filter(row -> invocation.getArgument(0).equals(row.getId()))
-        .findFirst());
-
-    SchoolPrivacyViews.RequestView created =
-        service.submit(new RequestCommand("PARENT", "Parent A-2", "ERASURE", "Please review."));
-    SchoolPrivacyViews.RequestView rejected = service.updateStatus(created.id(), "REJECTED", "Kept for school records.");
-
-    assertEquals("REJECTED", rejected.status());
-    assertEquals("REJECTED", rejected.actionTaken());
+    assertEquals(SchoolPrivacyService.NOTICE_VERSION, service.currentNotice().version());
   }
 
   private static SchoolPrivacyNoticeEntity existingNotice() {

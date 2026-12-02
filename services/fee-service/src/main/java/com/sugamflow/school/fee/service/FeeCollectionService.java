@@ -16,6 +16,7 @@ import com.sugamflow.school.fee.persistence.entity.FeeCollectionEntity;
 import com.sugamflow.school.fee.persistence.repo.FeeCollectionRepository;
 import com.sugamflow.school.fee.web.FeeException;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.ArrayList;
@@ -126,12 +127,38 @@ public class FeeCollectionService {
     return PageResult.of(result.map(this::toDto).getContent(), q.page(), q.size(), result.getTotalElements());
   }
 
+  /** Approved amount already received for this student and fee bill. */
+  @Transactional(readOnly = true)
+  public Map<String, Object> billBalance(String admissionNo, String billKey) {
+    TenantScope scope = TenantContext.require();
+    requireFeature(scope);
+    String admission = admissionNo == null ? "" : admissionNo.trim();
+    String bill = billKey == null ? "" : billKey.trim();
+    AccessScope access = studentAccess.resolve(scope);
+    if (access.restricted() && !access.allowsAdmissionNo(admission)) {
+      throw new FeeException("NOT_FOUND", "Fee collection not found");
+    }
+    BigDecimal paid = BigDecimal.ZERO;
+    if (!admission.isBlank() && !bill.isBlank()) {
+      Double sum = repository.sumApprovedForBill(scope.organizationId(), admission, bill);
+      if (sum != null) {
+        paid = BigDecimal.valueOf(sum).setScale(2, RoundingMode.HALF_UP);
+      }
+    }
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("admissionNo", admission);
+    out.put("billKey", bill);
+    out.put("previouslyPaid", paid);
+    return out;
+  }
+
   /** Open fee collections with a positive amount — the clerk defaulter list. */
   @Transactional(readOnly = true)
   public List<Map<String, Object>> defaulters() {
     TenantScope scope = TenantContext.require();
     requireFeature(scope);
     List<Map<String, Object>> rows = new ArrayList<>();
+    AccessScope access = studentAccess.resolve(scope);
     for (FeeCollectionEntity entity : loadCandidates(scope)) {
       String status = String.valueOf(entity.getStatus()).toUpperCase(Locale.ROOT);
       if (!status.equals("IN_PROGRESS") && !status.equals("INFO_REQUESTED")) {
@@ -143,6 +170,9 @@ public class FeeCollectionService {
         continue;
       }
       Map<String, Object> dto = toDto(entity);
+      if (access.restricted() && !access.allowsStudentDto(dto)) {
+        continue;
+      }
       dto.put("admissionNo", answers.get("admissionNo"));
       dto.put(
           "studentName",
@@ -201,16 +231,49 @@ public class FeeCollectionService {
     }
   }
 
+  /** A refund is a new amount. The receipt's original amount and fee lines stay as they were saved. */
+  @Transactional
+  public Map<String, Object> recordRefund(UUID id, BigDecimal amount, String reason) {
+    TenantScope scope = TenantContext.require();
+    requireFeature(scope);
+    if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+      throw new FeeException("VALIDATION", "amount must be > 0");
+    }
+    FeeCollectionEntity entity = requireCollection(id, scope.organizationId());
+    Map<String, Object> answers = new LinkedHashMap<>();
+    if (entity.getAnswers() != null) {
+      answers.putAll(entity.getAnswers());
+    }
+    Object feeLines = answers.get("feeLines");
+    BigDecimal original = decimalOr(answers.get("amount"));
+    BigDecimal remaining =
+        answers.containsKey("remaining") ? decimalOr(answers.get("remaining")) : original;
+    if (amount.compareTo(remaining) > 0) {
+      throw new FeeException("VALIDATION", "Refund is more than the balance");
+    }
+    answers.put("amount", money(original));
+    answers.put("refundAmount", money(decimalOr(answers.get("refundAmount")).add(amount)));
+    answers.put("refundReason", reason == null ? "" : reason);
+    answers.put("remaining", money(remaining.subtract(amount)));
+    if (feeLines != null) {
+      answers.put("feeLines", feeLines);
+    }
+    entity.setAnswers(answers);
+    entity.setUpdatedAt(Instant.now());
+    return toDto(repository.save(entity));
+  }
+
   @Transactional(readOnly = true)
   public Map<String, Object> get(UUID id) {
     TenantScope scope = TenantContext.require();
     requireFeature(scope);
-    Map<String, Object> dto = toDetailDto(requireCollection(id, scope.organizationId()));
+    FeeCollectionEntity entity = requireCollection(id, scope.organizationId());
     AccessScope access = studentAccess.resolve(scope);
-    if (!access.allowsStudentDto(dto)) {
+    Map<String, Object> answers = entity.getAnswers() == null ? Map.of() : entity.getAnswers();
+    if (!access.allowsAnswers(answers)) {
       throw new FeeException("NOT_FOUND", "Fee collection not found");
     }
-    return dto;
+    return toDetailDto(entity);
   }
 
   @Transactional
@@ -233,6 +296,20 @@ public class FeeCollectionService {
         body.get("answers") instanceof Map<?, ?> m
             ? new LinkedHashMap<>((Map<String, Object>) m)
             : new LinkedHashMap<>();
+
+    String requestId = stringOr(answers.get("clientRequestId"), "");
+    if (requestId.length() > 80) {
+      requestId = requestId.substring(0, 80);
+      answers.put("clientRequestId", requestId);
+    }
+    if (!requestId.isBlank()) {
+      repository.lockBill(scope.organizationId(), "req:" + requestId);
+      String existingId = repository.findIdByClientRequest(scope.organizationId(), requestId);
+      if (existingId != null && !existingId.isBlank()) {
+        return toDetailDto(requireCollection(UUID.fromString(existingId), scope.organizationId()));
+      }
+    }
+    applyDeskPayment(scope, answers);
 
     Map<String, Object> form = engines.getForm(scope, formKey);
     if (form == null) {
@@ -265,6 +342,11 @@ public class FeeCollectionService {
     entity.setCurrentStepSequence(first.sequence());
     entity.setCurrentStepName(first.name());
     entity.setAssigneeRole(first.assignRole());
+    if (stringOr(answers.get("receiptNo"), "").isBlank()) {
+      answers.put(
+          "receiptNo",
+          "RCPT-" + entity.getId().toString().substring(0, 8).toUpperCase(Locale.ROOT));
+    }
     entity.setAnswers(answers);
     entity.setMatchedActions(matched);
     entity.setCreatedBy(scope.userId());
@@ -288,7 +370,17 @@ public class FeeCollectionService {
       intents.add(recordNotification(scope, entity, "FEE_RULE_NOTIFY"));
     }
     entity.setNotificationIntents(intents);
-    return toDetailDto(repository.save(entity));
+    FeeCollectionEntity saved = repository.save(entity);
+    boolean requireApproval =
+        Boolean.TRUE.equals(moduleSettingsMap(module).get("requireCollectionApproval"));
+    if (!requireApproval) {
+      int guard = 0;
+      while (!"APPROVED".equals(saved.getStatus()) && guard++ < 8) {
+        approve(saved, scope, workflow, "Collected at the desk");
+        saved = repository.findById(saved.getId()).orElse(saved);
+      }
+    }
+    return toDetailDto(saved);
   }
 
   /** Isolated submit so demand generation is not rolled back when collection validation fails. */
@@ -413,12 +505,23 @@ public class FeeCollectionService {
     return toDetailDto(repository.save(entity));
   }
 
-  @Transactional(readOnly = true)
+  @Transactional
   public byte[] getFeeReceiptPdf(UUID id) {
     TenantScope scope = TenantContext.require();
     requireFeature(scope);
     FeeCollectionEntity entity = requireCollection(id, scope.organizationId());
     Map<String, Object> doc = findFeeReceipt(entity);
+    if ((doc == null || doc.get("contentBase64") == null)
+        && "APPROVED".equals(entity.getStatus())) {
+      Map<String, Object> generated = generateReadyReceipt(entity, scope);
+      if (generated != null) {
+        entity.getDocuments().removeIf(d -> DOC_FEE_RECEIPT.equals(String.valueOf(d.get("type"))));
+        entity.getDocuments().add(generated);
+        entity.setUpdatedAt(Instant.now());
+        repository.save(entity);
+        doc = generated;
+      }
+    }
     if (doc == null || doc.get("contentBase64") == null) {
       throw new FeeException("FEE_RECEIPT_MISSING", "Fee receipt not generated for this collection");
     }
@@ -427,6 +530,18 @@ public class FeeCollectionService {
     } catch (IllegalArgumentException ex) {
       throw new FeeException("FEE_RECEIPT_CORRUPT", "Stored fee receipt is not valid base64");
     }
+  }
+
+  /** Render a receipt for an approved collection that was saved before report-builder was reachable. */
+  private Map<String, Object> generateReadyReceipt(FeeCollectionEntity entity, TenantScope scope) {
+    Map<String, Object> module = engines.getModuleSettings(scope, MODULE_FEE);
+    Map<String, Object> settings = moduleSettingsMap(module);
+    Map<String, Object> receiptDoc =
+        renderFeeReceipt(scope, entity, settings, feeReceiptUrl(entity.getId()));
+    if (receiptDoc == null || !"READY".equals(String.valueOf(receiptDoc.get("status")))) {
+      return null;
+    }
+    return receiptDoc;
   }
 
   /**
@@ -956,6 +1071,207 @@ public class FeeCollectionService {
       }
     }
     return "";
+  }
+
+  /**
+   * Desk receipts carry the fee lines and each payment mode on the same collection row.
+   * A later installment is a new row, so earlier receipts stay as they were saved.
+   */
+  private void applyDeskPayment(TenantScope scope, Map<String, Object> answers) {
+    boolean desk =
+        answers.get("feeLines") instanceof List<?> || answers.get("payments") instanceof List<?>;
+    if (!desk) {
+      return;
+    }
+    List<Map<String, Object>> lines = cleanFeeLines(answers.get("feeLines"));
+    BigDecimal feeAmount;
+    if (!lines.isEmpty()) {
+      feeAmount = sumMoney(lines);
+      answers.put("feeLines", lines);
+      answers.put("feeHead", feeHeadLabel(lines));
+      answers.put("feeAmount", money(feeAmount));
+    } else {
+      feeAmount = decimalOr(answers.get("feeAmount"));
+      if (feeAmount.signum() <= 0) {
+        feeAmount = decimalOr(answers.get("amount"));
+      }
+      answers.put("feeAmount", money(feeAmount));
+    }
+
+    BigDecimal discount = decimalOr(answers.get("discount")).setScale(2, RoundingMode.HALF_UP);
+    BigDecimal lateFee = decimalOr(answers.get("lateFee")).setScale(2, RoundingMode.HALF_UP);
+    if (discount.signum() < 0 || lateFee.signum() < 0) {
+      throw new FeeException("VALIDATION", "Discount and late fee cannot be negative");
+    }
+    BigDecimal net = feeAmount.add(lateFee).subtract(discount).setScale(2, RoundingMode.HALF_UP);
+    if (net.signum() < 0) {
+      throw new FeeException("VALIDATION", "Discount cannot be more than the fee plus late fee");
+    }
+
+    List<Map<String, Object>> payments = cleanPayments(answers.get("payments"));
+    if (payments.isEmpty()) {
+      BigDecimal single = decimalOr(answers.get("amount")).setScale(2, RoundingMode.HALF_UP);
+      if (single.signum() > 0) {
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("mode", stringOr(answers.get("paymentMode"), "CASH").toUpperCase(Locale.ROOT));
+        row.put("amount", money(single));
+        row.put("reference", stringOr(answers.get("reference"), ""));
+        payments = List.of(row);
+      }
+    }
+    if (payments.isEmpty()) {
+      throw new FeeException("VALIDATION", "Enter the amount being paid");
+    }
+    for (Map<String, Object> payment : payments) {
+      String mode = String.valueOf(payment.get("mode"));
+      String reference = stringOr(payment.get("reference"), "");
+      if (!"CASH".equals(mode) && reference.isBlank()) {
+        throw new FeeException("VALIDATION", "Enter a reference for " + modeLabel(mode));
+      }
+    }
+    BigDecimal paying = sumMoney(payments);
+    if (paying.signum() <= 0) {
+      throw new FeeException("VALIDATION", "Enter the amount being paid");
+    }
+
+    String admission = stringOr(answers.get("admissionNo"), "");
+    String session = stringOr(answers.get("academicSession"), "");
+    if (session.isBlank() && scope.academicSessionId() != null) {
+      session = scope.academicSessionId();
+    }
+    String billKey = buildBillKey(session, admission, lines, stringOr(answers.get("feeHead"), ""));
+    if (!billKey.isBlank()) {
+      repository.lockBill(scope.organizationId(), "bill:" + billKey);
+    }
+    BigDecimal previously = BigDecimal.ZERO;
+    if (!admission.isBlank() && !billKey.isBlank()) {
+      Double sum = repository.sumApprovedForBill(scope.organizationId(), admission, billKey);
+      if (sum != null) {
+        previously = BigDecimal.valueOf(sum).setScale(2, RoundingMode.HALF_UP);
+      }
+    }
+    BigDecimal due = net.subtract(previously).setScale(2, RoundingMode.HALF_UP);
+    if (due.signum() <= 0) {
+      throw new FeeException("VALIDATION", "This fee is already paid");
+    }
+    if (paying.compareTo(due) > 0) {
+      throw new FeeException("VALIDATION", "Payment is more than the balance due");
+    }
+    BigDecimal remaining = due.subtract(paying).setScale(2, RoundingMode.HALF_UP);
+    answers.put("payments", payments);
+    answers.put("amount", money(paying));
+    answers.put("currentPayment", money(paying));
+    answers.put("paymentMode", paymentModeOf(payments));
+    answers.put("discount", money(discount));
+    answers.put("lateFee", money(lateFee));
+    answers.put("netPayable", money(net));
+    answers.put("previouslyPaid", money(previously));
+    answers.put("remaining", money(remaining));
+    answers.put("paymentStatus", remaining.signum() == 0 ? "PAID" : "PARTIAL");
+    answers.put("billKey", billKey);
+    answers.put("academicSession", session);
+  }
+
+  private static List<Map<String, Object>> cleanFeeLines(Object raw) {
+    List<Map<String, Object>> lines = new ArrayList<>();
+    if (!(raw instanceof List<?> items)) {
+      return lines;
+    }
+    for (Object item : items) {
+      if (!(item instanceof Map<?, ?> source)) {
+        continue;
+      }
+      String label = stringOr(source.get("label"), "");
+      BigDecimal amount = decimalOr(source.get("amount")).setScale(2, RoundingMode.HALF_UP);
+      if (label.isBlank() || amount.signum() <= 0) {
+        continue;
+      }
+      String key = stringOr(source.get("key"), label);
+      Map<String, Object> line = new LinkedHashMap<>();
+      line.put("key", key.trim().toUpperCase(Locale.ROOT));
+      line.put("label", label);
+      line.put("amount", money(amount));
+      lines.add(line);
+    }
+    if (lines.isEmpty() && raw instanceof List<?> && !((List<?>) raw).isEmpty()) {
+      throw new FeeException("VALIDATION", "Each selected fee needs an amount");
+    }
+    return lines;
+  }
+
+  private static List<Map<String, Object>> cleanPayments(Object raw) {
+    List<Map<String, Object>> payments = new ArrayList<>();
+    if (!(raw instanceof List<?> items)) {
+      return payments;
+    }
+    for (Object item : items) {
+      if (!(item instanceof Map<?, ?> source)) {
+        continue;
+      }
+      BigDecimal amount = decimalOr(source.get("amount")).setScale(2, RoundingMode.HALF_UP);
+      if (amount.signum() <= 0) {
+        continue;
+      }
+      String mode = stringOr(source.get("mode"), "CASH").toUpperCase(Locale.ROOT).replace(' ', '_');
+      Map<String, Object> payment = new LinkedHashMap<>();
+      payment.put("mode", mode);
+      payment.put("amount", money(amount));
+      payment.put("reference", stringOr(source.get("reference"), ""));
+      payments.add(payment);
+    }
+    return payments;
+  }
+
+  private static BigDecimal sumMoney(List<Map<String, Object>> rows) {
+    BigDecimal total = BigDecimal.ZERO;
+    for (Map<String, Object> row : rows) {
+      total = total.add(decimalOr(row.get("amount")));
+    }
+    return total.setScale(2, RoundingMode.HALF_UP);
+  }
+
+  private static String feeHeadLabel(List<Map<String, Object>> lines) {
+    List<String> labels = new ArrayList<>();
+    for (Map<String, Object> line : lines) {
+      labels.add(String.valueOf(line.get("label")));
+    }
+    return String.join(", ", labels);
+  }
+
+  private static String paymentModeOf(List<Map<String, Object>> payments) {
+    String mode = String.valueOf(payments.get(0).get("mode"));
+    for (Map<String, Object> payment : payments) {
+      if (!mode.equals(String.valueOf(payment.get("mode")))) {
+        return "SPLIT";
+      }
+    }
+    return mode;
+  }
+
+  private static String buildBillKey(
+      String session, String admission, List<Map<String, Object>> lines, String feeHead) {
+    List<String> keys = new ArrayList<>();
+    for (Map<String, Object> line : lines) {
+      keys.add(String.valueOf(line.get("key")));
+    }
+    keys.sort(String::compareTo);
+    String heads = keys.isEmpty() ? feeHead.trim().toLowerCase(Locale.ROOT) : String.join(",", keys);
+    String raw = session.trim() + "|" + admission.trim() + "|" + heads;
+    return raw.length() > 240 ? raw.substring(0, 240) : raw;
+  }
+
+  private static String money(BigDecimal value) {
+    return value.setScale(2, RoundingMode.HALF_UP).toPlainString();
+  }
+
+  private static String modeLabel(String mode) {
+    return switch (mode) {
+      case "UPI" -> "UPI";
+      case "CARD" -> "Card";
+      case "BANK", "BANK_TRANSFER" -> "Bank transfer";
+      case "CHEQUE" -> "Cheque";
+      default -> mode;
+    };
   }
 
   private static String stringOr(Object value, String fallback) {

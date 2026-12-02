@@ -22,7 +22,12 @@ public final class FeeConcessionCalculator {
 
   private FeeConcessionCalculator() {}
 
-  public record FeeLine(String headKey, BigDecimal amount) {}
+  public record FeeLine(String headKey, BigDecimal amount, boolean discountAllowed) {
+    /** Existing lines allow a discount unless a structure explicitly turns it off. */
+    public FeeLine(String headKey, BigDecimal amount) {
+      this(headKey, amount, true);
+    }
+  }
 
   public record StudentAdjustment(
       String id, String mode, BigDecimal value, List<String> appliesToHeads, String status) {}
@@ -42,12 +47,14 @@ public final class FeeConcessionCalculator {
       BigDecimal standardAmount,
       BigDecimal otherConcession,
       BigDecimal studentConcession,
+      BigDecimal periodConcession,
       BigDecimal siblingConcession,
       BigDecimal totalConcession,
       BigDecimal payable,
       int siblingOrder,
       int householdSize,
       boolean studentApplied,
+      boolean periodApplied,
       boolean siblingApplied,
       String stacking,
       List<String> sources) {
@@ -57,12 +64,14 @@ public final class FeeConcessionCalculator {
       out.put("standardAmount", money(standardAmount));
       out.put("otherConcession", money(otherConcession));
       out.put("studentConcession", money(studentConcession));
+      out.put("periodConcession", money(periodConcession));
       out.put("siblingConcession", money(siblingConcession));
       out.put("totalConcession", money(totalConcession));
       out.put("payable", money(payable));
       out.put("siblingOrder", siblingOrder);
       out.put("householdSize", householdSize);
       out.put("studentApplied", studentApplied);
+      out.put("periodApplied", periodApplied);
       out.put("siblingApplied", siblingApplied);
       out.put("stacking", stacking);
       out.put("sources", sources);
@@ -79,6 +88,20 @@ public final class FeeConcessionCalculator {
       List<String> householdAdmissionNos,
       String studentRef,
       boolean skipSibling) {
+    return calculate(
+        lines, otherConcession, otherHeads, student, sibling, householdAdmissionNos, studentRef, skipSibling, null);
+  }
+
+  public static Result calculate(
+      List<FeeLine> lines,
+      BigDecimal otherConcession,
+      List<String> otherHeads,
+      StudentAdjustment student,
+      SiblingPolicy sibling,
+      List<String> householdAdmissionNos,
+      String studentRef,
+      boolean skipSibling,
+      StudentAdjustment period) {
     List<FeeLine> safeLines = lines == null ? List.of() : lines;
     BigDecimal standard = money(sum(safeLines));
     BigDecimal other = money(nz(otherConcession)).min(standard).max(BigDecimal.ZERO);
@@ -94,8 +117,11 @@ public final class FeeConcessionCalculator {
 
     List<String> studentHeads = student == null ? List.of() : student.appliesToHeads();
     List<String> siblingHeads = sibling == null ? List.of() : sibling.appliesToHeads();
+    // A student rule with no fee head is not applied to the whole bill.
     BigDecimal studentBase =
-        eligible(safeLines, studentHeads).subtract(overlap(other, otherHeads, studentHeads, safeLines)).max(BigDecimal.ZERO);
+        namedEligible(safeLines, studentHeads)
+            .subtract(overlap(other, otherHeads, studentHeads, safeLines))
+            .max(BigDecimal.ZERO);
     BigDecimal siblingBase =
         eligible(safeLines, siblingHeads).subtract(overlap(other, otherHeads, siblingHeads, safeLines)).max(BigDecimal.ZERO);
 
@@ -110,6 +136,25 @@ public final class FeeConcessionCalculator {
       }
     }
 
+    BigDecimal periodDiscount = BigDecimal.ZERO;
+    boolean periodApplied = false;
+    List<String> periodHeads = period == null ? List.of() : period.appliesToHeads();
+    BigDecimal periodBase = BigDecimal.ZERO;
+    if (period != null && "APPROVED".equalsIgnoreCase(period.status()) && !already(sources, "PERIOD:" + period.id())) {
+      BigDecimal periodEligible =
+          namedEligible(safeLines, periodHeads)
+              .subtract(overlap(other, otherHeads, periodHeads, safeLines))
+              .max(BigDecimal.ZERO);
+      BigDecimal alreadyOff =
+          share(studentDiscount, studentBase, intersection(safeLines, studentHeads, periodHeads));
+      periodBase = periodEligible.subtract(alreadyOff).max(BigDecimal.ZERO);
+      periodDiscount = money(modeDiscount(period.mode(), period.value(), periodBase)).min(periodBase);
+      if (periodDiscount.compareTo(BigDecimal.ZERO) > 0) {
+        periodApplied = true;
+        sources.add("PERIOD:" + period.id());
+      }
+    }
+
     BigDecimal siblingDiscount = BigDecimal.ZERO;
     boolean siblingApplied = false;
     if (!skipSibling
@@ -118,10 +163,12 @@ public final class FeeConcessionCalculator {
         && householdSize >= 2
         && !already(sources, "SIBLING")) {
       BigDecimal base = siblingBase;
-      if (STACK_STUDENT_THEN_SIBLING.equals(stacking) && studentApplied) {
-        BigDecimal shared =
+      if (STACK_STUDENT_THEN_SIBLING.equals(stacking) && (studentApplied || periodApplied)) {
+        BigDecimal sharedStudent =
             share(studentDiscount, studentBase, intersection(safeLines, studentHeads, siblingHeads));
-        base = base.subtract(shared).max(BigDecimal.ZERO);
+        BigDecimal sharedPeriod =
+            share(periodDiscount, periodBase, intersection(safeLines, periodHeads, siblingHeads));
+        base = base.subtract(sharedStudent).subtract(sharedPeriod).max(BigDecimal.ZERO);
       }
       ChildRule rule = ruleFor(sibling, order);
       if (rule != null) {
@@ -153,35 +200,44 @@ public final class FeeConcessionCalculator {
     }
     BigDecimal cap = standard.multiply(maxPercent).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
     BigDecimal room = cap.subtract(other).max(BigDecimal.ZERO);
-    BigDecimal extra = studentDiscount.add(siblingDiscount);
+    BigDecimal extra = studentDiscount.add(periodDiscount).add(siblingDiscount);
     if (extra.compareTo(room) > 0) {
       BigDecimal overflow = extra.subtract(room);
       BigDecimal fromSibling = siblingDiscount.min(overflow);
       siblingDiscount = siblingDiscount.subtract(fromSibling);
       overflow = overflow.subtract(fromSibling);
+      BigDecimal fromPeriod = periodDiscount.min(overflow);
+      periodDiscount = periodDiscount.subtract(fromPeriod);
+      overflow = overflow.subtract(fromPeriod);
       studentDiscount = studentDiscount.subtract(overflow.min(studentDiscount)).max(BigDecimal.ZERO);
       siblingApplied = siblingDiscount.compareTo(BigDecimal.ZERO) > 0;
+      periodApplied = periodDiscount.compareTo(BigDecimal.ZERO) > 0;
       studentApplied = studentDiscount.compareTo(BigDecimal.ZERO) > 0;
       if (!siblingApplied) {
         sources.removeIf(s -> s.startsWith("SIBLING:"));
+      }
+      if (!periodApplied) {
+        sources.removeIf(s -> s.startsWith("PERIOD:"));
       }
       if (!studentApplied) {
         sources.removeIf(s -> s.startsWith("STUDENT:"));
       }
     }
 
-    BigDecimal total = money(other.add(studentDiscount).add(siblingDiscount)).min(standard);
+    BigDecimal total = money(other.add(studentDiscount).add(periodDiscount).add(siblingDiscount)).min(standard);
     BigDecimal payable = standard.subtract(total).max(BigDecimal.ZERO);
     return new Result(
         standard,
         money(other),
         money(studentDiscount),
+        money(periodDiscount),
         money(siblingDiscount),
         total,
         money(payable),
         order,
         householdSize,
         studentApplied,
+        periodApplied,
         siblingApplied,
         stacking,
         List.copyOf(sources));
@@ -348,13 +404,112 @@ public final class FeeConcessionCalculator {
     return base.multiply(amount).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
   }
 
-  private static BigDecimal eligible(List<FeeLine> lines, List<String> heads) {
-    if (heads == null || heads.isEmpty()) {
-      return sum(lines);
+  /**
+   * Splits each concession across only the fee heads it names. Student and period rules with no
+   * fee head contribute nothing. A catalog or sibling concession with no head list still covers
+   * every line. The pieces of one concession sum to that concession, and no line is discounted
+   * below zero.
+   */
+  public static List<BigDecimal> allocate(
+      List<FeeLine> lines,
+      BigDecimal other,
+      List<String> otherHeads,
+      BigDecimal student,
+      List<String> studentHeads,
+      BigDecimal period,
+      List<String> periodHeads,
+      BigDecimal sibling,
+      List<String> siblingHeads) {
+    List<FeeLine> safe = lines == null ? List.of() : lines;
+    BigDecimal[] slots = new BigDecimal[safe.size()];
+    for (int i = 0; i < slots.length; i++) {
+      slots[i] = BigDecimal.ZERO;
     }
+    addShare(slots, safe, other, otherHeads, true);
+    addShare(slots, safe, student, studentHeads, false);
+    addShare(slots, safe, period, periodHeads, false);
+    addShare(slots, safe, sibling, siblingHeads, true);
+    List<BigDecimal> out = new ArrayList<>();
+    for (BigDecimal slot : slots) {
+      out.add(money(slot));
+    }
+    return out;
+  }
+
+  private static void addShare(
+      BigDecimal[] slots,
+      List<FeeLine> lines,
+      BigDecimal discount,
+      List<String> heads,
+      boolean emptyMeansAll) {
+    BigDecimal remaining = money(discount);
+    if (remaining.compareTo(BigDecimal.ZERO) <= 0) {
+      return;
+    }
+    boolean named = heads != null && !heads.isEmpty();
+    if (!named && !emptyMeansAll) {
+      return;
+    }
+    List<Integer> targets = new ArrayList<>();
+    BigDecimal base = BigDecimal.ZERO;
+    for (int i = 0; i < lines.size(); i++) {
+      FeeLine line = lines.get(i);
+      if (!line.discountAllowed()) {
+        continue;
+      }
+      if (named && !containsHead(heads, line.headKey())) {
+        continue;
+      }
+      BigDecimal room = nz(line.amount()).subtract(slots[i]).max(BigDecimal.ZERO);
+      if (room.compareTo(BigDecimal.ZERO) <= 0) {
+        continue;
+      }
+      targets.add(i);
+      base = base.add(nz(line.amount()));
+    }
+    if (targets.isEmpty() || base.compareTo(BigDecimal.ZERO) <= 0) {
+      return;
+    }
+    BigDecimal assigned = BigDecimal.ZERO;
+    for (int n = 0; n < targets.size(); n++) {
+      int i = targets.get(n);
+      BigDecimal room = nz(lines.get(i).amount()).subtract(slots[i]).max(BigDecimal.ZERO);
+      BigDecimal share =
+          n == targets.size() - 1
+              ? remaining.subtract(assigned).max(BigDecimal.ZERO)
+              : money(remaining.multiply(nz(lines.get(i).amount())).divide(base, 2, RoundingMode.HALF_UP));
+      share = share.min(room);
+      slots[i] = money(slots[i].add(share));
+      assigned = assigned.add(share);
+    }
+    BigDecimal leftover = remaining.subtract(assigned);
+    for (int i : targets) {
+      if (leftover.compareTo(BigDecimal.ZERO) <= 0) {
+        break;
+      }
+      BigDecimal room = nz(lines.get(i).amount()).subtract(slots[i]).max(BigDecimal.ZERO);
+      BigDecimal extra = leftover.min(room);
+      slots[i] = money(slots[i].add(extra));
+      leftover = leftover.subtract(extra);
+    }
+  }
+
+  /** Student and period discounts apply only when a fee head is named. */
+  private static BigDecimal namedEligible(List<FeeLine> lines, List<String> heads) {
+    if (heads == null || heads.isEmpty()) {
+      return BigDecimal.ZERO;
+    }
+    return eligible(lines, heads);
+  }
+
+  private static BigDecimal eligible(List<FeeLine> lines, List<String> heads) {
+    boolean named = heads != null && !heads.isEmpty();
     BigDecimal total = BigDecimal.ZERO;
     for (FeeLine line : lines) {
-      if (containsHead(heads, line.headKey())) {
+      if (!line.discountAllowed()) {
+        continue;
+      }
+      if (!named || containsHead(heads, line.headKey())) {
         total = total.add(nz(line.amount()));
       }
     }
@@ -367,6 +522,9 @@ public final class FeeConcessionCalculator {
     }
     BigDecimal total = BigDecimal.ZERO;
     for (FeeLine line : lines) {
+      if (!line.discountAllowed()) {
+        continue;
+      }
       boolean inLeft = left == null || left.isEmpty() || containsHead(left, line.headKey());
       boolean inRight = right == null || right.isEmpty() || containsHead(right, line.headKey());
       if (inLeft && inRight) {
@@ -429,5 +587,10 @@ public final class FeeConcessionCalculator {
 
   private static BigDecimal money(BigDecimal value) {
     return nz(value).setScale(2, RoundingMode.HALF_UP);
+  }
+
+  /** Paid amount reduces the already-discounted payable. It does not apply the discount again. */
+  public static BigDecimal outstanding(BigDecimal payable, BigDecimal paid) {
+    return money(nz(payable).subtract(nz(paid))).max(BigDecimal.ZERO);
   }
 }

@@ -17,6 +17,11 @@ public class SubscriptionCacheProperties {
   /** TTL for plan + entitlement snapshots. */
   private long ttlSeconds = 60;
 
+  /** Bounded in-process Caffeine fallback when Redis cache is disabled. */
+  private boolean localEnabled = true;
+
+  private long localMaxSize = 2000;
+
   private int database = 0;
 
   public boolean isEnabled() {
@@ -65,5 +70,21 @@ public class SubscriptionCacheProperties {
 
   public void setDatabase(int database) {
     this.database = database;
+  }
+
+  public boolean isLocalEnabled() {
+    return localEnabled;
+  }
+
+  public void setLocalEnabled(boolean localEnabled) {
+    this.localEnabled = localEnabled;
+  }
+
+  public long getLocalMaxSize() {
+    return localMaxSize;
+  }
+
+  public void setLocalMaxSize(long localMaxSize) {
+    this.localMaxSize = localMaxSize;
   }
 }

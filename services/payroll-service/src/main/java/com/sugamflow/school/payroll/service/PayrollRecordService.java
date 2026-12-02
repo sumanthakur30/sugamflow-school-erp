@@ -1,5 +1,6 @@
 package com.sugamflow.school.payroll.service;
 
+import com.sugamflow.school.common.security.PersonaRoles;
 import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.common.tenant.TenantScope;
 import com.sugamflow.school.common.api.PageQuery;
@@ -105,6 +106,7 @@ public class PayrollRecordService {
   public PageResult<Map<String, Object>> list(Integer page, Integer size) {
     TenantScope scope = TenantContext.require();
     requireFeature(scope);
+    requirePayrollRead(scope);
     PageQuery q = PageQuery.of(page, size); Pageable pageable = PageRequest.of(q.page(), q.size());
     Page<PayrollRecordEntity> result;
     if (scope.branchId() != null && !scope.branchId().isBlank() && scope.academicSessionId() != null && !scope.academicSessionId().isBlank()) {
@@ -117,6 +119,7 @@ public class PayrollRecordService {
   public Map<String, Object> get(UUID id) {
     TenantScope scope = TenantContext.require();
     requireFeature(scope);
+    requirePayrollRead(scope);
     return toDto(requireRecord(id, scope.organizationId()));
   }
 
@@ -125,6 +128,7 @@ public class PayrollRecordService {
   public Map<String, Object> issuePayslip(UUID id) {
     TenantScope scope = TenantContext.require();
     requireFeature(scope);
+    requirePayrollRead(scope);
     PayrollRecordEntity entity = requireRecord(id, scope.organizationId());
     String status = entity.getStatus() == null ? "" : entity.getStatus().trim().toUpperCase();
     if (!"APPROVED".equals(status)) {
@@ -179,6 +183,7 @@ public class PayrollRecordService {
     }
     validateMandatory(form, answers);
     normalizePayAmounts(answers);
+    stampUnpaidLeave(scope, answers);
     PayrollRecordEntity parent = resolveParentForSubmit(scope, runType, parentId, answers);
     rejectDuplicatePeriod(scope, answers, runType, parentId);
 
@@ -800,6 +805,13 @@ public class PayrollRecordService {
     return List.of("EMAIL", "IN_APP");
   }
 
+  private static void requirePayrollRead(TenantScope scope) {
+    String role = PersonaRoles.normalize(scope.roleCode());
+    if (PersonaRoles.isPortalReadOnly(role) || PersonaRoles.isTeacher(role)) {
+      throw new PayrollException("FORBIDDEN", "Payroll is not available for role: " + role);
+    }
+  }
+
   private void requireFeature(TenantScope scope) {
     if (!engines.isFeatureEnabled(scope, FEATURE_PAYROLL)) {
       throw new PayrollException(
@@ -921,6 +933,28 @@ public class PayrollRecordService {
         "approvedLeaveDays",
         approvedLeave.approvedDays(scope, yearMonth, employeeId, employeeName));
     entity.setAnswers(answers);
+  }
+
+  /**
+   * Copies unpaid absence days onto the slip. The run stays a draft until a person confirms it.
+   */
+  private void stampUnpaidLeave(TenantScope scope, Map<String, Object> answers) {
+    String employeeId = stringOr(answers.get("employeeId"), "");
+    String monthName = stringOr(answers.get("month"), "");
+    String year = stringOr(answers.get("year"), "");
+    int month = monthNumber(monthName);
+    int yearNumber = yearNumber(year);
+    if (employeeId.isBlank() || month < 1 || yearNumber < 1) {
+      return;
+    }
+    String yearMonth = YearMonth.of(yearNumber, month).toString();
+    try {
+      answers.put(
+          "unpaidLeaveDays",
+          StaffLeaveDays.unpaidDays(staffAttendance.sheet(scope, yearMonth), employeeId));
+    } catch (RuntimeException ex) {
+      // The person can still open the run. Finalizing still waits for a submitted month.
+    }
   }
 
   private static String payrollMonth(PayrollRecordEntity entity) {

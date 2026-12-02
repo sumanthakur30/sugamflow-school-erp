@@ -101,6 +101,7 @@
       <sf-list-toolbar
         searchPlaceholder="Search name, admission no, mobile, parent…"
         [(q)]="q"
+        (qChange)="onQueryTyped($event)"
         [(sortBy)]="sortBy"
         [(sortDir)]="sortDir"
         [pageSize]="page.size"

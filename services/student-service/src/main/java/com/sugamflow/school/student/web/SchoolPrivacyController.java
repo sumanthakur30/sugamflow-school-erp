@@ -4,13 +4,14 @@ import com.sugamflow.school.common.api.ApiResponse;
 import com.sugamflow.school.student.privacy.SchoolPrivacyService;
 import com.sugamflow.school.student.privacy.SchoolPrivacyViews.CompleteCommand;
 import com.sugamflow.school.student.privacy.SchoolPrivacyViews.ConsentCommand;
+import com.sugamflow.school.student.privacy.SchoolPrivacyViews.ModelConsentCommand;
 import com.sugamflow.school.student.privacy.SchoolPrivacyViews.ConsentView;
 import com.sugamflow.school.student.privacy.SchoolPrivacyViews.NoticeView;
 import com.sugamflow.school.student.privacy.SchoolPrivacyViews.PurposeView;
 import com.sugamflow.school.student.privacy.SchoolPrivacyViews.RequestCommand;
 import com.sugamflow.school.student.privacy.SchoolPrivacyViews.RequestView;
-import com.sugamflow.school.student.privacy.SchoolPrivacyViews.StatusCommand;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -44,6 +45,16 @@ public class SchoolPrivacyController {
     return ApiResponse.ok(service.setConsent(command.purposeCode(), command.action()));
   }
 
+  @GetMapping("/model-and-bulk")
+  public ApiResponse<Map<String, Object>> modelAndBulk() {
+    return ApiResponse.ok(Map.of("allowed", service.modelAndBulkGranted()));
+  }
+
+  @PostMapping("/model-and-bulk")
+  public ApiResponse<ConsentView> grantModelAndBulk(@RequestBody ModelConsentCommand command) {
+    return ApiResponse.ok(service.grantModelAndBulk(command.action(), command.childRef()));
+  }
+
   @PostMapping("/requests")
   public ApiResponse<RequestView> submit(@RequestBody RequestCommand command) {
     return ApiResponse.ok(service.submit(command));
@@ -62,12 +73,5 @@ public class SchoolPrivacyController {
   @PostMapping("/requests/{id}/complete")
   public ApiResponse<RequestView> complete(@PathVariable("id") UUID id, @RequestBody(required = false) CompleteCommand command) {
     return ApiResponse.ok(service.complete(id, command));
-  }
-
-  @PostMapping("/requests/{id}/status")
-  public ApiResponse<RequestView> status(@PathVariable("id") UUID id, @RequestBody StatusCommand command) {
-    String status = command == null ? "" : command.status();
-    String note = command == null ? null : command.note();
-    return ApiResponse.ok(service.updateStatus(id, status, note));
   }
 }

@@ -14,6 +14,8 @@ import com.sugamflow.school.student.persistence.entity.StudentRecordEntity;
 import com.sugamflow.school.student.persistence.repo.StudentFieldAuditRepository;
 import com.sugamflow.school.student.persistence.repo.StudentRecordRepository;
 import com.sugamflow.school.student.integration.DomainSnapshotClient;
+import com.sugamflow.school.student.sheet.StudentGuardianSync;
+import com.sugamflow.school.student.sheet.StudentSheetCatalog;
 import com.sugamflow.school.student.web.StudentException;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -24,6 +26,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -33,6 +36,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -629,6 +633,17 @@ public class StudentRecordService {
 
     Map<String, Object> answers = mapAnswers(form, sourceAnswers, fieldMap);
     stripEmbeddedImages(answers);
+    if (body.get("documents") instanceof List<?> docs) {
+      List<Map<String, Object>> kept = new ArrayList<>();
+      for (Object doc : docs) {
+        if (doc instanceof Map<?, ?> raw) {
+          Map<String, Object> copy = new LinkedHashMap<>();
+          raw.forEach((key, value) -> copy.put(String.valueOf(key), value));
+          kept.add(copy);
+        }
+      }
+      answers.put("documents", kept);
+    }
     boolean generateNo =
         admissionSettings.get("generateAdmissionNo") == null
             || Boolean.TRUE.equals(admissionSettings.get("generateAdmissionNo"));
@@ -681,10 +696,222 @@ public class StudentRecordService {
   }
 
   /**
-   * Create (or upsert by admissionNo) a student from Import Workbench. Body: answers map matching
-   * student_master form keys. Idempotent when admissionNo already exists for the org.
+   * Desk enrollment. The short list form still sends name, class, parent, and mobile. The admission
+   * form sends the same student profile keys, and the admission number still uses the school format.
    */
   @Transactional
+  public Map<String, Object> quickAdd(Map<String, Object> body) {
+    Map<String, Object> source = body != null ? body : Map.of();
+    boolean admissionForm =
+        Boolean.TRUE.equals(source.get("admissionForm")) || source.containsKey("firstName");
+    if (!admissionForm) {
+      return quickAddShort(source);
+    }
+    String first = stringOr(source.get("firstName"), "");
+    String middle = stringOr(source.get("middleName"), "");
+    String last = stringOr(source.get("lastName"), "");
+    String name = joinName(first, middle, last);
+    if (name.isBlank()) {
+      name = stringOr(source.get("fullName"), "");
+    }
+    String className = stringOr(source.get("className"), stringOr(source.get("classApplied"), ""));
+    String section = stringOr(source.get("section"), "");
+    String gender = stringOr(source.get("gender"), "");
+    String dob = stringOr(source.get("dateOfBirth"), "");
+    String father = stringOr(source.get("fatherName"), "");
+    String mother = stringOr(source.get("motherName"), "");
+    String guardian = stringOr(source.get("guardianName"), "");
+    String parentName = firstNonBlank(father, mother, guardian, stringOr(source.get("parentName"), ""));
+    String mobile =
+        firstNonBlank(
+            stringOr(source.get("mobile"), ""),
+            stringOr(source.get("fatherMobile"), ""),
+            stringOr(source.get("motherMobile"), ""),
+            stringOr(source.get("guardianMobile"), ""));
+    if (first.isBlank() || last.isBlank()) {
+      throw new StudentException("VALIDATION", "Student first name and last name are required");
+    }
+    if (dob.isBlank() || gender.isBlank() || className.isBlank()) {
+      throw new StudentException("VALIDATION", "Date of birth, gender, and class are required");
+    }
+    if (!List.of("Male", "Female", "Other").contains(gender)) {
+      throw new StudentException("VALIDATION", "Gender must be Male, Female, or Other");
+    }
+    rejectFutureDate(dob, "Date of birth");
+    String admissionDate = stringOr(source.get("admissionDate"), "");
+    if (!admissionDate.isBlank()) {
+      rejectFutureDate(admissionDate, "Admission date");
+    }
+    if (parentName.isBlank() || mobile.isBlank()) {
+      throw new StudentException(
+          "VALIDATION", "A parent or guardian name and a mobile number are required");
+    }
+    String status = stringOr(source.get("status"), "ACTIVE").toUpperCase(Locale.ROOT);
+    if (!status.equals("ACTIVE") && !status.equals("INACTIVE")) {
+      throw new StudentException("VALIDATION", "Student status must be Active or Inactive");
+    }
+
+    String classLabel = section.isBlank() ? className.trim() : className.trim() + "-" + section.trim();
+    String grade = className.trim();
+    if (grade.regionMatches(true, 0, "Grade ", 0, 6)) {
+      grade = grade.substring(6).trim();
+    }
+    Map<String, Object> answers = new LinkedHashMap<>();
+    copyPresent(
+        source,
+        answers,
+        List.of(
+            "middleName",
+            "bloodGroup",
+            "nationality",
+            "religion",
+            "category",
+            "motherTongue",
+            "aadhaar",
+            "rollNo",
+            "academicSessionId",
+            "branchId",
+            "previousSchool",
+            "previousClass",
+            "previousTcNumber",
+            "admissionType",
+            "email",
+            "fatherMobile",
+            "fatherWhatsapp",
+            "fatherEmail",
+            "fatherOccupation",
+            "fatherEducation",
+            "fatherAadhaar",
+            "motherMobile",
+            "motherWhatsapp",
+            "motherEmail",
+            "motherOccupation",
+            "motherEducation",
+            "motherAadhaar",
+            "guardianName",
+            "guardianRelation",
+            "guardianMobile",
+            "guardianEmail",
+            "guardianAddress",
+            "primaryContact",
+            "address",
+            "addressLine2",
+            "city",
+            "district",
+            "state",
+            "pinCode",
+            "permanentAddress",
+            "permanentAddressLine2",
+            "permanentCity",
+            "permanentDistrict",
+            "permanentState",
+            "permanentPin",
+            "medicalInfo",
+            "allergies",
+            "emergencyContactName",
+            "emergencyContactNumber",
+            "previousRemarks",
+            "specialInstructions",
+            "feeStructureKey",
+            "concessionKey",
+            "transportRoute",
+            "pickupPoint",
+            "dropPoint"));
+    String aadhaar = stringOr(answers.get("aadhaar"), null);
+    if (aadhaar != null) {
+      answers.put("aadhaar", aadhaar.replaceAll("\\D", ""));
+    }
+    answers.put("firstName", first);
+    answers.put("lastName", last);
+    answers.put("fullName", name);
+    answers.put("classApplied", classLabel);
+    answers.put("classSection", classLabel);
+    answers.put("classGrade", grade);
+    if (!section.isBlank()) {
+      answers.put("sectionLetter", section.trim());
+    }
+    answers.put("dateOfBirth", dob);
+    answers.put("gender", gender);
+    answers.put("mobile", mobile);
+    answers.put("fatherName", father);
+    answers.put("motherName", mother);
+    if (!admissionDate.isBlank()) {
+      answers.put("admissionDate", admissionDate);
+    }
+    if (Boolean.TRUE.equals(source.get("sameAddress"))) {
+      answers.put("sameAddress", true);
+    }
+    if (Boolean.TRUE.equals(source.get("guardianDifferent"))) {
+      answers.put("guardianDifferent", true);
+    }
+    if (source.get("transportRequired") != null) {
+      answers.put("transportRequired", Boolean.TRUE.equals(source.get("transportRequired")));
+    }
+    String suppliedAdmission = stringOr(source.get("admissionNo"), "");
+    if (!suppliedAdmission.isBlank()) {
+      answers.put("admissionNo", suppliedAdmission);
+    }
+
+    Map<String, Object> payload = new LinkedHashMap<>();
+    payload.put("answers", answers);
+    payload.put("admissionForm", true);
+    payload.put("status", status);
+    payload.put("historyType", "ADMITTED");
+    payload.put("historyMessage", "Admitted from the student form");
+    payload.put("guardians", admissionGuardians(source, father, mother, guardian));
+    return createFromImport(payload);
+  }
+
+  private Map<String, Object> quickAddShort(Map<String, Object> source) {
+    String name = stringOr(source.get("fullName"), "");
+    String className = stringOr(source.get("className"), stringOr(source.get("classApplied"), ""));
+    String section = stringOr(source.get("section"), "");
+    String mobile = stringOr(source.get("mobile"), "");
+    String parentName = stringOr(source.get("parentName"), "");
+    if (name.isBlank() || className.isBlank() || mobile.isBlank() || parentName.isBlank()) {
+      throw new StudentException(
+          "VALIDATION", "Student name, class, parent name, and mobile are required");
+    }
+    String classLabel = section.isBlank() ? className.trim() : className.trim() + "-" + section.trim();
+    String grade = className.trim();
+    if (grade.regionMatches(true, 0, "Grade ", 0, 6)) {
+      grade = grade.substring(6).trim();
+    }
+    Map<String, Object> answers = new LinkedHashMap<>();
+    answers.put("fullName", name.trim());
+    answers.put("classApplied", classLabel);
+    answers.put("classSection", classLabel);
+    answers.put("classGrade", grade);
+    if (!section.isBlank()) {
+      answers.put("sectionLetter", section.trim());
+    }
+    answers.put("mobile", mobile.trim());
+    answers.put("fatherName", parentName.trim());
+    answers.put("fatherMobile", mobile.trim());
+    String dob = stringOr(source.get("dateOfBirth"), "");
+    if (!dob.isBlank()) {
+      rejectFutureDate(dob, "Date of birth");
+      answers.put("dateOfBirth", dob.trim());
+    }
+    String gender = stringOr(source.get("gender"), "");
+    if (!gender.isBlank()) {
+      answers.put("gender", gender.trim());
+    }
+    Map<String, Object> payload = new LinkedHashMap<>();
+    payload.put("answers", answers);
+    payload.put("status", "ACTIVE");
+    payload.put("historyType", "ADDED");
+    payload.put("historyMessage", "Added from the student list");
+    return createFromImport(payload);
+  }
+
+  /**
+   * Create (or upsert by admissionNo) a student from Import Workbench. Body: answers map matching
+   * student_master form keys. Idempotent when admissionNo already exists for the org.
+   *
+   * <p>Runs in its own transaction so one bad row does not mark the import job rollback-only.
+   */
+  @Transactional(propagation = Propagation.REQUIRES_NEW)
   public Map<String, Object> createFromImport(Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
     try {
@@ -709,12 +936,19 @@ public class StudentRecordService {
             : new LinkedHashMap<>(body);
 
     Map<String, Object> answers = mapAnswers(form, sourceAnswers, Map.of());
+    preserveAdmissionAnswers(sourceAnswers, answers);
+    StudentGuardianSync.syncFromFlat(answers);
+    boolean admissionForm = Boolean.TRUE.equals(body.get("admissionForm"));
     String admissionNo = stringOr(answers.get("admissionNo"), null);
     if (admissionNo != null && !admissionNo.isBlank()) {
       var existingAdm =
           repository.findByOrganizationIdAndAdmissionNoIgnoreCaseAndDeletedAtIsNull(
               scope.organizationId(), admissionNo);
       if (existingAdm.isPresent()) {
+        if (admissionForm) {
+          throw new StudentException(
+              "VALIDATION", "Admission number already exists: " + admissionNo);
+        }
         return toDto(existingAdm.get());
       }
     } else {
@@ -727,12 +961,28 @@ public class StudentRecordService {
     }
 
     validateMandatory(form, answers);
+    if (admissionForm) {
+      validateFormats(answers);
+      validateAdmissionContacts(answers);
+      assertUniqueAadhaar(scope.organizationId(), answers, null);
+      assertUniqueRollInClass(scope.organizationId(), answers, null);
+    }
 
     StudentRecordEntity entity = new StudentRecordEntity();
     entity.setId(UUID.randomUUID());
     entity.setOrganizationId(scope.organizationId());
     entity.setBranchId(scope.branchId());
     entity.setAcademicSessionId(scope.academicSessionId());
+    if (admissionForm) {
+      String branch = stringOr(answers.get("branchId"), null);
+      String session = stringOr(answers.get("academicSessionId"), null);
+      if (branch != null) {
+        entity.setBranchId(branch);
+      }
+      if (session != null) {
+        entity.setAcademicSessionId(session);
+      }
+    }
     entity.setFormKey(formKey);
     entity.setStatus(stringOr(body.get("status"), "ACTIVE"));
     entity.setAdmissionNo(admissionNo);
@@ -743,6 +993,125 @@ public class StudentRecordService {
 
     List<Map<String, Object>> history = new ArrayList<>();
     Map<String, Object> event = new LinkedHashMap<>();
+    event.put("type", stringOr(body.get("historyType"), "IMPORTED"));
+    event.put("at", Instant.now().toString());
+    event.put("userId", scope.userId());
+    event.put("role", scope.roleCode());
+    event.put("message", stringOr(body.get("historyMessage"), "Created from Import Workbench"));
+    history.add(event);
+    entity.setHistory(history);
+
+    return toDto(repository.save(entity));
+  }
+
+  /**
+   * Create or update one mapped import row. Blank values are ignored on update. Create mode skips
+   * a student that already matches admission number or PEN.
+   *
+   * <p>Runs in its own transaction so one bad row does not mark the import job rollback-only.
+   */
+  @Transactional(propagation = Propagation.REQUIRES_NEW)
+  public Map<String, Object> importRow(Map<String, Object> mapped, String mode) {
+    TenantScope scope = TenantContext.require();
+    try {
+      PersonaRoles.requireStaffWrite(scope);
+    } catch (SecurityException ex) {
+      throw new StudentException("FORBIDDEN", ex.getMessage());
+    }
+    requireFeature(scope);
+    requireModuleEnabled(scope);
+
+    String normalizedMode = StudentSheetCatalog.normalizeMode(mode);
+    Map<String, Object> source = new LinkedHashMap<>(mapped == null ? Map.of() : mapped);
+    StudentSheetCatalog.normalize(source);
+
+    Map<String, Object> module = engines.getModuleSettings(scope, MODULE_STUDENT);
+    String formKey = resolveFormKey(module);
+    Map<String, Object> form = engines.getForm(scope, formKey);
+    if (form == null) {
+      throw new StudentException("FORM_MISSING", "Form definition not found: " + formKey);
+    }
+    Map<String, Object> incoming = mapAnswers(form, source, Map.of());
+    normalizeIdentityAnswers(incoming);
+
+    Optional<StudentRecordEntity> existing = findImportMatch(scope.organizationId(), incoming);
+    if (existing.isPresent() && StudentSheetCatalog.MODE_CREATE.equals(normalizedMode)) {
+      Map<String, Object> skipped = new LinkedHashMap<>();
+      skipped.put("outcome", "SKIPPED");
+      skipped.put("id", existing.get().getId().toString());
+      skipped.put("message", "Admission number or PEN already exists");
+      return skipped;
+    }
+    if (existing.isEmpty() && StudentSheetCatalog.MODE_UPDATE.equals(normalizedMode)) {
+      throw new StudentException("VALIDATION", "No student matches this admission number or PEN");
+    }
+    if (existing.isPresent()) {
+      return updateImportedStudent(scope, existing.get(), form, incoming, source);
+    }
+    return createImportedStudent(scope, formKey, form, incoming, source);
+  }
+
+  @Transactional(readOnly = true)
+  public String previewImportOutcome(String organizationId, Map<String, Object> mapped, String mode) {
+    Map<String, Object> source = new LinkedHashMap<>(mapped == null ? Map.of() : mapped);
+    StudentSheetCatalog.normalize(source);
+    Optional<StudentRecordEntity> existing = findImportMatch(organizationId, source);
+    String normalizedMode = StudentSheetCatalog.normalizeMode(mode);
+    if (existing.isPresent()) {
+      return StudentSheetCatalog.MODE_CREATE.equals(normalizedMode) ? "SKIPPED" : "UPDATE";
+    }
+    return StudentSheetCatalog.MODE_UPDATE.equals(normalizedMode) ? "MISSING" : "NEW";
+  }
+
+  private Optional<StudentRecordEntity> findImportMatch(String org, Map<String, Object> answers) {
+    String admissionNo = stringOr(answers.get("admissionNo"), null);
+    if (admissionNo != null && !admissionNo.isBlank()) {
+      Optional<StudentRecordEntity> byAdmission =
+          repository.findByOrganizationIdAndAdmissionNoIgnoreCaseAndDeletedAtIsNull(org, admissionNo);
+      if (byAdmission.isPresent()) {
+        return byAdmission;
+      }
+    }
+    String pen = stringOr(answers.get("penNumber"), null);
+    if (pen != null && !pen.isBlank()) {
+      return repository.findActiveByPen(org, pen.trim());
+    }
+    return Optional.empty();
+  }
+
+  private Map<String, Object> createImportedStudent(
+      TenantScope scope,
+      String formKey,
+      Map<String, Object> form,
+      Map<String, Object> answers,
+      Map<String, Object> source) {
+    String admissionNo = stringOr(answers.get("admissionNo"), null);
+    if (admissionNo == null || admissionNo.isBlank()) {
+      admissionNo = generateAdmissionNo(scope);
+      answers.put("admissionNo", admissionNo);
+    }
+    StudentGuardianSync.syncFromFlat(answers);
+    validateMandatory(form, answers);
+    validateFormats(answers);
+    assertUniqueAdmissionNo(scope.organizationId(), admissionNo, null);
+    assertUniqueAadhaar(scope.organizationId(), answers, null);
+    assertUniquePen(scope.organizationId(), answers, null);
+    assertUniqueRollInClass(scope.organizationId(), answers, null);
+
+    StudentRecordEntity entity = new StudentRecordEntity();
+    entity.setId(UUID.randomUUID());
+    entity.setOrganizationId(scope.organizationId());
+    entity.setBranchId(scope.branchId());
+    entity.setAcademicSessionId(scope.academicSessionId());
+    entity.setFormKey(formKey);
+    entity.setStatus(stringOr(source.get("status"), "ACTIVE"));
+    entity.setAdmissionNo(admissionNo);
+    entity.setAnswers(answers);
+    entity.setCreatedBy(scope.userId());
+    entity.setCreatedAt(Instant.now());
+    entity.setUpdatedAt(Instant.now());
+    List<Map<String, Object>> history = new ArrayList<>();
+    Map<String, Object> event = new LinkedHashMap<>();
     event.put("type", "IMPORTED");
     event.put("at", Instant.now().toString());
     event.put("userId", scope.userId());
@@ -750,8 +1119,57 @@ public class StudentRecordService {
     event.put("message", "Created from Import Workbench");
     history.add(event);
     entity.setHistory(history);
+    StudentRecordEntity saved = repository.save(entity);
+    Map<String, Object> dto = toDto(saved);
+    dto.put("outcome", "CREATED");
+    return dto;
+  }
 
-    return toDto(repository.save(entity));
+  private Map<String, Object> updateImportedStudent(
+      TenantScope scope,
+      StudentRecordEntity entity,
+      Map<String, Object> form,
+      Map<String, Object> incoming,
+      Map<String, Object> source) {
+    Map<String, Object> answers = new LinkedHashMap<>(entity.getAnswers() == null ? Map.of() : entity.getAnswers());
+    for (Map.Entry<String, Object> entry : incoming.entrySet()) {
+      if ("guardians".equals(entry.getKey()) || entry.getValue() == null) {
+        continue;
+      }
+      if (String.valueOf(entry.getValue()).isBlank()) {
+        continue;
+      }
+      answers.put(entry.getKey(), entry.getValue());
+    }
+    StudentGuardianSync.syncFromFlat(answers);
+    if (form != null) {
+      validateMandatory(form, answers);
+    }
+    validateFormats(answers);
+    String admissionNo = stringOr(answers.get("admissionNo"), entity.getAdmissionNo());
+    answers.put("admissionNo", admissionNo);
+    assertUniqueAdmissionNo(scope.organizationId(), admissionNo, entity.getId());
+    assertUniqueAadhaar(scope.organizationId(), answers, entity.getId());
+    assertUniquePen(scope.organizationId(), answers, entity.getId());
+    assertUniqueRollInClass(scope.organizationId(), answers, entity.getId());
+    entity.setAnswers(answers);
+    entity.setAdmissionNo(admissionNo);
+    String status = stringOr(source.get("status"), null);
+    if (status != null) {
+      entity.setStatus(status);
+    }
+    entity.setUpdatedAt(Instant.now());
+    Map<String, Object> event = new LinkedHashMap<>();
+    event.put("type", "IMPORTED_UPDATE");
+    event.put("at", Instant.now().toString());
+    event.put("userId", scope.userId());
+    event.put("role", scope.roleCode());
+    event.put("message", "Updated from Import Workbench");
+    entity.getHistory().add(event);
+    StudentRecordEntity saved = repository.save(entity);
+    Map<String, Object> dto = toDto(saved);
+    dto.put("outcome", "UPDATED");
+    return dto;
   }
 
   /**
@@ -859,6 +1277,7 @@ public class StudentRecordService {
       validateMandatory(form, answers);
     }
     normalizeIdentityAnswers(answers);
+    StudentGuardianSync.syncFromFlat(answers);
     validateFormats(answers);
 
     String admissionNo = stringOr(answers.get("admissionNo"), entity.getAdmissionNo());
@@ -2007,6 +2426,15 @@ public class StudentRecordService {
     if (source.containsKey("house")) {
       out.put("house", source.get("house"));
     }
+    for (String key : StudentSheetCatalog.templateKeys()) {
+      if (out.containsKey(key) || !source.containsKey(key)) {
+        continue;
+      }
+      Object value = source.get(key);
+      if (value != null && !String.valueOf(value).isBlank()) {
+        out.put(key, value);
+      }
+    }
     return out;
   }
 
@@ -2065,6 +2493,37 @@ public class StudentRecordService {
   }
 
   private String generateAdmissionNo(TenantScope scope) {
+    Map<String, Object> settings;
+    try {
+      settings = moduleSettingsMap(engines.getModuleSettings(scope, "admission"));
+    } catch (RuntimeException ex) {
+      log.warn("Admission number format unavailable; using the built-in number. {}", ex.toString());
+      return legacyAdmissionNo(scope);
+    }
+    if (settings.get("admissionNoPrefix") == null) {
+      return legacyAdmissionNo(scope);
+    }
+    LocalDate today = LocalDate.now();
+    String stem = AdmissionNumberFormat.stem(settings, scope.branchId(), today);
+    long existing = repository.countByOrganizationAndAdmissionPrefix(scope.organizationId(), stem);
+    for (int step = 1; step <= 25; step++) {
+      String candidate =
+          AdmissionNumberFormat.format(settings, scope.branchId(), existing + step, today);
+      if (candidate.length() > 64) {
+        throw new StudentException(
+            "VALIDATION", "Admission number format is longer than 64 characters");
+      }
+      if (repository
+          .findByOrganizationIdAndAdmissionNoIgnoreCaseAndDeletedAtIsNull(
+              scope.organizationId(), candidate)
+          .isEmpty()) {
+        return candidate;
+      }
+    }
+    throw new StudentException("VALIDATION", "Could not allocate a unique admission number");
+  }
+
+  private static String legacyAdmissionNo(TenantScope scope) {
     String year = String.valueOf(LocalDate.now().getYear());
     String suffix = UUID.randomUUID().toString().substring(0, 6).toUpperCase();
     String branch =
@@ -2167,6 +2626,185 @@ public class StudentRecordService {
     dto.put("restoredAt", e.getRestoredAt() != null ? e.getRestoredAt().toString() : null);
     dto.put("restoredBy", e.getRestoredBy());
     return dto;
+  }
+
+  private static final List<String> ADMISSION_ANSWER_KEYS =
+      List.of(
+          "firstName",
+          "middleName",
+          "lastName",
+          "motherTongue",
+          "admissionType",
+          "previousTcNumber",
+          "fatherWhatsapp",
+          "fatherEducation",
+          "fatherAadhaar",
+          "motherWhatsapp",
+          "motherEducation",
+          "motherAadhaar",
+          "guardianName",
+          "guardianRelation",
+          "guardianMobile",
+          "guardianEmail",
+          "guardianAddress",
+          "primaryContact",
+          "addressLine2",
+          "district",
+          "permanentAddress",
+          "permanentAddressLine2",
+          "permanentCity",
+          "permanentDistrict",
+          "permanentState",
+          "permanentPin",
+          "medicalInfo",
+          "allergies",
+          "emergencyContactName",
+          "emergencyContactNumber",
+          "previousRemarks",
+          "specialInstructions",
+          "feeStructureKey",
+          "concessionKey",
+          "transportRoute",
+          "pickupPoint",
+          "dropPoint");
+
+  private static void preserveAdmissionAnswers(Map<String, Object> source, Map<String, Object> answers) {
+    copyPresent(source, answers, ADMISSION_ANSWER_KEYS);
+    if (Boolean.TRUE.equals(source.get("sameAddress"))) {
+      answers.put("sameAddress", true);
+    }
+    if (Boolean.TRUE.equals(source.get("guardianDifferent"))) {
+      answers.put("guardianDifferent", true);
+    }
+    if (source.get("transportRequired") instanceof Boolean required) {
+      answers.put("transportRequired", required);
+    }
+  }
+
+  private static void copyPresent(
+      Map<String, Object> source, Map<String, Object> target, List<String> keys) {
+    for (String key : keys) {
+      String value = stringOr(source.get(key), null);
+      if (value != null) {
+        target.put(key, value);
+      }
+    }
+  }
+
+  private static String joinName(String first, String middle, String last) {
+    StringBuilder name = new StringBuilder();
+    for (String part : List.of(first, middle, last)) {
+      if (part == null || part.isBlank()) {
+        continue;
+      }
+      if (!name.isEmpty()) {
+        name.append(' ');
+      }
+      name.append(part.trim());
+    }
+    return name.toString();
+  }
+
+  private static void rejectFutureDate(String raw, String label) {
+    try {
+      LocalDate date = LocalDate.parse(raw.length() >= 10 ? raw.substring(0, 10) : raw);
+      if (date.isAfter(LocalDate.now())) {
+        throw new StudentException("VALIDATION", label + " cannot be a future date");
+      }
+    } catch (DateTimeParseException ex) {
+      throw new StudentException("VALIDATION", label + " must be a valid date");
+    }
+  }
+
+  private void validateAdmissionContacts(Map<String, Object> answers) {
+    for (String key :
+        List.of(
+            "fatherMobile",
+            "motherMobile",
+            "fatherWhatsapp",
+            "motherWhatsapp",
+            "guardianMobile",
+            "emergencyContactNumber")) {
+      String value = stringOr(answers.get(key), null);
+      if (value != null && !MOBILE_RE.matcher(value).matches()) {
+        throw new StudentException("VALIDATION", "Invalid mobile number");
+      }
+    }
+    for (String key : List.of("fatherEmail", "motherEmail", "guardianEmail")) {
+      String value = stringOr(answers.get(key), null);
+      if (value != null && !EMAIL_RE.matcher(value).matches()) {
+        throw new StudentException("VALIDATION", "Invalid email");
+      }
+    }
+    for (String key : List.of("fatherAadhaar", "motherAadhaar")) {
+      String value = stringOr(answers.get(key), null);
+      if (value != null) {
+        String digits = value.replaceAll("\\D", "");
+        if (!AADHAAR_RE.matcher(digits).matches()) {
+          throw new StudentException("VALIDATION", "Aadhaar must be exactly 12 digits");
+        }
+        answers.put(key, digits);
+      }
+    }
+    String permanentPin = stringOr(answers.get("permanentPin"), null);
+    if (permanentPin != null && !PIN_RE.matcher(permanentPin).matches()) {
+      throw new StudentException("VALIDATION", "Invalid PIN code");
+    }
+  }
+
+  private static List<Map<String, Object>> admissionGuardians(
+      Map<String, Object> source, String father, String mother, String guardian) {
+    String primary = stringOr(source.get("primaryContact"), "FATHER").toUpperCase(Locale.ROOT);
+    List<Map<String, Object>> rows = new ArrayList<>();
+    addGuardian(
+        rows,
+        "Father",
+        father,
+        stringOr(source.get("fatherMobile"), ""),
+        stringOr(source.get("fatherEmail"), ""),
+        "FATHER".equals(primary));
+    addGuardian(
+        rows,
+        "Mother",
+        mother,
+        stringOr(source.get("motherMobile"), ""),
+        stringOr(source.get("motherEmail"), ""),
+        "MOTHER".equals(primary));
+    if (Boolean.TRUE.equals(source.get("guardianDifferent")) && !guardian.isBlank()) {
+      addGuardian(
+          rows,
+          stringOr(source.get("guardianRelation"), "Guardian"),
+          guardian,
+          stringOr(source.get("guardianMobile"), ""),
+          stringOr(source.get("guardianEmail"), ""),
+          "GUARDIAN".equals(primary));
+    }
+    return rows;
+  }
+
+  private static void addGuardian(
+      List<Map<String, Object>> rows,
+      String relation,
+      String name,
+      String mobile,
+      String email,
+      boolean primary) {
+    if (name.isBlank() && mobile.isBlank() && email.isBlank()) {
+      return;
+    }
+    Map<String, Object> row = new LinkedHashMap<>();
+    if (!name.isBlank()) {
+      row.put("fullName", name);
+    }
+    row.put("relation", relation);
+    if (!mobile.isBlank()) {
+      row.put("mobile", mobile);
+    }
+    if (!email.isBlank()) {
+      row.put("email", email);
+    }
+    row.put("isPrimary", primary);
+    rows.add(row);
   }
 
   private static String stringOr(Object value, String fallback) {

@@ -42,7 +42,7 @@ public class SettingsConfigService {
       List.of(
           "admission", "attendance", "fee", "student", "staff", "payroll", "transport", "hostel", "exam", "library",
           "lms",
-          "parent_portal", "teacher_portal", "offline",
+          "parent_portal", "teacher_portal", "student_portal", "offline",
           "communication", "inventory", "notification", "security", "ai", "dashboard", "workflow",
           "printing");
 
@@ -175,6 +175,9 @@ public class SettingsConfigService {
               if (PortalCatalog.MODULE_TEACHER.equals(moduleKey)) {
                 settings.putAll(PortalCatalog.defaultTeacherSettings());
               }
+              if (PortalCatalog.MODULE_STUDENT.equals(moduleKey)) {
+                settings.putAll(PortalCatalog.defaultStudentSettings());
+              }
               if (OfflineCatalog.MODULE_KEY.equals(moduleKey)) {
                 settings.putAll(OfflineCatalog.defaultSettings());
               }
@@ -301,6 +304,15 @@ public class SettingsConfigService {
       }
       return changed;
     }
+    if (PortalCatalog.MODULE_STUDENT.equals(ms.getModuleKey())) {
+      Map<String, Object> settings =
+          ms.getSettings() != null ? new LinkedHashMap<>(ms.getSettings()) : new LinkedHashMap<>();
+      boolean changed = applyStudentPortalDefaults(settings);
+      if (changed) {
+        ms.setSettings(settings);
+      }
+      return changed;
+    }
     if (OfflineCatalog.MODULE_KEY.equals(ms.getModuleKey())) {
       Map<String, Object> settings =
           ms.getSettings() != null ? new LinkedHashMap<>(ms.getSettings()) : new LinkedHashMap<>();
@@ -327,6 +339,10 @@ public class SettingsConfigService {
 
   private static boolean applyTeacherPortalDefaults(Map<String, Object> settings) {
     return mergePortalDefaults(settings, PortalCatalog.defaultTeacherSettings());
+  }
+
+  private static boolean applyStudentPortalDefaults(Map<String, Object> settings) {
+    return mergePortalDefaults(settings, PortalCatalog.defaultStudentSettings());
   }
 
   /**
@@ -423,7 +439,8 @@ public class SettingsConfigService {
       case "/api/attendance/records",
           "/api/exam/records",
           "/api/exam/marks",
-          "/api/attendance/marks" -> true;
+          "/api/attendance/marks",
+          "/api/fee/records" -> true;
       default -> false;
     };
   }
@@ -441,6 +458,11 @@ public class SettingsConfigService {
     changed |= putIfAbsent(settings, "enrollOnApprove", true);
     changed |= putIfAbsent(settings, "studentFormKey", "student_master");
     changed |= putIfAbsent(settings, "generateAdmissionNo", true);
+    changed |= putIfAbsent(settings, "admissionNoPrefix", "ADM");
+    changed |= putIfAbsent(settings, "admissionNoSeparator", "-");
+    changed |= putIfAbsent(settings, "admissionNoYearDigits", 4);
+    changed |= putIfAbsent(settings, "admissionNoIncludeBranch", true);
+    changed |= putIfAbsent(settings, "admissionNoWidth", 4);
     return changed;
   }
 
@@ -502,6 +524,7 @@ public class SettingsConfigService {
     boolean changed = false;
     changed |= putIfAbsent(settings, "formKey", "fee_collection");
     changed |= putIfAbsent(settings, "workflowKey", "fee");
+    changed |= putIfAbsent(settings, "requireCollectionApproval", false);
     changed |= putIfAbsent(settings, "requiredFeatureFlag", "FEATURE_FEE");
     changed |= putIfAbsent(settings, "feeReceiptTemplateKey", "fee_receipt");
     changed |= putIfAbsent(settings, "notifyOnApprove", true);

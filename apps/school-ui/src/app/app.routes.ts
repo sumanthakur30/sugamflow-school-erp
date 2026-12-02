@@ -122,6 +122,58 @@ export const routes: Routes = [
     ],
   },
   {
+    path: 'student',
+    canActivate: [authGuard, featureGuard],
+    loadComponent: () =>
+      import('./features/portals/portal-shell.component').then((m) => m.PortalShellComponent),
+    data: {
+      portalKey: 'student',
+      feature: 'FEATURE_PARENT_APP',
+      roles: ['STUDENT', ...CAMPUS_ADMIN_ROLES],
+    },
+    children: [
+      {
+        path: '',
+        loadComponent: () =>
+          import('./features/portals/portal-home.component').then((m) => m.PortalHomeComponent),
+      },
+      {
+        path: 'attendance',
+        loadComponent: () =>
+          import('./features/portals/portal-section.component').then(
+            (m) => m.PortalSectionComponent,
+          ),
+        data: { sectionKey: 'attendance' },
+      },
+      {
+        path: 'exams',
+        loadComponent: () =>
+          import('./features/portals/portal-section.component').then(
+            (m) => m.PortalSectionComponent,
+          ),
+        data: { sectionKey: 'exams' },
+      },
+      {
+        path: 'report-cards',
+        loadComponent: () =>
+          import('./features/portals/parent-report-cards.component').then(
+            (m) => m.ParentReportCardsComponent,
+          ),
+      },
+      {
+        path: 'homework',
+        canActivate: [featureGuard],
+        data: { feature: 'FEATURE_LMS' },
+        loadComponent: () =>
+          import('./features/portals/parent-homework.component').then(
+            (m) => m.ParentHomeworkComponent,
+          ),
+      },
+      portalPage('timetable', 'Timetable', 'timetable'),
+      portalPage('notices', 'Notices', 'notices'),
+    ],
+  },
+  {
     path: 'teacher',
     canActivate: [authGuard, featureGuard],
     loadComponent: () =>
@@ -247,7 +299,7 @@ export const routes: Routes = [
         canActivate: [featureGuard],
         data: { feature: 'FEATURE_STUDENT_MASTER', kind: 'GATE_PASS', title: 'Gate pass' },
         loadComponent: () =>
-          import('./features/desk/campus-desk.component').then((m) => m.CampusDeskComponent),
+          import('./features/gate-pass/gate-pass.component').then((m) => m.GatePassComponent),
       },
       {
         path: 'admin/finance',
@@ -524,6 +576,47 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/subscription/subscription.component').then(
             (m) => m.SubscriptionComponent,
+          ),
+      },
+      {
+        path: 'admin/ask',
+        canActivate: [featureGuard],
+        data: { roles: [...PLATFORM_ADMIN_ROLES, 'PRINCIPAL', 'ACCOUNTANT'] },
+        loadComponent: () =>
+          import('./features/ask/ask-school.component').then((m) => m.AskSchoolComponent),
+      },
+      {
+        path: 'admin/college',
+        canActivate: [featureGuard],
+        data: { roles: [...PLATFORM_ADMIN_ROLES, 'PRINCIPAL'] },
+        loadComponent: () =>
+          import('./features/college/college-mode.component').then((m) => m.CollegeModeComponent),
+      },
+      {
+        path: 'admin/settings/fees',
+        canActivate: [featureGuard],
+        data: { feature: 'FEATURE_FEE' },
+        loadComponent: () =>
+          import('./features/settings-hub/standard-fee.component').then(
+            (m) => m.StandardFeeComponent,
+          ),
+      },
+      {
+        path: 'admin/settings/setup',
+        canActivate: [featureGuard],
+        data: { roles: [...PLATFORM_ADMIN_ROLES, 'PRINCIPAL'] },
+        loadComponent: () =>
+          import('./features/settings-hub/school-setup.component').then(
+            (m) => m.SchoolSetupComponent,
+          ),
+      },
+      {
+        path: 'admin/settings',
+        canActivate: [featureGuard],
+        data: { roles: [...PLATFORM_ADMIN_ROLES, 'PRINCIPAL'] },
+        loadComponent: () =>
+          import('./features/settings-hub/settings-hub.component').then(
+            (m) => m.SettingsHubComponent,
           ),
       },
       {

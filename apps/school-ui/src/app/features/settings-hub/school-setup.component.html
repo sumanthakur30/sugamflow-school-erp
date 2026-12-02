@@ -1,0 +1,70 @@
+<section class="page">
+  <div class="page-head">
+    <h2>School setup</h2>
+    <p>
+      The school name and admission numbers are stored for this school. Class fees are on the standard fee structure.
+      <a routerLink="/admin/settings">Back to settings</a>
+    </p>
+  </div>
+
+  @if (error) {
+    <p class="error panel" role="alert">{{ error }}</p>
+  }
+
+  <div class="panel">
+    <h3>School</h3>
+    <p class="muted">Session in use: {{ sessionId || 'not set' }}. Classes for that session are added on the academic screen.</p>
+    <label>
+      School name
+      <input [(ngModel)]="schoolName" name="schoolName" />
+    </label>
+    <p>
+      <button type="button" (click)="saveSchoolName()" [disabled]="busy">Save school name</button>
+      <a routerLink="/admin/academic">Add classes</a>
+    </p>
+    @if (nameStatus) {
+      <p role="status">{{ nameStatus }}</p>
+    }
+  </div>
+
+  <div class="panel">
+    <h3>Admission number</h3>
+    <p class="muted">Next number preview: {{ preview() }}</p>
+    <div class="grid two">
+      <label>
+        Prefix
+        <input [(ngModel)]="prefix" name="prefix" maxlength="12" />
+      </label>
+      <label>
+        Separator
+        <input [(ngModel)]="separator" name="separator" maxlength="3" />
+      </label>
+      <label>
+        Year
+        <select [(ngModel)]="yearDigits" name="yearDigits">
+          <option [ngValue]="4">Full year</option>
+          <option [ngValue]="2">Last two digits</option>
+          <option [ngValue]="0">No year</option>
+        </select>
+      </label>
+      <label>
+        Sequence width
+        <input [(ngModel)]="width" name="width" type="number" min="1" max="8" />
+      </label>
+    </div>
+    <label>
+      <input [(ngModel)]="includeBranch" name="includeBranch" type="checkbox" />
+      Include the campus code
+    </label>
+    <button type="button" (click)="saveAdmissionFormat()" [disabled]="busy">Save admission format</button>
+    @if (admissionStatus) {
+      <p class="status">{{ admissionStatus }}</p>
+    }
+  </div>
+
+  <div class="panel">
+    <h3>Class fees</h3>
+    <p class="muted">Admission, tuition, and the other fees for each class are entered together.</p>
+    <p><a routerLink="/admin/settings/fees">Open standard fee structure</a></p>
+  </div>
+</section>

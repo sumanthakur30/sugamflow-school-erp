@@ -91,7 +91,7 @@ export class SubscriptionComponent implements OnInit {
       next: (lic) => (this.license = lic),
       error: () => (this.license = null),
     });
-    this.entitlementsSvc.load().subscribe();
+    this.entitlementsSvc.load(true).subscribe();
   }
 
   private reloadUsage(): void {

@@ -6,8 +6,13 @@ import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.common.tenant.TenantScope;
 import com.sugamflow.school.fee.config.FeeProperties;
 import com.sugamflow.school.fee.finance.FeeConcessionCalculator;
+import com.sugamflow.school.fee.finance.FeeHeadRules;
+import com.sugamflow.school.fee.finance.FeePeriodFilter;
 import com.sugamflow.school.fee.finance.FeeStructureMatcher;
+import com.sugamflow.school.fee.finance.FeeStructureRules;
 import com.sugamflow.school.fee.finance.FinanceCatalog;
+import com.sugamflow.school.fee.finance.StandardFeePlan;
+import com.sugamflow.school.fee.finance.StudentDiscountRules;
 import com.sugamflow.school.fee.persistence.entity.StudentFeeAdjustmentEntity;
 import com.sugamflow.school.fee.integration.ConfigEngineClient;
 import com.sugamflow.school.fee.integration.StudentProfileClient;
@@ -23,6 +28,8 @@ import com.sugamflow.school.fee.web.FeeException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -50,6 +57,7 @@ public class FinanceService {
   private final FeeCollectionService feeCollections;
   private final StudentProfileClient studentProfiles;
   private final StudentFeeAdjustmentService feeAdjustments;
+  private final FeeClearanceService clearance;
   private final ObjectMapper objectMapper;
 
   public FinanceService(
@@ -61,6 +69,7 @@ public class FinanceService {
       @Lazy FeeCollectionService feeCollections,
       StudentProfileClient studentProfiles,
       StudentFeeAdjustmentService feeAdjustments,
+      FeeClearanceService clearance,
       ObjectMapper objectMapper) {
     this.definitionRepo = definitionRepo;
     this.transactionRepo = transactionRepo;
@@ -70,6 +79,7 @@ public class FinanceService {
     this.feeCollections = feeCollections;
     this.studentProfiles = studentProfiles;
     this.feeAdjustments = feeAdjustments;
+    this.clearance = clearance;
     this.objectMapper = objectMapper;
   }
 
@@ -124,7 +134,17 @@ public class FinanceService {
     payload.remove("id");
     payload.remove("version");
     if (FinanceCatalog.TYPE_FEE_STRUCTURE.equals(type)) {
-      validateStructureLines(payload);
+      FeeStructureRules.validate(payload);
+    }
+    if (FinanceCatalog.TYPE_FEE_HEAD.equals(type)) {
+      List<Map<String, Object>> activeHeads =
+          definitionRepo
+              .findByOrganizationIdAndDefinitionTypeAndStatusOrderByDefinitionKeyAsc(
+                  scope.organizationId(), type, "ACTIVE")
+              .stream()
+              .map(FinanceDefinitionEntity::getPayload)
+              .toList();
+      FeeHeadRules.validateUniqueLabel(key, stringOr(payload.get("label"), ""), activeHeads);
     }
 
     FinanceDefinitionEntity existing =
@@ -154,9 +174,159 @@ public class FinanceService {
     return toDefinitionDto(definitionRepo.save(entity));
   }
 
+  /**
+   * Saves the school's class-wise fee grid as fee-head and fee-structure versions.
+   * Finance transactions, receipts, and dues are not read or updated.
+   */
+  @Transactional
+  public Map<String, Object> saveStandardFees(Map<String, Object> body) {
+    TenantScope scope = TenantContext.require();
+    requireFee(scope);
+    String session = stringOr(body.get("academicSessionId"), stringOr(scope.academicSessionId(), ""));
+    List<StandardFeePlan.Existing> existing = new ArrayList<>();
+    for (FinanceDefinitionEntity entity :
+        definitionRepo.findByOrganizationIdAndDefinitionTypeAndStatusOrderByDefinitionKeyAsc(
+            scope.organizationId(), FinanceCatalog.TYPE_FEE_STRUCTURE, "ACTIVE")) {
+      Map<String, Object> payload = entity.getPayload() == null ? Map.of() : entity.getPayload();
+      String className = "";
+      String structureSession = "";
+      if (payload.get("eligibility") instanceof Map<?, ?> eligibility) {
+        className = stringOr(eligibility.get("classSection"), "");
+        structureSession = stringOr(eligibility.get("academicSessionId"), "");
+      }
+      existing.add(
+          new StandardFeePlan.Existing(entity.getDefinitionKey(), className, structureSession, payload));
+    }
+    StandardFeePlan.Result plan =
+        StandardFeePlan.build(
+            session,
+            StandardFeePlan.readCategories(body.get("categories")),
+            StandardFeePlan.readClasses(body.get("classes")),
+            existing);
+    int updatedHeads = 0;
+    for (StandardFeePlan.Category category : plan.heads()) {
+      if (upsertFeeHead(scope, category)) {
+        updatedHeads++;
+      }
+    }
+    for (Map<String, Object> structure : plan.structures()) {
+      saveDefinition(FinanceCatalog.TYPE_FEE_STRUCTURE, structure);
+    }
+    for (String key : plan.retireKeys()) {
+      retireActiveDefinition(scope, FinanceCatalog.TYPE_FEE_STRUCTURE, key);
+    }
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("savedStructures", plan.structures().size());
+    out.put("retiredStructures", plan.retireKeys().size());
+    out.put("updatedHeads", updatedHeads);
+    out.put("message", "Saved. Fee receipts and dues already recorded are unchanged.");
+    return out;
+  }
+
+  private boolean upsertFeeHead(TenantScope scope, StandardFeePlan.Category category) {
+    var found =
+        definitionRepo
+            .findFirstByOrganizationIdAndDefinitionTypeAndDefinitionKeyAndStatusOrderByVersionDesc(
+                scope.organizationId(), FinanceCatalog.TYPE_FEE_HEAD, category.headKey(), "ACTIVE");
+    Map<String, Object> payload = new LinkedHashMap<>();
+    if (found.isPresent() && found.get().getPayload() != null) {
+      payload.putAll(found.get().getPayload());
+      if (category.label().equals(stringOr(payload.get("label"), ""))
+          && category.frequency().equalsIgnoreCase(stringOr(payload.get("frequency"), ""))) {
+        return false;
+      }
+    } else {
+      payload.put("code", category.headKey());
+      payload.put("category", "OTHER");
+      payload.put("refundable", false);
+      payload.put("gstRate", 0);
+      payload.put("taxable", false);
+    }
+    payload.put("definitionKey", category.headKey());
+    payload.put("label", category.label());
+    payload.put("frequency", category.frequency());
+    payload.put("enabled", true);
+    saveDefinition(FinanceCatalog.TYPE_FEE_HEAD, payload);
+    return true;
+  }
+
+  private void retireActiveDefinition(TenantScope scope, String type, String key) {
+    definitionRepo
+        .findFirstByOrganizationIdAndDefinitionTypeAndDefinitionKeyAndStatusOrderByVersionDesc(
+            scope.organizationId(), type, key, "ACTIVE")
+        .ifPresent(
+            row -> {
+              row.setStatus("SUPERSEDED");
+              row.setUpdatedAt(Instant.now());
+              definitionRepo.save(row);
+            });
+  }
+
   @Transactional
   public Map<String, Object> previewDemand(Map<String, Object> body) {
     return buildDemand(body, false);
+  }
+
+  /** Reject a fixed discount that is larger than a known eligible fee or a positive outstanding balance. */
+  public void assertFixedDiscountWithinLimits(Map<String, Object> body) {
+    String mode = stringOr(body.get("mode"), "").toUpperCase(Locale.ROOT);
+    if (!"FIXED_OFF".equals(mode)) {
+      return;
+    }
+    String problem =
+        StudentDiscountRules.fixedCap(
+            mode, toDecimal(body.get("value")), lookupEligible(body), lookupPending(stringOr(body.get("admissionNo"), "")));
+    if (problem != null) {
+      throw new FeeException("BAD_REQUEST", problem);
+    }
+  }
+
+  private BigDecimal lookupEligible(Map<String, Object> body) {
+    try {
+      Map<String, Object> previewBody = new LinkedHashMap<>();
+      previewBody.put("studentRef", stringOr(body.get("admissionNo"), ""));
+      String periodKey = stringOr(body.get("periodKey"), "");
+      if (!periodKey.isBlank()) {
+        previewBody.put("periodKey", periodKey);
+      }
+      Object lines = previewDemand(previewBody).get("lines");
+      if (!(lines instanceof List<?> list) || list.isEmpty()) {
+        return null;
+      }
+      List<String> heads = FeeConcessionCalculator.heads(body.get("appliesToHeads"));
+      BigDecimal sum = BigDecimal.ZERO;
+      boolean matched = false;
+      for (Object item : list) {
+        if (!(item instanceof Map<?, ?> line)) {
+          continue;
+        }
+        String head = stringOr(line.get("headKey"), "");
+        if (!heads.isEmpty() && heads.stream().noneMatch(candidate -> candidate.equalsIgnoreCase(head))) {
+          continue;
+        }
+        matched = true;
+        sum = sum.add(toDecimal(line.get("amount")));
+      }
+      if (!matched || sum.compareTo(BigDecimal.ZERO) <= 0) {
+        return null;
+      }
+      return sum;
+    } catch (RuntimeException ex) {
+      log.debug("Eligible fee unavailable for discount check: {}", ex.getMessage());
+      return null;
+    }
+  }
+
+  private BigDecimal lookupPending(String admissionNo) {
+    if (admissionNo == null || admissionNo.isBlank()) {
+      return null;
+    }
+    try {
+      return toDecimal(clearance.snapshot(admissionNo).get("pendingAmount"));
+    } catch (RuntimeException ex) {
+      log.debug("Outstanding balance unavailable for discount check: {}", ex.getMessage());
+      return null;
+    }
   }
 
   /** Persist FEE_DEMAND txn and optionally open a pending fee collection. */
@@ -172,7 +342,7 @@ public class FinanceService {
     String idem =
         stringOr(
             body.get("idempotencyKey"),
-            "DEMAND|" + scope.organizationId() + "|" + studentRef + "|" + structureKey + "|" + periodKey);
+            FeePeriodFilter.demandKey(scope.organizationId(), studentRef, structureKey, periodKey));
 
     var existing = transactionRepo.findByOrganizationIdAndIdempotencyKey(scope.organizationId(), idem);
     if (existing.isPresent()) {
@@ -391,6 +561,10 @@ public class FinanceService {
     txn.setCreatedAt(Instant.now());
     txn.setUpdatedAt(Instant.now());
 
+    if ("FEE_REFUND".equals(type) && collectionId != null) {
+      feeCollections.recordRefund(collectionId, amount, reason);
+    }
+
     if (collectionId != null) {
       try {
         Map<String, Object> detail = feeCollections.get(collectionId);
@@ -471,15 +645,43 @@ public class FinanceService {
     Map<String, Object> headIndex = headIndex(scope);
     List<Map<String, Object>> lines = new ArrayList<>();
     BigDecimal gross = BigDecimal.ZERO;
+    YearMonth billMonth = FeePeriodFilter.monthOf(stringOr(body.get("periodKey"), ""));
+    int sessionStart = intOr(settings.get("sessionStartMonth"), 4);
+    boolean includeOneTime = billMonth == null || bool(body.get("includeOneTime"), false);
+    Set<String> optionalHeads = optionalHeadSelection(body);
+    String portionKey = stringOr(body.get("portionKey"), "");
+    List<?> portionSchedule = null;
     Object rawLines = structure.get("lines");
     if (rawLines instanceof List<?> list) {
       for (Object item : list) {
         if (!(item instanceof Map<?, ?> m)) continue;
         Map<String, Object> line = (Map<String, Object>) m;
         String headKey = stringOr(line.get("headKey"), "");
-        if (headKey.isBlank() || !lineActive(line)) continue;
+        if (headKey.isBlank()) continue;
+        if (Boolean.FALSE.equals(line.get("active"))
+            || "INACTIVE".equalsIgnoreCase(stringOr(line.get("status"), ""))) {
+          continue;
+        }
         BigDecimal amount = toDecimal(line.get("amount"));
+        if (!portionKey.isBlank() && line.get("portions") instanceof List<?> portions) {
+          BigDecimal portionAmount = com.sugamflow.school.fee.finance.InstallmentSchedule.amountFor(portions, portionKey);
+          if (portionAmount == null) {
+            continue;
+          }
+          amount = portionAmount;
+          portionSchedule = portions;
+        }
         Map<String, Object> head = (Map<String, Object>) headIndex.getOrDefault(headKey, Map.of());
+        String frequency =
+            stringOr(line.get("frequency"), stringOr(head.get("frequency"), FinanceCatalog.FREQ_ONE_TIME));
+        boolean optional = Boolean.TRUE.equals(line.get("optional")) || Boolean.TRUE.equals(head.get("optional"));
+        if (optionalHeads != null && optional && !optionalHeads.contains(headKey.toUpperCase(Locale.ROOT))) {
+          continue;
+        }
+        if (billMonth != null
+            && !FeePeriodFilter.include(frequency, billMonth.getMonthValue(), sessionStart, includeOneTime)) {
+          continue;
+        }
         Map<String, Object> outLine = enrichLine(headKey, amount, line, head, settings);
         lines.add(outLine);
         gross = gross.add(amount);
@@ -562,7 +764,15 @@ public class FinanceService {
       }
     }
     Map<String, Object> concessionBreakdown =
-        familyConcessions(scope, studentRef, studentAnswers, lines, concessionKey, otherHeads, discount);
+        familyConcessions(
+            scope,
+            studentRef,
+            studentAnswers,
+            lines,
+            concessionKey,
+            otherHeads,
+            discount,
+            stringOr(body.get("periodKey"), ""));
     discount = toDecimal(concessionBreakdown.get("totalConcession")).min(gross).max(BigDecimal.ZERO);
 
     BigDecimal taxableBase = gross.subtract(discount).max(BigDecimal.ZERO);
@@ -638,29 +848,29 @@ public class FinanceService {
     out.put("netAmount", net);
     out.put("concession", concessionApplied);
     out.put("lateFee", lateFeeApplied);
-    out.put(
-        "suggestedAnswers",
-        Map.of(
-            "feeHead",
-            lines.isEmpty() ? "TUITION" : String.valueOf(lines.get(0).get("headKey")),
-            "amount",
-            net,
-            "paymentMode",
-            "CASH",
-            "admissionNo",
-            studentRef,
-            "studentName",
-            studentName,
-            "discountAmount",
-            discount,
-            "gstAmount",
-            gstAmount,
-            "lateFeeAmount",
-            lateFee,
-            "periodKey",
-            periodKey,
-            "structureKey",
-            structureKey));
+    Map<String, Object> suggested = new LinkedHashMap<>();
+    suggested.put("feeHead", lines.isEmpty() ? "TUITION" : String.valueOf(lines.get(0).get("headKey")));
+    suggested.put("amount", net);
+    suggested.put("paymentMode", "CASH");
+    suggested.put("admissionNo", studentRef);
+    suggested.put("studentName", studentName);
+    suggested.put("discountAmount", discount);
+    suggested.put("gstAmount", gstAmount);
+    suggested.put("lateFeeAmount", lateFee);
+    suggested.put("periodKey", periodKey);
+    suggested.put("structureKey", structureKey);
+    if (!portionKey.isBlank()) {
+      suggested.put("portionKey", portionKey);
+    }
+    out.put("suggestedAnswers", suggested);
+    if (portionSchedule != null) {
+      out.put("portionKey", portionKey);
+      out.put(
+          "yearSettled",
+          com.sugamflow.school.fee.finance.InstallmentSchedule.yearSettled(
+              portionSchedule,
+              body.get("paidPortionKeys") instanceof java.util.Collection<?> paid ? paid : List.of()));
+    }
     return out;
   }
 
@@ -1012,14 +1222,6 @@ public class FinanceService {
     definitionRepo.save(entity);
   }
 
-  private Map<String, Object> requireDefinition(TenantScope scope, String type, String key) {
-    return definitionRepo
-        .findFirstByOrganizationIdAndDefinitionTypeAndDefinitionKeyAndStatusOrderByVersionDesc(
-            scope.organizationId(), type, key, "ACTIVE")
-        .map(FinanceDefinitionEntity::getPayload)
-        .orElseThrow(() -> new FeeException("NOT_FOUND", type + " not found: " + key));
-  }
-
   private String matchStructureKey(String classSection, String academicSessionId) {
     List<FeeStructureMatcher.Candidate> candidates = new ArrayList<>();
     for (Map<String, Object> dto : listDefinitions(FinanceCatalog.TYPE_FEE_STRUCTURE)) {
@@ -1040,50 +1242,12 @@ public class FinanceService {
     return FeeStructureMatcher.pick(candidates, classSection, academicSessionId);
   }
 
-  private static boolean lineActive(Map<String, Object> line) {
-    Object active = line.get("active");
-    if (active instanceof Boolean flag) {
-      return flag;
-    }
-    String status = stringOr(line.get("status"), "");
-    return !"INACTIVE".equalsIgnoreCase(status) && !"false".equalsIgnoreCase(String.valueOf(active));
-  }
-
-  private void validateStructureLines(Map<String, Object> payload) {
-    Object raw = payload.get("lines");
-    if (!(raw instanceof List<?> list) || list.isEmpty()) {
-      throw new FeeException("VALIDATION", "A fee structure needs at least one fee head");
-    }
-    Set<String> seen = new HashSet<>();
-    boolean anyActive = false;
-    for (Object item : list) {
-      if (!(item instanceof Map<?, ?> rawLine)) {
-        throw new FeeException("VALIDATION", "Each fee line must include a fee head and amount");
-      }
-      @SuppressWarnings("unchecked")
-      Map<String, Object> line = (Map<String, Object>) rawLine;
-      String headKey = stringOr(line.get("headKey"), "").trim().toUpperCase(Locale.ROOT);
-      if (headKey.isBlank()) {
-        throw new FeeException("VALIDATION", "Each fee line needs a fee head");
-      }
-      if (!seen.add(headKey)) {
-        throw new FeeException("VALIDATION", "Duplicate fee head " + headKey + " in this structure");
-      }
-      line.put("headKey", headKey);
-      BigDecimal amount = toDecimal(line.get("amount"));
-      if (amount.compareTo(BigDecimal.ZERO) < 0) {
-        throw new FeeException("VALIDATION", "Fee amount cannot be negative for " + headKey);
-      }
-      if (lineActive(line)) {
-        anyActive = true;
-        if (amount.compareTo(BigDecimal.ZERO) <= 0) {
-          throw new FeeException("VALIDATION", "Active fee head " + headKey + " needs an amount greater than zero");
-        }
-      }
-    }
-    if (!anyActive) {
-      throw new FeeException("VALIDATION", "At least one fee head must stay active");
-    }
+  private Map<String, Object> requireDefinition(TenantScope scope, String type, String key) {
+    return definitionRepo
+        .findFirstByOrganizationIdAndDefinitionTypeAndDefinitionKeyAndStatusOrderByVersionDesc(
+            scope.organizationId(), type, key, "ACTIVE")
+        .map(FinanceDefinitionEntity::getPayload)
+        .orElseThrow(() -> new FeeException("NOT_FOUND", type + " not found: " + key));
   }
 
   private Map<String, Object> familyConcessions(
@@ -1093,7 +1257,8 @@ public class FinanceService {
       List<Map<String, Object>> lines,
       String concessionKey,
       List<String> otherHeads,
-      BigDecimal otherDiscount) {
+      BigDecimal otherDiscount,
+      String periodKey) {
     List<FeeConcessionCalculator.FeeLine> feeLines = new ArrayList<>();
     for (Map<String, Object> line : lines) {
       if ("lateFee".equals(String.valueOf(line.get("source")))) {
@@ -1101,7 +1266,9 @@ public class FinanceService {
       }
       feeLines.add(
           new FeeConcessionCalculator.FeeLine(
-              stringOr(line.get("headKey"), ""), toDecimal(line.get("amount"))));
+              stringOr(line.get("headKey"), ""),
+              toDecimal(line.get("amount")),
+              !Boolean.FALSE.equals(line.get("discountAllowed"))));
     }
     FeeConcessionCalculator.SiblingPolicy policy = null;
     try {
@@ -1111,17 +1278,13 @@ public class FinanceService {
     } catch (FeeException ex) {
       log.debug("Sibling policy not configured: {}", ex.getMessage());
     }
-    StudentFeeAdjustmentEntity row = feeAdjustments.approvedFor(scope, studentRef);
-    FeeConcessionCalculator.StudentAdjustment adjustment = null;
-    if (row != null) {
-      adjustment =
-          FeeConcessionCalculator.studentAdjustment(
-              row.getId(),
-              row.getMode(),
-              row.getAdjustmentValue(),
-              row.getAppliesToHeads(),
-              row.getStatus());
-    }
+    YearMonth billMonth = FeePeriodFilter.monthOf(periodKey);
+    LocalDate asOf = billMonth == null ? LocalDate.now() : billMonth.atDay(1);
+    StudentFeeAdjustmentEntity row = feeAdjustments.approvedRecurring(scope, studentRef, asOf);
+    StudentFeeAdjustmentEntity periodRow =
+        billMonth == null ? null : feeAdjustments.approvedPeriod(scope, studentRef, periodKey);
+    FeeConcessionCalculator.StudentAdjustment adjustment = toAdjustment(row);
+    FeeConcessionCalculator.StudentAdjustment periodAdjustment = toAdjustment(periodRow);
     boolean skipSibling =
         concessionKey != null
             && (concessionKey.equalsIgnoreCase("sibling_policy")
@@ -1135,19 +1298,76 @@ public class FinanceService {
             policy,
             FeeConcessionCalculator.admissionNos(studentAnswers.get("siblingAdmissionNos")),
             studentRef,
-            skipSibling);
+            skipSibling,
+            periodAdjustment);
     Map<String, Object> breakdown = result.toMap();
+    List<String> studentHeads = adjustment == null ? List.of() : adjustment.appliesToHeads();
+    List<String> periodHeads = periodAdjustment == null ? List.of() : periodAdjustment.appliesToHeads();
+    List<String> siblingHeads =
+        policy == null || policy.appliesToHeads() == null ? List.of() : policy.appliesToHeads();
+    breakdown.put("studentHeads", studentHeads == null ? List.of() : studentHeads);
+    breakdown.put("periodHeads", periodHeads == null ? List.of() : periodHeads);
+    breakdown.put("siblingHeads", siblingHeads);
+    breakdown.put("otherHeads", otherHeads == null ? List.of() : otherHeads);
+    if (row != null && (studentHeads == null || studentHeads.isEmpty())) {
+      breakdown.put("studentHeadsNeedReview", true);
+    }
+    if (periodRow != null && (periodHeads == null || periodHeads.isEmpty())) {
+      breakdown.put("periodHeadsNeedReview", true);
+    }
+    List<BigDecimal> shares =
+        FeeConcessionCalculator.allocate(
+            feeLines,
+            otherDiscount,
+            otherHeads,
+            result.studentConcession(),
+            studentHeads,
+            result.periodConcession(),
+            periodHeads,
+            result.siblingConcession(),
+            siblingHeads);
+    int shareIndex = 0;
+    for (Map<String, Object> line : lines) {
+      if ("lateFee".equals(String.valueOf(line.get("source")))) {
+        continue;
+      }
+      BigDecimal amount = toDecimal(line.get("amount"));
+      BigDecimal off =
+          shareIndex < shares.size() ? shares.get(shareIndex) : BigDecimal.ZERO;
+      shareIndex++;
+      off = off.min(amount.max(BigDecimal.ZERO)).setScale(2, RoundingMode.HALF_UP);
+      line.put("discountAmount", off);
+      line.put("payableAmount", amount.subtract(off).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP));
+    }
     if (row != null) {
       breakdown.put("studentAdjustmentId", row.getId());
       breakdown.put("studentAdjustmentStatus", row.getStatus());
       breakdown.put("studentReason", row.getReason());
       breakdown.put("studentMode", row.getMode());
-      breakdown.put("studentHeads", row.getAppliesToHeads() == null ? List.of() : row.getAppliesToHeads());
+      breakdown.put("studentKind", "RECURRING");
     }
-    if (policy != null && policy.appliesToHeads() != null) {
-      breakdown.put("siblingHeads", policy.appliesToHeads());
+    if (periodRow != null) {
+      breakdown.put("periodAdjustmentId", periodRow.getId());
+      breakdown.put("periodReason", periodRow.getReason());
+      breakdown.put("periodMode", periodRow.getMode());
+      breakdown.put("periodKey", periodRow.getPeriodKey());
     }
     return breakdown;
+  }
+
+  private FeeConcessionCalculator.StudentAdjustment toAdjustment(StudentFeeAdjustmentEntity row) {
+    if (row == null) {
+      return null;
+    }
+    return FeeConcessionCalculator.studentAdjustment(
+        row.getId(), row.getMode(), row.getAdjustmentValue(), row.getAppliesToHeads(), row.getStatus());
+  }
+
+  private Set<String> optionalHeadSelection(Map<String, Object> body) {
+    if (body == null || !body.containsKey("optionalHeads")) {
+      return null;
+    }
+    return new HashSet<>(FeeConcessionCalculator.heads(body.get("optionalHeads")));
   }
 
   private BigDecimal computeConcession(
@@ -1231,6 +1451,7 @@ public class FinanceService {
         "frequency",
         stringOr(line.get("frequency"), stringOr(head.get("frequency"), FinanceCatalog.FREQ_ONE_TIME)));
     out.put("optional", Boolean.TRUE.equals(line.get("optional")));
+    out.put("discountAllowed", !Boolean.FALSE.equals(line.get("discountAllowed")));
     if (line.get("source") != null) {
       out.put("source", line.get("source"));
     }

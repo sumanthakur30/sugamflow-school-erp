@@ -250,7 +250,8 @@
         @if (feeQuote) {
           <p>
             Standard fee <strong>{{ feeQuote.grossAmount }}</strong>
-            · Student adjustment <strong>{{ feeQuote.concessionBreakdown?.studentConcession ?? 0 }}</strong>
+            · Recurring discount <strong>{{ feeQuote.concessionBreakdown?.studentConcession ?? 0 }}</strong>
+            · This period <strong>{{ feeQuote.concessionBreakdown?.periodConcession ?? 0 }}</strong>
             · Sibling concession <strong>{{ feeQuote.concessionBreakdown?.siblingConcession ?? 0 }}</strong>
             · Payable <strong>{{ feeQuote.netAmount }}</strong>
           </p>
@@ -260,37 +261,135 @@
         }
         @if (feeAdjustment) {
           <p class="muted">
-            Current adjustment: {{ feeAdjustment.mode }} {{ feeAdjustment.value }} · {{ feeAdjustment.status }} · {{ feeAdjustment.reason }}
+            Recurring: {{ discountValueLabel(feeAdjustment) }}
+            · {{ feeAdjustment.status }}
+            · {{ feeAdjustment.effectiveFrom || 'start' }} to {{ feeAdjustment.effectiveTo || 'session end' }}
+            · {{ feeAdjustment.reason }}
           </p>
         }
-        <h3>Customize this student's fee</h3>
-        <p class="muted">The class fee stays the same for every other student.</p>
+        @if (feePeriodAdjustment) {
+          <p class="muted">
+            {{ feePeriodAdjustment.periodKey }}: {{ discountValueLabel(feePeriodAdjustment) }}
+            · {{ feePeriodAdjustment.status }}
+            · {{ feePeriodAdjustment.reason }}
+          </p>
+        }
+        <h3>Student discount</h3>
+        <p class="muted">The class fee stays the same. A recurring discount repeats each eligible period. A month discount applies once.</p>
         <div class="grid two">
           <label>
-            Adjustment
-            <select [(ngModel)]="feeMode" name="feeMode">
-              <option value="CUSTOM_PAYABLE">Custom payable amount</option>
-              <option value="FIXED_OFF">Fixed concession</option>
-              <option value="PERCENT">Percentage concession</option>
+            % Discount
+            <input
+              type="number"
+              [(ngModel)]="feePercent"
+              name="feePercent"
+              min="0"
+              max="100"
+              step="0.01"
+              placeholder="10"
+              (ngModelChange)="markFeeDirty()"
+            />
+            <span class="field-help">Enter a percentage of the eligible fee.</span>
+          </label>
+          <label>
+            ₹ Discount
+            <input
+              type="number"
+              [(ngModel)]="feeFixed"
+              name="feeFixed"
+              min="0"
+              step="0.01"
+              placeholder="2000"
+              (ngModelChange)="markFeeDirty()"
+            />
+            <span class="field-help">Enter a fixed amount to deduct from the eligible fee.</span>
+          </label>
+          <label class="span-2">
+            <span class="field-title">Reason <span class="req">*</span></span>
+            <select [(ngModel)]="feeReasonCode" name="feeReasonCode" (ngModelChange)="markFeeDirty()">
+              <option value="">Select a reason</option>
+              @for (reason of discountReasons; track reason) {
+                <option [value]="reason">{{ reason }}</option>
+              }
+            </select>
+            <span class="field-help">Select the reason for granting this discount.</span>
+          </label>
+          @if (feeReasonCode === 'Other') {
+            <label class="span-2">
+              Custom reason
+              <input
+                [(ngModel)]="feeCustomReason"
+                name="feeCustomReason"
+                placeholder="Describe the discount"
+                (ngModelChange)="markFeeDirty()"
+              />
+            </label>
+          }
+          <fieldset class="span-2 fee-head-picker">
+            <legend>Fee heads <span class="req">*</span></legend>
+            @for (head of feeHeadOptions(); track head.key) {
+              <label class="head-choice">
+                <input
+                  type="checkbox"
+                  [name]="'feeHead_' + head.key"
+                  [ngModel]="isFeeHeadSelected(head.key)"
+                  (ngModelChange)="toggleFeeHead(head.key, $event)"
+                />
+                {{ head.label }}
+              </label>
+            } @empty {
+              <span class="field-help">Fee heads are not available for this class yet.</span>
+            }
+            <span class="field-help">The discount is calculated only on the fee heads you select. Clear every fee head and save to remove this discount.</span>
+          </fieldset>
+          @if (feeHeadsNeedReview) {
+            <p class="fee-warning">This discount has no fee head, so it is not applied. Select the fee head and save it again.</p>
+          }
+          <label [class.span-2]="feeKind !== 'PERIOD'">
+            Discount frequency
+            <select [(ngModel)]="feeKind" name="feeKind" (ngModelChange)="onFeeKindChange()">
+              <option value="RECURRING">Recurring for the validity period</option>
+              <option value="PERIOD">One month or fee period</option>
             </select>
           </label>
+          @if (feeKind === 'PERIOD') {
+            <label>
+              Month
+              <input type="month" [(ngModel)]="feePeriod" name="feePeriod" (ngModelChange)="onFeePeriodChange()" />
+            </label>
+          }
           <label>
-            Amount
-            <input type="number" [(ngModel)]="feeValue" name="feeValue" min="0" />
+            Valid From
+            <input type="date" [(ngModel)]="feeFrom" name="feeFrom" (ngModelChange)="markFeeDirty()" />
           </label>
           <label>
-            Fee heads
-            <input [(ngModel)]="feeHeads" name="feeHeads" placeholder="TUITION" />
-          </label>
-          <label>
-            Reason
-            <input [(ngModel)]="feeReason" name="feeReason" placeholder="Financial hardship" />
+            Valid Until
+            <input type="date" [(ngModel)]="feeTo" name="feeTo" (ngModelChange)="markFeeDirty()" />
           </label>
         </div>
+        <div class="discount-preview" aria-live="polite">
+          @if (!selectedFeeHeads.length) {
+            <p>Select a fee head to preview this discount.</p>
+          } @else if (discountPreview().eligible == null) {
+            <p>Eligible fee is not available for this preview.</p>
+          } @else {
+            <p>{{ eligibleFeeLabel() }}: <strong>{{ formatRupee(discountPreview().eligible) }}</strong></p>
+            @if (discountPreview().showMath) {
+              <p>Discount: <strong>{{ formatRupee(discountPreview().applied) }}</strong></p>
+              <p>{{ payableFeeLabel() }}: <strong>{{ formatRupee(discountPreview().remaining) }}</strong></p>
+            }
+          }
+          @if (selectedReasonLabel()) {
+            <p>Selected Discount Reason: <strong>{{ selectedReasonLabel() }}</strong></p>
+          }
+        </div>
+        @if (liveDiscountWarning()) {
+          <p class="fee-warning" role="alert">{{ liveDiscountWarning() }}</p>
+        }
         <div class="head-actions">
-          <button type="button" (click)="saveFeeAdjustment()">Save adjustment</button>
-          @if (feeAdjustment) {
-            <button type="button" class="secondary" (click)="removeFeeAdjustment()">Remove adjustment</button>
+          <button type="button" (click)="saveFeeAdjustment()">Save discount</button>
+          @if (feeKind === 'PERIOD' ? feePeriodAdjustment : feeAdjustment) {
+            <button type="button" class="secondary" (click)="removeFeeAdjustment()">Remove this discount</button>
           }
         </div>
         @if (feeMessage) {

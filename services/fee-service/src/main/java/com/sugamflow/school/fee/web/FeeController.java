@@ -5,6 +5,7 @@ import com.sugamflow.school.common.api.PageResult;
 import com.sugamflow.school.fee.service.FeeClearanceService;
 import com.sugamflow.school.fee.service.FeeCollectionService;
 import com.sugamflow.school.fee.service.FeeDueReminderService;
+import com.sugamflow.school.fee.service.OutstandingFeeFigures;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -46,6 +47,12 @@ public class FeeController {
     return ApiResponse.ok(service.defaulters());
   }
 
+  /** Named Ask query. Same rows as the fee desk, without any other figure. */
+  @GetMapping("/ask/outstanding-fees")
+  public ApiResponse<List<Map<String, Object>>> outstandingFees() {
+    return ApiResponse.ok(OutstandingFeeFigures.fromDesk(service.defaulters()));
+  }
+
   @GetMapping("/exceptions")
   public ApiResponse<List<Map<String, Object>>> exceptions() {
     return ApiResponse.ok(service.exceptions());
@@ -55,6 +62,12 @@ public class FeeController {
   public ApiResponse<PageResult<Map<String, Object>>> list(
       @RequestParam(required = false) Integer page, @RequestParam(required = false) Integer size) {
     return ApiResponse.ok(service.list(page, size));
+  }
+
+  @GetMapping("/collections/bill-balance")
+  public ApiResponse<Map<String, Object>> billBalance(
+      @RequestParam("admissionNo") String admissionNo, @RequestParam("billKey") String billKey) {
+    return ApiResponse.ok(service.billBalance(admissionNo, billKey));
   }
 
   @GetMapping("/collections/{id}")
@@ -94,11 +107,26 @@ public class FeeController {
     return ApiResponse.ok(clearanceService.snapshot(admissionNo));
   }
 
+  /**
+   * Same snapshot when the admission number contains slashes. A path segment cannot carry those.
+   */
+  @GetMapping(value = "/students/fee-summary", params = "admissionNo")
+  public ApiResponse<Map<String, Object>> feeSummaryByQuery(
+      @RequestParam("admissionNo") String admissionNo) {
+    return ApiResponse.ok(clearanceService.snapshot(admissionNo));
+  }
+
   /** Alias for pending/open fee items by admission number. */
   @GetMapping("/students/{admissionNo}/pending-fees")
   public ApiResponse<Map<String, Object>> pendingFees(
       @PathVariable("admissionNo") String admissionNo) {
     return ApiResponse.ok(clearanceService.snapshot(admissionNo));
+  }
+
+  @GetMapping("/due-reminders/drafts")
+  public ApiResponse<List<Map<String, Object>>> dueReminderDrafts(
+      @RequestParam(value = "admissionNo", required = false) String admissionNo) {
+    return ApiResponse.ok(dueReminders.drafts(admissionNo));
   }
 
   @PostMapping("/due-reminders/run")

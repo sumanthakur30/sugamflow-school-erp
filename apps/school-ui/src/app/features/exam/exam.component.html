@@ -235,11 +235,13 @@
           } @else {
             <h2>Exam Marks</h2>
             <p>Enter marks for a whole class, or look up one student.</p>
+            <p><a routerLink="/teacher/report-cards">Publish report card</a></p>
           }
         </div>
         @if (featureEnabled && !loading && listTab !== 'sheets') {
           <div class="head-actions">
             <button type="button" (click)="openBulk()">+ Enter marks</button>
+            <button type="button" class="secondary" (click)="openGrid()">All subjects</button>
             <button type="button" class="secondary" (click)="openForm()">Individual student</button>
           </div>
         }
