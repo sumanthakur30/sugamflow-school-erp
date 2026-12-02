@@ -145,7 +145,7 @@ class PlanProjectionServiceTest {
     plan.setFeatureFlags(Map.of("FEATURE_FEE", true));
 
     when(planRepository.findById("starter")).thenReturn(Optional.empty());
-    when(planRepository.save(any(SubscriptionPlanEntity.class)))
+    when(planRepository.saveAndFlush(any(SubscriptionPlanEntity.class)))
         .thenAnswer(inv -> inv.getArgument(0));
     when(featureDefinitionRepository.findAll()).thenReturn(List.of());
 
