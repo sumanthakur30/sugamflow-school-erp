@@ -29,7 +29,7 @@ export class ModulesUnavailableComponent {
     }
     this.retrying = true;
     this.stillDown = false;
-    this.entitlements.load().subscribe((loaded) => {
+    this.entitlements.load(true).subscribe((loaded) => {
       this.retrying = false;
       if (loaded.featureFlags) {
         void this.router.navigateByUrl(roleHome(this.auth.getRole()));

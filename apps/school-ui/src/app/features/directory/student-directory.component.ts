@@ -1,8 +1,20 @@
-import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { Component, DestroyRef, OnDestroy, OnInit, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { Subscription, catchError, finalize, map, timeout } from 'rxjs';
+import {
+  EMPTY,
+  Subject,
+  Subscription,
+  catchError,
+  debounceTime,
+  distinctUntilChanged,
+  finalize,
+  map,
+  switchMap,
+  timeout,
+} from 'rxjs';
 import { ApiService, PageResult } from '../../core/api.service';
 import { TenantContextService } from '../../core/tenant-context.service';
 import { ModuleBootstrapService } from '../../core/module-bootstrap.service';
@@ -32,7 +44,11 @@ export class StudentDirectoryComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly tenantContext = inject(TenantContextService);
   private readonly modules = inject(ModuleBootstrapService);
+  private readonly destroyRef = inject(DestroyRef);
   private campusReadySub?: Subscription;
+  private readonly pageRequests$ = new Subject<number>();
+  private readonly typedQuery$ = new Subject<string>();
+  private lastSearchedQ = '';
 
   loading = true;
   searching = false;
@@ -106,6 +122,20 @@ export class StudentDirectoryComponent implements OnInit, OnDestroy {
       this.status = status.toUpperCase();
     }
     this.missingPhotoOnly = this.route.snapshot.queryParamMap.get('missingPhoto') === '1';
+    this.pageRequests$
+      .pipe(
+        switchMap((page) => this.runSearch(page)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe();
+    this.typedQuery$
+      .pipe(
+        map((value) => (value ?? '').trim()),
+        debounceTime(350),
+        distinctUntilChanged((_, current) => current === this.lastSearchedQ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(() => this.search(0));
     this.campusReadySub = this.tenantContext.whenCampusReady().subscribe(() => this.reload());
   }
 
@@ -243,11 +273,21 @@ export class StudentDirectoryComponent implements OnInit, OnDestroy {
     });
   }
 
+  /** Typing in the search box: debounced, skips repeats, then runs the normal search. */
+  onQueryTyped(value: string): void {
+    this.typedQuery$.next(value);
+  }
+
   search(page = 0): void {
+    this.pageRequests$.next(page);
+  }
+
+  private runSearch(page: number) {
     this.searching = true;
     this.error = '';
+    this.lastSearchedQ = this.q.trim();
     const size = this.missingPhotoOnly ? 200 : this.page.size || 50;
-    this.api
+    return this.api
       .getPage<any>('/api/student/directory/students', page, size, {
         ...this.filterParams(),
         sort: this.sortBy,
@@ -256,12 +296,7 @@ export class StudentDirectoryComponent implements OnInit, OnDestroy {
       .pipe(
         timeout(8000),
         catchError(() => this.searchViaStudentMaster(page)),
-        finalize(() => {
-          this.searching = false;
-        }),
-      )
-      .subscribe({
-        next: (p) => {
+        map((p) => {
           let items = sortRows(p.items || [], this.sortBy, this.sortDir, (row, key) => {
             if (key === 'fullName') return row.fullName || row.studentName;
             return row?.[key];
@@ -277,11 +312,16 @@ export class StudentDirectoryComponent implements OnInit, OnDestroy {
           };
           this.rebuildClassSectionOptions();
           this.selectedIds.clear();
-        },
-        error: (err) => {
+          return p;
+        }),
+        catchError((err) => {
           this.error = err?.error?.message ?? err?.message ?? 'Search failed';
-        },
-      });
+          return EMPTY;
+        }),
+        finalize(() => {
+          this.searching = false;
+        }),
+      );
   }
 
   /**

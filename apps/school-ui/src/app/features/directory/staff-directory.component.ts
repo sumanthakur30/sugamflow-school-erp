@@ -1,8 +1,28 @@
-import { Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  HostListener,
+  OnDestroy,
+  OnInit,
+  ViewChild,
+  inject,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Subscription } from 'rxjs';
+import {
+  EMPTY,
+  Subject,
+  Subscription,
+  catchError,
+  debounceTime,
+  distinctUntilChanged,
+  finalize,
+  map,
+  switchMap,
+} from 'rxjs';
 import { ApiService, PageResult } from '../../core/api.service';
 import { AuthSessionService } from '../../core/auth-session.service';
 import { TenantContextService } from '../../core/tenant-context.service';
@@ -36,7 +56,11 @@ export class StaffDirectoryComponent implements OnInit, OnDestroy {
   private readonly accountInvite = inject(AccountInviteService);
   private readonly tenantContext = inject(TenantContextService);
   private readonly modules = inject(ModuleBootstrapService);
+  private readonly destroyRef = inject(DestroyRef);
   private campusReadySub?: Subscription;
+  private readonly pageRequests$ = new Subject<number>();
+  private readonly typedQuery$ = new Subject<string>();
+  private lastSearchedQ = '';
 
   loading = true;
   searching = false;
@@ -240,6 +264,20 @@ export class StaffDirectoryComponent implements OnInit, OnDestroy {
       }
       this.loadRoleTemplates();
     }
+    this.pageRequests$
+      .pipe(
+        switchMap((page) => this.runSearch(page)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe();
+    this.typedQuery$
+      .pipe(
+        map((value) => (value ?? '').trim()),
+        debounceTime(350),
+        distinctUntilChanged((_, current) => current === this.lastSearchedQ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(() => this.search(0));
     this.campusReadySub = this.tenantContext.whenCampusReady().subscribe(() => this.reload());
     document.addEventListener('scroll', this.onAnyScroll, true);
   }
@@ -345,14 +383,24 @@ export class StaffDirectoryComponent implements OnInit, OnDestroy {
     );
   }
 
+  /** Typing in the search box: debounced, skips repeats, then runs the normal search. */
+  onQueryTyped(value: string): void {
+    this.typedQuery$.next(value);
+  }
+
   search(page = 0): void {
     this.closeRowMenu(false);
+    this.pageRequests$.next(page);
+  }
+
+  private runSearch(page: number) {
     this.searching = true;
     this.error = '';
-    this.api
+    this.lastSearchedQ = this.q.trim();
+    return this.api
       .getPage<any>('/api/staff/directory/staff', page, this.page.size || 50, this.filterParams())
-      .subscribe({
-        next: (p) => {
+      .pipe(
+        map((p) => {
           this.page = {
             ...p,
             items: sortRows(p.items || [], this.sortBy, this.sortDir, (row, key) => {
@@ -360,13 +408,16 @@ export class StaffDirectoryComponent implements OnInit, OnDestroy {
               return row?.[key];
             }),
           };
-          this.searching = false;
-        },
-        error: (err) => {
-          this.searching = false;
+          return p;
+        }),
+        catchError((err) => {
           this.error = err?.error?.message ?? 'Search failed';
-        },
-      });
+          return EMPTY;
+        }),
+        finalize(() => {
+          this.searching = false;
+        }),
+      );
   }
 
   onPageSize(size: number): void {
