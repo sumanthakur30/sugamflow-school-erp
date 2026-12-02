@@ -28,3 +28,9 @@ docs/hsn-2026-*
 .env.school.phase-a
 .env.school.production
 .env.production
+
+# Local artifacts
+/.tmp-*/
+/.tmp-*.tgz
+/.tmp-*.txt
+/tmp-*.sh
