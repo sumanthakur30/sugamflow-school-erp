@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { Observable, catchError, map, of, shareReplay, switchMap, timeout } from 'rxjs';
+import { Observable, catchError, map, of, shareReplay, switchMap, tap, timeout } from 'rxjs';
 import { ApiService } from './api.service';
 import { AuthSessionService } from './auth-session.service';
 import { HttpClient } from '@angular/common/http';
@@ -13,6 +13,8 @@ export interface ProvisionResult {
   themeStatus?: string;
   planId?: string;
 }
+
+const DONE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 interface PublicShop {
   shopId?: string;
@@ -42,6 +44,9 @@ export class ProvisionService {
     if (this.lastOrg === org && this.inFlight) {
       return this.inFlight;
     }
+    if (this.isMarkedDone(org)) {
+      return of({ organizationId: org, provisioned: true, alreadyProvisioned: true });
+    }
 
     this.lastOrg = org;
     this.inFlight = this.resolveSchoolName(org).pipe(
@@ -52,10 +57,40 @@ export class ProvisionService {
         ),
       ),
       timeout(8000),
-      catchError(() => of(null)),
+      tap((result) => {
+        if (result && (result.provisioned || result.alreadyProvisioned)) {
+          this.markDone(org);
+        }
+      }),
+      catchError(() => {
+        this.lastOrg = null;
+        this.inFlight = null;
+        return of(null);
+      }),
       shareReplay(1),
     );
     return this.inFlight;
+  }
+
+  private doneKey(org: string): string {
+    return `school-provisioned:${org}`;
+  }
+
+  private isMarkedDone(org: string): boolean {
+    try {
+      const at = Number(localStorage.getItem(this.doneKey(org)));
+      return Number.isFinite(at) && at > 0 && Date.now() - at < DONE_TTL_MS;
+    } catch {
+      return false;
+    }
+  }
+
+  private markDone(org: string): void {
+    try {
+      localStorage.setItem(this.doneKey(org), String(Date.now()));
+    } catch {
+      /* storage unavailable: fall back to in-memory once-per-load */
+    }
   }
 
   private resolveSchoolName(org: string): Observable<string | null> {
