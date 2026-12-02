@@ -484,7 +484,8 @@ public class AttendanceAlertService {
       if (email == null && hasEmail) {
         email = str(guardian.get("email"));
       }
-      String relation = str(guardian.get("relation")).toLowerCase(Locale.ROOT);
+      String relationRaw = str(guardian.get("relation"));
+      String relation = relationRaw == null ? "" : relationRaw.toLowerCase(Locale.ROOT);
       if (father == null && hasMobile && relation.contains("father")) {
         father = guardian;
       }
