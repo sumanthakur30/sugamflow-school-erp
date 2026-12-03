@@ -25,6 +25,25 @@ public interface FeeCollectionRepository extends JpaRepository<FeeCollectionEnti
 
   Optional<FeeCollectionEntity> findByIdAndOrganizationId(UUID id, String organizationId);
 
+  /** Non-approved collections for one admission number, optionally limited to a branch + session. */
+  @Query(
+      value =
+          """
+          SELECT * FROM fee_collection f
+          WHERE f.organization_id = :org
+            AND lower(btrim(coalesce(f.answers->>'admissionNo', ''))) = lower(:admissionNo)
+            AND upper(f.status) <> 'APPROVED'
+            AND (:scoped = false OR (f.branch_id = :branch AND f.academic_session_id = :session))
+          ORDER BY f.updated_at DESC
+          """,
+      nativeQuery = true)
+  List<FeeCollectionEntity> findOpenByAdmissionNo(
+      @Param("org") String organizationId,
+      @Param("admissionNo") String admissionNo,
+      @Param("scoped") boolean scoped,
+      @Param("branch") String branchId,
+      @Param("session") String academicSessionId);
+
   @Query(
       value =
           """

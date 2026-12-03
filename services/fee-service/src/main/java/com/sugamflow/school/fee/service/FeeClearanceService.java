@@ -39,7 +39,7 @@ public class FeeClearanceService {
     if (access.restricted() && !access.allowsAdmissionNo(ref)) {
       throw new FeeException("FORBIDDEN", "Admission number is outside your access scope");
     }
-    List<FeeCollectionEntity> records = scopedRecords(scope);
+    List<FeeCollectionEntity> records = openRecords(scope, ref);
     BigDecimal pendingAmount = BigDecimal.ZERO;
     int pendingDays = 0;
     int openCount = 0;
@@ -74,13 +74,18 @@ public class FeeClearanceService {
     return out;
   }
 
-  private List<FeeCollectionEntity> scopedRecords(TenantScope scope) {
-    if (scope.branchId() != null && !scope.branchId().isBlank()
-        && scope.academicSessionId() != null && !scope.academicSessionId().isBlank()) {
-      return repository.findByOrganizationIdAndBranchIdAndAcademicSessionIdOrderByUpdatedAtDesc(
-          scope.organizationId(), scope.branchId(), scope.academicSessionId());
-    }
-    return repository.findByOrganizationIdOrderByUpdatedAtDesc(scope.organizationId());
+  private List<FeeCollectionEntity> openRecords(TenantScope scope, String admissionNo) {
+    boolean scoped =
+        scope.branchId() != null
+            && !scope.branchId().isBlank()
+            && scope.academicSessionId() != null
+            && !scope.academicSessionId().isBlank();
+    return repository.findOpenByAdmissionNo(
+        scope.organizationId(),
+        admissionNo,
+        scoped,
+        scoped ? scope.branchId() : "",
+        scoped ? scope.academicSessionId() : "");
   }
 
   private static String stringOr(Object value, String fallback) {
