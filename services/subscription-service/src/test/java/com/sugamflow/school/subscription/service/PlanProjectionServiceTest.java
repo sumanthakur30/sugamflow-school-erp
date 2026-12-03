@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -162,19 +164,13 @@ class PlanProjectionServiceTest {
                     Map.of("maxBranches", 3),
                     Map.of("FEATURE_FEE", true))));
 
-    PlanLimitEntity conflicting = new PlanLimitEntity();
-    conflicting.setPlanId("starter");
-    conflicting.setLimitCode("maxBranches");
-    conflicting.setLimitValue(99L);
-    when(planLimitRepository.findByPlanIdOrderByLimitCodeAsc("starter"))
-        .thenReturn(List.of(conflicting));
-
     Map<String, Object> entitlements = subscriptionService.entitlements("ORG-1");
     assertEquals("starter", entitlements.get("planId"));
     @SuppressWarnings("unchecked")
     Map<String, Long> limits = (Map<String, Long>) entitlements.get("limits");
     assertEquals(3L, limits.get("maxBranches"));
-    // In json read mode the plan JSON wins even when the projection holds a different value.
+    // Projection tables are never consulted for entitlements.
+    verify(planFeatureRepository, never()).findByPlanIdOrderByFeatureCodeAsc(eq("starter"));
   }
 
   private static SubscriptionPlanEntity entity(

@@ -4,16 +4,8 @@ import com.sugamflow.school.subscription.model.SubscriptionPlan;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.stereotype.Component;
 
-/** Default when Redis cache is disabled - always loads from supplier. */
-@Component
-@ConditionalOnProperty(
-    prefix = "subscription.cache",
-    name = "enabled",
-    havingValue = "false",
-    matchIfMissing = true)
+/** Fallback when both Redis and local Caffeine caching are disabled — always loads from supplier. */
 public class NoOpSubscriptionCacheSupport implements SubscriptionCacheSupport {
 
   @Override
