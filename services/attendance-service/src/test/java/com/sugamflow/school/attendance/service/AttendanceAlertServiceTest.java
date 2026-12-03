@@ -315,6 +315,70 @@ class AttendanceAlertServiceTest {
   }
 
   @Test
+  void notifiesGuardianWhoHasNoRelationLabel() {
+    Map<String, Object> summary =
+        submitAbsentWithGuardians(
+            List.of(
+                Map.of(
+                    "fullName", "Unlabelled Parent",
+                    "mobile", "9800000001",
+                    "email", "parent@x.com",
+                    "relation", "  ",
+                    "isPrimary", true)));
+
+    assertEquals(1, summary.get("notified"));
+    verify(delivery)
+        .queue(eq("demo-school"), eq("SMS"), eq("9800000001"), eq("Absence alert"), eq("Asha absent"), anyString());
+    verify(delivery)
+        .queue(eq("demo-school"), eq("EMAIL"), eq("parent@x.com"), eq("Absence alert"), eq("Asha absent"), anyString());
+  }
+
+  @Test
+  void stillPrefersMotherWhenAnotherGuardianHasNoRelation() {
+    Map<String, Object> summary =
+        submitAbsentWithGuardians(
+            List.of(
+                Map.of(
+                    "fullName", "Unlabelled Parent",
+                    "mobile", "9800000001",
+                    "email", "parent@x.com"),
+                Map.of(
+                    "fullName", "Mrs Mother",
+                    "mobile", "9800000002",
+                    "relation", "Mother")));
+
+    assertEquals(1, summary.get("notified"));
+    verify(delivery)
+        .queue(eq("demo-school"), eq("SMS"), eq("9800000002"), eq("Absence alert"), eq("Asha absent"), anyString());
+    verify(delivery)
+        .queue(eq("demo-school"), eq("EMAIL"), eq("parent@x.com"), eq("Absence alert"), eq("Asha absent"), anyString());
+    verify(delivery, never())
+        .queue(eq("demo-school"), eq("SMS"), eq("9800000001"), anyString(), anyString(), anyString());
+  }
+
+  private Map<String, Object> submitAbsentWithGuardians(List<Map<String, Object>> guardians) {
+    UUID sessionId = UUID.randomUUID();
+    UUID studentId = UUID.randomUUID();
+    AttendanceSessionEntity session = session(sessionId);
+    AttendanceMarkEntity absent = mark(sessionId, "ABSENT", studentId);
+
+    when(engines.getModuleSettings(any(), eq("attendance"))).thenReturn(Map.of());
+    when(marks.findBySessionIdOrderByStudentNameAsc(sessionId)).thenReturn(List.of(absent));
+    when(studentRecords.getStudent(any(), eq(studentId.toString())))
+        .thenReturn(Map.of("guardians", guardians));
+    when(engines.resolveNotification(any(), eq("ATTENDANCE"), eq("ATTENDANCE_ABSENT"), any()))
+        .thenReturn(Map.of("resolved", true, "subject", "Absence alert", "body", "Asha absent"));
+    when(outbox.findByMarkIdAndMarkStatus(absent.getId(), "ABSENT")).thenReturn(List.of());
+    when(outbox.findByMarkIdAndMarkStatusAndChannelAndRecipient(any(), anyString(), anyString(), anyString()))
+        .thenReturn(Optional.empty());
+    when(outbox.save(any())).thenAnswer(inv -> inv.getArgument(0));
+    when(delivery.queue(eq("demo-school"), anyString(), anyString(), anyString(), anyString(), anyString()))
+        .thenReturn(Map.of("status", "SENT", "id", "n-5"));
+    when(marks.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+    return service.onSessionSubmitted(scope, session, "Grade 8-A");
+  }
+  @Test
   void retryPendingRedispatchesRetryableRows() {
     AttendanceMarkEntity absent = mark(UUID.randomUUID(), "ABSENT", UUID.randomUUID());
     AttendanceAlertOutboxEntity failed =
