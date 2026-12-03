@@ -119,6 +119,7 @@ class AttendanceAlertServiceTest {
     when(marks.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
     Map<String, Object> summary = service.onSessionSubmitted(scope, session, "Grade 8-A");
+
     assertEquals(1, summary.get("notified"));
     // SMS + EMAIL both queued for the one absent student, each with a row-scoped idempotency key.
     verify(delivery)
