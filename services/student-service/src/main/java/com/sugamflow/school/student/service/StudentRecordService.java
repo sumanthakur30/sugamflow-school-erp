@@ -1942,7 +1942,7 @@ public class StudentRecordService {
    * The import sheet keeps one class value such as {@code Grade 2-A}. The student form also
    * requires Grade and Section as their own fields.
    */
-  private void fillSplitClassFields(Map<String, Object> answers) {
+  static void fillSplitClassFields(Map<String, Object> answers) {
     String applied = stringOr(answers.get("classApplied"), stringOr(answers.get("classSection"), null));
     String[] parts = classParts(applied);
     if (stringOr(answers.get("classGrade"), null) == null) {
