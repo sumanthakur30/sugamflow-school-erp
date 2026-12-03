@@ -205,6 +205,7 @@
       <sf-list-toolbar
         searchPlaceholder="Name, employee ID, mobile, email…"
         [(q)]="q"
+        (qChange)="onQueryTyped($event)"
         [(sortBy)]="sortBy"
         [(sortDir)]="sortDir"
         [pageSize]="page.size"
