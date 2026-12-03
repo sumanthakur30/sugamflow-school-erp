@@ -1092,6 +1092,7 @@ public class StudentRecordService {
       answers.put("admissionNo", admissionNo);
     }
     StudentGuardianSync.syncFromFlat(answers);
+    fillSplitClassFields(answers);
     validateMandatory(form, answers);
     validateFormats(answers);
     assertUniqueAdmissionNo(scope.organizationId(), admissionNo, null);
@@ -1133,6 +1134,7 @@ public class StudentRecordService {
       Map<String, Object> incoming,
       Map<String, Object> source) {
     Map<String, Object> answers = new LinkedHashMap<>(entity.getAnswers() == null ? Map.of() : entity.getAnswers());
+    fillSplitClassFields(incoming);
     for (Map.Entry<String, Object> entry : incoming.entrySet()) {
       if ("guardians".equals(entry.getKey()) || entry.getValue() == null) {
         continue;
