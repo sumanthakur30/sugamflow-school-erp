@@ -50,6 +50,60 @@ public interface StudentRecordRepository extends JpaRepository<StudentRecordEnti
   Optional<StudentRecordEntity> findActiveByPen(
       @Param("org") String organizationId, @Param("pen") String pen);
 
+  /** Active student other than {@code selfId} whose Aadhaar digits equal {@code aadhaar} (case-insensitive). */
+  @Query(
+      value =
+          """
+          SELECT EXISTS (
+            SELECT 1 FROM student_record s
+            WHERE s.organization_id = :org
+              AND s.deleted_at IS NULL
+              AND s.id <> :selfId
+              AND regexp_replace(
+                    coalesce(nullif(btrim(s.answers->>'aadhaar'), ''), nullif(btrim(s.answers->>'aadhaarNumber'), ''), ''),
+                    '\\D', '', 'g') = lower(:aadhaar)
+          )
+          """,
+      nativeQuery = true)
+  boolean existsOtherActiveWithAadhaar(
+      @Param("org") String organizationId,
+      @Param("aadhaar") String aadhaar,
+      @Param("selfId") UUID selfId);
+
+  @Query(
+      value =
+          """
+          SELECT EXISTS (
+            SELECT 1 FROM student_record s
+            WHERE s.organization_id = :org
+              AND s.deleted_at IS NULL
+              AND s.id <> :selfId
+              AND lower(btrim(coalesce(s.answers->>'penNumber', ''))) = lower(:pen)
+          )
+          """,
+      nativeQuery = true)
+  boolean existsOtherActiveWithPen(
+      @Param("org") String organizationId, @Param("pen") String pen, @Param("selfId") UUID selfId);
+
+  @Query(
+      value =
+          """
+          SELECT EXISTS (
+            SELECT 1 FROM student_record s
+            WHERE s.organization_id = :org
+              AND s.deleted_at IS NULL
+              AND s.id <> :selfId
+              AND lower(coalesce(nullif(btrim(s.answers->>'classApplied'), ''), nullif(btrim(s.answers->>'classSection'), ''), '')) = lower(:cls)
+              AND lower(coalesce(nullif(btrim(s.answers->>'rollNo'), ''), nullif(btrim(s.answers->>'rollNumber'), ''), '')) = lower(:roll)
+          )
+          """,
+      nativeQuery = true)
+  boolean existsOtherActiveWithRollInClass(
+      @Param("org") String organizationId,
+      @Param("roll") String roll,
+      @Param("cls") String cls,
+      @Param("selfId") UUID selfId);
+
   long countByOrganizationIdAndDeletedAtIsNull(String organizationId);
 
   @Query(
@@ -85,31 +139,7 @@ public interface StudentRecordRepository extends JpaRepository<StudentRecordEnti
             AND (:statusBlank = true OR s.status = :status)
             AND (
               :qBlank = true OR
-              lower(cast(s.id as text)) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.admission_no, '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'fullName', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'studentName', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'mobile', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'email', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'rollNo', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'fatherName', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'motherName', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'guardianName', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'parentName', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'classSection', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'classApplied', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'house', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'aadhaar', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'aadhaarNumber', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'penNumber', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'apaarId', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'samagraId', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'schoolStudentId', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'rfid', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'cardNo', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'barcode', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'qrCode', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers::text, '')) LIKE lower(concat('%', cast(:q as text), '%'))
+              s.search_text LIKE concat('%', lower(cast(:q as text)), '%')
             )
             AND (
               :classBlank = true OR
@@ -150,31 +180,7 @@ public interface StudentRecordRepository extends JpaRepository<StudentRecordEnti
             AND (:statusBlank = true OR s.status = :status)
             AND (
               :qBlank = true OR
-              lower(cast(s.id as text)) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.admission_no, '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'fullName', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'studentName', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'mobile', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'email', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'rollNo', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'fatherName', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'motherName', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'guardianName', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'parentName', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'classSection', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'classApplied', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'house', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'aadhaar', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'aadhaarNumber', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'penNumber', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'apaarId', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'samagraId', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'schoolStudentId', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'rfid', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'cardNo', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'barcode', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers->>'qrCode', '')) LIKE lower(concat('%', cast(:q as text), '%')) OR
-              lower(coalesce(s.answers::text, '')) LIKE lower(concat('%', cast(:q as text), '%'))
+              s.search_text LIKE concat('%', lower(cast(:q as text)), '%')
             )
             AND (
               :classBlank = true OR

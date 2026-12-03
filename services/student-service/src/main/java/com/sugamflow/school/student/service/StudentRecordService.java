@@ -2009,17 +2009,8 @@ public class StudentRecordService {
     if (aadhaar == null || aadhaar.isBlank()) {
       return;
     }
-    for (StudentRecordEntity e :
-        repository.findByOrganizationIdAndDeletedAtIsNullOrderByUpdatedAtDesc(org)) {
-      if (selfId != null && e.getId().equals(selfId)) {
-        continue;
-      }
-      String other =
-          stringOr(e.getAnswers().get("aadhaar"), stringOr(e.getAnswers().get("aadhaarNumber"), ""));
-      other = other == null ? "" : other.replaceAll("\\D", "");
-      if (aadhaar.equalsIgnoreCase(other)) {
-        throw new StudentException("VALIDATION", "Aadhaar already exists on another student");
-      }
+    if (repository.existsOtherActiveWithAadhaar(org, aadhaar, selfId != null ? selfId : new UUID(0L, 0L))) {
+      throw new StudentException("VALIDATION", "Aadhaar already exists on another student");
     }
   }
 
@@ -2028,15 +2019,8 @@ public class StudentRecordService {
     if (pen == null || pen.isBlank()) {
       return;
     }
-    for (StudentRecordEntity e :
-        repository.findByOrganizationIdAndDeletedAtIsNullOrderByUpdatedAtDesc(org)) {
-      if (selfId != null && e.getId().equals(selfId)) {
-        continue;
-      }
-      String other = stringOr(e.getAnswers().get("penNumber"), "");
-      if (pen.equalsIgnoreCase(other)) {
-        throw new StudentException("VALIDATION", "PEN number already exists on another student");
-      }
+    if (repository.existsOtherActiveWithPen(org, pen, selfId != null ? selfId : new UUID(0L, 0L))) {
+      throw new StudentException("VALIDATION", "PEN number already exists on another student");
     }
   }
 
@@ -2047,21 +2031,9 @@ public class StudentRecordService {
     if (roll == null || cls == null) {
       return;
     }
-    for (StudentRecordEntity e :
-        repository.findByOrganizationIdAndDeletedAtIsNullOrderByUpdatedAtDesc(org)) {
-      if (selfId != null && e.getId().equals(selfId)) {
-        continue;
-      }
-      String otherRoll =
-          stringOr(e.getAnswers().get("rollNo"), stringOr(e.getAnswers().get("rollNumber"), ""));
-      String otherCls =
-          stringOr(
-              e.getAnswers().get("classApplied"),
-              stringOr(e.getAnswers().get("classSection"), ""));
-      if (roll.equalsIgnoreCase(otherRoll) && cls.equalsIgnoreCase(otherCls)) {
-        throw new StudentException(
-            "VALIDATION", "Roll number already exists in class " + cls + ": " + roll);
-      }
+    if (repository.existsOtherActiveWithRollInClass(org, roll, cls, selfId != null ? selfId : new UUID(0L, 0L))) {
+      throw new StudentException(
+          "VALIDATION", "Roll number already exists in class " + cls + ": " + roll);
     }
   }
 
