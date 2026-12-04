@@ -2,12 +2,13 @@ import { Component, OnInit, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { AuthSessionService } from './core/auth-session.service';
 import { ThemeService } from './core/theme.service';
+import { SfDialogHostComponent } from './shared/ui/dialog-host.component';
 
 @Component({
   selector: 'sf-root',
   standalone: true,
-  imports: [RouterOutlet],
-  template: `<router-outlet />`,
+  imports: [RouterOutlet, SfDialogHostComponent],
+  template: `<router-outlet /><sf-dialog-host />`,
 })
 export class AppComponent implements OnInit {
   private readonly auth = inject(AuthSessionService);

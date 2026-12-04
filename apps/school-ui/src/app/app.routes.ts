@@ -4,6 +4,7 @@ import { authGuard } from './core/auth.guard';
 import { featureGuard } from './core/feature.guard';
 import { UnknownRouteComponent } from './core/unknown-route.component';
 import { unknownRouteGuard } from './core/unknown-route.guard';
+import { LEGACY_REDIRECTS } from './core/legacy-redirects';
 import { LoginComponent } from './features/login/login.component';
 
 function portalPage(path: string, title: string, mode: string, feature?: string) {
@@ -815,6 +816,7 @@ export const routes: Routes = [
       },
     ],
   },
+  ...LEGACY_REDIRECTS,
   {
     path: '**',
     canActivate: [unknownRouteGuard],

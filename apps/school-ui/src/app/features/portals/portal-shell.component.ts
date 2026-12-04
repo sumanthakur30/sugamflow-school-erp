@@ -60,7 +60,7 @@ export class PortalShellComponent implements OnInit {
         }
         this.title = boot.title || this.portalKey;
         this.subtitle = boot.subtitle || '';
-        this.nav = this.dailyNav(boot.nav || []);
+        this.nav = this.routedNav(boot.nav || []);
         // Do not override JWT role — gateway ignores client X-Auth-Role for school APIs.
         // Keep UI destination only; relationship scoping uses the signed-in account role.
         this.portalCtx.set(this.portalKey, boot);
@@ -102,32 +102,18 @@ export class PortalShellComponent implements OnInit {
     return !['PARENT', 'GUARDIAN', 'STUDENT'].includes(role);
   }
 
-  private dailyNav(
+  /** Bootstrap links that this app actually routes; anything else would bounce to the role home. */
+  private routedNav(
     nav: Array<{ id: string; label: string; route: string }>,
   ): Array<{ id: string; label: string; route: string }> {
-    const parent = new Set(['home', 'attendance', 'fees', 'exams', 'report-cards', 'notices', 'homework']);
-    const student = new Set([
-      'home',
-      'attendance',
-      'exams',
-      'report-cards',
-      'notices',
-      'timetable',
-      'homework',
-    ]);
-    const teacher = new Set([
-      'home',
-      'students',
-      'attendance',
-      'gradebook',
-      'report-cards',
-      'notices',
-      'timetable',
-      'homework',
-    ]);
-    const keep =
-      this.portalKey === 'teacher' ? teacher : this.portalKey === 'student' ? student : parent;
-    return nav.filter((item) => keep.has(item.id));
+    const base = `/${this.portalKey}`;
+    const children = new Set((this.route.routeConfig?.children ?? []).map((child) => child.path ?? ''));
+    return nav.filter((item) => {
+      const route = String(item.route || '').split('?')[0].replace(/\/+$/, '');
+      if (route === base) return true;
+      if (!route.startsWith(base + '/')) return false;
+      return children.has(route.slice(base.length + 1).split('/')[0]);
+    });
   }
 
   logout(event?: Event): void {
