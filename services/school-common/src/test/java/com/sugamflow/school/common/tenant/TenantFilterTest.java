@@ -116,6 +116,68 @@ class TenantFilterTest {
   }
 
   @Test
+  void bindsGatewayPermissionsHeaderIntoScope() throws Exception {
+    MockHttpServletRequest request = new MockHttpServletRequest("PUT", "/api/config/menus");
+    request.addHeader(TenantHeaders.GATEWAY_VERIFIED, "true");
+    request.addHeader(TenantFilter.TENANT_HEADER, "NAT-01");
+    request.addHeader("X-Auth-Role", "ACCOUNTANT");
+    request.addHeader(TenantFilter.PERMISSIONS_HEADER, "collect_fee,MANAGE_INSTITUTION_SETTINGS");
+    MockHttpServletResponse response = new MockHttpServletResponse();
+
+    AtomicReference<TenantScope> seen = new AtomicReference<>();
+    MockFilterChain chain =
+        new MockFilterChain(
+            new jakarta.servlet.http.HttpServlet() {
+              @Override
+              protected void service(
+                  jakarta.servlet.http.HttpServletRequest req,
+                  jakarta.servlet.http.HttpServletResponse res) {
+                seen.set(TenantContext.get().orElse(null));
+              }
+            });
+
+    filter.doFilter(request, response, chain);
+
+    assertEquals(
+        java.util.Set.of("COLLECT_FEE", "MANAGE_INSTITUTION_SETTINGS"), seen.get().permissions());
+    assertTrue(seen.get().hasPermission("manage_institution_settings"));
+  }
+
+  @Test
+  void missingPermissionsHeaderBindsEmptySet() throws Exception {
+    MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/config/menus");
+    request.addHeader(TenantHeaders.GATEWAY_VERIFIED, "true");
+    request.addHeader(TenantFilter.TENANT_HEADER, "NAT-01");
+    AtomicReference<TenantScope> seen = new AtomicReference<>();
+    filter.doFilter(
+        request,
+        new MockHttpServletResponse(),
+        new MockFilterChain(
+            new jakarta.servlet.http.HttpServlet() {
+              @Override
+              protected void service(
+                  jakarta.servlet.http.HttpServletRequest req,
+                  jakarta.servlet.http.HttpServletResponse res) {
+                seen.set(TenantContext.get().orElse(null));
+              }
+            }));
+    assertTrue(seen.get().permissions().isEmpty());
+  }
+
+  @Test
+  void internalHopsPropagatePermissions() {
+    org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+    TenantHeaders.apply(
+        headers,
+        new TenantScope("NAT-01", "main", "2025-26", "u1", "ACCOUNTANT", java.util.Set.of("COLLECT_FEE")));
+    assertEquals("COLLECT_FEE", headers.getFirst(TenantFilter.PERMISSIONS_HEADER));
+
+    org.springframework.http.HttpHeaders legacy = new org.springframework.http.HttpHeaders();
+    TenantHeaders.apply(legacy, new TenantScope("NAT-01", "main", "2025-26", "u1", "ACCOUNTANT"));
+    assertNull(legacy.getFirst(TenantFilter.PERMISSIONS_HEADER));
+  }
+
+  @Test
   void actuatorPathsSkipGatewayCheck() {
     MockHttpServletRequest request = new MockHttpServletRequest("GET", "/actuator/health");
     request.setRequestURI("/actuator/health");
