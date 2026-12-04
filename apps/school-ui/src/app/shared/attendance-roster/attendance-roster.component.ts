@@ -2,6 +2,7 @@ import { Component, Input, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
+import { PhotoSrcDirective } from '../photo-src.directive';
 import {
   ATTENDANCE_MARKS,
   AttendanceBulkResponse,
@@ -20,7 +21,7 @@ import {
 @Component({
   selector: 'sf-attendance-roster',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, PhotoSrcDirective],
   templateUrl: './attendance-roster.component.html',
   styleUrls: ['../admin-page.scss', './attendance-roster.component.scss'],
 })

@@ -249,7 +249,7 @@
                     <div class="student-identity">
                       <span class="student-avatar" aria-hidden="true">
                         @if (student.photoUrl) {
-                          <img [src]="student.photoUrl" alt="" />
+                          <img [sfPhotoSrc]="student.photoUrl" alt="" />
                         } @else {
                           {{ initials(student.studentName || student.admissionNo) }}
                         }

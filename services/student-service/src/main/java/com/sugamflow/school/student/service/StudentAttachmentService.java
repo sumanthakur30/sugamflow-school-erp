@@ -12,10 +12,15 @@ import com.sugamflow.school.student.persistence.repo.StudentRecordRepository;
 import com.sugamflow.school.student.web.StudentException;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -52,17 +57,22 @@ public class StudentAttachmentService {
           "PASSPORT_PHOTO",
           "OTHER");
 
+  static final int MAX_SIGNED_URLS_PER_REQUEST = 500;
+
   private final StudentAttachmentRepository attachments;
   private final StudentRecordRepository students;
   private final ConfigEngineClient engines;
+  private final AttachmentUrlSigner urlSigner;
 
   public StudentAttachmentService(
       StudentAttachmentRepository attachments,
       StudentRecordRepository students,
-      ConfigEngineClient engines) {
+      ConfigEngineClient engines,
+      AttachmentUrlSigner urlSigner) {
     this.attachments = attachments;
     this.students = students;
     this.engines = engines;
+    this.urlSigner = urlSigner;
   }
 
   @Transactional(readOnly = true)
@@ -218,13 +228,88 @@ public class StudentAttachmentService {
             .orElseThrow(() -> new StudentException("NOT_FOUND", "Attachment not found"));
     StudentRecordEntity student = requireStudent(entity.getStudentId(), scope.organizationId());
     requireBranch(scope, student);
+    return decodeContent(entity);
+  }
+
+  /**
+   * Signed {@code <img src>} URLs for photo attachments the caller may already read. Ids that are
+   * unknown, not photos, or outside the caller's campus are omitted rather than failing the batch.
+   */
+  @Transactional(readOnly = true)
+  public Map<String, Object> signedPhotoUrls(Collection<?> rawIds) {
+    TenantScope scope = TenantContext.require();
+    Set<UUID> ids = new LinkedHashSet<>();
+    if (rawIds != null) {
+      for (Object raw : rawIds) {
+        if (ids.size() >= MAX_SIGNED_URLS_PER_REQUEST) {
+          break;
+        }
+        UUID id = parseUuid(raw);
+        if (id != null) {
+          ids.add(id);
+        }
+      }
+    }
+    Map<String, String> urls = new LinkedHashMap<>();
+    long expiresAt = 0;
+    if (!ids.isEmpty()) {
+      List<StudentAttachmentEntity> rows =
+          attachments.findAllById(ids).stream()
+              .filter(a -> scope.organizationId().equals(a.getOrganizationId()))
+              .filter(a -> PHOTO_TYPES.contains(a.getAttachmentType()))
+              .toList();
+      Set<UUID> studentIds = new HashSet<>();
+      rows.forEach(a -> studentIds.add(a.getStudentId()));
+      Map<UUID, StudentRecordEntity> byId = new HashMap<>();
+      students.findAllById(studentIds).stream()
+          .filter(s -> scope.organizationId().equals(s.getOrganizationId()))
+          .forEach(s -> byId.put(s.getId(), s));
+      for (StudentAttachmentEntity a : rows) {
+        StudentRecordEntity student = byId.get(a.getStudentId());
+        if (student == null || !branchAllows(scope, student)) {
+          continue;
+        }
+        AttachmentUrlSigner.SignedUrl signed = urlSigner.sign(a.getId(), scope.organizationId());
+        urls.put(a.getId().toString(), signed.url());
+        expiresAt = signed.expiresAtEpochSeconds();
+      }
+    }
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("urls", urls);
+    out.put("expiresAt", expiresAt);
+    return out;
+  }
+
+  /** Photo served from a signed URL (no JWT / tenant context). Empty when the link is invalid. */
+  @Transactional(readOnly = true)
+  public Optional<SignedContent> signedPhotoContent(
+      UUID attachmentId, String organizationId, long exp, String sig) {
+    if (!urlSigner.verify(attachmentId, organizationId, exp, sig)) {
+      return Optional.empty();
+    }
+    Optional<StudentAttachmentEntity> found =
+        attachments
+            .findByIdAndOrganizationId(attachmentId, organizationId.trim())
+            .filter(a -> PHOTO_TYPES.contains(a.getAttachmentType()));
+    if (found.isEmpty()) {
+      return Optional.empty();
+    }
+    StudentAttachmentEntity entity = found.get();
+    return Optional.of(
+        new SignedContent(entity, decodeContent(entity), urlSigner.remainingSeconds(exp)));
+  }
+
+  public record SignedContent(
+      StudentAttachmentEntity meta, byte[] bytes, long cacheSeconds) {}
+
+  private byte[] decodeContent(StudentAttachmentEntity entity) {
     String stored = entity.getContentBase64();
     if (stored == null || stored.isBlank()) {
       log.warn(
           "Attachment content missing attachmentId={} studentId={} tenantId={} type={}",
-          attachmentId,
+          entity.getId(),
           entity.getStudentId(),
-          scope.organizationId(),
+          entity.getOrganizationId(),
           entity.getAttachmentType());
       throw new StudentException("NOT_FOUND", "Attachment content is missing");
     }
@@ -233,9 +318,9 @@ public class StudentAttachmentService {
       if (bytes.length == 0) {
         log.warn(
             "Attachment content empty attachmentId={} studentId={} tenantId={} type={}",
-            attachmentId,
+            entity.getId(),
             entity.getStudentId(),
-            scope.organizationId(),
+            entity.getOrganizationId(),
             entity.getAttachmentType());
         throw new StudentException("NOT_FOUND", "Attachment content is missing");
       }
@@ -243,11 +328,40 @@ public class StudentAttachmentService {
     } catch (IllegalArgumentException ex) {
       log.warn(
           "Attachment content corrupt attachmentId={} studentId={} tenantId={} type={}",
-          attachmentId,
+          entity.getId(),
           entity.getStudentId(),
-          scope.organizationId(),
+          entity.getOrganizationId(),
           entity.getAttachmentType());
       throw new StudentException("VALIDATION", "Corrupt attachment content");
+    }
+  }
+
+  private static boolean branchAllows(TenantScope scope, StudentRecordEntity student) {
+    try {
+      BranchAccess.requireEntityBranch(scope, student.getBranchId());
+      return true;
+    } catch (SecurityException ex) {
+      return false;
+    }
+  }
+
+  private static UUID parseUuid(Object raw) {
+    if (raw == null) {
+      return null;
+    }
+    String value = String.valueOf(raw).trim();
+    int marker = value.indexOf("/attachments/");
+    if (marker >= 0) {
+      value = value.substring(marker + "/attachments/".length());
+      int slash = value.indexOf('/');
+      if (slash >= 0) {
+        value = value.substring(0, slash);
+      }
+    }
+    try {
+      return UUID.fromString(value);
+    } catch (IllegalArgumentException ex) {
+      return null;
     }
   }
 
@@ -271,7 +385,11 @@ public class StudentAttachmentService {
     out.put("createdBy", e.getCreatedBy());
     out.put("createdAt", e.getCreatedAt() != null ? e.getCreatedAt().toString() : null);
     out.put("contentUrl", "/api/student/attachments/" + e.getId() + "/content");
-    out.put("photo", PHOTO_TYPES.contains(e.getAttachmentType()));
+    boolean photo = PHOTO_TYPES.contains(e.getAttachmentType());
+    out.put("photo", photo);
+    if (photo && e.getOrganizationId() != null) {
+      out.put("signedContentUrl", urlSigner.sign(e.getId(), e.getOrganizationId()).url());
+    }
     return out;
   }
 

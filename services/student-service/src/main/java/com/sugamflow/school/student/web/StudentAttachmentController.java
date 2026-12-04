@@ -44,6 +44,14 @@ public class StudentAttachmentController {
     return ApiResponse.ok(Map.of("deleted", true, "id", attachmentId.toString()));
   }
 
+  /** Body: {@code {"ids": [attachmentId | contentUrl, ...]}} → {@code {urls: {id: signedUrl}, expiresAt}}. */
+  @PostMapping("/attachments/signed-urls")
+  public ApiResponse<Map<String, Object>> signedUrls(@RequestBody Map<String, Object> body) {
+    Object ids = body == null ? null : body.get("ids");
+    return ApiResponse.ok(
+        service.signedPhotoUrls(ids instanceof List<?> list ? list : List.of()));
+  }
+
   @GetMapping("/attachments/{attachmentId}/content")
   public ResponseEntity<byte[]> content(@PathVariable("attachmentId") UUID attachmentId) {
     StudentAttachmentEntity meta = service.require(attachmentId);

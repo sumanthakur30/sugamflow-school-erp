@@ -19,6 +19,7 @@ import { ApiService, PageResult } from '../../core/api.service';
 import { TenantContextService } from '../../core/tenant-context.service';
 import { ModuleBootstrapService } from '../../core/module-bootstrap.service';
 import { ListToolbarComponent } from '../../shared/list-toolbar/list-toolbar.component';
+import { PhotoSrcDirective } from '../../shared/photo-src.directive';
 import {
   ListSortOption,
   headerSortIndicator,
@@ -30,7 +31,7 @@ import {
 @Component({
   selector: 'sf-student-directory',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, ListToolbarComponent],
+  imports: [CommonModule, FormsModule, RouterLink, ListToolbarComponent, PhotoSrcDirective],
   templateUrl: './student-directory.component.html',
   styleUrls: [
     '../../shared/admin-page.scss',
