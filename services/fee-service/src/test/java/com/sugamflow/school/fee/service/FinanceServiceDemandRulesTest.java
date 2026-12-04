@@ -184,6 +184,32 @@ class FinanceServiceDemandRulesTest {
     assertEquals(collectionId, saved.getValue().getSourceCollectionId());
   }
 
+  @Test
+  void parentCannotWaiveRefundConfigureOrReadTheLedger() {
+    TenantContext.set(new TenantScope("SCH-A", "main", "2026-27", "parent-1", "PARENT"));
+    Map<String, Object> adjustment = Map.of("amount", "500", "reason", "x", "admissionNo", "ADM-1");
+
+    assertForbidden(() -> service.waive(adjustment));
+    assertForbidden(() -> service.refund(adjustment));
+    assertForbidden(
+        () ->
+            service.saveDefinition(
+                FinanceCatalog.TYPE_FEE_HEAD, new java.util.HashMap<>(Map.of("definitionKey", "T"))));
+    assertForbidden(() -> service.saveStandardFees(Map.of()));
+    assertForbidden(() -> service.generateDemand(Map.of("admissionNo", "ADM-1")));
+    assertForbidden(() -> service.generateBulkDemands(Map.of()));
+    assertForbidden(service::listTransactions);
+    org.mockito.Mockito.verifyNoInteractions(transactionRepo, feeCollections);
+    verify(definitionRepo, org.mockito.Mockito.never()).save(any());
+  }
+
+  private static void assertForbidden(org.junit.jupiter.api.function.Executable call) {
+    com.sugamflow.school.fee.web.FeeException ex =
+        org.junit.jupiter.api.Assertions.assertThrows(
+            com.sugamflow.school.fee.web.FeeException.class, call);
+    assertEquals("FORBIDDEN", ex.getCode());
+  }
+
   private void stubDefinition(String type, String key, Map<String, Object> payload) {
     FinanceDefinitionEntity entity = new FinanceDefinitionEntity();
     entity.setPayload(payload);

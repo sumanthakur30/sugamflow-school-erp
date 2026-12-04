@@ -510,6 +510,11 @@ public class FeeCollectionService {
     TenantScope scope = TenantContext.require();
     requireFeature(scope);
     FeeCollectionEntity entity = requireCollection(id, scope.organizationId());
+    if (!studentAccess
+        .resolve(scope)
+        .allowsAnswers(entity.getAnswers() == null ? Map.of() : entity.getAnswers())) {
+      throw new FeeException("NOT_FOUND", "Fee collection not found");
+    }
     Map<String, Object> doc = findFeeReceipt(entity);
     if ((doc == null || doc.get("contentBase64") == null)
         && "APPROVED".equals(entity.getStatus())) {

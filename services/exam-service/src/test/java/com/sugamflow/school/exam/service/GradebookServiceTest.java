@@ -52,6 +52,18 @@ class GradebookServiceTest {
   }
 
   @Test
+  void parentCannotReadClassGradebookGridOrMarkHistory() {
+    TenantContext.set(new TenantScope("demo-school", "main", "2025-26", "parent-1", "PARENT"));
+    UUID examId = UUID.randomUUID();
+
+    assertThrows(SecurityException.class, () -> service.gradebook(examId));
+    assertThrows(SecurityException.class, () -> service.sectionGrid(UUID.randomUUID()));
+    assertThrows(
+        SecurityException.class, () -> service.history(examId, UUID.randomUUID(), null));
+    org.mockito.Mockito.verifyNoInteractions(definitions, marks, audits, directory);
+  }
+
+  @Test
   void createDefinitionRequiresFields() {
     TenantContext.set(new TenantScope("demo-school", "main", "2025-26", "admin", "SHOP_OWNER"));
     ExamException ex =

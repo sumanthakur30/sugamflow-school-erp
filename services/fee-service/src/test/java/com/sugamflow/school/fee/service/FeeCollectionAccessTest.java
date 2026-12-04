@@ -96,6 +96,29 @@ class FeeCollectionAccessTest {
             eq("SCH-B"), anyString(), anyString());
   }
 
+  @Test
+  void parentCannotSeeClassmateFeesOrReceipts() {
+    when(studentAccess.resolve(any()))
+        .thenReturn(AccessScope.of("PARENT", List.of(), List.of("ADM-A"), List.of("8-a")));
+    FeeCollectionEntity own = fee("ADM-A", "APPROVED", "1100");
+    FeeCollectionEntity classmate = fee("ADM-B", "APPROVED", "2200");
+    classmate.setAnswers(Map.of("admissionNo", "ADM-B", "classSection", "8-A", "amount", "2200"));
+    when(repository.findByOrganizationIdAndBranchIdAndAcademicSessionIdOrderByUpdatedAtDesc(
+            "SCH-A", "main", "2025-26"))
+        .thenReturn(List.of(own, classmate));
+
+    var page = service.list(0, 20);
+    assertEquals(1, page.items().size());
+    assertEquals("ADM-A", answers(page.items().get(0)).get("admissionNo"));
+
+    when(repository.findByIdAndOrganizationId(classmate.getId(), "SCH-A"))
+        .thenReturn(Optional.of(classmate));
+    FeeException receipt =
+        assertThrows(FeeException.class, () -> service.getFeeReceiptPdf(classmate.getId()));
+    assertEquals("NOT_FOUND", receipt.getCode());
+    verify(repository, never()).save(any());
+  }
+
   @SuppressWarnings("unchecked")
   private static Map<String, Object> answers(Map<String, Object> dto) {
     return (Map<String, Object>) dto.get("answers");

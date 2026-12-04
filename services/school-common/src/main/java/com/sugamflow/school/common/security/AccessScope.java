@@ -86,6 +86,9 @@ public record AccessScope(
     if (answersObj instanceof Map<?, ?> answers) {
       return allowsAnswers(answers);
     }
+    if (!matchesByClass()) {
+      return false;
+    }
     return allowsClassSection(asString(dto.get("classSection")))
         || allowsClassSection(asString(dto.get("classApplied")));
   }
@@ -103,9 +106,20 @@ public record AccessScope(
     if (allowsAdmissionNo(asString(answers.get("admissionNo")))) {
       return true;
     }
+    if (!matchesByClass()) {
+      return false;
+    }
     return allowsClassSection(asString(answers.get("classSection")))
         || allowsClassSection(asString(answers.get("className")))
         || allowsClassSection(asString(answers.get("classApplied")));
+  }
+
+  /**
+   * Teachers see every student in their assigned classes. Parents carry their children's classes
+   * for class-level content only; a student record must match a linked student id or admission no.
+   */
+  private boolean matchesByClass() {
+    return PersonaRoles.isTeacher(persona);
   }
 
   public Map<String, Object> toMap() {
