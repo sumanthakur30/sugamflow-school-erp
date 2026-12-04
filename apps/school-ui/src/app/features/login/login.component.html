@@ -28,6 +28,30 @@
       <p class="success" role="status">{{ success }}</p>
     }
 
+    @if (mfaToken) {
+    <form (ngSubmit)="onMfaSubmit()">
+      <p class="lead">Two-step verification is on for this account.</p>
+      <label>
+        Verification code
+        <input
+          [(ngModel)]="mfaCode"
+          name="mfaCode"
+          required
+          inputmode="numeric"
+          autocomplete="one-time-code"
+          maxlength="20"
+          autofocus
+        />
+        <span class="hint">Enter the 6-digit code from your authenticator app, or a backup code.</span>
+      </label>
+      <button type="submit" [disabled]="submitting">
+        {{ submitting ? 'Verifying…' : 'Verify and sign in' }}
+      </button>
+      <button type="button" class="secondary" (click)="cancelMfa()" [disabled]="submitting">
+        Back to sign in
+      </button>
+    </form>
+    } @else {
     <form (ngSubmit)="onSubmit()">
       <label>
         School code
@@ -75,6 +99,7 @@
         {{ submitting ? 'Signing in…' : 'Sign in' }}
       </button>
     </form>
+    }
 
     <p class="demo-hint">{{ footer }}</p>
   </section>
