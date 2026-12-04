@@ -1,31 +1,4 @@
 <div class="wb">
-  <aside class="wb-rail">
-    <div class="wb-rail-brand">
-      <span class="wb-rail-mark">SF</span>
-      <div>
-        <strong>Website</strong>
-        <small>Builder</small>
-      </div>
-    </div>
-
-    <nav class="wb-rail-nav" aria-label="Website modules">
-      <div class="wb-rail-group" *ngFor="let g of moduleGroups()">
-        <div class="wb-rail-group-label">{{ g.group }}</div>
-        <button
-          type="button"
-          class="wb-rail-item"
-          *ngFor="let m of g.items"
-          [class.active]="tab === m.id || (m.id === 'builder' && tab === 'homepage')"
-          [class.soon]="!m.ready"
-          (click)="setTab(m.id)"
-        >
-          <span>{{ m.label }}</span>
-          <em *ngIf="!m.ready">Soon</em>
-        </button>
-      </div>
-    </nav>
-  </aside>
-
   <div class="wb-main">
     <header class="wb-header">
       <div class="wb-header-text">
@@ -47,6 +20,24 @@
       </div>
     </header>
 
+    <nav class="wb-tabs" role="tablist" aria-label="Website modules">
+      <div class="wb-tab-group" *ngFor="let g of moduleGroups()">
+        <span class="wb-tab-group-label">{{ g.group }}</span>
+        <button
+          type="button"
+          role="tab"
+          class="wb-tab"
+          *ngFor="let m of g.items"
+          [class.active]="tab === m.id || (m.id === 'builder' && tab === 'homepage')"
+          [class.soon]="!m.ready"
+          [attr.aria-selected]="tab === m.id || (m.id === 'builder' && tab === 'homepage')"
+          (click)="setTab(m.id)"
+        >
+          <span>{{ m.label }}</span>
+          <em *ngIf="!m.ready">Soon</em>
+        </button>
+      </div>
+    </nav>
     <p class="error" *ngIf="error">{{ error }}</p>
     <p class="notice" *ngIf="mediaNotice">{{ mediaNotice }}</p>
 
@@ -968,7 +959,7 @@
               </tr>
             </thead>
             <tbody>
-              <tr *ngFor="let d of domains">
+              <tr *ngFor="let d of domainPager.rows(domains)">
                 <td>{{ d.host }}</td>
                 <td>{{ d.primary ? 'Yes' : '—' }}</td>
                 <td>{{ d.status || '—' }}</td>
@@ -976,6 +967,7 @@
               </tr>
             </tbody>
           </table>
+          <sf-table-pager *ngIf="domains.length" [page]="domainPager.page" [size]="domainPager.size" [total]="domains.length" (pageChange)="domainPager.page = $event" (sizeChange)="domainPager.setSize($event)" />
           <ng-template #noDomains>
             <p class="hint">No domains on this site yet. Super Admin manages custom domains.</p>
           </ng-template>
