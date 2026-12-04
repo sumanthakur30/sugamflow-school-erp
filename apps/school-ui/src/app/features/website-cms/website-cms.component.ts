@@ -4,6 +4,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../environments/environment';
+import { ClientPager, SfTablePagerComponent } from '../../shared/ui';
 
 interface PageRow {
   id: string;
@@ -137,13 +138,14 @@ type Tab = ModuleId;
 @Component({
   selector: 'sf-website-cms',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, SfTablePagerComponent],
   templateUrl: './website-cms.component.html',
   styleUrl: './website-cms.component.scss',
 })
 export class WebsiteCmsComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly dialog = inject(DialogService);
+  readonly domainPager = new ClientPager();
   tab: Tab = 'dashboard';
   pages: PageRow[] = [];
   sections: HomepageSection[] = [];
