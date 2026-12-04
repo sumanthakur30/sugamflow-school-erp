@@ -12,7 +12,7 @@ import { BranchSwitcherComponent } from '../features/branches/branch-switcher.co
 import { StudentGlobalSearchComponent } from './student-global-search.component';
 import { ApiService } from '../core/api.service';
 import { applySavedMenu, SavedMenuNode } from './menu-drive';
-import { NavGroup, NavItem, SIDE_NAV, TOP_NAV } from './nav-catalog';
+import { NavGroup, NavItem, SIDE_NAV, TOP_NAV, navHref } from './nav-catalog';
 import { buildSimpleNav } from './simple-nav';
 import { InstitutionPresetService } from '../core/institution-preset.service';
 import { roleKey, roleLabel as displayRole } from '../core/role-label';
@@ -62,6 +62,7 @@ export class ShellComponent implements OnInit {
 
   topGroups: NavGroup[] = [...this.topCatalog];
   sideGroups: NavGroup[] = [...this.sideCatalog];
+  readonly navHref = navHref;
   primaryLinks: NavItem[] = [];
   moreLinks: NavItem[] = [];
 

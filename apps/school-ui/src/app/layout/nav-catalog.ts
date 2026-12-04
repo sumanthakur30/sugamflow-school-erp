@@ -1,9 +1,20 @@
 ﻿export interface NavItem {
+  /** Route path only. A `?` here is URL-encoded by routerLink; put query values in `queryParams`. */
   path: string;
+  queryParams?: Record<string, string>;
   label: string;
   feature?: string;
   roles?: string[];
   permissions?: string[];
+}
+
+/** Path plus query string. Saved menus store routes in this form. */
+export function navHref(item: Pick<NavItem, 'path' | 'queryParams'>): string {
+  const query = item.queryParams;
+  if (!query || !Object.keys(query).length) {
+    return item.path;
+  }
+  return `${item.path}?${new URLSearchParams(query).toString()}`;
 }
 
 export interface NavGroup {
@@ -194,20 +205,23 @@ export const SIDE_NAV: NavGroup[] = [
           roles: ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN', 'PRINCIPAL'],
         },
         {
-          path: '/admin/reports?template=id_card',
-          label: 'ID cards',
+          path: '/admin/reports',
+          queryParams: { template: 'id_card' },
+          label: 'ID Cards',
           feature: 'FEATURE_REPORT_BUILDER',
           roles: ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN', 'PRINCIPAL'],
         },
         {
-          path: '/admin/reports?template=admit_card',
-          label: 'Admit cards',
+          path: '/admin/reports',
+          queryParams: { template: 'admit_card' },
+          label: 'Admit Cards',
           feature: 'FEATURE_REPORT_BUILDER',
           roles: ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN', 'PRINCIPAL'],
         },
         {
-          path: '/admin/reports?template=transfer_certificate',
-          label: 'Transfer certificates',
+          path: '/admin/reports',
+          queryParams: { template: 'transfer_certificate' },
+          label: 'Transfer Certificate',
           feature: 'FEATURE_REPORT_BUILDER',
           roles: ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN', 'PRINCIPAL'],
         },
