@@ -152,6 +152,7 @@ export const TOP_NAV: NavGroup[] = [
       label: 'Finance',
       icon: 'wallet',
       items: [
+        { path: '/admin/finance-workspace', label: 'Finance Workspace', feature: 'FEATURE_FEE' },
         { path: '/admin/fee', label: 'Fee Collection', feature: 'FEATURE_FEE', permissions: ['MANAGE_FINANCE'] },
         { path: '/admin/fee-desk', label: 'Fee desk', feature: 'FEATURE_FEE', permissions: ['MANAGE_FINANCE'] },
         { path: '/admin/finance', label: 'Finance / Payments', feature: 'FEATURE_FEE', permissions: ['MANAGE_FINANCE'] },
