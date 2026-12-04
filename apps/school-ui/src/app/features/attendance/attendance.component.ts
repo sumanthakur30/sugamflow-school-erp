@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { ApiService, PageResult } from '../../core/api.service';
+import { AuthSessionService } from '../../core/auth-session.service';
 import { TenantContextService } from '../../core/tenant-context.service';
 import { ModuleBootstrapService } from '../../core/module-bootstrap.service';
 import { ListToolbarComponent } from '../../shared/list-toolbar/list-toolbar.component';
@@ -52,6 +53,7 @@ export class AttendanceComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly auth = inject(AuthSessionService);
   private readonly tenantContext = inject(TenantContextService);
   private readonly modules = inject(ModuleBootstrapService);
   private routeSub?: Subscription;
@@ -65,6 +67,7 @@ export class AttendanceComponent implements OnInit, OnDestroy {
   workflowKey = 'attendance';
   /** Admin primary mode: class roster (bulk) vs workflow records. */
   viewMode: 'roster' | 'staff' | 'records' = 'roster';
+  readonly staffTabVisible = this.auth.canViewStaffAttendance();
   fields: Array<{ key: string; label: string; type: string; mandatory: boolean }> = [];
   answers: Record<string, unknown> = {};
   selectedStudent: StudentLookupRow | null = null;
