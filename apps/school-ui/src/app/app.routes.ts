@@ -19,6 +19,7 @@ function portalPage(path: string, title: string, mode: string, feature?: string)
 
 const PLATFORM_ADMIN_ROLES = ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN'];
 const CAMPUS_ADMIN_ROLES = [...PLATFORM_ADMIN_ROLES, 'PRINCIPAL'];
+const SETTINGS_VIEW_ROLES = [...CAMPUS_ADMIN_ROLES, 'TEACHER', 'ACCOUNTANT', 'RECEPTION'];
 const STAFF_DASHBOARD_ROLES = [
   ...CAMPUS_ADMIN_ROLES,
   'SHOP_EMPLOYEE',
@@ -612,9 +613,18 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'admin/settings/:category',
+        canActivate: [featureGuard],
+        data: { roles: SETTINGS_VIEW_ROLES },
+        loadComponent: () =>
+          import('./features/settings-centre/settings-centre.component').then(
+            (m) => m.SettingsCentreComponent,
+          ),
+      },
+      {
         path: 'admin/settings',
         canActivate: [featureGuard],
-        data: { roles: [...PLATFORM_ADMIN_ROLES, 'PRINCIPAL'] },
+        data: { roles: SETTINGS_VIEW_ROLES },
         loadComponent: () =>
           import('./features/settings-hub/settings-hub.component').then(
             (m) => m.SettingsHubComponent,

@@ -7,78 +7,105 @@
     </p>
   </div>
 
-  @if (loadState === 'unavailable') {
-    <p class="error panel" role="alert">The subscription plan could not be loaded. Open cards that do not depend on a module flag, or retry from Subscription.</p>
-  }
-
-  <div class="panel">
-    <h3>What kind of institution is this?</h3>
+  <div class="panel" id="settings-categories">
+    <h3>Settings categories</h3>
     <p class="muted">
-      A small school starts with students, fees, attendance, and exams.
-      Large school adds transport, library, payroll, and campuses when the subscription includes them.
-    </p>
-    <label>
-      Institution
-      <select [ngModel]="preset" (ngModelChange)="savePreset($event)" name="preset">
-        <option value="small">Small school</option>
-        <option value="large">Large school</option>
-        <option value="coaching">Coaching or batch institute</option>
-        <option value="college">College</option>
-      </select>
-    </label>
-    @if (presetStatus) {
-      <p role="status">{{ presetStatus }}</p>
-    }
-  </div>
-
-  <div class="panel">
-    <h3>Setup</h3>
-    <p role="status">
-      @if (setupDone === checklist.length) {
-        Setup complete. Support can see this on the school settings screen.
+      @if (showLegacy) {
+        Every category opens its own form with live status. The cards further down still open the existing screens.
       } @else {
-        {{ setupDone }} of {{ checklist.length }} done. Support can see this list.
+        These are the settings your role can open.
       }
     </p>
-    <table>
-      <thead>
-        <tr>
-          <th>Step</th>
-          <th>Status</th>
-          <th></th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (row of checklist; track row.key) {
-          <tr>
-            <td>{{ row.label }}</td>
-            <td>{{ row.done ? 'Done' : 'Still open' }}</td>
-            <td><a [routerLink]="row.path">Open</a></td>
-          </tr>
-        }
-      </tbody>
-    </table>
-  </div>
-
-  <label>
-    Search settings
-    <input [(ngModel)]="query" type="search" placeholder="Fees, ID card, workflow" />
-  </label>
-
-  @for (group of groups(); track group) {
-    <h3>{{ group }}</h3>
+    <label>
+      Find a category
+      <input [(ngModel)]="categoryQuery" name="categoryQuery" type="search" placeholder="Fees, attendance, admission number" />
+    </label>
     <div class="grid three">
-      @for (card of cardsIn(group); track card.path) {
-        <a class="panel" [routerLink]="card.path">
-          <strong>{{ card.title }}</strong>
-          <p>{{ card.detail }}</p>
-          <span class="muted">{{ statusLabel(card.feature) }}</span>
+      @for (cat of indexCategories(); track cat.key) {
+        <a class="panel" [routerLink]="categoryLink(cat.key)">
+          <strong>{{ cat.title }}</strong>
+          <p>{{ cat.description }}</p>
         </a>
       }
     </div>
-  }
+    @if (!indexCategories().length) {
+      <p class="muted">No category matches that search.</p>
+    }
+  </div>
+  @if (showLegacy) {
+    @if (loadState === 'unavailable') {
+      <p class="error panel" role="alert">The subscription plan could not be loaded. Open cards that do not depend on a module flag, or retry from Subscription.</p>
+    }
 
-  @if (!groups().length) {
-    <p class="panel">No settings match that search, or those modules are not on this plan.</p>
+    <div class="panel">
+      <h3>What kind of institution is this?</h3>
+      <p class="muted">
+        A small school starts with students, fees, attendance, and exams.
+        Large school adds transport, library, payroll, and campuses when the subscription includes them.
+      </p>
+      <label>
+        Institution
+        <select [ngModel]="preset" (ngModelChange)="savePreset($event)" name="preset">
+          <option value="small">Small school</option>
+          <option value="large">Large school</option>
+          <option value="coaching">Coaching or batch institute</option>
+          <option value="college">College</option>
+        </select>
+      </label>
+      @if (presetStatus) {
+        <p role="status">{{ presetStatus }}</p>
+      }
+    </div>
+
+    <div class="panel">
+      <h3>Setup</h3>
+      <p role="status">
+        @if (setupDone === checklist.length) {
+          Setup complete. Support can see this on the school settings screen.
+        } @else {
+          {{ setupDone }} of {{ checklist.length }} done. Support can see this list.
+        }
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>Step</th>
+            <th>Status</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of checklist; track row.key) {
+            <tr>
+              <td>{{ row.label }}</td>
+              <td>{{ row.done ? 'Done' : 'Still open' }}</td>
+              <td><a [routerLink]="row.path">Open</a></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <label>
+      Search settings
+      <input [(ngModel)]="query" type="search" placeholder="Fees, ID card, workflow" />
+    </label>
+
+    @for (group of groups(); track group) {
+      <h3>{{ group }}</h3>
+      <div class="grid three">
+        @for (card of cardsIn(group); track card.path) {
+          <a class="panel" [routerLink]="card.path">
+            <strong>{{ card.title }}</strong>
+            <p>{{ card.detail }}</p>
+            <span class="muted">{{ statusLabel(card.feature) }}</span>
+          </a>
+        }
+      </div>
+    }
+
+    @if (!groups().length) {
+      <p class="panel">No settings match that search, or those modules are not on this plan.</p>
+    }
   }
 </section>

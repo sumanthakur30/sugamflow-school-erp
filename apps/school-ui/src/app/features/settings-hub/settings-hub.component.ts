@@ -8,6 +8,9 @@ import { ApiService } from '../../core/api.service';
 import { EntitlementsService } from '../../core/entitlements.service';
 import { InstitutionPreset, InstitutionPresetService, isInstitutionPreset } from '../../core/institution-preset.service';
 import { PlanStatus, planStatus } from './settings-hub.util';
+import { AuthSessionService } from '../../core/auth-session.service';
+import { roleKey } from '../../core/role-label';
+import { categoryUrl, isConfigAdmin, visibleCategories } from '../settings-centre/settings-categories';
 
 interface SettingsCard {
   title: string;
@@ -42,6 +45,11 @@ export class SettingsHubComponent implements OnInit {
   private readonly api = inject(ApiService);
   private readonly entitlements = inject(EntitlementsService);
   private readonly presets = inject(InstitutionPresetService);
+  private readonly auth = inject(AuthSessionService);
+
+  readonly role = roleKey(this.auth.getRole());
+  readonly showLegacy = isConfigAdmin(this.role);
+  categoryQuery = '';
 
   query = '';
   loadState: 'ready' | 'unavailable' | 'loading' = 'loading';
@@ -123,6 +131,17 @@ export class SettingsHubComponent implements OnInit {
                 : studentCount > 0,
       }));
     });
+  }
+
+  indexCategories() {
+    const q = this.categoryQuery.trim().toLowerCase();
+    return visibleCategories(this.role, this.auth.getPermissions()).filter(
+      (c) => !q || `${c.title} ${c.description} ${c.keywords}`.toLowerCase().includes(q),
+    );
+  }
+
+  categoryLink(key: string): string {
+    return categoryUrl(key);
   }
 
   groups(): string[] {

@@ -1,0 +1,151 @@
+import {
+  MANAGE_INSTITUTION_SETTINGS,
+  SETTINGS_CATEGORIES,
+  canEditSettings,
+  canViewCategory,
+  categoryUrl,
+  findCategory,
+  linksOnPlan,
+  searchSettings,
+  settingsPaletteEntries,
+  visibleCategories,
+} from './settings-categories';
+
+const OWNER_ADMIN_ONLY = ['forms_fields', 'workflows_rules', 'printing_branding', 'localization', 'security_audit', 'subscription'];
+
+describe('settings categories', () => {
+  it('defines all 23 categories with unique keys and a route each', () => {
+    expect(SETTINGS_CATEGORIES.length).toBe(23);
+    expect(new Set(SETTINGS_CATEGORIES.map((c) => c.key)).size).toBe(23);
+    for (const c of SETTINGS_CATEGORIES) {
+      expect(categoryUrl(c.key)).toBe('/admin/settings/' + c.key);
+    }
+  });
+
+  it('never reuses a key that is already a static settings route', () => {
+    expect(findCategory('fees')).toBe(undefined);
+    expect(findCategory('setup')).toBe(undefined);
+  });
+});
+
+describe('settings RBAC', () => {
+  it('shows every category to owners and admins', () => {
+    for (const role of ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN']) {
+      expect(visibleCategories(role, []).length).toBe(23);
+    }
+  });
+
+  it('hides the owner and admin only categories from the principal', () => {
+    const keys = visibleCategories('PRINCIPAL', []).map((c) => c.key);
+    for (const k of OWNER_ADMIN_ONLY) {
+      expect(keys).not.toContain(k);
+    }
+    expect(keys).toContain('fee');
+  });
+
+  it('limits a teacher, an accountant and reception to their own areas', () => {
+    const teacher = visibleCategories('TEACHER', []).map((c) => c.key);
+    expect(teacher).toContain('attendance');
+    expect(teacher).not.toContain('fee');
+    expect(teacher).not.toContain('subscription');
+
+    const accountant = visibleCategories('ACCOUNTANT', []).map((c) => c.key);
+    expect(accountant).toContain('fee');
+    expect(accountant).not.toContain('attendance');
+
+    const reception = visibleCategories('RECEPTION', []).map((c) => c.key);
+    expect(reception).toContain('admission');
+    expect(reception).not.toContain('fee');
+  });
+
+  it('shows nothing to a role with no matching role or permission', () => {
+    expect(visibleCategories('PARENT', [])).toEqual([]);
+  });
+
+  it('opens a category from a matching permission even for another role', () => {
+    const keys = visibleCategories('CUSTOM', ['COLLECT_FEE']).map((c) => c.key);
+    expect(keys).toContain('fee');
+    expect(keys).not.toContain('attendance');
+  });
+
+  it('gives MANAGE_INSTITUTION_SETTINGS everything except the owner and admin only set', () => {
+    const keys = visibleCategories('CUSTOM', [MANAGE_INSTITUTION_SETTINGS]).map((c) => c.key);
+    expect(keys.length).toBe(23 - OWNER_ADMIN_ONLY.length);
+    for (const k of OWNER_ADMIN_ONLY) {
+      expect(canViewCategory(findCategory(k)!, 'CUSTOM', [MANAGE_INSTITUTION_SETTINGS])).toBe(false);
+    }
+  });
+
+  it('separates viewing from editing', () => {
+    expect(canEditSettings('ADMIN', [])).toBe(true);
+    expect(canEditSettings('PRINCIPAL', [])).toBe(true);
+    expect(canEditSettings('TEACHER', [])).toBe(false);
+    expect(canEditSettings('ACCOUNTANT', ['COLLECT_FEE'])).toBe(false);
+    expect(canEditSettings('CUSTOM', [MANAGE_INSTITUTION_SETTINGS])).toBe(true);
+  });
+});
+
+describe('searchSettings', () => {
+  const all = SETTINGS_CATEGORIES;
+  const fields = {
+    fee: [
+      {
+        moduleKey: 'fee',
+        key: 'lateFeePercent',
+        label: 'Late fee percentage',
+        type: 'NUMBER' as const,
+        description: 'Charged on overdue instalments',
+      },
+    ],
+  };
+
+  it('returns nothing for a blank query', () => {
+    expect(searchSettings('  ', all, fields)).toEqual([]);
+  });
+
+  it('finds a category by name and ranks it above weaker matches', () => {
+    const hits = searchSettings('fees', all, fields);
+    expect(hits[0].kind).toBe('category');
+    expect(hits[0].categoryKey).toBe('fee');
+  });
+
+  it('finds a single setting by its label and points at its category', () => {
+    const hits = searchSettings('late fee', all, fields);
+    const hit = hits.find((h) => h.kind === 'setting');
+    expect(hit?.label).toBe('Late fee percentage');
+    expect(hit?.route).toBe('/admin/settings/fee');
+  });
+
+  it('finds a linked screen and routes to the screen itself', () => {
+    const hit = searchSettings('standard fee', all, {}).find((h) => h.kind === 'screen');
+    expect(hit?.route).toBe('/admin/settings/fees');
+  });
+
+  it('only searches the categories it is given', () => {
+    const teacherOnly = visibleCategories('TEACHER', []);
+    expect(searchSettings('subscription', teacherOnly, {}).some((h) => h.categoryKey === 'subscription')).toBe(false);
+  });
+});
+
+describe('settingsPaletteEntries', () => {
+  it('adds one Settings entry per category with a stable id and a url', () => {
+    const entries = settingsPaletteEntries(visibleCategories('ADMIN', []));
+    expect(entries.length).toBe(23);
+    expect(entries[0].group).toBe('Settings');
+    expect(entries[0].label.startsWith('Settings: ')).toBe(true);
+    expect(new Set(entries.map((e) => e.id)).size).toBe(23);
+  });
+});
+
+describe('linksOnPlan', () => {
+  const fee = findCategory('fee')!;
+
+  it('hides links whose module is not on the plan', () => {
+    const shown = linksOnPlan(fee, { FEATURE_FEE: false });
+    expect(shown.some((l) => l.route === '/admin/fee')).toBe(false);
+  });
+
+  it('hides nothing when the plan could not be read', () => {
+    expect(linksOnPlan(fee, null).length).toBe(fee.links.length);
+  });
+});
