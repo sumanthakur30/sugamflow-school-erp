@@ -1,11 +1,28 @@
 import { CommonModule } from '@angular/common';
 import { ChangeDetectorRef, Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Observable, Subscription, catchError, forkJoin, of, switchMap, timer, timeout } from 'rxjs';
+import { Observable, Subscription, catchError, forkJoin, map, of, switchMap, timer, timeout } from 'rxjs';
 import { ApiService, PageResult } from '../../core/api.service';
 import { AuthSessionService } from '../../core/auth-session.service';
 import { roleKey, roleLabel } from '../../core/role-label';
+import { EntitlementsService } from '../../core/entitlements.service';
 import { TenantContextService } from '../../core/tenant-context.service';
+import { DashboardCacheService } from './dashboard-cache.service';
+import {
+  DashboardSource,
+  ExceptionGroupId,
+  QuickAction,
+  WidgetId,
+  WidgetLayout,
+  allowedQuickActions,
+  cacheKey,
+  dashboardPersona,
+  exceptionGroupsForRole,
+  kpiIdsForRole,
+  quickActionsFor,
+  sourcesForRole,
+  widgetLayout,
+} from './dashboard-spec';
 
 type Metric = {
   id: string;
@@ -60,6 +77,8 @@ export class RoleDashboardComponent implements OnInit, OnDestroy {
   private readonly auth = inject(AuthSessionService);
   private readonly tenantContext = inject(TenantContextService);
   private readonly cdr = inject(ChangeDetectorRef);
+  private readonly entitlements = inject(EntitlementsService);
+  private readonly cache = inject(DashboardCacheService);
   private loadSub = new Subscription();
   private requestSub = new Subscription();
   private loadGeneration = 0;
@@ -77,9 +96,11 @@ export class RoleDashboardComponent implements OnInit, OnDestroy {
   activity: ActivityItem[] = [];
   exceptionGroups: { title: string; rows: ActivityItem[] }[] = [];
   unavailable = 0;
+  quickActions: QuickAction[] = [];
+  layout: WidgetLayout = widgetLayout(null);
 
-  private wantsFinance = false;
-  private wantsTeacher = false;
+  private plan = new Set<DashboardSource>();
+  private forceFresh = false;
   private pending = 0;
   private bundle: DashboardBundle = this.emptyBundle();
 
@@ -94,7 +115,7 @@ export class RoleDashboardComponent implements OnInit, OnDestroy {
     this.requestSub.unsubscribe();
   }
 
-  load(): void {
+  load(force = false): void {
     this.requestSub.unsubscribe();
     this.requestSub = new Subscription();
 
@@ -103,8 +124,8 @@ export class RoleDashboardComponent implements OnInit, OnDestroy {
     const hadData = this.bundle.students != null || this.bundle.staff != null || this.bundle.finance != null;
     this.error = '';
     this.role = roleKey(this.auth.getRole() || 'STAFF');
-    this.wantsFinance = this.isFinanceRole() || this.isLeadershipRole();
-    this.wantsTeacher = this.role === 'TEACHER';
+    this.plan = new Set(sourcesForRole(this.role));
+    this.forceFresh = force;
     this.pending = 0;
     this.refreshing = true;
 
@@ -121,51 +142,69 @@ export class RoleDashboardComponent implements OnInit, OnDestroy {
 
     const safeRole = encodeURIComponent(this.role);
     const branch = encodeURIComponent(this.auth.getBranchId() || 'main');
+    const want = (source: DashboardSource) => this.plan.has(source);
 
-    // Critical path first (core KPIs), then heavier optional reports.
-    this.track(
-      generation,
-      orgAtStart,
-      'config',
-      this.safeGet(`/api/config/ui/roles/${safeRole}/dashboard`, 8000),
-    );
+    // Only the sources this role actually renders are requested (see sourcesForRole).
+    if (want('config')) {
+      this.track(
+        generation,
+        orgAtStart,
+        'config',
+        this.safeGet(`/api/config/ui/roles/${safeRole}/dashboard`, 8000),
+      );
+    }
     // Retry once — first paint often races branch bootstrap / cold Eureka and shows "—".
-    this.track(
-      generation,
-      orgAtStart,
-      'students',
-      this.safeGetRetry('/api/student/directory/summary', 10000),
-    );
-    this.track(
-      generation,
-      orgAtStart,
-      'staff',
-      this.safeGetRetry('/api/staff/directory/summary', 10000),
-    );
-    this.track(
-      generation,
-      orgAtStart,
-      'admissions',
-      this.safePageRetry('/api/admission/applications', {
-        status: 'IN_PROGRESS',
-        sortBy: 'updatedAt',
-        sortDir: 'DESC',
-      }),
-    );
-    this.track(generation, orgAtStart, 'attendance', this.safePage('/api/attendance/records'));
-    this.track(generation, orgAtStart, 'fees', this.safePage('/api/fee/collections'));
+    if (want('students')) {
+      this.track(
+        generation,
+        orgAtStart,
+        'students',
+        this.safeGetRetry('/api/student/directory/summary', 10000),
+      );
+    }
+    if (want('staff')) {
+      this.track(
+        generation,
+        orgAtStart,
+        'staff',
+        this.safeGetRetry('/api/staff/directory/summary', 10000),
+      );
+    }
+    if (want('admissions')) {
+      this.track(
+        generation,
+        orgAtStart,
+        'admissions',
+        this.safePageRetry('/api/admission/applications', {
+          status: 'IN_PROGRESS',
+          sortBy: 'updatedAt',
+          sortDir: 'DESC',
+        }),
+      );
+    }
+    if (want('attendance')) {
+      this.track(generation, orgAtStart, 'attendance', this.safePage('/api/attendance/records'));
+    }
+    if (want('fees')) {
+      this.track(generation, orgAtStart, 'fees', this.safePage('/api/fee/collections'));
+    }
     this.loadExceptions();
 
-    if (this.wantsTeacher) {
+    if (want('teacherScope')) {
       this.track(generation, orgAtStart, 'teacherScope', this.safeGet('/api/academic/teacher-scope'));
+    }
+    if (want('accessScope')) {
       this.track(generation, orgAtStart, 'accessScope', this.safeGet('/api/student/access-scope'));
+    }
+    if (want('mySlots')) {
       this.track(
         generation,
         orgAtStart,
         'mySlots',
         this.safeGet<any[]>('/api/academic/timetable/my-slots'),
       );
-    } else {
+    }
+    if (want('issues')) {
       this.track(
         generation,
         orgAtStart,
@@ -173,8 +212,7 @@ export class RoleDashboardComponent implements OnInit, OnDestroy {
         this.safeGet<any[]>('/api/library/circulation/issues'),
       );
     }
-
-    if (this.wantsFinance) {
+    if (want('finance')) {
       this.track(
         generation,
         orgAtStart,
@@ -184,6 +222,8 @@ export class RoleDashboardComponent implements OnInit, OnDestroy {
           12000,
         ),
       );
+    }
+    if (want('salary')) {
       this.track(
         generation,
         orgAtStart,
@@ -200,6 +240,22 @@ export class RoleDashboardComponent implements OnInit, OnDestroy {
     }
   }
 
+  private cacheScope(source: string): string {
+    return cacheKey(
+      {
+        org: this.auth.getOrganizationId(),
+        branch: this.auth.getBranchId() || 'main',
+        session: this.auth.getSessionId(),
+        role: this.role,
+        user: this.auth.getSession()?.username ?? '',
+      },
+      source,
+    );
+  }
+
+  private cached<T>(source: string, load: Observable<T | null>): Observable<T | null> {
+    return this.cache.fetch(this.cacheScope(source), () => load, { force: this.forceFresh });
+  }
   private track<K extends BundleKey>(
     generation: number,
     orgAtStart: string,
@@ -208,8 +264,8 @@ export class RoleDashboardComponent implements OnInit, OnDestroy {
   ): void {
     this.pending += 1;
     this.requestSub.add(
-      source.subscribe({
-        next: (value) => this.applyPartial(generation, key, value, orgAtStart),
+      this.cached(key, source).subscribe({
+        next: (value) => this.applyPartial(generation, key, value as DashboardBundle[K], orgAtStart),
         error: () => this.applyPartial(generation, key, null as DashboardBundle[K], orgAtStart),
       }),
     );
@@ -247,7 +303,7 @@ export class RoleDashboardComponent implements OnInit, OnDestroy {
     if (key === 'finance') {
       this.syncFeeRisk();
     }
-    this.unavailable = this.countUnavailable(this.bundle, this.wantsFinance, this.wantsTeacher);
+    this.unavailable = this.countUnavailable(this.bundle);
     this.pending = Math.max(0, this.pending - 1);
     if (this.pending === 0) {
       this.refreshing = false;
@@ -272,27 +328,15 @@ export class RoleDashboardComponent implements OnInit, OnDestroy {
     };
   }
 
-  /** Only count sources that were actually requested (skip intentional of(null) skips). */
-  private countUnavailable(
-    data: DashboardBundle,
-    wantsFinance: boolean,
-    wantsTeacher: boolean,
-  ): number {
-    const skipped = new Set<BundleKey>();
-    if (!wantsTeacher) {
-      skipped.add('teacherScope');
-      skipped.add('accessScope');
-      skipped.add('mySlots');
-    } else {
-      skipped.add('issues');
+  /** Only count sources this role requested; the others are never fetched. */
+  private countUnavailable(data: DashboardBundle): number {
+    let missing = 0;
+    for (const source of this.plan) {
+      if (data[source] == null) {
+        missing += 1;
+      }
     }
-    if (!wantsFinance) {
-      skipped.add('finance');
-      skipped.add('salary');
-    }
-    return (Object.keys(data) as BundleKey[]).filter(
-      (key) => !skipped.has(key) && data[key] == null,
-    ).length;
+    return missing;
   }
 
   private safeGet<T = any>(path: string, ms = 15000): Observable<T | null> {
@@ -332,20 +376,24 @@ export class RoleDashboardComponent implements OnInit, OnDestroy {
   }
 
   private loadExceptions(): void {
-    if (!this.isLeadershipRole() && !this.isFinanceRole()) {
+    const wanted = new Set<ExceptionGroupId>(exceptionGroupsForRole(this.role));
+    if (!wanted.size) {
       this.exceptionGroups = [];
       return;
     }
     const generation = this.loadGeneration;
+    const list = (id: ExceptionGroupId, path: string): Observable<any[]> =>
+      wanted.has(id)
+        ? this.cached<any[]>(
+            `exceptions:${id}`,
+            this.api.get<any[]>(path).pipe(catchError(() => of(null))),
+          ).pipe(map((rows) => rows ?? []))
+        : of([]);
     this.requestSub.add(
       forkJoin({
-        fees: this.api.get<any[]>('/api/fee/exceptions').pipe(catchError(() => of([]))),
-        attendance: this.api
-          .get<any[]>('/api/attendance/exceptions')
-          .pipe(catchError(() => of([]))),
-        documents: this.api
-          .get<any[]>('/api/student/documents/expiring')
-          .pipe(catchError(() => of([]))),
+        fees: list('fees', '/api/fee/exceptions'),
+        attendance: list('attendance', '/api/attendance/exceptions'),
+        documents: list('documents', '/api/student/documents/expiring'),
       }).subscribe((result) => {
         if (generation !== this.loadGeneration) {
           return;
@@ -372,10 +420,10 @@ export class RoleDashboardComponent implements OnInit, OnDestroy {
           route: '/admin/students',
         }));
         this.exceptionGroups = [
-          { title: 'Low attendance', rows: attendance },
-          { title: 'Fee risk', rows: fees },
-          { title: 'Expiring documents', rows: documents },
-        ];
+          wanted.has('attendance') ? { title: 'Low attendance', rows: attendance } : null,
+          wanted.has('fees') ? { title: 'Fee risk', rows: fees } : null,
+          wanted.has('documents') ? { title: 'Expiring documents', rows: documents } : null,
+        ].filter((group): group is { title: string; rows: ActivityItem[] } => group != null);
         this.syncFeeRisk();
         this.cdr.detectChanges();
       }),
@@ -401,14 +449,6 @@ export class RoleDashboardComponent implements OnInit, OnDestroy {
     ];
   }
 
-  private isLeadershipRole(): boolean {
-    return ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN', 'PRINCIPAL'].includes(this.role);
-  }
-
-  private isFinanceRole(): boolean {
-    return ['ACCOUNTANT', 'ACCOUNTS', 'FINANCE'].includes(this.role);
-  }
-
   private configureRole(config: any): void {
     const roleLabelText = roleLabel(this.role);
     this.title = config?.title || `${roleLabelText} dashboard`;
@@ -416,6 +456,25 @@ export class RoleDashboardComponent implements OnInit, OnDestroy {
       config?.subtitle ||
       `Live overview for ${this.auth.getBranchId()} campus · ${this.auth.getSessionId()}`;
     this.actions = this.actionsForRole();
+    this.layout = widgetLayout(config);
+    this.quickActions = allowedQuickActions(
+      quickActionsFor(dashboardPersona(this.role)),
+      (feature) => this.entitlements.isEnabled(feature),
+      (codes) => this.auth.hasAnyPermission(codes),
+    );
+  }
+
+  showWidget(id: WidgetId): boolean {
+    return !this.layout.hidden.has(id);
+  }
+
+  widgetOrder(id: WidgetId): number {
+    return this.layout.order.indexOf(id);
+  }
+
+  /** The two side-by-side panels share one slot in the order and collapse when one is hidden. */
+  columnsOrder(): number {
+    return Math.min(this.widgetOrder('priority'), this.widgetOrder('attention'));
   }
 
   private buildMetrics(data: DashboardBundle): void {
@@ -581,42 +640,9 @@ export class RoleDashboardComponent implements OnInit, OnDestroy {
       },
     };
 
-    const roleMetricIds: Record<string, string[]> = {
-      PRINCIPAL: [
-        'students',
-        'inactiveStudents',
-        'staff',
-        'inactiveStaff',
-        'admissions',
-        'feeIncome',
-        'pendingFees',
-        'attendance',
-      ],
-      ACCOUNTANT: ['feeIncome', 'pendingFees', 'netProfit', 'salary', 'students', 'inactiveStudents'],
-      ACCOUNTS: ['feeIncome', 'pendingFees', 'netProfit', 'salary', 'students', 'inactiveStudents'],
-      FINANCE: ['feeIncome', 'pendingFees', 'netProfit', 'salary', 'students', 'inactiveStudents'],
-      RECEPTION: ['admissions', 'students', 'inactiveStudents', 'attendance', 'staff', 'inactiveStaff'],
-      RECEPTIONIST: [
-        'admissions',
-        'students',
-        'inactiveStudents',
-        'attendance',
-        'staff',
-        'inactiveStaff',
-      ],
-      LIBRARIAN: ['library', 'students', 'inactiveStudents', 'staff', 'inactiveStaff', 'attendance'],
-      TEACHER: ['classes', 'scopedStudents', 'slots', 'attendance'],
-    };
-    const ids =
-      this.role === 'SHOP_OWNER' || this.role === 'OWNER' || this.role === 'ADMIN' || this.role === 'SUPER_ADMIN'
-        ? ['students', 'pendingFees', 'attendance', 'admissions']
-        : roleMetricIds[this.role] ?? [
-            'students',
-            'pendingFees',
-            'attendance',
-            'admissions',
-          ];
-    this.metrics = ids.map((id) => all[id]).filter(Boolean);
+    this.metrics = kpiIdsForRole(this.role)
+      .map((id) => all[id])
+      .filter(Boolean);
   }
 
   private buildActivity(data: DashboardBundle): void {

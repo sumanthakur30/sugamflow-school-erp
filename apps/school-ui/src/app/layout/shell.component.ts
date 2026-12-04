@@ -5,6 +5,7 @@ import { Observable, map, of } from 'rxjs';
 import { catchError, filter, switchMap } from 'rxjs/operators';
 import { AuthSessionService } from '../core/auth-session.service';
 import { EntitlementsService } from '../core/entitlements.service';
+import { DashboardCacheService } from '../features/dashboard/dashboard-cache.service';
 import { OfflineQueueService } from '../core/offline-queue.service';
 import { ProvisionService } from '../core/provision.service';
 import { ThemeService } from '../core/theme.service';
@@ -72,6 +73,7 @@ export class ShellComponent implements OnInit {
   private readonly auth = inject(AuthSessionService);
   private readonly router = inject(Router);
   private readonly entitlements = inject(EntitlementsService);
+  private readonly dashboardCache = inject(DashboardCacheService);
   private readonly provision = inject(ProvisionService);
   private readonly admissionBootstrap = inject(AdmissionBootstrapService);
   private readonly modules = inject(ModuleBootstrapService);
@@ -436,6 +438,7 @@ export class ShellComponent implements OnInit {
       this.mobileNavOpen.set(false);
       this.auth.logout();
       this.entitlements.clear();
+      this.dashboardCache.clear();
       this.admissionBootstrap.invalidate();
       this.modules.invalidate();
       // Wipe any leftover sf.* keys so login never inherits HCP theme/session.

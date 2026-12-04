@@ -21,6 +21,33 @@
   font-size: 0.82rem;
 }
 
+.preview-note {
+  margin-top: 0.35rem !important;
+  color: #475569;
+  font-size: 0.82rem;
+}
+
+.quick-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.quick-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 0.95rem;
+  border: 1px solid color-mix(in srgb, var(--sf-primary) 35%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--sf-primary) 6%, #fff);
+  color: var(--sf-primary);
+  font-size: 0.86rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
 .live-loading {
   min-height: 8rem;
   color: #64748b;
@@ -132,7 +159,17 @@
 
 @media (max-width: 640px) {
   .widget-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem;
+  }
+
+  .quick-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+
+  .quick-chip {
+    flex: 0 0 auto;
   }
 
   .chip-list .chip {
