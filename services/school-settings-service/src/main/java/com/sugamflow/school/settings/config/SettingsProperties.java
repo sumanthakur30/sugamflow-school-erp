@@ -6,9 +6,36 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public class SettingsProperties {
 
   private final Integrations integrations = new Integrations();
+  private final Audit audit = new Audit();
 
   public Integrations getIntegrations() {
     return integrations;
+  }
+
+  public Audit getAudit() {
+    return audit;
+  }
+
+  /** Config-change audit delivery to audit-service (bounded so writes never stall on audit). */
+  public static class Audit {
+    private int maxAttempts = 3;
+    private long retryBackoffMs = 200;
+
+    public int getMaxAttempts() {
+      return maxAttempts;
+    }
+
+    public void setMaxAttempts(int maxAttempts) {
+      this.maxAttempts = maxAttempts;
+    }
+
+    public long getRetryBackoffMs() {
+      return retryBackoffMs;
+    }
+
+    public void setRetryBackoffMs(long retryBackoffMs) {
+      this.retryBackoffMs = retryBackoffMs;
+    }
   }
 
   public static class Integrations {
