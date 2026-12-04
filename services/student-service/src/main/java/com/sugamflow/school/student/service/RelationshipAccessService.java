@@ -104,12 +104,7 @@ public class RelationshipAccessService {
    * caller's own organization suffix is accepted; nothing else is stripped.
    */
   private Optional<AppUserEntity> findStudentAccount(String org, String user) {
-    List<String> candidates = new ArrayList<>();
-    candidates.add(user);
-    String suffix = "_" + org.trim();
-    if (user.length() > suffix.length() && user.toLowerCase(Locale.ROOT).endsWith(suffix.toLowerCase(Locale.ROOT))) {
-      candidates.add(user.substring(0, user.length() - suffix.length()));
-    }
+    List<String> candidates = loginCandidates(org, user);
     for (String candidate : candidates) {
       Optional<AppUserEntity> found = appUsers.findByOrganizationIdAndUsernameIgnoreCase(org, candidate);
       if (found.isPresent() && PersonaRoles.isStudent(found.get().getRoleCode())) {
@@ -117,6 +112,27 @@ public class RelationshipAccessService {
       }
     }
     return Optional.empty();
+  }
+
+  /**
+   * The token user id as issued, plus the same id with the caller's own {@code _<organizationId>}
+   * suffix removed. No other part of the id is ever stripped, and another organization's suffix
+   * yields no extra candidate.
+   */
+  static List<String> loginCandidates(String org, String user) {
+    List<String> candidates = new ArrayList<>();
+    if (user == null || user.isBlank()) {
+      return candidates;
+    }
+    String id = user.trim();
+    candidates.add(id);
+    if (org != null && !org.isBlank()) {
+      String suffix = "_" + org.trim();
+      if (id.length() > suffix.length() && id.toLowerCase(Locale.ROOT).endsWith(suffix.toLowerCase(Locale.ROOT))) {
+        candidates.add(id.substring(0, id.length() - suffix.length()));
+      }
+    }
+    return candidates;
   }
 
   private static String singleAdmissionNo(String subjectRef) {
@@ -140,7 +156,7 @@ public class RelationshipAccessService {
     Set<String> classSections = new LinkedHashSet<>();
 
     for (StudentRecordEntity e : loadOrgStudents(scope)) {
-      if (!guardianMatches(e.getAnswers(), user)) {
+      if (!guardianMatches(e.getAnswers(), user, scope.organizationId())) {
         continue;
       }
       if (e.getId() != null) {
@@ -220,8 +236,15 @@ public class RelationshipAccessService {
     return repository.findByOrganizationIdAndDeletedAtIsNullOrderByUpdatedAtDesc(scope.organizationId());
   }
 
-  @SuppressWarnings("unchecked")
   static boolean guardianMatches(Map<String, Object> answers, String userId) {
+    return guardianMatches(answers, userId, null);
+  }
+
+  /**
+   * A guardian matches when the token user id equals the stored identity exactly, or equals it
+   * once the caller's own {@code _<org>} suffix is removed.
+   */
+  static boolean guardianMatches(Map<String, Object> answers, String userId, String org) {
     if (answers == null || userId == null || userId.isBlank()) {
       return false;
     }
@@ -233,19 +256,21 @@ public class RelationshipAccessService {
       if (!(item instanceof Map<?, ?> g)) {
         continue;
       }
-      if (identityMatches(asString(g.get("userId")), userId)
-          || identityMatches(asString(g.get("authUsername")), userId)
-          || identityMatches(asString(g.get("username")), userId)) {
-        return true;
+      for (String login : loginCandidates(org, userId)) {
+        if (identityMatches(asString(g.get("userId")), login)
+            || identityMatches(asString(g.get("authUsername")), login)
+            || identityMatches(asString(g.get("username")), login)) {
+          return true;
+        }
       }
     }
     return false;
   }
 
   /**
-   * A guardian or staff login matches only on the full normalized identity (trimmed,
-   * case-insensitive). No part of the login is stripped, so {@code ravi_kumar} never matches
-   * {@code ravi_sharma}. Generated {@code parent-<mobile>} logins match on the same rule.
+   * Two identities match only when they are equal once trimmed and lower-cased. Nothing is
+   * stripped here, so {@code ravi_kumar} never matches {@code ravi_sharma}; the caller's own
+   * organization suffix is handled by {@link #loginCandidates}.
    */
   static boolean identityMatches(String candidate, String userId) {
     String a = normalizeIdentity(candidate);
