@@ -9,6 +9,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.sugamflow.school.common.security.AccessScope;
 import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.common.tenant.TenantScope;
 import com.sugamflow.school.fee.config.FeeProperties;
@@ -56,6 +57,7 @@ class FeeReceiptDownloadTest {
             studentProfile);
     TenantContext.set(new TenantScope("SCH-A", "main", "2025-26", "clerk-a", "CLERK"));
     when(engines.isFeatureEnabled(any(), eq(FeeCollectionService.FEATURE_FEE))).thenReturn(true);
+    when(studentAccess.resolve(any())).thenReturn(AccessScope.elevated());
   }
 
   @AfterEach

@@ -2,6 +2,7 @@ package com.sugamflow.school.fee.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sugamflow.school.common.security.PersonaRoles;
 import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.common.tenant.TenantScope;
 import com.sugamflow.school.fee.config.FeeProperties;
@@ -118,7 +119,7 @@ public class FinanceService {
   @Transactional
   public Map<String, Object> saveDefinition(String type, Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
-    requireFee(scope);
+    requireStaffFee(scope);
     String key = stringOr(body.get("definitionKey"), stringOr(body.get("code"), null));
     if (key == null || key.isBlank()) {
       throw new FeeException("VALIDATION", "definitionKey is required");
@@ -181,7 +182,7 @@ public class FinanceService {
   @Transactional
   public Map<String, Object> saveStandardFees(Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
-    requireFee(scope);
+    requireStaffFee(scope);
     String session = stringOr(body.get("academicSessionId"), stringOr(scope.academicSessionId(), ""));
     List<StandardFeePlan.Existing> existing = new ArrayList<>();
     for (FinanceDefinitionEntity entity :
@@ -333,7 +334,7 @@ public class FinanceService {
   @Transactional
   public Map<String, Object> generateDemand(Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
-    requireFee(scope);
+    requireStaffFee(scope);
     Map<String, Object> demand = buildDemand(body, true);
     String periodKey =
         stringOr(body.get("periodKey"), stringOr(demand.get("periodKey"), "CURRENT"));
@@ -421,7 +422,7 @@ public class FinanceService {
   @Transactional
   public Map<String, Object> generateBulkDemands(Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
-    requireFee(scope);
+    requireStaffFee(scope);
     ensureDefaults(scope);
     Map<String, Object> settings = feeModuleSettings(scope);
     int batchSize = intOr(settings.get("bulkDemandBatchSize"), 200);
@@ -513,7 +514,7 @@ public class FinanceService {
 
   private Map<String, Object> postAdjustment(String type, Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
-    requireFee(scope);
+    requireStaffFee(scope);
     BigDecimal amount = toDecimal(body.get("amount"));
     if (amount.compareTo(BigDecimal.ZERO) <= 0) {
       throw new FeeException("VALIDATION", "amount must be > 0");
@@ -1132,7 +1133,7 @@ public class FinanceService {
   @Transactional(readOnly = true)
   public List<Map<String, Object>> listTransactions() {
     TenantScope scope = TenantContext.require();
-    requireFee(scope);
+    requireStaffFee(scope);
     return transactionRepo.findByOrganizationIdOrderByCreatedAtDesc(scope.organizationId()).stream()
         .limit(100)
         .map(this::toTxnDto)
@@ -1406,6 +1407,14 @@ public class FinanceService {
       discount = cap;
     }
     return discount.min(gross).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+  }
+
+  /** Fee configuration, demands, waivers, refunds and the ledger are staff-only. */
+  private void requireStaffFee(TenantScope scope) {
+    requireFee(scope);
+    if (PersonaRoles.isPortalReadOnly(scope.roleCode())) {
+      throw new FeeException("FORBIDDEN", "Not available for portal role: " + scope.roleCode());
+    }
   }
 
   private void requireFee(TenantScope scope) {

@@ -314,12 +314,21 @@ public class AttendanceRosterService {
   @Transactional(readOnly = true)
   public List<Map<String, Object>> exceptions() {
     TenantScope scope = TenantContext.require();
+    AccessScope access =
+        PersonaRoles.isRelationshipRestricted(scope.roleCode())
+            ? studentAccess.resolve(scope)
+            : AccessScope.elevated();
     Instant since = Instant.now().minus(java.time.Duration.ofDays(30));
     Map<String, int[]> tally = new LinkedHashMap<>();
     Map<String, AttendanceMarkEntity> latest = new LinkedHashMap<>();
     for (AttendanceMarkEntity mark :
         marks.findTop2000ByOrganizationIdAndMarkedAtAfterOrderByMarkedAtDesc(
             scope.organizationId(), since)) {
+      if (access.restricted()
+          && !access.allowsStudentId(mark.getStudentId() == null ? null : mark.getStudentId().toString())
+          && !access.allowsAdmissionNo(mark.getAdmissionNo())) {
+        continue;
+      }
       String key =
           mark.getStudentId() != null ? mark.getStudentId().toString() : mark.getAdmissionNo();
       if (key == null || key.isBlank()) {
