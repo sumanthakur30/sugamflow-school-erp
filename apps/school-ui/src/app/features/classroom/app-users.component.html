@@ -46,7 +46,12 @@
           <td>{{ row.username }}</td>
           <td>{{ row.subjectRef }}</td>
           <td>{{ row.installed ? 'Yes' : 'No' }}</td>
-          <td><button type="button" class="btn" (click)="reset(row)">Reset password</button></td>
+          <td>
+            <button type="button" class="btn" (click)="reset(row)">Reset password</button>
+            @if (row.roleCode === 'PARENT') {
+              <sf-parent-login-actions [username]="row.username" />
+            }
+          </td>
         </tr>
       }
     </tbody>

@@ -5,11 +5,12 @@ import { HttpClient } from '@angular/common/http';
 import { ApiService } from '../../core/api.service';
 import { AuthSessionService } from '../../core/auth-session.service';
 import { ClientPager, SfTablePagerComponent } from '../../shared/ui';
+import { ParentLoginActionsComponent } from '../parent-login/parent-login-actions.component';
 
 @Component({
   selector: 'sf-app-users',
   standalone: true,
-  imports: [CommonModule, FormsModule, SfTablePagerComponent],
+  imports: [CommonModule, FormsModule, SfTablePagerComponent, ParentLoginActionsComponent],
   templateUrl: './app-users.component.html',
   styleUrls: ['../../shared/admin-page.scss'],
 })

@@ -21,6 +21,9 @@ import { ModuleBootstrapService } from '../../core/module-bootstrap.service';
 import { ListToolbarComponent } from '../../shared/list-toolbar/list-toolbar.component';
 import { PhotoSrcDirective } from '../../shared/photo-src.directive';
 import { StudentBulkEditComponent } from './student-bulk-edit.component';
+import { ParentLoginActionsComponent } from '../parent-login/parent-login-actions.component';
+import { ParentLoginBulkComponent } from '../parent-login/parent-login-bulk.component';
+import { linkableParentUsernames } from '../../core/parent-login.util';
 import {
   ListSortOption,
   headerSortIndicator,
@@ -39,6 +42,8 @@ import {
     ListToolbarComponent,
     PhotoSrcDirective,
     StudentBulkEditComponent,
+    ParentLoginActionsComponent,
+    ParentLoginBulkComponent,
   ],
   templateUrl: './student-directory.component.html',
   styleUrls: [
@@ -627,6 +632,10 @@ export class StudentDirectoryComponent implements OnInit, OnDestroy {
 
   toggleBulkEdit(): void {
     this.bulkEditMode = !this.bulkEditMode;
+  }
+
+  get linkableParents(): string[] {
+    return linkableParentUsernames(this.parentPreview?.accounts);
   }
 
   previewParentAccounts(): void {
