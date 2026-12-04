@@ -1247,6 +1247,7 @@ export class FinanceComponent implements OnInit, OnDestroy {
             .post(`/api/fee/finance/payments/intents/${intent.id}/confirm`, {
               razorpayPaymentId: response.razorpay_payment_id,
               razorpayOrderId: response.razorpay_order_id,
+              razorpaySignature: response.razorpay_signature,
               gatewayTxnId: response.razorpay_payment_id,
             })
             .subscribe({

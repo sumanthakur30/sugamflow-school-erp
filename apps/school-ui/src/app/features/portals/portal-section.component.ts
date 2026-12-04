@@ -318,10 +318,13 @@ export class PortalSectionComponent implements OnInit, OnDestroy {
     const key = intent.publicKey || checkout.razorpayKeyId;
     const orderId = checkout.razorpayOrderId || intent.gatewayOrderId;
     const w = window as any;
-    const finish = (paymentId: string) => {
+    const finish = (response: any) => {
+      const paymentId = response?.razorpay_payment_id;
       this.api
         .post(`/api/fee/finance/payments/intents/${intent.id}/confirm`, {
           razorpayPaymentId: paymentId,
+          razorpayOrderId: response?.razorpay_order_id,
+          razorpaySignature: response?.razorpay_signature,
           gatewayTxnId: paymentId,
         })
         .subscribe({
@@ -346,7 +349,7 @@ export class PortalSectionComponent implements OnInit, OnDestroy {
         name: 'School Fee Payment',
         description: this.rowTitle(row),
         order_id: orderId,
-        handler: (response: any) => finish(response.razorpay_payment_id),
+        handler: (response: any) => finish(response),
         modal: {
           ondismiss: () => {
             this.busy = false;

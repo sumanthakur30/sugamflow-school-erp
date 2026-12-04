@@ -18,6 +18,7 @@ import com.sugamflow.school.fee.persistence.entity.StudentFeeAdjustmentEntity;
 import com.sugamflow.school.fee.integration.ConfigEngineClient;
 import com.sugamflow.school.fee.integration.StudentProfileClient;
 import com.sugamflow.school.fee.payment.GatewayOrderResult;
+import com.sugamflow.school.fee.payment.PaymentCheck;
 import com.sugamflow.school.fee.payment.PaymentGatewayAdapter;
 import com.sugamflow.school.fee.payment.PaymentGatewayRegistry;
 import com.sugamflow.school.fee.payment.RazorpayPaymentAdapter;
@@ -988,8 +989,10 @@ public class FinanceService {
   }
 
   /**
-   * Client-side confirm after Razorpay checkout success (webhook remains authoritative). Safe to
-   * call repeatedly.
+   * Client-side confirm after checkout success. The client id is never trusted: Razorpay intents
+   * are captured only after the gateway itself reports a captured payment for this intent's order
+   * and amount; simulated intents follow the demo-only rule of {@link #simulateCapture}. Safe to
+   * call repeatedly (webhook remains authoritative).
    */
   @Transactional
   public Map<String, Object> confirmCapture(UUID intentId, Map<String, Object> body) {
@@ -999,12 +1002,49 @@ public class FinanceService {
         transactionRepo
             .findByIdAndOrganizationId(intentId, scope.organizationId())
             .orElseThrow(() -> new FeeException("NOT_FOUND", "Payment intent not found"));
-    String gatewayTxnId =
-        stringOr(body == null ? null : body.get("gatewayTxnId"), stringOr(body == null ? null : body.get("razorpayPaymentId"), null));
-    if (gatewayTxnId == null || gatewayTxnId.isBlank()) {
-      gatewayTxnId = "CONF-" + UUID.randomUUID().toString().substring(0, 8);
+    if (!"PAYMENT_INTENT".equals(intent.getTransactionType())) {
+      throw new FeeException("VALIDATION", "Not a payment intent");
     }
-    return captureIntent(intent, gatewayTxnId, "client-confirm");
+    if (!"PENDING".equals(intent.getStatus())) {
+      return toTxnDto(intent);
+    }
+    Map<String, Object> request = body == null ? Map.of() : body;
+    String razorpayPaymentId = stringOr(request.get("razorpayPaymentId"), null);
+    String clientTxnId = stringOr(request.get("gatewayTxnId"), null);
+    if (razorpayPaymentId != null
+        && clientTxnId != null
+        && !razorpayPaymentId.trim().equals(clientTxnId.trim())) {
+      throw new FeeException("PAYMENT_MISMATCH", "Conflicting payment ids in confirm request");
+    }
+    String paymentId = razorpayPaymentId != null ? razorpayPaymentId : clientTxnId;
+
+    String adapterKey = stringOr(intent.getPayload().get("adapter"), "SIMULATED");
+    if (!"RAZORPAY".equalsIgnoreCase(adapterKey)) {
+      requireSimulatedCaptureAllowed(scope);
+      String simulatedId =
+          paymentId != null && !paymentId.isBlank()
+              ? paymentId
+              : "SIM-" + UUID.randomUUID().toString().substring(0, 8);
+      return captureIntent(intent, simulatedId, "client-confirm");
+    }
+    PaymentGatewayAdapter adapter = gatewayRegistry.byKey(adapterKey);
+    String verifiedPaymentId =
+        adapter.verifyPayment(
+            new PaymentCheck(
+                stringOr(intent.getPayload().get("gatewayOrderId"), null),
+                paymentId,
+                stringOr(request.get("razorpayOrderId"), null),
+                stringOr(request.get("razorpaySignature"), null),
+                intent.getNetAmount(),
+                intent.getCurrency()));
+    return captureIntent(intent, verifiedPaymentId, "client-confirm");
+  }
+
+  private void requireSimulatedCaptureAllowed(TenantScope scope) {
+    if (!demoOrganization(scope.organizationId())) {
+      throw new FeeException(
+          "DEMO_ONLY", "Simulated payment capture is only available for the demo school");
+    }
   }
 
   /** Razorpay / simulated webhook entry — no JWT tenant required (org resolved from order). */
