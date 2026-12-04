@@ -58,6 +58,9 @@ export class LoginComponent implements OnInit {
   error = '';
   success = '';
   submitting = false;
+  /** Set while the second sign-in step (authenticator code) is pending. */
+  mfaToken = '';
+  mfaCode = '';
   /** Optional deep-link after login (from school website SSO bridge). */
   private returnUrl = '';
 
@@ -134,20 +137,16 @@ export class LoginComponent implements OnInit {
         next: (response) => {
           this.submitting = false;
           if (response.mfaRequired) {
-            this.error =
-              'MFA is enabled for this account; complete login in SugamFlow shop UI for now.';
+            if (!response.mfaToken) {
+              this.error = 'Two-step verification is required but the server sent no challenge. Try again.';
+              return;
+            }
+            this.mfaToken = response.mfaToken;
+            this.mfaCode = '';
+            this.password = '';
             return;
           }
-          const resolved = this.resolveDestinationForRole(response.role, dest);
-          if (resolved.activeRole) {
-            this.auth.setActiveRole(resolved.activeRole);
-          } else if (dest.value !== resolved.value) {
-            // Clear portal overlay when we redirect staff/admin away from Parent App.
-            this.auth.setActiveRole('');
-          }
-          const target = this.safeTargetForDestination(resolved, this.returnUrl);
-          // Hard navigation clears in-memory theme/bootstrap from the previous school.
-          window.location.replace(target);
+          this.finishLogin(response.role, dest);
         },
         error: (err) => {
           this.submitting = false;
@@ -155,6 +154,51 @@ export class LoginComponent implements OnInit {
           this.error = String(msg);
         },
       });
+  }
+
+  onMfaSubmit(): void {
+    const code = this.mfaCode.replace(/\s+/g, '');
+    if (!this.mfaToken || !code) {
+      this.error = 'Enter the code from your authenticator app or a backup code.';
+      return;
+    }
+    this.error = '';
+    this.submitting = true;
+    const dest =
+      this.destinations.find((d) => d.value === this.destination) ?? this.destinations[0];
+    this.auth.completeMfaLogin(this.mfaToken, code).subscribe({
+      next: (response) => {
+        this.submitting = false;
+        this.mfaToken = '';
+        this.finishLogin(response.role, dest);
+      },
+      error: (err) => {
+        this.submitting = false;
+        this.mfaCode = '';
+        const msg = err?.error?.message ?? err?.message ?? 'Verification failed';
+        this.error = String(msg);
+      },
+    });
+  }
+
+  cancelMfa(): void {
+    this.mfaToken = '';
+    this.mfaCode = '';
+    this.error = '';
+    this.submitting = false;
+  }
+
+  private finishLogin(role: string | undefined, dest: DestinationOption): void {
+    const resolved = this.resolveDestinationForRole(role, dest);
+    if (resolved.activeRole) {
+      this.auth.setActiveRole(resolved.activeRole);
+    } else if (dest.value !== resolved.value) {
+      // Clear portal overlay when we redirect staff/admin away from Parent App.
+      this.auth.setActiveRole('');
+    }
+    const target = this.safeTargetForDestination(resolved, this.returnUrl);
+    // Hard navigation clears in-memory theme/bootstrap from the previous school.
+    window.location.replace(target);
   }
 
   /**

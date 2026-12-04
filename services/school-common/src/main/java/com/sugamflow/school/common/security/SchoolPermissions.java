@@ -1,0 +1,84 @@
+package com.sugamflow.school.common.security;
+
+import com.sugamflow.school.common.tenant.TenantScope;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
+import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+/**
+ * School permission codes carried in the gateway {@code X-Auth-Permissions} header, plus the
+ * role-or-permission checks used by write guards. Role checks stay additive: every role that can
+ * manage configuration today keeps working, and a permission grant only widens access.
+ */
+public final class SchoolPermissions {
+
+  public static final String HEADER = "X-Auth-Permissions";
+
+  public static final String MANAGE_ADMISSIONS = "MANAGE_ADMISSIONS";
+  public static final String MANAGE_STUDENTS = "MANAGE_STUDENTS";
+  public static final String MARK_ATTENDANCE = "MARK_ATTENDANCE";
+  public static final String ENTER_MARKS = "ENTER_MARKS";
+  public static final String PUBLISH_RESULTS = "PUBLISH_RESULTS";
+  public static final String COLLECT_FEE = "COLLECT_FEE";
+  public static final String MANAGE_FEE_STRUCTURES = "MANAGE_FEE_STRUCTURES";
+  public static final String APPROVE_CONCESSION = "APPROVE_CONCESSION";
+  public static final String MANAGE_STAFF = "MANAGE_STAFF";
+  public static final String MANAGE_PAYROLL = "MANAGE_PAYROLL";
+  public static final String MANAGE_INSTITUTION_SETTINGS = "MANAGE_INSTITUTION_SETTINGS";
+  public static final String EXPORT_SENSITIVE_DATA = "EXPORT_SENSITIVE_DATA";
+
+  /** {@link PersonaRoles#ELEVATED} plus school owner/admin template codes used by live logins. */
+  public static final Set<String> CONFIG_ADMIN_ROLES =
+      Stream.concat(
+              PersonaRoles.ELEVATED.stream(), Stream.of("OWNER", "SCHOOL_OWNER", "SCHOOL_ADMIN"))
+          .collect(Collectors.toUnmodifiableSet());
+
+  private SchoolPermissions() {}
+
+  /** Comma or whitespace separated header value → upper-case codes (never null). */
+  public static Set<String> parse(String headerValue) {
+    if (headerValue == null || headerValue.isBlank()) {
+      return Set.of();
+    }
+    return Arrays.stream(headerValue.split("[,\\s]+"))
+        .map(String::trim)
+        .filter(s -> !s.isEmpty())
+        .map(s -> s.toUpperCase(Locale.ROOT))
+        .collect(Collectors.toCollection(LinkedHashSet::new));
+  }
+
+  public static boolean has(TenantScope scope, String code) {
+    return scope != null && scope.hasPermission(code);
+  }
+
+  /** Normalizes {@code "Shop Owner"} / {@code "shop-owner"} to {@code SHOP_OWNER}. */
+  public static String normalizeRole(String roleCode) {
+    return PersonaRoles.normalize(roleCode).replace(' ', '_').replace('-', '_');
+  }
+
+  public static boolean isConfigAdminRole(String roleCode) {
+    return CONFIG_ADMIN_ROLES.contains(normalizeRole(roleCode));
+  }
+
+  public static boolean canManageInstitutionSettings(TenantScope scope) {
+    if (scope == null) {
+      return false;
+    }
+    return isConfigAdminRole(scope.roleCode()) || scope.hasPermission(MANAGE_INSTITUTION_SETTINGS);
+  }
+
+  public static void requireInstitutionSettingsWrite(TenantScope scope) {
+    if (!canManageInstitutionSettings(scope)) {
+      String role = scope == null || scope.roleCode() == null ? "" : scope.roleCode();
+      throw new SecurityException(
+          "Configuration changes require an admin role or "
+              + MANAGE_INSTITUTION_SETTINGS
+              + " (role: "
+              + role
+              + ")");
+    }
+  }
+}

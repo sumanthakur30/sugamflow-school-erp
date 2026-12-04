@@ -5,6 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import { Subscription, forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { ApiService } from '../../core/api.service';
+import { AuthSessionService } from '../../core/auth-session.service';
 import { DailyLanguageService } from '../../core/daily-language.service';
 import { TenantContextService } from '../../core/tenant-context.service';
 import { isDemoOrganization } from '../../core/tenant-context.util';
@@ -30,6 +31,7 @@ import {
   buildFinanceKpis,
   buildOutstanding,
   collectionTrend,
+  ExecutiveNumbers,
   executiveNumbers,
   feeHeadSlices,
   formatInr,
@@ -38,6 +40,8 @@ import {
   paymentModeSlices,
   pendingByClass,
   receiptAmount as collectionReceiptAmount,
+  summaryNumbers,
+  summaryTopPending,
   todayReceipts,
 } from '../../shared/finance-ui/finance-metrics';
 
@@ -73,6 +77,7 @@ export type FinanceTab =
 })
 export class FinanceComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
+  private readonly auth = inject(AuthSessionService);
   private readonly router = inject(Router);
   private readonly tenantContext = inject(TenantContextService);
   private readonly modules = inject(ModuleBootstrapService);
@@ -119,15 +124,18 @@ export class FinanceComponent implements OnInit, OnDestroy {
   activity: ActivityItem[] = [];
   trend: TrendPoint[] = [];
   range: 'year' | 'month' = 'year';
-  snapshot = {
+  snapshot: ExecutiveNumbers = {
     totalCollected: 0,
     pendingFees: 0,
     todayCollection: 0,
     onlineAmount: 0,
     offlineAmount: 0,
-    monthDelta: 0,
+    monthDelta: null,
     progress: 0,
   };
+  feeSummary: any = null;
+  otherModesAmount = 0;
+  topPending: OutstandingRow[] = [];
 
   headsQ = '';
   structuresQ = '';
@@ -360,7 +368,12 @@ export class FinanceComponent implements OnInit, OnDestroy {
       students: this.api
         .get<any>('/api/student/directory/summary')
         .pipe(catchError(() => of({ total: 0, active: 0 }))),
-    }).subscribe(({ boot, transactions, collections, students }) => {
+      summary: this.api
+        .get<any>(
+          `/api/fee/finance/summary?branchIds=${encodeURIComponent(this.auth.getBranchId() || 'main')}`,
+        )
+        .pipe(catchError(() => of(null))),
+    }).subscribe(({ boot, transactions, collections, students, summary }) => {
       if (boot) {
         this.paymentGatewayEnabled = !!boot.paymentGatewayEnabled;
         this.accountingEnabled = !!boot.accountingEnabled;
@@ -389,6 +402,7 @@ export class FinanceComponent implements OnInit, OnDestroy {
       this.collections = (collections as any)?.items ?? [];
       this.studentTotal = Number(students?.total) || 0;
       this.studentActive = Number(students?.active) || 0;
+      this.feeSummary = summary;
       this.recomputeDashboard();
       this.loading = false;
     });
@@ -410,17 +424,25 @@ export class FinanceComponent implements OnInit, OnDestroy {
     this.pendingClassSlices = pendingByClass(this.collections);
     this.modeCards = paymentModeCards(this.collections);
     this.alerts = buildAlerts({
-      pendingCount: this.outstanding.length,
-      pendingAmount: this.outstanding.reduce((s, r) => s + r.dueAmount, 0),
+      pendingCount: this.feeSummary ? Number(this.feeSummary.pendingCount) || 0 : this.outstanding.length,
+      pendingAmount: this.feeSummary
+        ? Number(this.feeSummary.pendingFees) || 0
+        : this.outstanding.reduce((s, r) => s + r.dueAmount, 0),
       gatewayOn: this.paymentGatewayEnabled,
       structuresCount: this.structures.length,
       dueStudents: new Set(this.outstanding.map((r) => r.admissionNo)).size,
     });
     this.activity = buildActivity(this.collections, this.transactions, this.heads);
-    this.snapshot = executiveNumbers({
-      collections: this.collections,
-      transactions: this.transactions,
-    });
+    this.snapshot =
+      summaryNumbers(this.feeSummary) ??
+      executiveNumbers({
+        collections: this.collections,
+        transactions: this.transactions,
+      });
+    this.otherModesAmount = this.feeSummary
+      ? Math.max(0, Number(this.feeSummary.otherAmount) || 0)
+      : Math.max(0, this.snapshot.totalCollected - this.snapshot.onlineAmount - this.snapshot.offlineAmount);
+    this.topPending = summaryTopPending(this.feeSummary) ?? this.outstanding.slice(0, 5);
     this.trend = collectionTrend(this.collections, this.range);
   }
 

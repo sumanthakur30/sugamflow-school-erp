@@ -4,6 +4,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import com.sugamflow.school.common.security.SchoolPermissions;
 import java.io.IOException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.Ordered;
@@ -26,6 +27,8 @@ public class TenantFilter extends OncePerRequestFilter {
   public static final String SESSION_HEADER = "X-Academic-Session-Id";
   public static final String USER_HEADER = "X-User-Id";
   public static final String ROLE_HEADER = "X-Role-Code";
+  /** Gateway-authored (client copies are stripped at the edge). */
+  public static final String PERMISSIONS_HEADER = SchoolPermissions.HEADER;
 
   @Value("${school.security.require-gateway-verified:true}")
   private boolean requireGatewayVerified;
@@ -66,7 +69,8 @@ public class TenantFilter extends OncePerRequestFilter {
               request.getHeader(BRANCH_HEADER),
               request.getHeader(SESSION_HEADER),
               user,
-              role));
+              role,
+              SchoolPermissions.parse(request.getHeader(PERMISSIONS_HEADER))));
       filterChain.doFilter(request, response);
     } finally {
       TenantContext.clear();

@@ -126,75 +126,12 @@ public class IncomeExpenseReportService {
                 paymentMode == null,
                 paymentMode == null ? "" : paymentMode));
 
-    double pendingFees =
-        nz(
-            feeRepo.sumPendingAmount(
-                scope.organizationId(),
-                branches.allBranches,
-                branches.csv,
-                sessionBlank,
-                sessionId == null ? "" : sessionId));
-    double overdueFees =
-        nz(
-            feeRepo.sumOverdueAmount(
-                scope.organizationId(),
-                branches.allBranches,
-                branches.csv,
-                sessionBlank,
-                sessionId == null ? "" : sessionId));
-
-    // Same-day / month / year snapshots for fee analysis (ignore custom fee type filter for these KPIs).
-    ReportWindow todayW = preset("TODAY");
-    ReportWindow monthW = preset("THIS_MONTH");
-    ReportWindow yearW = preset("FINANCIAL_YEAR");
-    double collectedToday =
-        nz(
-            feeRepo.sumApprovedAmount(
-                scope.organizationId(),
-                todayW.fromInclusive.toInstant().toString(),
-                todayW.toExclusive.toInstant().toString(),
-                branches.allBranches,
-                branches.csv,
-                sessionBlank,
-                sessionId == null ? "" : sessionId,
-                true,
-                "",
-                true,
-                "",
-                true,
-                ""));
-    double collectedMonth =
-        nz(
-            feeRepo.sumApprovedAmount(
-                scope.organizationId(),
-                monthW.fromInclusive.toInstant().toString(),
-                monthW.toExclusive.toInstant().toString(),
-                branches.allBranches,
-                branches.csv,
-                sessionBlank,
-                sessionId == null ? "" : sessionId,
-                true,
-                "",
-                true,
-                "",
-                true,
-                ""));
-    double collectedYear =
-        nz(
-            feeRepo.sumApprovedAmount(
-                scope.organizationId(),
-                yearW.fromInclusive.toInstant().toString(),
-                yearW.toExclusive.toInstant().toString(),
-                branches.allBranches,
-                branches.csv,
-                sessionBlank,
-                sessionId == null ? "" : sessionId,
-                true,
-                "",
-                true,
-                "",
-                true,
-                ""));
+    FeeTotals totals = feeTotals(scope, branches, sessionId);
+    double pendingFees = totals.pendingFees();
+    double overdueFees = totals.overdueFees();
+    double collectedToday = totals.collectedToday();
+    double collectedMonth = totals.collectedThisMonth();
+    double collectedYear = totals.collectedThisYear();
 
     List<Map<String, Object>> incomeBySource =
         rows(feeRepo.sumByFeeHead(
@@ -463,6 +400,142 @@ public class IncomeExpenseReportService {
         PersonaRoles.isElevated(scope.roleCode())
             || "ACCOUNTANT".equals(PersonaRoles.normalize(scope.roleCode())));
     return out;
+  }
+
+  /**
+   * Fee KPIs for the finance page. Pending and collected figures come from {@link #feeTotals}, the
+   * same method behind the dashboard's income-expense KPIs, so both screens show one number.
+   */
+  @Transactional(readOnly = true)
+  public Map<String, Object> feeSummary(Map<String, String> params) {
+    TenantScope scope = TenantContext.require();
+    ExpenseService.requireFinanceAccess(scope);
+    BranchScope branches = resolveBranches(scope, params.get("branchIds"));
+    String sessionId =
+        blankToNull(firstNonBlank(params.get("academicSessionId"), params.get("sessionId")));
+    boolean sessionBlank = sessionId == null;
+    String session = sessionBlank ? "" : sessionId;
+
+    FeeTotals totals = feeTotals(scope, branches, sessionId);
+    double prevMonthToDate = sumApproved(scope, branches, sessionId, previousMonthToDate());
+
+    ReportWindow year = preset("FINANCIAL_YEAR");
+    List<FeeSummaryFigures.ModeAmount> modes = new ArrayList<>();
+    for (Object[] row :
+        feeRepo.sumByPaymentMode(
+            scope.organizationId(),
+            year.fromInclusive.toInstant().toString(),
+            year.toExclusive.toInstant().toString(),
+            branches.allBranches,
+            branches.csv,
+            sessionBlank,
+            session)) {
+      modes.add(
+          new FeeSummaryFigures.ModeAmount(
+              row[0] == null ? null : String.valueOf(row[0]), toDouble(row[1])));
+    }
+
+    List<Map<String, Object>> pendingRows = new ArrayList<>();
+    for (FeeCollectionEntity e :
+        feeRepo.topPending(
+            scope.organizationId(),
+            branches.allBranches,
+            branches.csv,
+            sessionBlank,
+            session,
+            FeeSummaryFigures.TOP_PENDING_LIMIT)) {
+      pendingRows.add(pendingRow(e));
+    }
+    long pendingCount =
+        feeRepo.countPending(
+            scope.organizationId(), branches.allBranches, branches.csv, sessionBlank, session);
+
+    Map<String, Object> out =
+        new LinkedHashMap<>(
+            FeeSummaryFigures.build(
+                new FeeSummaryFigures.Inputs(
+                    totals.collectedThisYear(),
+                    totals.collectedToday(),
+                    totals.collectedThisMonth(),
+                    prevMonthToDate,
+                    totals.pendingFees(),
+                    totals.overdueFees(),
+                    pendingCount,
+                    modes,
+                    pendingRows)));
+    out.put("generatedAt", Instant.now().toString());
+    out.put("currency", "INR");
+    out.put("collectedWindow", year.preset);
+    out.put("fromDate", year.fromInclusive.toLocalDate().format(DAY));
+    out.put("toDate", year.toExclusive.toLocalDate().minusDays(1).format(DAY));
+    out.put("branchScope", branches.allBranches ? "ALL" : "SELECTED");
+    out.put("branchIds", branches.ids);
+    out.put("academicSessionId", sessionId);
+    return out;
+  }
+
+  private FeeTotals feeTotals(TenantScope scope, BranchScope branches, String sessionId) {
+    boolean sessionBlank = sessionId == null;
+    String session = sessionBlank ? "" : sessionId;
+    double pending =
+        nz(
+            feeRepo.sumPendingAmount(
+                scope.organizationId(), branches.allBranches, branches.csv, sessionBlank, session));
+    double overdue =
+        nz(
+            feeRepo.sumOverdueAmount(
+                scope.organizationId(), branches.allBranches, branches.csv, sessionBlank, session));
+    return new FeeTotals(
+        pending,
+        overdue,
+        sumApproved(scope, branches, sessionId, preset("TODAY")),
+        sumApproved(scope, branches, sessionId, preset("THIS_MONTH")),
+        sumApproved(scope, branches, sessionId, preset("FINANCIAL_YEAR")));
+  }
+
+  private double sumApproved(
+      TenantScope scope, BranchScope branches, String sessionId, ReportWindow window) {
+    return nz(
+        feeRepo.sumApprovedAmount(
+            scope.organizationId(),
+            window.fromInclusive.toInstant().toString(),
+            window.toExclusive.toInstant().toString(),
+            branches.allBranches,
+            branches.csv,
+            sessionId == null,
+            sessionId == null ? "" : sessionId,
+            true,
+            "",
+            true,
+            "",
+            true,
+            ""));
+  }
+
+  /** First of last month up to the same day number as today (capped at that month's length). */
+  static ReportWindow previousMonthToDate() {
+    return previousMonthToDate(LocalDate.now(ZONE));
+  }
+
+  static ReportWindow previousMonthToDate(LocalDate today) {
+    LocalDate first = today.minusMonths(1).withDayOfMonth(1);
+    int days = Math.min(today.getDayOfMonth(), first.lengthOfMonth());
+    return new ReportWindow(
+        "PREV_MONTH_TO_DATE", first.atStartOfDay(ZONE), first.plusDays(days).atStartOfDay(ZONE));
+  }
+
+  private static Map<String, Object> pendingRow(FeeCollectionEntity e) {
+    Map<String, Object> answers = e.getAnswers() != null ? e.getAnswers() : Map.of();
+    Map<String, Object> m = new LinkedHashMap<>();
+    m.put("id", String.valueOf(e.getId()));
+    m.put("studentName", String.valueOf(answers.getOrDefault("studentName", "")));
+    m.put("admissionNo", String.valueOf(answers.getOrDefault("admissionNo", "")));
+    Object cls = answers.get("classSection");
+    m.put("classSection", String.valueOf(cls != null ? cls : answers.getOrDefault("classApplied", "")));
+    m.put("dueAmount", round(toDouble(answers.get("amount"))));
+    m.put("status", e.getStatus());
+    m.put("updatedAt", e.getUpdatedAt() == null ? null : e.getUpdatedAt().toString());
+    return m;
   }
 
   private static ReportWindow resolveWindow(Map<String, String> params) {
@@ -805,7 +878,14 @@ public class IncomeExpenseReportService {
     return null;
   }
 
-  private record ReportWindow(String preset, ZonedDateTime fromInclusive, ZonedDateTime toExclusive) {}
+  record ReportWindow(String preset, ZonedDateTime fromInclusive, ZonedDateTime toExclusive) {}
+
+  private record FeeTotals(
+      double pendingFees,
+      double overdueFees,
+      double collectedToday,
+      double collectedThisMonth,
+      double collectedThisYear) {}
 
   private record BranchScope(boolean allBranches, List<String> ids, String csv) {}
 }

@@ -14,7 +14,7 @@
 #   3) Images on Docker Hub: ${IMAGE_PREFIX}/<service>:${IMAGE_TAG}
 #   4) .env.school.production filled (copy from .env.school.production.example)
 #
-# Phase A (default - core 9 services, no profile required):
+# Phase A (default - core services incl. rule-engine :8185, audit :8188, support :8203; no profile required):
 #   cd /home/ec2-user/opt/school
 #   docker compose -f docker-compose.school.ec2-rds.yml --env-file .env.school.production pull
 #   docker compose -f docker-compose.school.ec2-rds.yml --env-file .env.school.production up -d
@@ -151,6 +151,37 @@ services:
       SPRING_DATASOURCE_USERNAME: ${SCHOOL_WORKFLOW_DB_USERNAME}
       SPRING_DATASOURCE_PASSWORD: ${SCHOOL_WORKFLOW_DB_PASSWORD}
 
+  rule-engine-service:
+    <<: *jvm-service
+    image: ${IMAGE_PREFIX:-sumanthakur30}/rule-engine-service:${RULES_IMAGE_TAG:-${IMAGE_TAG:-1.0.0}}
+    environment:
+      <<: *common-env
+      EUREKA_INSTANCE_HOSTNAME: rule-engine-service
+      SERVER_PORT: 8185
+      SCHOOL_RULES_DB_URL: ${SCHOOL_RULES_DB_URL}
+      SCHOOL_RULES_DB_USERNAME: ${SCHOOL_RULES_DB_USERNAME}
+      SCHOOL_RULES_DB_PASSWORD: ${SCHOOL_RULES_DB_PASSWORD}
+      SPRING_DATASOURCE_URL: ${SCHOOL_RULES_DB_URL}
+      SPRING_DATASOURCE_USERNAME: ${SCHOOL_RULES_DB_USERNAME}
+      SPRING_DATASOURCE_PASSWORD: ${SCHOOL_RULES_DB_PASSWORD}
+
+  # Backs /api/audit/** (Config Audit page) and school-settings-service AuditClient.
+  audit-service:
+    <<: *jvm-service
+    image: ${IMAGE_PREFIX:-sumanthakur30}/audit-service:${AUDIT_IMAGE_TAG:-${IMAGE_TAG:-1.0.0}}
+    environment:
+      <<: *common-env
+      EUREKA_INSTANCE_HOSTNAME: audit-service
+      SERVER_PORT: 8188
+      SCHOOL_AUDIT_DB_URL: ${SCHOOL_AUDIT_DB_URL}
+      SCHOOL_AUDIT_DB_USERNAME: ${SCHOOL_AUDIT_DB_USERNAME}
+      SCHOOL_AUDIT_DB_PASSWORD: ${SCHOOL_AUDIT_DB_PASSWORD}
+      SPRING_DATASOURCE_URL: ${SCHOOL_AUDIT_DB_URL}
+      SPRING_DATASOURCE_USERNAME: ${SCHOOL_AUDIT_DB_USERNAME}
+      SPRING_DATASOURCE_PASSWORD: ${SCHOOL_AUDIT_DB_PASSWORD}
+      AUDIT_SUBSCRIPTION_URL: http://subscription-service:8182
+      AUDIT_SETTINGS_URL: http://school-settings-service:8181
+
   admission-service:
     <<: *jvm-service
     image: ${IMAGE_PREFIX:-sumanthakur30}/admission-service:${ADMISSION_IMAGE_TAG:-${IMAGE_TAG:-1.0.0}}
@@ -217,6 +248,8 @@ services:
       STUDENT_FEE_URL: http://fee-service:8190
       STUDENT_FORMS_URL: http://form-builder-service:8183
       STUDENT_REPORTS_URL: http://report-builder-service:8186
+      # HMAC key for signed photo URLs; blank falls back to SECURITY_INTERNAL_API_KEY.
+      STUDENT_ATTACHMENT_SIGNING_SECRET: "${STUDENT_ATTACHMENT_SIGNING_SECRET:-}"
 
   report-builder-service:
     <<: *jvm-service
@@ -277,7 +310,8 @@ services:
     environment:
       <<: *common-env
       EUREKA_INSTANCE_HOSTNAME: support-service
-      SERVER_PORT: 8195
+      # Dedicated port: 8195/8196 belong to hostel-service/transport-service.
+      SERVER_PORT: 8203
       SCHOOL_SUPPORT_DB_URL: ${SCHOOL_SUPPORT_DB_URL}
       SCHOOL_SUPPORT_DB_USERNAME: ${SCHOOL_SUPPORT_DB_USERNAME}
       SCHOOL_SUPPORT_DB_PASSWORD: ${SCHOOL_SUPPORT_DB_PASSWORD}

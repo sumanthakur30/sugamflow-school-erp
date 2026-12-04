@@ -19,6 +19,19 @@ public class IncomeExpenseController {
     this.reportService = reportService;
   }
 
+  /** Fee KPIs shared by /admin/dashboard and /admin/finance. */
+  @GetMapping("/summary")
+  public ApiResponse<Map<String, Object>> summary(
+      @RequestParam(required = false) String branchIds,
+      @RequestParam(required = false) String academicSessionId,
+      @RequestParam(required = false) String sessionId) {
+    Map<String, String> params = new LinkedHashMap<>();
+    if (branchIds != null) params.put("branchIds", branchIds);
+    if (academicSessionId != null) params.put("academicSessionId", academicSessionId);
+    if (sessionId != null) params.put("sessionId", sessionId);
+    return ApiResponse.ok(reportService.feeSummary(params));
+  }
+
   @GetMapping("/income-expense")
   public ApiResponse<Map<String, Object>> incomeExpense(
       @RequestParam(required = false) String preset,

@@ -117,11 +117,12 @@
 
         <nav class="sidebar-nav" aria-label="School menu">
           <div class="side-links side-links--primary">
-            @for (item of primaryLinks; track item.path) {
+            @for (item of primaryLinks; track navHref(item)) {
               <a
                 [routerLink]="item.path"
+                [queryParams]="item.queryParams"
                 routerLinkActive="active"
-                (click)="goNav(item.path, $event)"
+                (click)="goNav(navHref(item), $event)"
               >
                 {{ item.label }}
               </a>
@@ -140,11 +141,17 @@
               </button>
               @if (isSideExpanded('more')) {
                 <div class="side-links">
-                  @for (item of moreLinks; track item.path + item.label) {
+                  @for (item of moreLinks; track navHref(item) + item.label) {
                     <a
                       [routerLink]="item.path"
+                      [queryParams]="item.queryParams"
                       routerLinkActive="active"
-                      (click)="goNav(item.path, $event)"
+                      [routerLinkActiveOptions]="
+                        item.queryParams
+                          ? { paths: 'exact', queryParams: 'subset', fragment: 'ignored', matrixParams: 'ignored' }
+                          : { exact: false }
+                      "
+                      (click)="goNav(navHref(item), $event)"
                     >
                       {{ item.label }}
                     </a>

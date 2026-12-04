@@ -33,6 +33,15 @@ export interface LoginRequest {
   password: string;
 }
 
+const OWNER_ROLES = new Set(['SHOP_OWNER', 'SUPER_ADMIN', 'OWNER', 'SCHOOL_OWNER']);
+
+function normalizeRole(role: string | null | undefined): string {
+  return String(role ?? '')
+    .trim()
+    .toUpperCase()
+    .replace(/[\s-]+/g, '_');
+}
+
 interface JwtPayload {
   shopId?: string | number;
   tenantId?: string | number;
@@ -61,6 +70,16 @@ export class AuthSessionService {
         }
       }),
     );
+  }
+
+  /** Second step when `login` answered `mfaRequired`: authenticator or backup code. */
+  completeMfaLogin(mfaToken: string, code: string): Observable<AuthResponse> {
+    return this.http
+      .post<AuthResponse>(`${this.authBase}/login/mfa`, {
+        mfaToken,
+        code: String(code || '').replace(/\s+/g, ''),
+      })
+      .pipe(tap((response) => this.storeSession(response)));
   }
 
   validateInvitation(token: string): Observable<{ valid: boolean; shopId?: string; username?: string }> {
@@ -135,23 +154,40 @@ export class AuthSessionService {
 
   /**
    * True if the user may use a capability.
-   * School Owner / Super Admin always pass. When the JWT has no permissions claim yet
-   * (legacy sessions), role-based nav continues to apply (fail open on permissions).
+   *
+   * Owners pass only when the signed token says so; the local role overlay can narrow the view
+   * (Parent / Teacher app) but never grant the bypass. A token that lists permissions is checked
+   * strictly. A token with no permission codes is a legacy session: role-based nav still applies
+   * until auth-service issues the codes, and the fallback is logged once.
    */
   hasPermission(code: string): boolean {
-    const role = (this.getRole() || '').toUpperCase();
-    if (role === 'SHOP_OWNER' || role === 'SUPER_ADMIN' || role === 'OWNER') {
-      return true;
-    }
     const need = (code || '').trim().toUpperCase();
     if (!need) {
       return true;
     }
+    const tokenRole = normalizeRole(this.decodeToken()?.role ?? this.getSession()?.role);
+    const activeRole = normalizeRole(this.getRole());
+    if (OWNER_ROLES.has(tokenRole) && (!activeRole || OWNER_ROLES.has(activeRole))) {
+      return true;
+    }
     const held = this.getPermissions();
     if (!held.length) {
+      this.noteLegacyPermissions();
       return true;
     }
     return held.includes(need);
+  }
+
+  private legacyPermissionsNoted = false;
+
+  private noteLegacyPermissions(): void {
+    if (this.legacyPermissionsNoted) {
+      return;
+    }
+    this.legacyPermissionsNoted = true;
+    console.warn(
+      '[auth] Session token carries no permission codes; using role-based access until the next sign-in issues them.',
+    );
   }
 
   /** True if any of the codes is granted (or no codes required). */

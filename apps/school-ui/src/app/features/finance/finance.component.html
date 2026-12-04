@@ -71,11 +71,20 @@
         <article class="exec-card">
           <div class="exec-card-top">
             <span>Total fee collected</span>
-            <strong class="delta" [class.down]="snapshot.monthDelta < 0">
-              {{ snapshot.monthDelta >= 0 ? '+' : '' }}{{ snapshot.monthDelta }}%
-            </strong>
+            @if (snapshot.monthDelta !== null) {
+              <strong
+                class="delta"
+                [class.down]="snapshot.monthDelta < 0"
+                title="This month so far vs the same days last month"
+              >
+                {{ snapshot.monthDelta >= 0 ? '+' : '' }}{{ snapshot.monthDelta }}%
+              </strong>
+            }
           </div>
           <div class="exec-value">{{ formatMoney(snapshot.totalCollected) }}</div>
+          @if (feeSummary) {
+            <p class="exec-hint">Financial year to date</p>
+          }
           <svg class="spark" viewBox="0 0 88 32" aria-hidden="true">
             <polyline [attr.points]="sparkline()" />
           </svg>
@@ -93,7 +102,12 @@
         <article class="exec-card">
           <div class="exec-card-top"><span>Online vs cash</span></div>
           <div class="exec-value">{{ formatMoney(snapshot.onlineAmount) }}</div>
-          <p class="exec-hint">Cash {{ formatMoney(snapshot.offlineAmount) }}</p>
+          <p class="exec-hint">
+            Cash {{ formatMoney(snapshot.offlineAmount) }}
+            @if (otherModesAmount > 0) {
+              · Cheque/other {{ formatMoney(otherModesAmount) }}
+            }
+          </p>
         </article>
         <article class="exec-card">
           <div class="exec-card-top"><span>Collection progress</span><strong>{{ snapshot.progress }}%</strong></div>
@@ -161,7 +175,7 @@
             </div>
           }
           <h3 class="form-section-title due-title">Top pending balances</h3>
-          @for (row of outstanding.slice(0, 5); track row.id) {
+          @for (row of topPending; track row.id) {
             <div class="due-row">
               <span class="avatar">{{ row.studentName.charAt(0) }}</span>
               <div>
@@ -182,7 +196,7 @@
               </div>
             </div>
           }
-          @if (!outstanding.length) {
+          @if (!topPending.length) {
             <p class="muted">No pending student balances.</p>
           }
         </section>

@@ -350,11 +350,14 @@ export class RoleDashboardComponent implements OnInit, OnDestroy {
         if (generation !== this.loadGeneration) {
           return;
         }
-        const fees = (result.fees || []).slice(0, 8).map((row) => ({
-          label: row.studentName || row.admissionNo || 'Fee due',
-          value: row.amount != null ? `Due ${row.amount}` : 'Fee due',
-          route: '/admin/fee',
-        }));
+        const fees = (result.fees || [])
+          .filter((row) => row.amount == null || Number(row.amount) > 0)
+          .slice(0, 8)
+          .map((row) => ({
+            label: row.studentName || row.admissionNo || 'Fee due',
+            value: row.amount != null ? `Due ${this.money(row.amount)}` : 'Fee due',
+            route: '/admin/fee',
+          }));
         const attendance = (result.attendance || []).slice(0, 8).map((row) => ({
           label: row.studentName || row.admissionNo || 'Student',
           value: row.percent != null ? `${row.status} · ${row.percent}%` : String(row.status || 'Absent'),

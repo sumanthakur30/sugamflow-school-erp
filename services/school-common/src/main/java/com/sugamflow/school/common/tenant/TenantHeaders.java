@@ -30,6 +30,9 @@ public final class TenantHeaders {
       headers.set(TenantFilter.ROLE_HEADER, scope.roleCode());
       headers.set("X-Auth-Role", scope.roleCode());
     }
+    if (!scope.permissions().isEmpty()) {
+      headers.set(TenantFilter.PERMISSIONS_HEADER, String.join(",", scope.permissions()));
+    }
     headers.set(GATEWAY_VERIFIED, "true");
     headers.set(INTERNAL_SERVICE, "true");
     // Propagate inbound correlation id on inter-service hops when present.

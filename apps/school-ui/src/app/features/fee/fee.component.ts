@@ -5,6 +5,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subscription, forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { ApiService, PageResult } from '../../core/api.service';
+import { PhotoSrcDirective } from '../../shared/photo-src.directive';
 import { AuthSessionService } from '../../core/auth-session.service';
 import { ThemeService } from '../../core/theme.service';
 import { TenantContextService } from '../../core/tenant-context.service';
@@ -40,6 +41,7 @@ type DueFilter = '' | 'has_due' | 'no_due' | 'due_gt_500';
     StudentLookupComponent,
     StudentFeeHistoryComponent,
     FeeCounterComponent,
+    PhotoSrcDirective,
   ],
   templateUrl: './fee.component.html',
   styleUrls: [
@@ -665,6 +667,13 @@ export class FeeComponent implements OnInit, OnDestroy {
         .join(' + ');
     }
     return this.modeLabel(row?.answers?.paymentMode);
+  }
+
+  paymentModePills(row: any): string[] {
+    return this.paymentModeText(row)
+      .split(' + ')
+      .map((part) => part.trim())
+      .filter((part) => part && part !== '—');
   }
 
   paymentWhen(row: any): string {

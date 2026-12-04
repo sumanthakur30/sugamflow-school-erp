@@ -1,4 +1,4 @@
-import { NavGroup, NavItem } from './nav-catalog';
+import { NavGroup, NavItem, navHref } from './nav-catalog';
 
 export interface SavedMenuNode {
   id: string;
@@ -33,7 +33,7 @@ export function catalogAsMenu(groups: NavGroup[]): SavedMenuNode[] {
     children: group.items.map((item, itemIndex) => ({
       id: `${group.id}_${itemIndex}`,
       label: item.label,
-      route: item.path,
+      route: navHref(item),
       order: itemIndex + 1,
       visible: true,
       roles: item.roles ? [...item.roles] : [],
@@ -70,7 +70,7 @@ export function applySavedMenu(
       continue;
     }
     seen.add(catalog.id);
-    const known = new Map(catalog.items.map((item) => [item.path, item]));
+    const known = new Map(catalog.items.map((item) => [navHref(item), item]));
     const children = [...(node.children || [])].sort((a, b) => (a.order || 0) - (b.order || 0));
     const items: NavItem[] = [];
     for (const child of children) {

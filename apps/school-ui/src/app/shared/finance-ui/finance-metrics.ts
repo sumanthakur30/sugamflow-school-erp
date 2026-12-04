@@ -196,6 +196,7 @@ export function buildFinanceKpis(input: {
 export function buildOutstanding(collections: any[]): OutstandingRow[] {
   return collections
     .filter((c) => String(c.status || '').toUpperCase() !== 'APPROVED')
+    .filter((c) => num(c.answers?.amount) > 0)
     .map((c) => ({
       id: String(c.id),
       studentName: String(c.answers?.studentName || '—'),
@@ -407,18 +408,21 @@ export function todayReceipts(collections: any[], now = new Date()): any[] {
   );
 }
 
-export function executiveNumbers(input: {
-  collections: any[];
-  transactions: any[];
-}): {
+export interface ExecutiveNumbers {
   totalCollected: number;
   pendingFees: number;
   todayCollection: number;
   onlineAmount: number;
   offlineAmount: number;
-  monthDelta: number;
+  /** Month to date vs the same days last month; null when last month has nothing to compare. */
+  monthDelta: number | null;
   progress: number;
-} {
+}
+
+export function executiveNumbers(input: {
+  collections: any[];
+  transactions: any[];
+}): ExecutiveNumbers {
   const now = new Date();
   const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
   const approved = input.collections.filter((c) => String(c.status).toUpperCase() === 'APPROVED');
@@ -432,12 +436,7 @@ export function executiveNumbers(input: {
   const monthDelta =
     prevMonthCollection > 0
       ? Math.round(((monthCollection - prevMonthCollection) / prevMonthCollection) * 100)
-      : monthCollection > 0
-        ? 100
-        : 0;
-  const onlineAmount = input.transactions
-    .filter((t) => ['CAPTURED', 'SUCCESS', 'PAID'].includes(String(t.status || '').toUpperCase()))
-    .reduce((s, t) => s + num(t.netAmount), 0);
+      : null;
   const offlineAmount = sum(
     approved.filter((c) =>
       String(c.answers?.paymentMode || '')
@@ -445,6 +444,7 @@ export function executiveNumbers(input: {
         .includes('CASH'),
     ),
   );
+  const onlineAmount = Math.max(0, totalCollected - offlineAmount);
   const base = totalCollected + pendingFees;
   return {
     totalCollected,
@@ -455,6 +455,47 @@ export function executiveNumbers(input: {
     monthDelta,
     progress: base > 0 ? Math.round((totalCollected / base) * 100) : 0,
   };
+}
+
+/**
+ * Executive cards from `GET /api/fee/finance/summary`, the figures the admin dashboard also shows.
+ * Returns null when the summary is missing so the caller can keep the client-side fallback.
+ */
+export function summaryNumbers(summary: any): ExecutiveNumbers | null {
+  if (!summary || typeof summary !== 'object' || summary.totalCollected == null) {
+    return null;
+  }
+  const delta = summary.monthDelta;
+  return {
+    totalCollected: num(summary.totalCollected),
+    pendingFees: num(summary.pendingFees),
+    todayCollection: num(summary.collectedToday),
+    onlineAmount: num(summary.onlineAmount),
+    offlineAmount: num(summary.cashAmount),
+    monthDelta: delta == null || !Number.isFinite(Number(delta)) ? null : Number(delta),
+    progress: num(summary.progress),
+  };
+}
+
+export function summaryTopPending(summary: any): OutstandingRow[] | null {
+  if (!summary || !Array.isArray(summary.topPending)) {
+    return null;
+  }
+  return summary.topPending
+    .filter((r: any) => num(r?.dueAmount) > 0)
+    .map((r: any) => ({
+      id: String(r.id),
+      studentName: String(r.studentName || '—'),
+      admissionNo: String(r.admissionNo || '—'),
+      classSection: String(r.classSection || '—'),
+      parent: '—',
+      mobile: '—',
+      dueAmount: num(r.dueAmount),
+      pendingDays: 0,
+      status: String(r.status || 'PENDING'),
+      paymentMode: '—',
+      updatedAt: r.updatedAt,
+    }));
 }
 
 export function buildActivity(collections: any[], transactions: any[], heads: any[]): ActivityItem[] {

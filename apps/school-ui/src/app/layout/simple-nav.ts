@@ -1,4 +1,4 @@
-import { NavGroup, NavItem } from './nav-catalog';
+import { NavGroup, NavItem, navHref } from './nav-catalog';
 import { InstitutionPreset } from '../core/institution-preset.service';
 
 export interface SimpleNav {
@@ -83,14 +83,16 @@ export function buildSimpleNav(
   const seen = new Set<string>();
   for (const item of catalog) {
     const path = item.path.split('?')[0];
-    if (primaryPaths.has(path) || HIDDEN_FROM_MENU.has(path) || seen.has(item.path)) {
+    const href = navHref(item);
+    if (primaryPaths.has(path) || HIDDEN_FROM_MENU.has(path) || seen.has(href)) {
       continue;
     }
-    seen.add(item.path);
+    seen.add(href);
     if (!keep(item)) {
       continue;
     }
-    more.push({ ...item, label: FRIENDLY[path] || item.label });
+    const friendly = href === path ? FRIENDLY[path] : undefined;
+    more.push({ ...item, label: friendly || item.label });
   }
   return { primary, more };
 }
@@ -109,7 +111,7 @@ function allow(
   path: string,
   label: string,
 ): NavItem | null {
-  const found = catalog.find((item) => item.path.split('?')[0] === path);
+  const found = catalog.find((item) => navHref(item) === path) ?? catalog.find((item) => item.path === path);
   if (!found && path !== '/admin/college') {
     return null;
   }
