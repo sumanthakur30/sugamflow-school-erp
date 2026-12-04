@@ -16,6 +16,7 @@ import { ApiService } from '../core/api.service';
 import { applySavedMenu, SavedMenuNode } from './menu-drive';
 import { NavGroup, NavItem, SIDE_NAV, TOP_NAV, navHref } from './nav-catalog';
 import { NavSection, buildNavSections, findActiveNav } from './nav-groups';
+import { findCategory, settingsPaletteEntries, visibleCategories } from '../features/settings-centre/settings-categories';
 import { NavPrefsService } from './nav-prefs.service';
 import { AcademicSessionSwitcherComponent } from './academic-session-switcher.component';
 import { InstitutionPresetService } from '../core/institution-preset.service';
@@ -113,12 +114,19 @@ export class ShellComponent implements OnInit {
     if (hit.section.label !== hit.item.label) {
       crumbs.push({ label: hit.section.label, link: first.path, queryParams: first.queryParams });
     }
-    const onItem = this.currentUrl().split('?')[0] === hit.item.path;
+    const urlPath = this.currentUrl().split('?')[0];
+    const settingsKey = urlPath.startsWith('/admin/settings/') ? urlPath.split('/')[3] : '';
+    const settingsCategory = settingsKey ? findCategory(settingsKey) : undefined;
+    const onItem = urlPath === hit.item.path || !!settingsCategory;
     crumbs.push({
       label: hit.item.label,
       link: onItem ? undefined : hit.item.path,
       queryParams: hit.item.queryParams,
     });
+    if (settingsCategory) {
+      crumbs[crumbs.length - 1] = { label: hit.item.label, link: hit.item.path };
+      crumbs.push({ label: settingsCategory.title });
+    }
     return crumbs;
   });
 
@@ -160,7 +168,10 @@ export class ShellComponent implements OnInit {
       url: action.url,
       icon: 'action',
     }));
-    return [...actions, ...pages];
+    const settings = this.itemsByHref().has('/admin/settings')
+      ? settingsPaletteEntries(visibleCategories(this.auth.getRole(), this.auth.getPermissions()))
+      : [];
+    return [...actions, ...pages, ...settings];
   });
   readonly paletteSuggestions = computed<PaletteEntry[]>(() => {
     const toEntry = (group: string, icon: string) => (href: string): PaletteEntry | null => {

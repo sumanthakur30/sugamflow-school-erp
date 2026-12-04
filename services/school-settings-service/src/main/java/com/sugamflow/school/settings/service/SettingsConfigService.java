@@ -31,6 +31,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -115,6 +116,14 @@ public class SettingsConfigService {
     entity.setPayload(toMap(theme));
     entity.setUpdatedAt(Instant.now());
     return toTheme(designThemeRepository.save(entity));
+  }
+
+  /** Read-only look at a stored module document; never seeds defaults or writes. */
+  @Transactional(readOnly = true)
+  public Optional<Map<String, Object>> peekModulePayload(String moduleKey, String org, String branch) {
+    return moduleSettingsRepository
+        .findByOrganizationIdAndBranchIdAndModuleKey(org, branch, moduleKey)
+        .map(entity -> toModule(entity).getSettings());
   }
 
   @Transactional

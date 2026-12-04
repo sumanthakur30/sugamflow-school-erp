@@ -50,17 +50,17 @@ public final class PortalCatalog {
     s.put(
         "profile",
         Map.of(
-            "studentName", "Priya Nair",
-            "admissionNo", "ADM-1001",
-            "className", "Grade 8-A",
-            "guardianName", "Parent / Guardian"));
+            "studentName", "",
+            "admissionNo", "",
+            "className", "",
+            "guardianName", ""));
     s.put(
         "summary",
         Map.of(
-            "attendancePercent", "94%",
-            "pendingFeeAmount", "₹2,500",
-            "latestExamLabel", "Unit Test 2 — A",
-            "noticesCount", 2));
+            "attendancePercent", "",
+            "pendingFeeAmount", "",
+            "latestExamLabel", "",
+            "noticesCount", 0));
     s.put("nav", parentNav());
     s.put("widgets", parentWidgets());
     s.put("sections", parentSections());
@@ -79,17 +79,17 @@ public final class PortalCatalog {
     s.put(
         "profile",
         Map.of(
-            "teacherName", "Ms. Anita Sharma",
-            "employeeId", "TCH-204",
-            "className", "Grade 8-A",
-            "subject", "Mathematics"));
+            "teacherName", "",
+            "employeeId", "",
+            "className", "",
+            "subject", ""));
     s.put(
         "summary",
         Map.of(
-            "studentsCount", "32",
-            "attendanceToday", "28 / 32",
-            "pendingMarks", "Unit Test 2",
-            "noticesCount", 1));
+            "studentsCount", "",
+            "attendanceToday", "",
+            "pendingMarks", "",
+            "noticesCount", 0));
     s.put("nav", teacherNav());
     s.put("widgets", teacherWidgets());
     s.put("sections", teacherSections());
@@ -108,15 +108,15 @@ public final class PortalCatalog {
     s.put(
         "profile",
         Map.of(
-            "studentName", "Asha Kumar",
-            "admissionNo", "ADM-1001",
-            "className", "Grade 8-A"));
+            "studentName", "",
+            "admissionNo", "",
+            "className", ""));
     s.put(
         "summary",
         Map.of(
-            "attendancePercent", "94%",
-            "latestExamLabel", "Unit Test 2 — A",
-            "noticesCount", 1));
+            "attendancePercent", "",
+            "latestExamLabel", "",
+            "noticesCount", 0));
     s.put("nav", studentNav());
     s.put("widgets", studentWidgets());
     s.put("sections", studentSections());

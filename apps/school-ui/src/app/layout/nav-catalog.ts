@@ -1,4 +1,4 @@
-﻿export interface NavItem {
+export interface NavItem {
   /** Route path only. A `?` here is URL-encoded by routerLink; put query values in `queryParams`. */
   path: string;
   queryParams?: Record<string, string>;
@@ -235,7 +235,7 @@ export const SIDE_NAV: NavGroup[] = [
         {
           path: '/admin/settings',
           label: 'Settings',
-          roles: ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN', 'PRINCIPAL'],
+          roles: ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN', 'PRINCIPAL', 'TEACHER', 'ACCOUNTANT', 'RECEPTION'],
         },
         {
           path: '/admin/branches',

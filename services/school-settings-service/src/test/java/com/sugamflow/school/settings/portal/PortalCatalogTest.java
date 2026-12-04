@@ -25,4 +25,24 @@ class PortalCatalogTest {
     assertFalse(
         nav.stream().anyMatch(item -> String.valueOf(item.get("route")).contains("/fees")));
   }
+
+  @Test
+  void defaultProfileAndSummaryCarryNoSamplePersonalData() {
+    for (Map<String, Object> settings :
+        List.of(
+            PortalCatalog.defaultParentSettings(),
+            PortalCatalog.defaultTeacherSettings(),
+            PortalCatalog.defaultStudentSettings())) {
+      for (String section : new String[] {"profile", "summary"}) {
+        @SuppressWarnings("unchecked")
+        Map<String, Object> values = (Map<String, Object>) settings.get(section);
+        for (Map.Entry<String, Object> e : values.entrySet()) {
+          Object v = e.getValue();
+          assertTrue(
+              v instanceof Number n ? n.intValue() == 0 : String.valueOf(v).isEmpty(),
+              section + "." + e.getKey() + " must start empty but was " + v);
+        }
+      }
+    }
+  }
 }
