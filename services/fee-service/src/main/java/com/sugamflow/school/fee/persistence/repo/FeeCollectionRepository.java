@@ -93,6 +93,48 @@ public interface FeeCollectionRepository extends JpaRepository<FeeCollectionEnti
       @Param("sessionBlank") boolean sessionBlank,
       @Param("sessionId") String sessionId);
 
+  /** Same row set as {@link #sumPendingAmount}, largest balances first, zero balances excluded. */
+  @Query(
+      value =
+          """
+          SELECT *
+          FROM fee_collection
+          WHERE organization_id = :org
+            AND status IN ('IN_PROGRESS', 'INFO_REQUESTED')
+            AND COALESCE(NULLIF(answers->>'amount','')::numeric, 0) > 0
+            AND (:allBranches = true OR branch_id = ANY(string_to_array(:branchCsv, ',')))
+            AND (:sessionBlank = true OR academic_session_id = :sessionId)
+          ORDER BY COALESCE(NULLIF(answers->>'amount','')::numeric, 0) DESC, updated_at DESC
+          LIMIT :limit
+          """,
+      nativeQuery = true)
+  List<FeeCollectionEntity> topPending(
+      @Param("org") String org,
+      @Param("allBranches") boolean allBranches,
+      @Param("branchCsv") String branchCsv,
+      @Param("sessionBlank") boolean sessionBlank,
+      @Param("sessionId") String sessionId,
+      @Param("limit") int limit);
+
+  @Query(
+      value =
+          """
+          SELECT COUNT(*)
+          FROM fee_collection
+          WHERE organization_id = :org
+            AND status IN ('IN_PROGRESS', 'INFO_REQUESTED')
+            AND COALESCE(NULLIF(answers->>'amount','')::numeric, 0) > 0
+            AND (:allBranches = true OR branch_id = ANY(string_to_array(:branchCsv, ',')))
+            AND (:sessionBlank = true OR academic_session_id = :sessionId)
+          """,
+      nativeQuery = true)
+  long countPending(
+      @Param("org") String org,
+      @Param("allBranches") boolean allBranches,
+      @Param("branchCsv") String branchCsv,
+      @Param("sessionBlank") boolean sessionBlank,
+      @Param("sessionId") String sessionId);
+
   @Query(
       value =
           """

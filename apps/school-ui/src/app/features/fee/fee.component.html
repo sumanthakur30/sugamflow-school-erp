@@ -239,7 +239,7 @@
         <div class="detail-student-card">
           <div class="detail-avatar" aria-hidden="true">
             @if (studentField('photoUrl') !== '—') {
-              <img [src]="studentField('photoUrl')" alt="" />
+              <img [sfPhotoSrc]="studentField('photoUrl')" alt="" />
             } @else {
               {{ (studentField('fullName', 'studentName') || '?').charAt(0).toUpperCase() }}
             }
@@ -629,9 +629,12 @@
                       type="button"
                       class="items-preview"
                       (click)="select(row); $event.stopPropagation()"
+                      [title]="answer(row, 'feeHead') + ' · ' + paymentModeText(row)"
                     >
-                      <span class="items-preview__primary">{{ answer(row, 'feeHead') }}</span>
-                      <span class="cell-sub">{{ paymentModeText(row) }}</span>
+                      <span class="items-preview__primary fee-pill fee-pill--head">{{ answer(row, 'feeHead') }}</span>
+                      @for (mode of paymentModePills(row); track $index) {
+                        <span class="fee-pill">{{ mode }}</span>
+                      }
                     </button>
                   </td>
                   <td class="muted-cell text-nowrap">

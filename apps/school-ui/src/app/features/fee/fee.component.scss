@@ -392,6 +392,29 @@ a.crumb-link {
   font-weight: 550;
 }
 
+button.items-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.fee-pill {
+  display: inline-block;
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  border: 1px solid var(--sf-border, #e2e8f0);
+  background: var(--sf-surface-muted, #f8fafc);
+  color: var(--sf-text-muted, #475569);
+  font-size: 0.72rem;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.fee-pill--head {
+  color: inherit;
+}
+
 .items-preview:hover .items-preview__primary {
   text-decoration: underline;
   color: var(--sf-primary);
