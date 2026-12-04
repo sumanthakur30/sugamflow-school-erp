@@ -1,4 +1,5 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
+import { DialogService } from '../../shared/ui/dialog.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -46,6 +47,8 @@ export class ExamDateSheetComponent {
   editingId: string | null = null;
   viewing: ExamDateSheet | null = null;
   draft: SheetDraft = this.emptyDraft();
+
+  private readonly dialog = inject(DialogService);
 
   constructor(private readonly router: Router) {}
 
@@ -156,8 +159,15 @@ export class ExamDateSheetComponent {
     setTimeout(() => window.print(), 50);
   }
 
-  remove(sheet: ExamDateSheet): void {
-    if (!window.confirm(`Delete “${sheet.title}” for ${sheet.className}?`)) return;
+  async remove(sheet: ExamDateSheet): Promise<void> {
+    if (
+      !(await this.dialog.confirm(`Delete “${sheet.title}” for ${sheet.className}?`, {
+        title: 'Delete date sheet',
+        confirmLabel: 'Delete',
+        tone: 'danger',
+      }))
+    )
+      return;
     this.sheets = this.sheets.filter((row) => row.id !== sheet.id);
     if (this.viewing?.id === sheet.id) this.viewing = null;
   }

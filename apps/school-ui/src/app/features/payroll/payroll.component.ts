@@ -1,4 +1,5 @@
 import { Component, HostListener, OnDestroy, OnInit, inject } from '@angular/core';
+import { DialogService } from '../../shared/ui/dialog.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -39,6 +40,7 @@ import { StaffLookupComponent, StaffLookupRow } from '../../shared/staff-lookup'
 })
 export class PayrollComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
+  private readonly dialog = inject(DialogService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly tenantContext = inject(TenantContextService);
@@ -609,20 +611,29 @@ export class PayrollComponent implements OnInit, OnDestroy {
       });
   }
 
-  cancelDraft(row: any, event?: Event): void {
+  async cancelDraft(row: any, event?: Event): Promise<void> {
     event?.stopPropagation();
     if (!this.canCancel(row)) return;
-    if (!confirm('Cancel this draft payroll run? It will be voided and kept for audit.')) return;
+    if (
+      !(await this.dialog.confirm('Cancel this draft payroll run? It will be voided and kept for audit.', {
+        title: 'Cancel draft run',
+        confirmLabel: 'Cancel run',
+        cancelLabel: 'Keep draft',
+        tone: 'danger',
+      }))
+    )
+      return;
     this.runLifecycleAction(row.id, 'CANCEL', 'Draft cancelled.');
   }
 
-  reverseRun(row: any, event?: Event): void {
+  async reverseRun(row: any, event?: Event): Promise<void> {
     event?.stopPropagation();
     if (!this.canReverse(row)) return;
     if (
-      !confirm(
+      !(await this.dialog.confirm(
         'Reverse this approved unpaid run? History is kept. You can then create a correction.',
-      )
+        { title: 'Reverse run', confirmLabel: 'Reverse', tone: 'danger' },
+      ))
     ) {
       return;
     }
@@ -635,7 +646,7 @@ export class PayrollComponent implements OnInit, OnDestroy {
   }
 
   /** Reverse approved unpaid run, then open a prefilled correction form. */
-  correctRun(row: any, event?: Event): void {
+  async correctRun(row: any, event?: Event): Promise<void> {
     event?.stopPropagation();
     if (this.canCorrect(row)) {
       this.openCorrection(row, event);
@@ -643,9 +654,10 @@ export class PayrollComponent implements OnInit, OnDestroy {
     }
     if (!this.canReverse(row)) return;
     if (
-      !confirm(
+      !(await this.dialog.confirm(
         'Reverse this approved unpaid run and open a correction? Original stay in history.',
-      )
+        { title: 'Reverse and correct', confirmLabel: 'Reverse', tone: 'danger' },
+      ))
     ) {
       return;
     }
@@ -686,10 +698,15 @@ export class PayrollComponent implements OnInit, OnDestroy {
     });
   }
 
-  markPaid(row: any, event?: Event): void {
+  async markPaid(row: any, event?: Event): Promise<void> {
     event?.stopPropagation();
     if (!this.canMarkPaid(row)) return;
-    if (!confirm('Mark this approved payroll as paid out? Further mistakes need an adjustment.')) {
+    if (
+      !(await this.dialog.confirm('Mark this approved payroll as paid out? Further mistakes need an adjustment.', {
+        title: 'Mark as paid',
+        confirmLabel: 'Mark paid',
+      }))
+    ) {
       return;
     }
     this.runLifecycleAction(row.id, 'MARK_PAID', 'Marked as paid.');

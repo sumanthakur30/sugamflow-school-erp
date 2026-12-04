@@ -1,4 +1,5 @@
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { DialogService } from '../../shared/ui/dialog.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
@@ -21,6 +22,7 @@ import { ListSortOption, sortRows } from '../../shared/list-toolbar/list-control
 })
 export class AuditComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
+  private readonly dialog = inject(DialogService);
   private readonly tenantContext = inject(TenantContextService);
   private readonly modules = inject(ModuleBootstrapService);
   private campusReadySub?: Subscription;
@@ -215,14 +217,15 @@ export class AuditComponent implements OnInit, OnDestroy {
     });
   }
 
-  rollback(): void {
+  async rollback(): Promise<void> {
     if (!this.selectedId) {
       return;
     }
     if (
-      !confirm(
+      !(await this.dialog.confirm(
         'Rollback will restore the previous configuration value and mark this change as rolled back. Continue?',
-      )
+        { title: 'Roll back change', confirmLabel: 'Roll back', tone: 'danger' },
+      ))
     ) {
       return;
     }

@@ -1,4 +1,5 @@
 import { Component, OnInit, inject } from '@angular/core';
+import { DialogService } from '../../shared/ui/dialog.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
@@ -21,6 +22,7 @@ interface SettingRow {
 })
 export class ModuleSettingsComponent implements OnInit {
   private readonly api = inject(ApiService);
+  private readonly dialog = inject(DialogService);
 
   modules: string[] = [];
   selected = 'admission';
@@ -85,8 +87,8 @@ export class ModuleSettingsComponent implements OnInit {
     });
   }
 
-  addKey(): void {
-    const key = prompt('New setting key');
+  async addKey(): Promise<void> {
+    const key = await this.dialog.prompt('New setting key', { confirmLabel: 'Add', required: true });
     if (!key?.trim()) return;
     if (this.rows.some((r) => r.key === key.trim())) {
       this.error = 'Key already exists';

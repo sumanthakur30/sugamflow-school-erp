@@ -1,4 +1,5 @@
 import { Component, HostListener, OnDestroy, OnInit, inject } from '@angular/core';
+import { DialogService } from '../../shared/ui/dialog.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -33,6 +34,7 @@ import { parseListViewParams } from '../../shared/list-toolbar/list-view-route';
 })
 export class StudentsComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
+  private readonly dialog = inject(DialogService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly tenantContext = inject(TenantContextService);
@@ -836,13 +838,20 @@ export class StudentsComponent implements OnInit, OnDestroy {
     });
   }
 
-  removeAttachment(att: any): void {
+  async removeAttachment(att: any): Promise<void> {
     if (!att?.id) return;
     const studentPhoto = att.attachmentType === 'STUDENT_PHOTO';
     const message = studentPhoto
       ? "Remove this student's photo?"
       : `Remove ${att.fileName || att.attachmentType}?`;
-    if (!confirm(message)) return;
+    if (
+      !(await this.dialog.confirm(message, {
+        title: studentPhoto ? 'Remove photo' : 'Remove attachment',
+        confirmLabel: 'Remove',
+        tone: 'danger',
+      }))
+    )
+      return;
     this.api.delete(`/api/student/attachments/${att.id}`).subscribe({
       next: () => {
         this.statusMsg = 'Attachment removed';
@@ -1051,7 +1060,7 @@ export class StudentsComponent implements OnInit, OnDestroy {
         this.selected = full;
         this.statusDraft = String(full?.status || 'ACTIVE');
         this.statusMsg = 'Student profile updated.';
-        window.alert('Student profile updated successfully.');
+        this.dialog.toast('Student profile updated successfully.', 'success');
         this.loadStudents();
         if (this.showAudit) this.loadAudit();
       },
@@ -1059,7 +1068,7 @@ export class StudentsComponent implements OnInit, OnDestroy {
         this.savingProfile = false;
         this.statusMsg = '';
         this.error = err?.error?.message ?? 'Failed to update student';
-        window.alert(this.error);
+        this.dialog.toast(this.error, 'error', 6000);
       },
     });
   }

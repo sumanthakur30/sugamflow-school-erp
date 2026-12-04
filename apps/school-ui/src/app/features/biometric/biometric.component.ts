@@ -1,4 +1,5 @@
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { DialogService } from '../../shared/ui/dialog.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
@@ -17,6 +18,7 @@ type Tab = 'devices' | 'health' | 'live' | 'enrollments' | 'sync' | 'unknown' | 
 })
 export class BiometricComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
+  private readonly dialog = inject(DialogService);
   private readonly http = inject(HttpClient);
   private liveSub?: Subscription;
 
@@ -176,9 +178,16 @@ export class BiometricComponent implements OnInit, OnDestroy {
     });
   }
 
-  command(device: any, action: string): void {
+  async command(device: any, action: string): Promise<void> {
     const dangerous = action === 'REBOOT' || action === 'CLEAR_LOG';
-    if (dangerous && !window.confirm(`Send ${action} to ${device.name}?`)) {
+    if (
+      dangerous &&
+      !(await this.dialog.confirm(`Send ${action} to ${device.name}?`, {
+        title: 'Send device command',
+        confirmLabel: 'Send',
+        tone: 'danger',
+      }))
+    ) {
       return;
     }
     this.api

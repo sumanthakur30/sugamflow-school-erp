@@ -1,4 +1,5 @@
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { DialogService } from '../../shared/ui/dialog.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
@@ -23,6 +24,7 @@ interface MapRow {
 })
 export class LifecycleComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
+  private readonly dialog = inject(DialogService);
   private readonly route = inject(ActivatedRoute);
   private readonly tenantContext = inject(TenantContextService);
   private readonly modules = inject(ModuleBootstrapService);
@@ -394,14 +396,19 @@ export class LifecycleComponent implements OnInit, OnDestroy {
 
   // ---- actions ----------------------------------------------------------------
 
-  promoteStudent(): void {
+  async promoteStudent(): Promise<void> {
     if (!this.selectedStudentId) {
       this.error = 'Select a student';
       return;
     }
     const student = this.selectedStudent();
     const identity = `${this.studentName(this.selectedStudentId)} (${this.studentAdmissionNo(student)})`;
-    if (!confirm(`Promote ${identity} according to ${this.promotionPreview()}?`)) {
+    if (
+      !(await this.dialog.confirm(`Promote ${identity} according to ${this.promotionPreview()}?`, {
+        title: 'Promote student',
+        confirmLabel: 'Promote',
+      }))
+    ) {
       return;
     }
     this.busy = true;
@@ -427,12 +434,17 @@ export class LifecycleComponent implements OnInit, OnDestroy {
       });
   }
 
-  promoteByClass(): void {
+  async promoteByClass(): Promise<void> {
     if (!this.classValue.trim()) {
       this.error = 'Choose which class to promote';
       return;
     }
-    if (!confirm(`Promote every student in ${this.classValue} to their next class?`)) {
+    if (
+      !(await this.dialog.confirm(`Promote every student in ${this.classValue} to their next class?`, {
+        title: 'Promote class',
+        confirmLabel: 'Promote all',
+      }))
+    ) {
       return;
     }
     this.busy = true;
@@ -455,16 +467,17 @@ export class LifecycleComponent implements OnInit, OnDestroy {
       });
   }
 
-  rolloverClass(): void {
+  async rolloverClass(): Promise<void> {
     if (!this.classValue.trim() || !this.targetSessionId.trim()) {
       this.error = 'Choose a class and the academic year to move into';
       return;
     }
     if (
-      !confirm(
+      !(await this.dialog.confirm(
         `Move every student in ${this.classValue} to academic year ${this.targetSessionId}` +
           (this.alsoPromote ? ' and promote them to their next class?' : '?'),
-      )
+        { title: 'Move to next academic year', confirmLabel: 'Move students' },
+      ))
     ) {
       return;
     }
@@ -543,20 +556,27 @@ export class LifecycleComponent implements OnInit, OnDestroy {
   }
 
   markAlumni(): void {
-    this.markLeaving('alumni', 'ALUMNI');
+    void this.markLeaving('alumni', 'ALUMNI');
   }
 
   markDropout(): void {
-    this.markLeaving('dropout', 'DROPOUT');
+    void this.markLeaving('dropout', 'DROPOUT');
   }
 
-  private markLeaving(path: 'alumni' | 'dropout', label: string): void {
+  private async markLeaving(path: 'alumni' | 'dropout', label: string): Promise<void> {
     if (!this.selectedStudentId) {
       this.error = 'Select a student';
       return;
     }
     const name = this.studentName(this.selectedStudentId);
-    if (!confirm(`Mark ${name} as ${label.toLowerCase()}?`)) return;
+    if (
+      !(await this.dialog.confirm(`Mark ${name} as ${label.toLowerCase()}?`, {
+        title: `Mark as ${label.toLowerCase()}`,
+        confirmLabel: 'Confirm',
+        tone: 'danger',
+      }))
+    )
+      return;
     this.busy = true;
     this.error = '';
     this.api
@@ -578,14 +598,19 @@ export class LifecycleComponent implements OnInit, OnDestroy {
       });
   }
 
-  issueTc(): void {
+  async issueTc(): Promise<void> {
     if (!this.selectedStudentId) {
       this.error = 'Select a student';
       return;
     }
     const student = this.selectedStudent();
     const name = student ? this.studentName(student.id) : 'this student';
-    if (!confirm(`Issue a transfer certificate for ${name}? This marks the student as transferred.`)) {
+    if (
+      !(await this.dialog.confirm(
+        `Issue a transfer certificate for ${name}? This marks the student as transferred.`,
+        { title: 'Issue transfer certificate', confirmLabel: 'Issue TC', tone: 'danger' },
+      ))
+    ) {
       return;
     }
     this.busy = true;

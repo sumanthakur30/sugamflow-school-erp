@@ -1,4 +1,5 @@
 import { Component, OnInit, inject } from '@angular/core';
+import { DialogService } from '../../shared/ui/dialog.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
@@ -142,6 +143,7 @@ type Tab = ModuleId;
 })
 export class WebsiteCmsComponent implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly dialog = inject(DialogService);
   tab: Tab = 'dashboard';
   pages: PageRow[] = [];
   sections: HomepageSection[] = [];
@@ -445,8 +447,15 @@ export class WebsiteCmsComponent implements OnInit {
     }
   }
 
-  deleteMedia(asset: MediaRow): void {
-    if (!confirm(`Delete ${asset.fileName}?`)) return;
+  async deleteMedia(asset: MediaRow): Promise<void> {
+    if (
+      !(await this.dialog.confirm(`Delete ${asset.fileName}?`, {
+        title: 'Delete media',
+        confirmLabel: 'Delete',
+        tone: 'danger',
+      }))
+    )
+      return;
     this.http
       .delete(`${environment.apiBaseUrl}/api/cms/admin/media/${asset.id}`)
       .subscribe({
@@ -867,8 +876,15 @@ export class WebsiteCmsComponent implements OnInit {
       });
   }
 
-  deleteGallery(row: GalleryRow): void {
-    if (!confirm(`Delete gallery item “${row.title}”?`)) return;
+  async deleteGallery(row: GalleryRow): Promise<void> {
+    if (
+      !(await this.dialog.confirm(`Delete gallery item “${row.title}”?`, {
+        title: 'Delete gallery item',
+        confirmLabel: 'Delete',
+        tone: 'danger',
+      }))
+    )
+      return;
     this.http.delete(`${environment.apiBaseUrl}/api/cms/admin/gallery/${row.id}`).subscribe({
       next: () => this.loadGallery(),
       error: (err) => (this.error = err?.error?.message || 'Delete failed'),
@@ -1165,8 +1181,15 @@ export class WebsiteCmsComponent implements OnInit {
     this.selectedSectionIndex = index;
   }
 
-  removeSection(index: number): void {
-    if (!confirm('Remove this section from the homepage?')) return;
+  async removeSection(index: number): Promise<void> {
+    if (
+      !(await this.dialog.confirm('Remove this section from the homepage?', {
+        title: 'Remove section',
+        confirmLabel: 'Remove',
+        tone: 'danger',
+      }))
+    )
+      return;
     this.sections = this.sections
       .filter((_, i) => i !== index)
       .map((s, i) => ({ ...s, order: (i + 1) * 10 }));

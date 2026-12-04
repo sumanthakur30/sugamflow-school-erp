@@ -1,5 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject } from '@angular/core';
+import { DialogService } from '../../shared/ui/dialog.service';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import {
@@ -151,6 +152,7 @@ import {
 })
 export class ComplianceInfrastructureComponent implements OnInit {
   private readonly api = inject(ComplianceApiService);
+  private readonly dialog = inject(DialogService);
   private readonly fb = inject(FormBuilder);
 
   readonly categories = [
@@ -262,8 +264,16 @@ export class ComplianceInfrastructureComponent implements OnInit {
     });
   }
 
-  remove(a: InfrastructureAsset): void {
-    if (!a.id || !confirm(`Remove ${a.name}?`)) return;
+  async remove(a: InfrastructureAsset): Promise<void> {
+    if (!a.id) return;
+    if (
+      !(await this.dialog.confirm(`Remove ${a.name}?`, {
+        title: 'Remove asset',
+        confirmLabel: 'Remove',
+        tone: 'danger',
+      }))
+    )
+      return;
     this.api.deleteInfrastructure(a.id).subscribe({
       next: () => this.refresh(),
       error: (err) => {
