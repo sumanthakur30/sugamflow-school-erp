@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { SfEmptyStateComponent, SfSkeletonComponent } from './layout-primitives.component';
+import { SfTablePagerComponent } from './table-pager.component';
+import { slicePage } from './paging.util';
 
 export interface SfColumn<T = any> {
   key: string;
@@ -13,7 +15,7 @@ export interface SfColumn<T = any> {
 @Component({
   selector: 'sf-data-table',
   standalone: true,
-  imports: [SfEmptyStateComponent, SfSkeletonComponent],
+  imports: [SfEmptyStateComponent, SfSkeletonComponent, SfTablePagerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="sf-table-wrap">
@@ -42,10 +44,10 @@ export interface SfColumn<T = any> {
               <td [attr.colspan]="columns().length"><sf-skeleton [rows]="4" /></td>
             </tr>
           } @else {
-            @for (row of sorted(); track trackKey() ? row[trackKey()] : $index) {
+            @for (row of visibleRows(); track trackKey() ? row[trackKey()] : $index) {
               <tr [class.clickable]="rowClickable()" (click)="rowClickable() && rowClick.emit(row)">
                 @for (col of columns(); track col.key) {
-                  <td [style.text-align]="col.align || 'left'">{{ cell(row, col) }}</td>
+                  <td [style.text-align]="col.align || 'left'" [attr.data-label]="col.label">{{ cell(row, col) }}</td>
                 }
               </tr>
             } @empty {
@@ -59,6 +61,15 @@ export interface SfColumn<T = any> {
         </tbody>
       </table>
     </div>
+    @if (pageSize() > 0) {
+      <sf-table-pager
+        [page]="page()"
+        [size]="effectiveSize()"
+        [total]="total()"
+        (pageChange)="page.set($event)"
+        (sizeChange)="changeSize($event)"
+      />
+    }
   `,
   styles: `
     .sf-table-wrap {
@@ -90,6 +101,30 @@ export interface SfColumn<T = any> {
       padding: 0.55rem 0.75rem;
       border-top: 1px solid var(--sf-border, #dce4df);
     }
+    @media (max-width: 640px) {
+      .sf-table thead {
+        position: absolute;
+        left: -9999px;
+      }
+      .sf-table tr {
+        display: block;
+        border-top: 1px solid var(--sf-border, #dce4df);
+        padding: 0.4rem 0;
+      }
+      .sf-table td {
+        display: flex;
+        justify-content: space-between;
+        gap: 1rem;
+        border-top: 0;
+        padding: 0.3rem 0.75rem;
+        text-align: right !important;
+      }
+      .sf-table td::before {
+        content: attr(data-label);
+        font-weight: 700;
+        text-align: left;
+      }
+    }
     tr.clickable {
       cursor: pointer;
     }
@@ -106,8 +141,12 @@ export class SfDataTableComponent<T extends Record<string, any> = Record<string,
   readonly rowClickable = input<boolean>(false);
   readonly emptyTitle = input<string>('No records');
   readonly emptyMessage = input<string>('');
+  /** 0 shows every row. A positive value pages the rows in memory. */
+  readonly pageSize = input<number>(0);
   readonly rowClick = output<T>();
 
+  readonly page = signal(0);
+  private readonly sizeOverride = signal(0);
   readonly sortKey = signal<string>('');
   readonly sortDir = signal<'asc' | 'desc'>('asc');
 
@@ -124,6 +163,20 @@ export class SfDataTableComponent<T extends Record<string, any> = Record<string,
       return String(av ?? '').localeCompare(String(bv ?? ''), undefined, { numeric: true }) * dir;
     });
   });
+
+  readonly total = computed(() => (this.rows() ?? []).length);
+
+  readonly effectiveSize = computed(() => this.sizeOverride() || this.pageSize());
+
+  readonly visibleRows = computed(() => {
+    const size = this.effectiveSize();
+    return size > 0 ? slicePage(this.sorted(), this.page(), size) : this.sorted();
+  });
+
+  changeSize(size: number): void {
+    this.sizeOverride.set(size);
+    this.page.set(0);
+  }
 
   toggleSort(col: SfColumn<T>): void {
     if (this.sortKey() === col.key) {

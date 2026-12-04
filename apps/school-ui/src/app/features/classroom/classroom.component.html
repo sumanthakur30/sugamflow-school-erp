@@ -67,23 +67,6 @@
   } @else if (!items.length) {
     <p class="panel">Nothing saved on this tab yet.</p>
   } @else {
-    <table class="data">
-      <thead>
-        <tr>
-          <th>Title</th>
-          <th>Status</th>
-          <th>Detail</th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (item of items; track item.id) {
-          <tr>
-            <td>{{ item.title }}</td>
-            <td>{{ item.status }}</td>
-            <td>{{ item.note || item.payload?.subject || item.payload?.url || item.payload?.eventDate }}</td>
-          </tr>
-        }
-      </tbody>
-    </table>
+    <sf-data-table trackKey="id" [columns]="columns" [rows]="items" [pageSize]="25" />
   }
 </section>

@@ -84,7 +84,7 @@
           </tr>
         </thead>
         <tbody>
-          @for (row of visible; track row.id) {
+          @for (row of pager.rows(visible); track row.id) {
             <tr>
               <td>
                 <div class="title">{{ row.title }}</div>
@@ -128,10 +128,11 @@
           }
         </tbody>
       </table>
+      <sf-table-pager [page]="pager.page" [size]="pager.size" [total]="visible.length" (pageChange)="pager.page = $event" (sizeChange)="pager.setSize($event)" />
     </div>
   } @else {
     <div class="oc-grid">
-      @for (row of visible; track row.id) {
+      @for (row of pager.rows(visible); track row.id) {
         <article class="card">
           <header>
             <h3>{{ row.title }}</h3>
@@ -147,6 +148,7 @@
         </article>
       }
     </div>
+    <sf-table-pager [page]="pager.page" [size]="pager.size" [total]="visible.length" (pageChange)="pager.page = $event" (sizeChange)="pager.setSize($event)" />
   }
 
   @if (editorOpen) {

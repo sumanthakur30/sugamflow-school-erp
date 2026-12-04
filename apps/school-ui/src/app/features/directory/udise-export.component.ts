@@ -1,5 +1,6 @@
 import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { SfColumn, SfDataTableComponent } from '../../shared/ui';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 
@@ -16,7 +17,7 @@ type ExportAuditRow = {
 @Component({
   selector: 'sf-udise-export',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule, RouterLink, SfDataTableComponent],
   styleUrls: ['../../shared/admin-page.scss'],
   styles: [
     `
@@ -52,6 +53,13 @@ export class UdiseExportComponent implements OnInit {
   usingDefaults = true;
   columns: UdiseColumn[] = [];
   exports: ExportAuditRow[] = [];
+  readonly exportColumns: SfColumn[] = [
+    { key: 'createdAt', label: 'When' },
+    { key: 'exportKind', label: 'Export' },
+    { key: 'rowCount', label: 'Rows' },
+    { key: 'includesAadhaar', label: 'Aadhaar', format: (r) => (r.includesAadhaar ? 'Included' : 'Not included') },
+    { key: 'actorRole', label: 'Role' },
+  ];
 
   ngOnInit(): void {
     this.loadExports();

@@ -5,17 +5,20 @@ import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { ApiService } from '../../core/api.service';
 import { TenantContextService } from '../../core/tenant-context.service';
+import { ClientPager, SfTablePagerComponent } from '../../shared/ui';
 
 type DeskTab = 'defaulters' | 'followups' | 'demand';
 
 @Component({
   selector: 'sf-fee-desk',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, SfTablePagerComponent],
   templateUrl: './fee-desk.component.html',
   styleUrls: ['../../shared/admin-page.scss'],
 })
 export class FeeDeskComponent implements OnInit, OnDestroy {
+  readonly defaulterPager = new ClientPager();
+  readonly followUpPager = new ClientPager();
   private readonly api = inject(ApiService);
   private readonly tenantContext = inject(TenantContextService);
   private campusReadySub?: Subscription;

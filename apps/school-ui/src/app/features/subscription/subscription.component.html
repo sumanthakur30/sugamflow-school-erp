@@ -94,30 +94,12 @@
     <div class="panel">
       <h3>Limits &amp; usage</h3>
       @if (usageLimits?.limits?.length) {
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Limit</th>
-                <th>Cap</th>
-                <th>Used</th>
-                <th>Remaining</th>
-                <th>Period</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (row of usageLimits.limits; track row.limitCode) {
-                <tr>
-                  <td>{{ row.limitCode }}</td>
-                  <td>{{ row.unlimited ? '∞' : row.limit }}</td>
-                  <td>{{ row.used }}</td>
-                  <td>{{ row.unlimited ? '∞' : row.remaining }}</td>
-                  <td>{{ row.periodKey }}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
+        <sf-data-table
+          trackKey="limitCode"
+          [columns]="limitColumns"
+          [rows]="usageLimits.limits"
+          [pageSize]="25"
+        />
       } @else {
         <p class="muted">No usage rows yet (metering is optional).</p>
       }
@@ -126,30 +108,7 @@
     <div class="panel">
       <h3>Recent usage events</h3>
       @if (usageEvents.length) {
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>When</th>
-                <th>Limit</th>
-                <th>Delta</th>
-                <th>Used after</th>
-                <th>Reason</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (ev of usageEvents; track ev.id) {
-                <tr>
-                  <td>{{ ev.createdAt }}</td>
-                  <td>{{ ev.limitCode }}</td>
-                  <td>{{ ev.delta }}</td>
-                  <td>{{ ev.usedAfter }}</td>
-                  <td>{{ ev.reason || '—' }}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
+        <sf-data-table trackKey="id" [columns]="eventColumns" [rows]="usageEvents" [pageSize]="25" />
       } @else {
         <p class="muted">No events.</p>
       }

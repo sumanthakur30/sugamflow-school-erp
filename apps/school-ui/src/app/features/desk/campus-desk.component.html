@@ -97,7 +97,7 @@
           </tr>
         </thead>
         <tbody>
-          @for (row of items; track row.id) {
+          @for (row of pager.rows(items); track row.id) {
             <tr>
               <td>{{ row.subjectName }}</td>
               <td>{{ row.subjectRef }}</td>
@@ -130,6 +130,7 @@
           }
         </tbody>
       </table>
+      <sf-table-pager [page]="pager.page" [size]="pager.size" [total]="items.length" (pageChange)="pager.page = $event" (sizeChange)="pager.setSize($event)" />
     }
   </section>
 </section>

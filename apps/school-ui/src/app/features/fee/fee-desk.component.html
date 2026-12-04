@@ -42,7 +42,7 @@
           </tr>
         </thead>
         <tbody>
-          @for (row of defaulters; track row.id) {
+          @for (row of defaulterPager.rows(defaulters); track row.id) {
             <tr>
               <td>{{ nameOf(row) }}</td>
               <td>{{ row.admissionNo || row.answers?.admissionNo }}</td>
@@ -58,6 +58,7 @@
           }
         </tbody>
       </table>
+      <sf-table-pager [page]="defaulterPager.page" [size]="defaulterPager.size" [total]="defaulters.length" (pageChange)="defaulterPager.page = $event" (sizeChange)="defaulterPager.setSize($event)" />
     </section>
   } @else if (tab === 'followups') {
     <section class="panel">
@@ -74,7 +75,7 @@
           </tr>
         </thead>
         <tbody>
-          @for (row of followUps; track row.id || $index) {
+          @for (row of followUpPager.rows(followUps); track row.id || $index) {
             <tr>
               <td>{{ row.admissionNo || row.studentKey }}</td>
               <td>{{ row.channel }}</td>
@@ -88,6 +89,7 @@
           }
         </tbody>
       </table>
+      <sf-table-pager [page]="followUpPager.page" [size]="followUpPager.size" [total]="followUps.length" (pageChange)="followUpPager.page = $event" (sizeChange)="followUpPager.setSize($event)" />
     </section>
   } @else {
     <section class="panel">

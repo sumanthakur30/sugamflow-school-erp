@@ -59,28 +59,7 @@
       @if (!exports.length) {
         <p>No exports recorded yet.</p>
       } @else {
-        <table>
-          <thead>
-            <tr>
-              <th>When</th>
-              <th>Export</th>
-              <th>Rows</th>
-              <th>Aadhaar</th>
-              <th>Role</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (row of exports; track row.id) {
-              <tr>
-                <td>{{ row.createdAt }}</td>
-                <td>{{ row.exportKind }}</td>
-                <td>{{ row.rowCount }}</td>
-                <td>{{ row.includesAadhaar ? 'Included' : 'Not included' }}</td>
-                <td>{{ row.actorRole }}</td>
-              </tr>
-            }
-          </tbody>
-        </table>
+        <sf-data-table trackKey="id" [columns]="exportColumns" [rows]="exports" [pageSize]="25" />
       }
     </section>
   }

@@ -118,22 +118,7 @@
   }
 
   @if (tab === 'live') {
-    <table class="data">
-      <thead><tr><th>Time</th><th>Person</th><th>Class</th><th>Method</th><th>Gate</th><th>Event</th><th>Parent</th></tr></thead>
-      <tbody>
-        @for (row of live; track row.eventTime + row.person) {
-          <tr>
-            <td>{{ clock(row.eventTime) }}</td>
-            <td>{{ row.person }}</td>
-            <td>{{ row.classSection }}</td>
-            <td>{{ row.verification }}</td>
-            <td>{{ row.gate }}</td>
-            <td>{{ row.eventType }}</td>
-            <td>{{ row.parentNotified ? 'Notified' : '—' }}</td>
-          </tr>
-        }
-      </tbody>
-    </table>
+    <sf-data-table [columns]="liveColumns" [rows]="live" [pageSize]="50" />
   }
 
   @if (tab === 'enrollments') {
@@ -159,7 +144,7 @@
       <table class="data">
         <thead><tr><th>Person</th><th>Type</th><th>Biometric ID</th><th>Code</th><th>Class</th><th>Status</th><th></th></tr></thead>
         <tbody>
-          @for (row of enrollments; track row.id) {
+          @for (row of enrollmentPager.rows(enrollments); track row.id) {
             <tr>
               <td>{{ row.displayName }}</td>
               <td>{{ row.personType }}</td>
@@ -172,6 +157,7 @@
           }
         </tbody>
       </table>
+      <sf-table-pager [page]="enrollmentPager.page" [size]="enrollmentPager.size" [total]="enrollments.length" (pageChange)="enrollmentPager.page = $event" (sizeChange)="enrollmentPager.setSize($event)" />
     </section>
   }
 
@@ -179,7 +165,7 @@
     <table class="data">
       <thead><tr><th>Received</th><th>Person</th><th>Event</th><th>Status</th><th>Error</th><th></th></tr></thead>
       <tbody>
-        @for (row of events; track row.id) {
+        @for (row of eventPager.rows(events); track row.id) {
           <tr>
             <td>{{ clock(row.receivedAt) }}</td>
             <td>{{ row.personCode }}</td>
@@ -194,6 +180,7 @@
         }
       </tbody>
     </table>
+    <sf-table-pager [page]="eventPager.page" [size]="eventPager.size" [total]="events.length" (pageChange)="eventPager.page = $event" (sizeChange)="eventPager.setSize($event)" />
   }
 
   @if (tab === 'rules') {

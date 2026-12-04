@@ -6,13 +6,14 @@ import { HttpClient } from '@angular/common/http';
 import { Subscription, interval } from 'rxjs';
 import { ApiService } from '../../core/api.service';
 import { environment } from '../../environments/environment';
+import { ClientPager, SfColumn, SfDataTableComponent, SfTablePagerComponent } from '../../shared/ui';
 
 type Tab = 'devices' | 'health' | 'live' | 'enrollments' | 'sync' | 'unknown' | 'rules' | 'reports';
 
 @Component({
   selector: 'sf-biometric',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, SfDataTableComponent, SfTablePagerComponent],
   templateUrl: './biometric.component.html',
   styleUrls: ['../../shared/admin-page.scss', './biometric.component.scss'],
 })
@@ -31,6 +32,17 @@ export class BiometricComponent implements OnInit, OnDestroy {
   health: any = { total: 0, online: 0, offline: 0, syncing: 0, error: 0, devices: [] };
   devices: any[] = [];
   live: any[] = [];
+  readonly enrollmentPager = new ClientPager();
+  readonly eventPager = new ClientPager();
+  readonly liveColumns: SfColumn[] = [
+    { key: 'eventTime', label: 'Time', format: (r) => this.clock(r.eventTime) },
+    { key: 'person', label: 'Person' },
+    { key: 'classSection', label: 'Class' },
+    { key: 'verification', label: 'Method' },
+    { key: 'gate', label: 'Gate' },
+    { key: 'eventType', label: 'Event' },
+    { key: 'parentNotified', label: 'Parent', format: (r) => (r.parentNotified ? 'Notified' : '—') },
+  ];
   enrollments: any[] = [];
   events: any[] = [];
   summary: any = {};

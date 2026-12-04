@@ -10,17 +10,19 @@ import {
   TransportRoutePlan,
   TransportStudent,
 } from './transport-desk.model';
+import { ClientPager, SfTablePagerComponent } from '../../shared/ui';
 
 type DeskTab = 'live' | 'routes' | 'fleet' | 'students';
 
 @Component({
   selector: 'sf-transport-desk',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, SfTablePagerComponent],
   templateUrl: './transport-desk.component.html',
   styleUrl: './transport-desk.component.scss',
 })
 export class TransportDeskComponent {
+  readonly pager = new ClientPager();
   @Input() savedRouteCount = 0;
   @Output() openSavedRoutes = new EventEmitter<void>();
   @Output() assignStudents = new EventEmitter<void>();

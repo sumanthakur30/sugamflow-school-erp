@@ -6,3 +6,5 @@ export * from './panel-primitives.component';
 export * from './layout-primitives.component';
 export * from './data-table.component';
 export * from './command-palette.component';
+export * from './table-pager.component';
+export * from './paging.util';

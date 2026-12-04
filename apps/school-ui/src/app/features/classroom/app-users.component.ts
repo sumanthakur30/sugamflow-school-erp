@@ -4,15 +4,17 @@ import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { ApiService } from '../../core/api.service';
 import { AuthSessionService } from '../../core/auth-session.service';
+import { ClientPager, SfTablePagerComponent } from '../../shared/ui';
 
 @Component({
   selector: 'sf-app-users',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, SfTablePagerComponent],
   templateUrl: './app-users.component.html',
   styleUrls: ['../../shared/admin-page.scss'],
 })
 export class AppUsersComponent implements OnInit {
+  readonly pager = new ClientPager();
   private readonly api = inject(ApiService);
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthSessionService);
