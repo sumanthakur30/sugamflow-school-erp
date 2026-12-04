@@ -311,6 +311,15 @@ export const routes: Routes = [
           import('./features/finance/finance.component').then((m) => m.FinanceComponent),
       },
       {
+        path: 'admin/finance-workspace',
+        canActivate: [featureGuard],
+        data: { feature: 'FEATURE_FEE' },
+        loadComponent: () =>
+          import('./features/finance-workspace/finance-workspace.component').then(
+            (m) => m.FinanceWorkspaceComponent,
+          ),
+      },
+      {
         path: 'admin/income-expense',
         canActivate: [featureGuard],
         data: { feature: 'FEATURE_FEE' },

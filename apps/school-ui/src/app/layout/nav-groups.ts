@@ -86,6 +86,7 @@ const SLOTS: Array<[href: string, section: NavSectionId, label?: Label]> = [
   ['/admin/exam', 'exams', (p) => (p === 'coaching' ? 'Tests' : p === 'college' ? 'Results' : 'Exams')],
   ['/admin/reports?template=admit_card', 'exams', 'Admit Cards'],
 
+  ['/admin/finance-workspace', 'finance', 'Finance Workspace'],
   ['/admin/fee', 'finance', 'Fees'],
   ['/admin/fee-desk', 'finance', 'Fee dues'],
   ['/admin/finance', 'finance', 'Finance / Payments'],
