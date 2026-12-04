@@ -1,5 +1,6 @@
 package com.sugamflow.school.student.service;
 
+import com.sugamflow.school.common.customfield.CustomFieldSpec;
 import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.common.tenant.TenantScope;
 import com.sugamflow.school.common.api.PageQuery;
@@ -859,6 +860,15 @@ public class StudentRecordService {
     payload.put("historyType", "ADMITTED");
     payload.put("historyMessage", "Admitted from the student form");
     payload.put("guardians", admissionGuardians(source, father, mother, guardian));
+    if (source.get("customFields") instanceof Map<?, ?> submitted) {
+      TenantScope scope = TenantContext.require();
+      @SuppressWarnings("unchecked")
+      Map<String, Object> values = (Map<String, Object>) submitted;
+      payload.put(
+          "customFieldAnswers",
+          StudentCustomFields.prepareWrite(
+              customFieldDefinitions(scope), Map.of(), values, true, scope));
+    }
     return createFromImport(payload);
   }
 
@@ -937,6 +947,14 @@ public class StudentRecordService {
 
     Map<String, Object> answers = mapAnswers(form, sourceAnswers, Map.of());
     preserveAdmissionAnswers(sourceAnswers, answers);
+    if (body.get("customFieldAnswers") instanceof Map<?, ?> customAnswers) {
+      customAnswers.forEach(
+          (k, v) -> {
+            if (k instanceof String key && key.startsWith(CustomFieldSpec.ANSWER_PREFIX)) {
+              answers.put(key, v);
+            }
+          });
+    }
     StudentGuardianSync.syncFromFlat(answers);
     boolean admissionForm = Boolean.TRUE.equals(body.get("admissionForm"));
     String admissionNo = stringOr(answers.get("admissionNo"), null);
@@ -1268,10 +1286,23 @@ public class StudentRecordService {
       }
     }
 
+    Map<String, Object> incomingCustom = StudentCustomFields.customValues(incoming);
+    incoming.keySet().removeIf(k -> k.startsWith(CustomFieldSpec.ANSWER_PREFIX));
+    incomingCustom.entrySet()
+        .removeIf(
+            c -> Objects.equals(before.get(CustomFieldSpec.ANSWER_PREFIX + c.getKey()), c.getValue()));
+
     Map<String, Object> answers = new LinkedHashMap<>(before);
     // Do not overwrite guardians via this endpoint (use replaceGuardians)
     Object preservedGuardians = before.get("guardians");
     answers.putAll(incoming);
+    if (!incomingCustom.isEmpty()) {
+      Map<String, Object> custom =
+          StudentCustomFields.prepareWrite(
+              customFieldDefinitions(scope), before, incomingCustom, false, scope);
+      answers.keySet().removeIf(k -> k.startsWith(CustomFieldSpec.ANSWER_PREFIX));
+      answers.putAll(custom);
+    }
     if (preservedGuardians != null) {
       answers.put("guardians", preservedGuardians);
     }
@@ -2608,6 +2639,23 @@ public class StudentRecordService {
     }
   }
 
+  /** Null when form-builder cannot be reached; callers decide whether that blocks the request. */
+  private List<CustomFieldSpec> customFieldDefinitions(TenantScope scope) {
+    List<Map<String, Object>> rows = engines.getCustomFieldDefinitions(scope, "STUDENT");
+    return rows == null ? null : CustomFieldSpec.fromMaps(rows);
+  }
+
+  private Map<String, Object> maskCustomFieldAnswers(Map<String, Object> answers) {
+    if (!StudentCustomFields.hasCustomValues(answers)) {
+      return answers;
+    }
+    TenantScope scope = TenantContext.get().orElse(null);
+    if (scope == null) {
+      return answers;
+    }
+    return StudentCustomFields.maskAnswers(customFieldDefinitions(scope), answers, scope);
+  }
+
   private Map<String, Object> toDto(StudentRecordEntity e) {
     Map<String, Object> dto = new LinkedHashMap<>();
     dto.put("id", e.getId().toString());
@@ -2620,7 +2668,7 @@ public class StudentRecordService {
     dto.put(
         "sourceApplicationId",
         e.getSourceApplicationId() != null ? e.getSourceApplicationId().toString() : null);
-    dto.put("answers", e.getAnswers());
+    dto.put("answers", maskCustomFieldAnswers(e.getAnswers()));
     Object guardians = e.getAnswers() != null ? e.getAnswers().get("guardians") : null;
     dto.put("guardians", guardians instanceof List<?> ? guardians : List.of());
     dto.put("guardianCount", guardians instanceof List<?> list ? list.size() : 0);

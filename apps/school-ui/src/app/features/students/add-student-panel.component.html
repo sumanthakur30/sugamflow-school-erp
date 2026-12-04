@@ -1,16 +1,167 @@
-<section class="admit" aria-label="Add new student">
+<section class="admit" aria-label="Add new student" (focusout)="onFocusOut($event)" (input)="scheduleDraft()" (change)="scheduleDraft()">
   <header class="admit-head">
     <div>
       <button type="button" class="back" (click)="closed.emit()" [disabled]="saving">Back to Students</button>
       <h2>Add New Student</h2>
       <p>Enter student information to complete the admission process.</p>
     </div>
+    <div class="mode-switch" role="group" aria-label="Admission form layout">
+      @for (m of modes; track m.mode) {
+        <button
+          type="button"
+          class="mode-btn"
+          [class.active]="mode === m.mode"
+          [attr.aria-pressed]="mode === m.mode"
+          (click)="setMode(m.mode)"
+          [disabled]="saving"
+        >
+          {{ m.label }}
+        </button>
+      }
+    </div>
   </header>
+
+  @if (savedDraft) {
+    <p class="panel draft-banner" role="status">
+      A draft saved on {{ draftSavedLabel }} is available. Aadhaar numbers and health details are never kept in drafts.
+      <button type="button" class="secondary" (click)="restoreDraft()">Restore draft</button>
+      <button type="button" class="secondary" (click)="discardDraft()">Discard draft</button>
+    </p>
+  }
+
+  @if (mode === 'wizard') {
+    <ol class="stepper" aria-label="Admission steps">
+      @for (s of steps; track s.step) {
+        <li [class.current]="s.step === step" [class.done]="s.step < step">
+          <button
+            type="button"
+            class="step-btn"
+            (click)="goToStep(s.step)"
+            [disabled]="s.step >= step || saving"
+            [attr.aria-current]="s.step === step ? 'step' : null"
+          >
+            <span class="step-no">{{ s.step }}</span>
+            <span class="step-text">{{ s.label }}<small>{{ s.hint }}</small></span>
+          </button>
+        </li>
+      }
+    </ol>
+  }
 
   @if (error) {
     <p class="error panel" role="alert">{{ error }}</p>
   }
 
+  @if (isQuick) {
+  <section class="panel section-card" data-testid="quick-admit">
+    <h3>Quick Admit</h3>
+    <p class="section-note">
+      The essentials only. Admission date, session and campus use today's defaults. Switch to Step by step for
+      documents, address and fees.
+    </p>
+    <div class="grid">
+      <label class="req">
+        Student first name
+        <input [(ngModel)]="firstName" name="firstName" placeholder="First name" />
+        @if (fieldErrors['firstName']) {
+          <span class="field-error">{{ fieldErrors['firstName'] }}</span>
+        }
+      </label>
+      <label class="req">
+        Last name
+        <input [(ngModel)]="lastName" name="lastName" placeholder="Last name" />
+        @if (fieldErrors['lastName']) {
+          <span class="field-error">{{ fieldErrors['lastName'] }}</span>
+        }
+      </label>
+      <label class="req">
+        Date of birth
+        <input [(ngModel)]="dateOfBirth" name="dateOfBirth" type="date" [max]="today" />
+        @if (fieldErrors['dateOfBirth']) {
+          <span class="field-error">{{ fieldErrors['dateOfBirth'] }}</span>
+        }
+      </label>
+      <label class="req">
+        Gender
+        <select [(ngModel)]="gender" name="gender">
+          <option value="">Select</option>
+          @for (row of genders; track row) {
+            <option [value]="row">{{ row }}</option>
+          }
+        </select>
+        @if (fieldErrors['gender']) {
+          <span class="field-error">{{ fieldErrors['gender'] }}</span>
+        }
+      </label>
+      <label class="req">
+        Class
+        @if (classes.length) {
+          <select [(ngModel)]="className" name="className" (ngModelChange)="onClassChange()">
+            <option value="">Select</option>
+            @for (row of classes; track row.name) {
+              <option [value]="row.name">{{ row.name }}</option>
+            }
+            <option value="__other__">Other</option>
+          </select>
+          @if (className === '__other__') {
+            <input [(ngModel)]="otherClass" name="otherClass" placeholder="Class name" (ngModelChange)="onClassChange()" />
+          }
+        } @else {
+          <input [(ngModel)]="className" name="className" placeholder="Class" />
+        }
+        @if (fieldErrors['className']) {
+          <span class="field-error">{{ fieldErrors['className'] }}</span>
+        }
+      </label>
+      <label>
+        Section
+        <span class="optional-tag">Optional</span>
+        @if (classes.length) {
+          <select [(ngModel)]="section" name="section">
+            <option value="">Select</option>
+            @for (row of sectionChoices; track row.name) {
+              <option [value]="row.name">{{ row.name }}</option>
+            }
+          </select>
+        } @else {
+          <input [(ngModel)]="section" name="section" placeholder="A" />
+        }
+      </label>
+      <label class="req">
+        Parent or guardian name
+        <input [(ngModel)]="fatherName" name="fatherName" />
+        @if (fieldErrors['fatherName']) {
+          <span class="field-error">{{ fieldErrors['fatherName'] }}</span>
+        }
+      </label>
+      <label class="req">
+        Parent mobile number
+        <input [(ngModel)]="fatherMobile" name="fatherMobile" inputmode="tel" />
+        @if (fieldErrors['fatherMobile']) {
+          <span class="field-error">{{ fieldErrors['fatherMobile'] }}</span>
+        }
+      </label>
+    </div>
+  </section>
+  @if (hasCustomFields) {
+  <section class="panel section-card">
+    <h3>Additional Student Details</h3>
+    <div class="grid">
+      @for (def of visibleCustom(); track def.key) {
+        <sf-custom-field-input
+          [def]="def"
+          [value]="customValues[def.key]"
+          [error]="fieldErrors['cf_' + def.key] || ''"
+          (valueChange)="setCustom(def.key, $event)"
+          (blurred)="customBlur(def)"
+        />
+      }
+    </div>
+  </section>
+  }
+  }
+
+  @if (show('personal')) {
   <section class="panel section-card">
     <h3>Personal Information</h3>
     <div class="photo-row">
@@ -144,7 +295,27 @@
       </label>
     </div>
   </section>
+  }
 
+  @if (show('custom') && hasCustomFields) {
+  <section class="panel section-card">
+    <h3>Additional Student Details</h3>
+    <p class="section-note">Extra fields set up by your school.</p>
+    <div class="grid">
+      @for (def of visibleCustom(); track def.key) {
+        <sf-custom-field-input
+          [def]="def"
+          [value]="customValues[def.key]"
+          [error]="fieldErrors['cf_' + def.key] || ''"
+          (valueChange)="setCustom(def.key, $event)"
+          (blurred)="customBlur(def)"
+        />
+      }
+    </div>
+  </section>
+  }
+
+  @if (show('academic')) {
   <section class="panel section-card">
     <h3>Academic Information</h3>
     <p class="section-note">Admission number is generated from the school format when you save.</p>
@@ -259,7 +430,9 @@
       </label>
     </div>
   </section>
+  }
 
+  @if (show('family')) {
   <section class="panel section-card">
     <h3>Parent &amp; Guardian Information</h3>
     <p class="section-note">One parent or guardian is enough. The other fields can stay empty.</p>
@@ -404,7 +577,9 @@
       </div>
     }
   </section>
+  }
 
+  @if (show('address')) {
   <section class="panel section-card">
     <h3>Address Information</h3>
     <div class="address-grid">
@@ -479,7 +654,9 @@
       </div>
     </div>
   </section>
+  }
 
+  @if (show('additional')) {
   <section class="panel section-card">
     <h3>Additional Information</h3>
     <div class="grid">
@@ -531,7 +708,9 @@
       }
     </div>
   </section>
+  }
 
+  @if (show('fees')) {
   <section class="panel section-card">
     <h3>Fee &amp; Transport Information</h3>
     <p class="section-note">Optional. Payment is not collected on this form.</p>
@@ -589,10 +768,18 @@
       }
     </div>
   </section>
+  }
 
   <div class="actions">
     <button type="button" class="secondary" (click)="closed.emit()" [disabled]="saving">Cancel</button>
-    <button type="button" (click)="save()" [disabled]="saving">{{ saving ? 'Saving…' : 'Save Student' }}</button>
+    @if (mode === 'wizard' && step > 1) {
+      <button type="button" class="secondary" (click)="back()" [disabled]="saving">Back</button>
+    }
+    @if (lastStep) {
+      <button type="button" (click)="save()" [disabled]="saving">{{ saving ? 'Saving…' : 'Save Student' }}</button>
+    } @else {
+      <button type="button" (click)="next()" [disabled]="saving">Next</button>
+    }
   </div>
   @if (fieldErrors['mobile']) {
     <p class="field-error">{{ fieldErrors['mobile'] }}</p>

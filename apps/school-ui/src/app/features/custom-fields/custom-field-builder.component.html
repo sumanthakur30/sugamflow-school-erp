@@ -1,0 +1,197 @@
+<section class="page">
+  <div class="page-head">
+    <h2>Custom Student Fields</h2>
+    <p>
+      Add the extra details your school collects at admission. Aadhaar, PEN, APAAR and Samagra ID are masked for
+      anyone without access.
+      <a routerLink="/admin/forms">Back to Form Builder</a>
+    </p>
+  </div>
+
+  @if (error()) {
+    <p class="error panel" role="alert">{{ error() }}</p>
+  }
+  @if (status()) {
+    <p class="status panel">{{ status() }}</p>
+  }
+
+  <div class="panel">
+    <div class="actions" style="margin-top: 0">
+      <button type="button" (click)="startNew()" [disabled]="busy() || quotaFull() || !!edit()">+ Add field</button>
+      <label class="muted">
+        <input type="checkbox" [ngModel]="showArchived()" (ngModelChange)="showArchived.set($event)" />
+        Show archived
+      </label>
+      @if (quota(); as q) {
+        <span class="muted" data-testid="quota">{{ q.used }} of {{ q.max }} custom fields used</span>
+      }
+    </div>
+    @if (quotaFull()) {
+      <p class="muted">The custom field limit is reached. Archive a field or upgrade the plan to add more.</p>
+    }
+
+    <table>
+      <thead>
+        <tr>
+          <th>Label</th>
+          <th>Key</th>
+          <th>Type</th>
+          <th>Required</th>
+          <th>Privacy</th>
+          <th>Status</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (f of shown(); track f.key) {
+          <tr>
+            <td>{{ f.label }}</td>
+            <td><code>cf_{{ f.key }}</code></td>
+            <td>{{ typeLabel(f.type) }}</td>
+            <td>{{ f.required ? 'Yes' : 'No' }}</td>
+            <td>
+              @if (f.sensitive || isGov(f.type)) {
+                <span class="chip">Masked</span>
+              }
+              @if (f.requireConsent) {
+                <span class="chip">Consent</span>
+              }
+              @if (f.auditAccess) {
+                <span class="chip">Audited</span>
+              }
+            </td>
+            <td>{{ f.status === 'ARCHIVED' ? 'Archived' : 'Active' }}</td>
+            <td class="actions">
+              @if (f.status === 'ARCHIVED') {
+                <button type="button" (click)="restore(f)" [disabled]="busy() || quotaFull()">Restore</button>
+              } @else {
+                <button type="button" (click)="startEdit(f)" [disabled]="busy() || !!edit()">Edit</button>
+                <button type="button" (click)="archive(f)" [disabled]="busy()">Archive</button>
+              }
+            </td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="7" class="muted">No custom fields yet.</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+
+  @if (edit(); as e) {
+    <form class="panel" (ngSubmit)="save()" #editForm="ngForm" data-testid="field-editor">
+      <h3>{{ e.isNew ? 'New field' : 'Edit ' + e.def.label }}</h3>
+
+      @if (problems().length) {
+        <ul class="error" role="alert">
+          @for (p of problems(); track p) {
+            <li>{{ p }}</li>
+          }
+        </ul>
+      }
+
+      <div class="grid two">
+        <label>
+          Label
+          <input name="label" [(ngModel)]="e.def.label" (ngModelChange)="onLabelChange()" maxlength="120" required />
+        </label>
+        <label>
+          Key
+          <input
+            name="key"
+            [(ngModel)]="e.def.key"
+            (ngModelChange)="e.keyTouched = true"
+            [disabled]="!e.isNew"
+            maxlength="40"
+            required
+          />
+          <small class="muted">Stored as cf_{{ e.def.key || 'key' }}. Cannot change after creation.</small>
+        </label>
+        <label>
+          Type
+          <select name="type" [(ngModel)]="e.def.type" (ngModelChange)="onTypeChange()" [disabled]="!e.isNew">
+            @for (t of types; track t.type) {
+              <option [value]="t.type">{{ t.label }} - {{ t.hint }}</option>
+            }
+          </select>
+          @if (!e.isNew) {
+            <small class="muted">Type is locked after creation so stored values stay valid.</small>
+          }
+        </label>
+        <label>
+          Help text
+          <input name="helpText" [(ngModel)]="e.def.helpText" maxlength="200" />
+        </label>
+      </div>
+
+      @if (needsOptions(e.def.type)) {
+        <label>
+          Options (one per line)
+          <textarea name="options" rows="4" [(ngModel)]="e.optionsText"></textarea>
+        </label>
+      }
+
+      @if (isNumeric(e.def.type)) {
+        <div class="grid two">
+          <label>Minimum <input name="min" type="number" [(ngModel)]="e.def.minValue" /></label>
+          <label>Maximum <input name="max" type="number" [(ngModel)]="e.def.maxValue" /></label>
+        </div>
+      }
+
+      @if (isText(e.def.type)) {
+        <div class="grid two">
+          <label>Maximum length <input name="maxLength" type="number" [(ngModel)]="e.def.maxLength" /></label>
+          <label>
+            Format rule (optional pattern)
+            <input name="pattern" [(ngModel)]="e.def.pattern" />
+          </label>
+        </div>
+      }
+
+      <div class="chip-list">
+        <label><input name="required" type="checkbox" [(ngModel)]="e.def.required" /> Required</label>
+        <label>
+          <input name="sensitive" type="checkbox" [(ngModel)]="e.def.sensitive" [disabled]="isGov(e.def.type)" />
+          Sensitive (mask for others)
+        </label>
+        <label><input name="consent" type="checkbox" [(ngModel)]="e.def.requireConsent" /> Needs consent</label>
+        <label><input name="audit" type="checkbox" [(ngModel)]="e.def.auditAccess" /> Audit access</label>
+      </div>
+
+      <div class="grid two">
+        <label>
+          Who can view the full value (roles, comma separated)
+          <input name="viewRoles" [(ngModel)]="e.viewRolesText" placeholder="Everyone with student access" />
+        </label>
+        <label>
+          Who can edit (roles, comma separated)
+          <input name="editRoles" [(ngModel)]="e.editRolesText" placeholder="Everyone with student access" />
+        </label>
+      </div>
+
+      <div class="grid two">
+        <label>
+          Show only when field
+          <select name="visibleKey" [(ngModel)]="e.def.visibleWhenKey">
+            <option [ngValue]="null">Always show</option>
+            @for (k of otherKeys(); track k) {
+              <option [value]="k">{{ k }}</option>
+            }
+          </select>
+        </label>
+        @if (e.def.visibleWhenKey) {
+          <label>
+            equals one of (comma separated)
+            <input name="visibleValues" [(ngModel)]="e.visibleValuesText" />
+          </label>
+        }
+      </div>
+
+      <div class="actions">
+        <button type="submit" [disabled]="busy()">{{ busy() ? 'Saving...' : 'Save field' }}</button>
+        <button type="button" (click)="cancel()" [disabled]="busy()">Cancel</button>
+      </div>
+    </form>
+  }
+</section>

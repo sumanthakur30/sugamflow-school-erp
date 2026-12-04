@@ -649,6 +649,15 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'admin/forms/custom-fields',
+        canActivate: [featureGuard],
+        data: { feature: 'FEATURE_FORM_BUILDER', roles: PLATFORM_ADMIN_ROLES },
+        loadComponent: () =>
+          import('./features/custom-fields/custom-field-builder.component').then(
+            (m) => m.CustomFieldBuilderComponent,
+          ),
+      },
+      {
         path: 'admin/workflows',
         canActivate: [featureGuard],
         data: { feature: 'FEATURE_WORKFLOW_BUILDER', roles: PLATFORM_ADMIN_ROLES },
