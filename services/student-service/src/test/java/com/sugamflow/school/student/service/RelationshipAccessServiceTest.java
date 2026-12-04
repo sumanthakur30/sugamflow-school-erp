@@ -462,4 +462,60 @@ class RelationshipAccessServiceTest {
     assertFalse(RelationshipAccessService.identityMatches("ravi_kumar", "ravi_kumar_NAT-01"));
     assertFalse(RelationshipAccessService.identityMatches("ravi_kumar_NAT-01", "ravi_kumar"));
   }
+
+  private AccessScope resolveTeacher(String org, String tokenUser, String storedAuthUsername) {
+    StudentRecordEntity inClass = student("ADM-1", "Grade 8-A", List.of());
+    StudentRecordEntity outClass = student("ADM-2", "Grade 9-B", List.of());
+    when(repository.findByOrganizationIdAndBranchIdAndAcademicSessionIdAndDeletedAtIsNullOrderByUpdatedAtDesc(
+            any(), any(), any()))
+        .thenReturn(List.of(inClass, outClass));
+    when(academicClient.teacherClassLabels(any(), anyString())).thenReturn(Set.of());
+    when(staffClient.listStaff(any(), anyInt()))
+        .thenReturn(
+            List.of(
+                Map.of(
+                    "answers",
+                    Map.of(
+                        "authUsername", storedAuthUsername,
+                        "assignedClassSections", "Grade 8-A"))));
+    return service.resolve(new TenantScope(org, "main", "2025-26", tokenUser, "TEACHER"));
+  }
+
+  @Test
+  void staffBareUsernameMatchesTokenUserWithOwnOrgSuffix() {
+    AccessScope scope = resolveTeacher("NAT-01", "teacher_NAT-01", "teacher");
+    assertTrue(scope.allowsClassSection("Grade 8-A"));
+    assertFalse(scope.allowsClassSection("Grade 9-B"));
+
+    AccessScope mixedCase = resolveTeacher("NAT-01", "Teacher_nat-01", " TEACHER ");
+    assertTrue(mixedCase.allowsClassSection("Grade 8-A"));
+  }
+
+  @Test
+  void staffBareUsernameDoesNotMatchTokenUserWithAnotherOrgSuffix() {
+    AccessScope scope = resolveTeacher("NAT-01", "teacher_NAT-02", "teacher");
+    assertFalse(scope.allowsClassSection("Grade 8-A"));
+    assertTrue(scope.studentIds().isEmpty());
+  }
+
+  @Test
+  void staffLookupDoesNotStripNonOrgSuffixes() {
+    AccessScope scope = resolveTeacher("NAT-01", "ravi_sharma", "ravi_kumar");
+    assertFalse(scope.allowsClassSection("Grade 8-A"));
+    AccessScope bareToken = resolveTeacher("NAT-01", "teacher", "teacher_NAT-01");
+    assertFalse(bareToken.allowsClassSection("Grade 8-A"));
+  }
+
+  @Test
+  void staffIdentityMatchesKeepsExactCasesUnchanged() {
+    assertTrue(RelationshipAccessService.staffIdentityMatches("teacher_NAT-01", null, "NAT-01", "teacher_NAT-01"));
+    assertTrue(RelationshipAccessService.staffIdentityMatches(null, " Teacher ", "NAT-01", "teacher"));
+    assertTrue(RelationshipAccessService.staffIdentityMatches("teacher", null, "NAT-01", "teacher_NAT-01"));
+    assertTrue(RelationshipAccessService.staffIdentityMatches(null, "teacher", "NAT-01", "teacher_NAT-01"));
+    assertFalse(RelationshipAccessService.staffIdentityMatches("teacher", null, "NAT-01", "teacher_NAT-02"));
+    assertFalse(RelationshipAccessService.staffIdentityMatches("teacher", null, null, "teacher_NAT-01"));
+    assertFalse(RelationshipAccessService.staffIdentityMatches("ravi_a", null, "NAT-01", "ravi_b"));
+    assertFalse(RelationshipAccessService.staffIdentityMatches(null, null, "NAT-01", "teacher"));
+    assertFalse(RelationshipAccessService.staffIdentityMatches("", "  ", "NAT-01", "teacher"));
+  }
 }
