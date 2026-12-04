@@ -1,5 +1,7 @@
 package com.sugamflow.school.student.service;
 
+import com.sugamflow.school.common.security.AccessScope;
+import com.sugamflow.school.common.security.PersonaRoles;
 import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.common.tenant.TenantScope;
 import com.sugamflow.school.student.integration.ConfigEngineClient;
@@ -43,6 +45,15 @@ public class CampusDeskService {
   private static final Set<String> ELEVATED_ROLES =
       Set.of("SHOP_OWNER", "SUPER_ADMIN", "ADMIN", "PRINCIPAL");
 
+  /** Desk lists a parent or student may read, limited to their own children's items. */
+  private static final Set<String> PORTAL_KINDS =
+      Set.of("LEAVE", "LEAVE_TYPE", "GATE_PASS", "PTM", "DESK_SLIP", "ACTIVITY", "LECTURE");
+
+  private static final Set<String> PORTAL_CATALOG_KINDS = Set.of("LEAVE_TYPE");
+
+  private static final List<String> PORTAL_BLOCKED_PAYLOAD_KEYS =
+      List.of("workflowKey", "stepSequence", "stepName", "assignRole", "audit", "approvedBy");
+
   private static final DateTimeFormatter PASS_DAY = DateTimeFormatter.BASIC_ISO_DATE;
 
   private static final Set<String> CLOSED_STUDENT_STATUSES =
@@ -51,14 +62,17 @@ public class CampusDeskService {
   private final CampusDeskItemRepository repository;
   private final StudentRecordRepository students;
   private final ConfigEngineClient engines;
+  private final RelationshipAccessService relationshipAccess;
 
   public CampusDeskService(
       CampusDeskItemRepository repository,
       StudentRecordRepository students,
-      ConfigEngineClient engines) {
+      ConfigEngineClient engines,
+      RelationshipAccessService relationshipAccess) {
     this.repository = repository;
     this.students = students;
     this.engines = engines;
+    this.relationshipAccess = relationshipAccess;
   }
 
   @Transactional(readOnly = true)
@@ -69,12 +83,23 @@ public class CampusDeskService {
   @Transactional(readOnly = true)
   public List<Map<String, Object>> list(String kind, Map<String, String> query) {
     TenantScope scope = TenantContext.require();
+    requireKnownRole(scope);
     String normalized = normalizeKind(kind);
+    boolean portal = PersonaRoles.isPortalReadOnly(scope.roleCode());
+    AccessScope access = null;
+    if (portal) {
+      if (!PORTAL_KINDS.contains(normalized)) {
+        throw new SecurityException("This desk list is not available to your role");
+      }
+      access = PORTAL_CATALOG_KINDS.contains(normalized) ? null : relationshipAccess.resolve(scope);
+    }
+    AccessScope ownOnly = access;
     List<Map<String, Object>> rows =
         repository
             .findByOrganizationIdAndKindOrderByCreatedAtDesc(scope.organizationId(), normalized)
             .stream()
             .filter(item -> sameCampus(scope, item))
+            .filter(item -> ownOnly == null || linkedTo(ownOnly, item))
             .map(this::toDto)
             .toList();
     if (!"GATE_PASS".equals(normalized) || query == null || query.isEmpty()) {
@@ -86,7 +111,14 @@ public class CampusDeskService {
   @Transactional
   public Map<String, Object> create(String kind, Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
+    requireKnownRole(scope);
     String normalized = normalizeKind(kind);
+    if (PersonaRoles.isPortalReadOnly(scope.roleCode())) {
+      if (!"LEAVE".equals(normalized)) {
+        throw new SecurityException("Only leave requests can be created from the parent portal");
+      }
+      body = ownChildLeave(scope, body);
+    }
     CampusDeskItemEntity entity = new CampusDeskItemEntity();
     entity.setId(UUID.randomUUID());
     entity.setOrganizationId(scope.organizationId());
@@ -120,6 +152,7 @@ public class CampusDeskService {
   @Transactional
   public Map<String, Object> updateStatus(UUID id, Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
+    PersonaRoles.requireStaff(scope);
     CampusDeskItemEntity entity =
         repository
             .findByIdAndOrganizationId(id, scope.organizationId())
@@ -559,6 +592,42 @@ public class CampusDeskService {
       return null;
     }
     return text(item.getPayload().get(key), null);
+  }
+
+  private static void requireKnownRole(TenantScope scope) {
+    if (scope.roleCode() == null || scope.roleCode().isBlank()) {
+      throw new SecurityException("A signed-in role is required");
+    }
+  }
+
+  private static boolean linkedTo(AccessScope access, CampusDeskItemEntity item) {
+    return access.allowsStudentId(item.getSubjectRef())
+        || access.allowsAdmissionNo(item.getSubjectRef())
+        || (item.getPayload() != null && access.allowsAnswers(item.getPayload()));
+  }
+
+  /** A parent or student can only request leave for a linked child, always starting as PENDING. */
+  private Map<String, Object> ownChildLeave(TenantScope scope, Map<String, Object> body) {
+    AccessScope access = relationshipAccess.resolve(scope);
+    Map<String, Object> incoming = body == null ? Map.of() : body;
+    Map<String, Object> payload = payloadOf(incoming.get("payload"));
+    String ref = text(incoming.get("subjectRef"), text(payload.get("studentId"), null));
+    if (ref == null && access.studentIds().size() == 1) {
+      ref = access.studentIds().iterator().next();
+    }
+    if (ref == null || !(access.allowsStudentId(ref) || access.allowsAdmissionNo(ref))) {
+      throw new SecurityException("This student is not linked to your account");
+    }
+    PORTAL_BLOCKED_PAYLOAD_KEYS.forEach(payload::remove);
+    Map<String, Object> safe = new LinkedHashMap<>();
+    safe.put("subjectRef", ref);
+    safe.put("subjectType", "STUDENT");
+    safe.put("subjectName", incoming.get("subjectName"));
+    safe.put("title", incoming.get("title"));
+    safe.put("note", incoming.get("note"));
+    safe.put("status", "PENDING");
+    safe.put("payload", payload);
+    return safe;
   }
 
   private static boolean sameCampus(TenantScope scope, CampusDeskItemEntity item) {

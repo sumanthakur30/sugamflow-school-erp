@@ -1,8 +1,11 @@
 package com.sugamflow.school.exam.service;
 
+import com.sugamflow.school.common.security.AccessScope;
+import com.sugamflow.school.common.security.PersonaRoles;
 import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.common.tenant.TenantScope;
 import com.sugamflow.school.exam.integration.AcademicClient;
+import com.sugamflow.school.exam.integration.StudentAccessClient;
 import com.sugamflow.school.exam.integration.StudentDirectoryClient;
 import com.sugamflow.school.exam.persistence.entity.ExamDefinitionEntity;
 import com.sugamflow.school.exam.persistence.repo.ExamDefinitionRepository;
@@ -21,22 +24,32 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AdmitCardService {
 
+  private static final String NO_PORTAL_CARD = "No admit card found for your linked students";
+
   private final ExamDefinitionRepository definitions;
   private final AcademicClient academic;
   private final StudentDirectoryClient directory;
+  private final StudentAccessClient studentAccess;
 
   public AdmitCardService(
       ExamDefinitionRepository definitions,
       AcademicClient academic,
-      StudentDirectoryClient directory) {
+      StudentDirectoryClient directory,
+      StudentAccessClient studentAccess) {
     this.definitions = definitions;
     this.academic = academic;
     this.directory = directory;
+    this.studentAccess = studentAccess;
   }
 
   @Transactional(readOnly = true)
   public Map<String, Object> pack(UUID sectionId, String termKey) {
     TenantScope scope = TenantContext.require();
+    if (!PersonaRoles.isStaff(scope.roleCode()) && !PersonaRoles.isPortalReadOnly(scope.roleCode())) {
+      throw new SecurityException("A signed-in role is required");
+    }
+    AccessScope access =
+        PersonaRoles.isPortalReadOnly(scope.roleCode()) ? studentAccess.resolve(scope) : null;
     if (sectionId == null) {
       throw new ExamException("VALIDATION", "sectionId is required");
     }
@@ -55,7 +68,9 @@ public class AdmitCardService {
                     ExamDefinitionEntity::getExamDate, Comparator.nullsLast(Comparator.naturalOrder())))
             .toList();
     if (defs.isEmpty()) {
-      throw new ExamException("NOT_FOUND", "No exams are scheduled for this class");
+      throw new ExamException(
+          "NOT_FOUND",
+          access != null ? NO_PORTAL_CARD : "No exams are scheduled for this class");
     }
 
     Map<String, Object> section = academic.getSection(scope, sectionId.toString());
@@ -89,6 +104,9 @@ public class AdmitCardService {
 
     List<Map<String, Object>> students = new ArrayList<>();
     for (Map<String, Object> row : directory.listByClassSection(scope, label, 500)) {
+      if (access != null && !access.allowsStudentDto(row)) {
+        continue;
+      }
       Map<String, Object> student = new LinkedHashMap<>();
       student.put("studentId", str(row.get("id")));
       student.put("admissionNo", str(row.get("admissionNo")));
@@ -103,7 +121,8 @@ public class AdmitCardService {
       students.add(student);
     }
     if (students.isEmpty()) {
-      throw new ExamException("NOT_FOUND", "No students on this class roster");
+      throw new ExamException(
+          "NOT_FOUND", access != null ? NO_PORTAL_CARD : "No students on this class roster");
     }
     int missingPhotos = 0;
     for (Map<String, Object> student : students) {

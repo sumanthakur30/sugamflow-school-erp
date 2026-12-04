@@ -1,7 +1,10 @@
 package com.sugamflow.school.exam.service;
 
+import com.sugamflow.school.common.security.AccessScope;
+import com.sugamflow.school.common.security.PersonaRoles;
 import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.common.tenant.TenantScope;
+import com.sugamflow.school.exam.integration.StudentAccessClient;
 import com.sugamflow.school.exam.persistence.entity.ClassroomItemEntity;
 import com.sugamflow.school.exam.persistence.entity.ClassroomResponseEntity;
 import com.sugamflow.school.exam.persistence.repo.ClassroomItemRepository;
@@ -40,21 +43,36 @@ public class ClassroomService {
           "GALLERY",
           "OFFLINE_TEST");
 
+  /** Published content a parent or student may read; question banks, plans and marks stay staff-only. */
+  private static final Set<String> PORTAL_KINDS =
+      Set.of("STUDY_MATERIAL", "QUIZ", "CALENDAR", "GALLERY");
+
   private final ClassroomItemRepository items;
   private final ClassroomResponseRepository responses;
+  private final StudentAccessClient studentAccess;
 
-  public ClassroomService(ClassroomItemRepository items, ClassroomResponseRepository responses) {
+  public ClassroomService(
+      ClassroomItemRepository items,
+      ClassroomResponseRepository responses,
+      StudentAccessClient studentAccess) {
     this.items = items;
     this.responses = responses;
+    this.studentAccess = studentAccess;
   }
 
   @Transactional(readOnly = true)
   public List<Map<String, Object>> list(String kind) {
     TenantScope scope = TenantContext.require();
+    requireKnownRole(scope);
     String normalized = normalizeKind(kind);
+    boolean portal = PersonaRoles.isPortalReadOnly(scope.roleCode());
+    if (portal && !PORTAL_KINDS.contains(normalized)) {
+      throw new SecurityException("This classroom list is not available to your role");
+    }
     return items
         .findByOrganizationIdAndKindOrderByCreatedAtDesc(scope.organizationId(), normalized)
         .stream()
+        .filter(item -> !portal || "PUBLISHED".equalsIgnoreCase(item.getStatus()))
         .map(this::toDto)
         .toList();
   }
@@ -62,6 +80,7 @@ public class ClassroomService {
   @Transactional
   public Map<String, Object> create(String kind, Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
+    PersonaRoles.requireStaff(scope);
     String normalized = normalizeKind(kind);
     ClassroomItemEntity entity = new ClassroomItemEntity();
     entity.setId(UUID.randomUUID());
@@ -83,10 +102,18 @@ public class ClassroomService {
   @Transactional(readOnly = true)
   public List<Map<String, Object>> listResponses(UUID itemId) {
     TenantScope scope = TenantContext.require();
-    requireItem(itemId, scope.organizationId());
+    requireKnownRole(scope);
+    ClassroomItemEntity item = requireItem(itemId, scope.organizationId());
+    AccessScope access = null;
+    if (PersonaRoles.isPortalReadOnly(scope.roleCode())) {
+      requirePortalItem(item);
+      access = studentAccess.resolve(scope);
+    }
+    AccessScope visible = access;
     return responses
         .findByOrganizationIdAndItemIdOrderByCreatedAtDesc(scope.organizationId(), itemId)
         .stream()
+        .filter(r -> visible == null || visible.allowsAdmissionNo(r.getAdmissionNo()))
         .map(this::toResponse)
         .toList();
   }
@@ -94,13 +121,22 @@ public class ClassroomService {
   @Transactional
   public Map<String, Object> respond(UUID itemId, Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
-    requireItem(itemId, scope.organizationId());
+    requireKnownRole(scope);
+    ClassroomItemEntity item = requireItem(itemId, scope.organizationId());
+    if (PersonaRoles.isPortalReadOnly(scope.roleCode())) {
+      requirePortalItem(item);
+      if (!"QUIZ".equals(item.getKind())) {
+        throw new SecurityException("Responses can only be submitted to a quiz");
+      }
+      body = ownChildResponse(scope, body);
+    }
     return toResponse(saveResponse(scope, itemId, body));
   }
 
   @Transactional
   public Map<String, Object> generatePaper(Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
+    PersonaRoles.requireStaff(scope);
     List<Map<String, Object>> questions =
         items.findByOrganizationIdAndKindOrderByCreatedAtDesc(scope.organizationId(), "QUESTION")
             .stream()
@@ -126,6 +162,7 @@ public class ClassroomService {
 
   @Transactional
   public Map<String, Object> importWorkbook(UUID itemId, InputStream input) {
+    PersonaRoles.requireStaff(TenantContext.require());
     StringBuilder csv = new StringBuilder();
     DataFormatter formatter = new DataFormatter();
     try (Workbook workbook = WorkbookFactory.create(input)) {
@@ -157,6 +194,7 @@ public class ClassroomService {
   @Transactional
   public Map<String, Object> importMarks(UUID itemId, Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
+    PersonaRoles.requireStaff(scope);
     requireItem(itemId, scope.organizationId());
     String csv = text(body.get("csv"), "");
     if (csv.isBlank()) {
@@ -189,6 +227,34 @@ public class ClassroomService {
     out.put("saved", saved);
     out.put("skipped", skipped);
     return out;
+  }
+
+  private static void requireKnownRole(TenantScope scope) {
+    if (scope.roleCode() == null || scope.roleCode().isBlank()) {
+      throw new SecurityException("A signed-in role is required");
+    }
+  }
+
+  private static void requirePortalItem(ClassroomItemEntity item) {
+    if (!PORTAL_KINDS.contains(item.getKind()) || !"PUBLISHED".equalsIgnoreCase(item.getStatus())) {
+      throw new ExamException("NOT_FOUND", "Classroom item not found");
+    }
+  }
+
+  /** A parent or student can only answer for a linked child; one linked child is the default. */
+  private Map<String, Object> ownChildResponse(TenantScope scope, Map<String, Object> body) {
+    AccessScope access = studentAccess.resolve(scope);
+    String admissionNo = text(body.get("admissionNo"), null);
+    if (admissionNo == null && access.admissionNos().size() == 1) {
+      admissionNo = access.admissionNos().iterator().next();
+    }
+    if (admissionNo == null || !access.allowsAdmissionNo(admissionNo)) {
+      throw new SecurityException("This student is not linked to your account");
+    }
+    Map<String, Object> safe = new LinkedHashMap<>();
+    safe.put("admissionNo", admissionNo);
+    safe.put("payload", body.get("payload"));
+    return safe;
   }
 
   private ClassroomResponseEntity saveResponse(

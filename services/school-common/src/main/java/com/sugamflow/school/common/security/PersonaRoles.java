@@ -47,4 +47,15 @@ public final class PersonaRoles {
       throw new SecurityException("Write actions are not allowed for portal role: " + scope.roleCode());
     }
   }
+
+  /** A signed-in staff role: has a role code and is not a parent, guardian or student. */
+  public static boolean isStaff(String roleCode) {
+    return !normalize(roleCode).isEmpty() && !isPortalReadOnly(roleCode);
+  }
+
+  public static void requireStaff(TenantScope scope) {
+    if (scope == null || !isStaff(scope.roleCode())) {
+      throw new SecurityException("A staff role is required for this action");
+    }
+  }
 }

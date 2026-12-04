@@ -1,5 +1,6 @@
 package com.sugamflow.school.student.service;
 
+import com.sugamflow.school.common.security.PersonaRoles;
 import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.common.tenant.TenantScope;
 import com.sugamflow.school.student.persistence.entity.AppUserEntity;
@@ -27,7 +28,7 @@ public class AppUserService {
 
   @Transactional(readOnly = true)
   public List<Map<String, Object>> list() {
-    TenantScope scope = TenantContext.require();
+    TenantScope scope = requireDirectoryStaff();
     return repository.findByOrganizationIdOrderByUpdatedAtDesc(scope.organizationId()).stream()
         .map(this::toDto)
         .toList();
@@ -35,7 +36,7 @@ public class AppUserService {
 
   @Transactional
   public Map<String, Object> save(Map<String, Object> body) {
-    TenantScope scope = TenantContext.require();
+    TenantScope scope = requireDirectoryStaff();
     String username = text(body.get("username"), null);
     if (username == null) {
       throw new StudentException("VALIDATION", "username is required");
@@ -79,6 +80,16 @@ public class AppUserService {
     out.put("resetRequested", true);
     out.put("message", "Password reset requested. Send it through auth for this username.");
     return out;
+  }
+
+  /** The login directory lists every parent, student and teacher account, so portal and teacher roles are excluded. */
+  private static TenantScope requireDirectoryStaff() {
+    TenantScope scope = TenantContext.require();
+    PersonaRoles.requireStaff(scope);
+    if (PersonaRoles.isTeacher(scope.roleCode())) {
+      throw new SecurityException("App users are managed by school administration");
+    }
+    return scope;
   }
 
   private Map<String, Object> toDto(AppUserEntity entity) {
