@@ -361,4 +361,105 @@ class RelationshipAccessServiceTest {
     assertTrue(scope.allowsAdmissionNo("ADM-1"));
     org.mockito.Mockito.verifyNoInteractions(appUsers);
   }
+
+  private void givenOrgStudents(StudentRecordEntity... students) {
+    when(repository.findByOrganizationIdAndBranchIdAndAcademicSessionIdAndDeletedAtIsNullOrderByUpdatedAtDesc(
+            any(), any(), any()))
+        .thenReturn(List.of(students));
+  }
+
+  private static TenantScope parentToken(String userId) {
+    return new TenantScope("NAT-01", "main", "2025-26", userId, "PARENT");
+  }
+
+  @Test
+  void bareStoredGuardianLoginMatchesTheOrgScopedToken() {
+    StudentRecordEntity mine =
+        student("ADM-1", "8-A", List.of(Map.of("fullName", "Dad", "userId", "ravi_kumar")));
+    StudentRecordEntity other =
+        student("ADM-2", "8-A", List.of(Map.of("fullName", "Other", "userId", "ravi_sharma")));
+    givenOrgStudents(mine, other);
+
+    AccessScope scope = service.resolve(parentToken("ravi_kumar_NAT-01"));
+
+    assertEquals(Set.of(mine.getId().toString()), scope.studentIds());
+    assertTrue(scope.allowsAdmissionNo("ADM-1"));
+    assertFalse(scope.allowsAdmissionNo("ADM-2"));
+  }
+
+  @Test
+  void bareStoredAuthUsernameAndUsernameAlsoMatchTheOrgScopedToken() {
+    StudentRecordEntity byAuth =
+        student("ADM-1", "8-A", List.of(Map.of("fullName", "A", "authUsername", "meena")));
+    StudentRecordEntity byUsername =
+        student("ADM-2", "8-A", List.of(Map.of("fullName", "B", "username", "meena")));
+    givenOrgStudents(byAuth, byUsername);
+
+    AccessScope scope = service.resolve(parentToken("Meena_nat-01"));
+
+    assertTrue(scope.allowsAdmissionNo("ADM-1"));
+    assertTrue(scope.allowsAdmissionNo("ADM-2"));
+  }
+
+  @Test
+  void aDifferentOrgSuffixNeverMatchesAGuardian() {
+    StudentRecordEntity mine =
+        student("ADM-1", "8-A", List.of(Map.of("fullName", "Dad", "userId", "ravi_kumar")));
+    givenOrgStudents(mine);
+
+    assertTrue(service.resolve(parentToken("ravi_kumar_OTHER-ORG")).studentIds().isEmpty());
+    assertTrue(service.resolve(parentToken("ravi_kumar_x")).studentIds().isEmpty());
+    assertTrue(service.resolve(parentToken("ravi_kumar_NAT-02")).studentIds().isEmpty());
+    assertTrue(service.resolve(parentToken("_NAT-01")).studentIds().isEmpty());
+  }
+
+  @Test
+  void ravisWithTheSameSuffixStayApartWithAndWithoutTheOrgSuffix() {
+    StudentRecordEntity kumar =
+        student("ADM-1", "8-A", List.of(Map.of("fullName", "Dad", "userId", "ravi_kumar")));
+    givenOrgStudents(kumar);
+
+    assertTrue(service.resolve(parentToken("ravi_sharma")).studentIds().isEmpty());
+    assertTrue(service.resolve(parentToken("ravi_sharma_NAT-01")).studentIds().isEmpty());
+    assertTrue(service.resolve(parentToken("ravi_NAT-01")).studentIds().isEmpty());
+    assertTrue(service.resolve(parentToken("ravi_kumar")).allowsAdmissionNo("ADM-1"));
+  }
+
+  @Test
+  void generatedParentMobileLoginsKeepMatchingBareAndScoped() {
+    StudentRecordEntity mobile =
+        student(
+            "ADM-2",
+            "8-A",
+            List.of(Map.of("fullName", "Mobile Parent", "authUsername", "parent-9876543210")));
+    givenOrgStudents(mobile);
+
+    assertTrue(service.resolve(parentToken("parent-9876543210")).allowsAdmissionNo("ADM-2"));
+    assertTrue(service.resolve(parentToken("parent-9876543210_NAT-01")).allowsAdmissionNo("ADM-2"));
+    assertTrue(service.resolve(parentToken("parent-9876543211")).studentIds().isEmpty());
+    assertTrue(service.resolve(parentToken("parent-9876543211_NAT-01")).studentIds().isEmpty());
+    assertTrue(service.resolve(parentToken("parent-9876543210_OTHER-ORG")).studentIds().isEmpty());
+  }
+
+  @Test
+  void loginCandidatesStripOnlyTheCallersOwnOrgSuffix() {
+    assertEquals(
+        List.of("ravi_kumar_NAT-01", "ravi_kumar"),
+        RelationshipAccessService.loginCandidates("NAT-01", "ravi_kumar_NAT-01"));
+    assertEquals(
+        List.of("ravi_kumar"), RelationshipAccessService.loginCandidates("NAT-01", "ravi_kumar"));
+    assertEquals(
+        List.of("ravi_kumar_NAT-02"),
+        RelationshipAccessService.loginCandidates("NAT-01", "ravi_kumar_NAT-02"));
+    assertEquals(
+        List.of("ravi_kumar_NAT-01"),
+        RelationshipAccessService.loginCandidates(null, "ravi_kumar_NAT-01"));
+    assertTrue(RelationshipAccessService.loginCandidates("NAT-01", "  ").isEmpty());
+  }
+
+  @Test
+  void identityMatchesStaysExactForStaffLookups() {
+    assertFalse(RelationshipAccessService.identityMatches("ravi_kumar", "ravi_kumar_NAT-01"));
+    assertFalse(RelationshipAccessService.identityMatches("ravi_kumar_NAT-01", "ravi_kumar"));
+  }
 }
