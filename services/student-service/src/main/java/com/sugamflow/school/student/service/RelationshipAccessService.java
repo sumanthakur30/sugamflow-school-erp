@@ -211,8 +211,11 @@ public class RelationshipAccessService {
     // structure is populated.
     for (Map<String, Object> staff : staffClient.listStaff(scope, 500)) {
       Map<String, Object> answers = answersOf(staff);
-      if (!identityMatches(asString(answers.get("authUsername")), user)
-          && !identityMatches(asString(staff.get("authUsername")), user)) {
+      if (!staffIdentityMatches(
+          asString(answers.get("authUsername")),
+          asString(staff.get("authUsername")),
+          scope.organizationId(),
+          user)) {
         continue;
       }
       out.addAll(classList(answers.get("assignedClassSections")));
@@ -223,6 +226,21 @@ public class RelationshipAccessService {
       }
     }
     return out;
+  }
+
+  /**
+   * A legacy staff record matches the token user when its stored username equals the token user
+   * id, or equals it once the caller's own {@code _<org>} suffix is removed. Another
+   * organization's suffix is never stripped.
+   */
+  static boolean staffIdentityMatches(
+      String answersAuthUsername, String staffAuthUsername, String org, String userId) {
+    for (String login : loginCandidates(org, userId)) {
+      if (identityMatches(answersAuthUsername, login) || identityMatches(staffAuthUsername, login)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private List<StudentRecordEntity> loadOrgStudents(TenantScope scope) {
