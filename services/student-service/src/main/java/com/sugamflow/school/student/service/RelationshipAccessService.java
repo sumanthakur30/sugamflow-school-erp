@@ -169,28 +169,19 @@ public class RelationshipAccessService {
     return false;
   }
 
-  /** Match full scoped username or bare local part (before last underscore shop suffix). */
+  /**
+   * A guardian or staff login matches only on the full normalized identity (trimmed,
+   * case-insensitive). No part of the login is stripped, so {@code ravi_kumar} never matches
+   * {@code ravi_sharma}. Generated {@code parent-<mobile>} logins match on the same rule.
+   */
   static boolean identityMatches(String candidate, String userId) {
-    if (candidate == null || candidate.isBlank() || userId == null || userId.isBlank()) {
-      return false;
-    }
-    String a = candidate.trim();
-    String b = userId.trim();
-    if (a.equalsIgnoreCase(b)) {
-      return true;
-    }
-    String aLocal = localPart(a);
-    String bLocal = localPart(b);
-    return aLocal.equalsIgnoreCase(b) || bLocal.equalsIgnoreCase(a) || aLocal.equalsIgnoreCase(bLocal);
+    String a = normalizeIdentity(candidate);
+    String b = normalizeIdentity(userId);
+    return !a.isEmpty() && a.equals(b);
   }
 
-  private static String localPart(String username) {
-    int idx = username.lastIndexOf('_');
-    if (idx <= 0) {
-      return username;
-    }
-    // Prefer strip of shop suffix when present (admin_NAT-01 -> admin)
-    return username.substring(0, idx);
+  private static String normalizeIdentity(String identity) {
+    return identity == null ? "" : identity.trim().toLowerCase(Locale.ROOT);
   }
 
   @SuppressWarnings("unchecked")

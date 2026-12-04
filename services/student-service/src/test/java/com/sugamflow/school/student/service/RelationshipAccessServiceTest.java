@@ -142,9 +142,79 @@ class RelationshipAccessServiceTest {
   }
 
   @Test
-  void identityMatchesScopedAndLocalUsernames() {
-    assertTrue(RelationshipAccessService.identityMatches("parent", "parent_NAT-01"));
-    assertTrue(RelationshipAccessService.identityMatches("parent_NAT-01", "parent"));
+  void identityMatchesOnlyOnFullNormalizedIdentity() {
+    assertFalse(RelationshipAccessService.identityMatches("ravi_kumar", "ravi_sharma"));
+    assertFalse(RelationshipAccessService.identityMatches("ravi_sharma", "ravi_kumar"));
+    assertTrue(RelationshipAccessService.identityMatches("ravi_kumar", "ravi_kumar"));
+    assertTrue(RelationshipAccessService.identityMatches(" Ravi_Kumar ", "ravi_kumar"));
+    assertTrue(RelationshipAccessService.identityMatches("parent-9876543210", "parent-9876543210"));
+    assertFalse(RelationshipAccessService.identityMatches("parent-9876543210", "parent-9876543211"));
+  }
+
+  @Test
+  void identityDoesNotMatchAfterStrippingTheLastUnderscoreSegment() {
+    assertFalse(RelationshipAccessService.identityMatches("parent", "parent_NAT-01"));
+    assertFalse(RelationshipAccessService.identityMatches("parent_NAT-01", "parent"));
+    assertFalse(RelationshipAccessService.identityMatches("ravi_a", "ravi_b"));
     assertFalse(RelationshipAccessService.identityMatches("other", "parent_NAT-01"));
+  }
+
+  @Test
+  void blankOrMissingIdentitiesNeverMatch() {
+    assertFalse(RelationshipAccessService.identityMatches(null, "ravi_kumar"));
+    assertFalse(RelationshipAccessService.identityMatches("ravi_kumar", null));
+    assertFalse(RelationshipAccessService.identityMatches("", ""));
+    assertFalse(RelationshipAccessService.identityMatches("  ", "  "));
+  }
+
+  @Test
+  void guardianMatchesUsesFullIdentityOnUserIdAuthUsernameAndUsername() {
+    Map<String, Object> answers =
+        Map.of(
+            "guardians",
+            List.of(
+                Map.of("userId", "ravi_kumar"),
+                Map.of("authUsername", "parent-9876543210"),
+                Map.of("username", "Meena_Rao")));
+    assertTrue(RelationshipAccessService.guardianMatches(answers, "ravi_kumar"));
+    assertTrue(RelationshipAccessService.guardianMatches(answers, "parent-9876543210"));
+    assertTrue(RelationshipAccessService.guardianMatches(answers, "meena_rao"));
+    assertFalse(RelationshipAccessService.guardianMatches(answers, "ravi_sharma"));
+    assertFalse(RelationshipAccessService.guardianMatches(answers, "meena_iyer"));
+  }
+
+  @Test
+  void parentLoginSharingASuffixDoesNotSeeAnotherFamilysChild() {
+    StudentRecordEntity kumar =
+        student(
+            "ADM-1",
+            "8-A",
+            List.of(Map.of("fullName", "Ravi Kumar", "userId", "ravi_kumar", "relation", "Father")));
+    StudentRecordEntity mobile =
+        student(
+            "ADM-2",
+            "8-A",
+            List.of(
+                Map.of(
+                    "fullName", "Mobile Parent", "authUsername", "parent-9876543210", "relation", "Mother")));
+    when(repository.findByOrganizationIdAndBranchIdAndAcademicSessionIdAndDeletedAtIsNullOrderByUpdatedAtDesc(
+            any(), any(), any()))
+        .thenReturn(List.of(kumar, mobile));
+
+    AccessScope sharma =
+        service.resolve(new TenantScope("NAT-01", "main", "2025-26", "ravi_sharma", "PARENT"));
+    assertTrue(sharma.restricted());
+    assertTrue(sharma.studentIds().isEmpty());
+
+    AccessScope exact =
+        service.resolve(new TenantScope("NAT-01", "main", "2025-26", "ravi_kumar", "PARENT"));
+    assertTrue(exact.allowsAdmissionNo("ADM-1"));
+    assertFalse(exact.allowsAdmissionNo("ADM-2"));
+
+    AccessScope generated =
+        service.resolve(
+            new TenantScope("NAT-01", "main", "2025-26", "parent-9876543210", "PARENT"));
+    assertTrue(generated.allowsAdmissionNo("ADM-2"));
+    assertFalse(generated.allowsAdmissionNo("ADM-1"));
   }
 }
