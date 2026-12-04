@@ -2,6 +2,7 @@ import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { EntitlementsService } from '../../core/entitlements.service';
 import { SubscriptionApiService } from './subscription-api.service';
+import { SfColumn, SfDataTableComponent } from '../../shared/ui';
 
 type TenantTab = 'overview' | 'usage';
 
@@ -12,7 +13,7 @@ type TenantTab = 'overview' | 'usage';
 @Component({
   selector: 'sf-subscription',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, SfDataTableComponent],
   templateUrl: './subscription.component.html',
   styleUrls: ['../../shared/admin-page.scss', './subscription.component.scss'],
 })
@@ -28,6 +29,22 @@ export class SubscriptionComponent implements OnInit {
   license: any = null;
   usageLimits: any = null;
   usageEvents: any[] = [];
+
+  readonly limitColumns: SfColumn[] = [
+    { key: 'limitCode', label: 'Limit' },
+    { key: 'limit', label: 'Cap', format: (r) => (r.unlimited ? '∞' : r.limit) },
+    { key: 'used', label: 'Used' },
+    { key: 'remaining', label: 'Remaining', format: (r) => (r.unlimited ? '∞' : r.remaining) },
+    { key: 'periodKey', label: 'Period' },
+  ];
+
+  readonly eventColumns: SfColumn[] = [
+    { key: 'createdAt', label: 'When' },
+    { key: 'limitCode', label: 'Limit' },
+    { key: 'delta', label: 'Delta' },
+    { key: 'usedAfter', label: 'Used after' },
+    { key: 'reason', label: 'Reason' },
+  ];
 
   ngOnInit(): void {
     this.reloadOverview();

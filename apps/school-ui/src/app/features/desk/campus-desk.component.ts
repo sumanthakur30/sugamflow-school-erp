@@ -5,15 +5,17 @@ import { ActivatedRoute } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { ApiService } from '../../core/api.service';
 import { TenantContextService } from '../../core/tenant-context.service';
+import { ClientPager, SfTablePagerComponent } from '../../shared/ui';
 
 @Component({
   selector: 'sf-campus-desk',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, SfTablePagerComponent],
   templateUrl: './campus-desk.component.html',
   styleUrls: ['../../shared/admin-page.scss'],
 })
 export class CampusDeskComponent implements OnInit, OnDestroy {
+  readonly pager = new ClientPager();
   private readonly api = inject(ApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly tenantContext = inject(TenantContextService);

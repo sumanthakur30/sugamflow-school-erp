@@ -15,6 +15,7 @@ import {
   SessionWindow,
   TEACHER_OPTIONS,
 } from './online-class.model';
+import { ClientPager, SfTablePagerComponent } from '../../shared/ui';
 
 interface ClassDraft {
   title: string;
@@ -33,11 +34,12 @@ interface ClassDraft {
 @Component({
   selector: 'sf-online-classes',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, SfTablePagerComponent],
   templateUrl: './online-classes.component.html',
   styleUrls: ['./online-classes.component.scss'],
 })
 export class OnlineClassesComponent {
+  readonly pager = new ClientPager();
   private readonly dialog = inject(DialogService);
   readonly platforms = PLATFORMS;
   readonly statuses = CLASS_STATUSES;

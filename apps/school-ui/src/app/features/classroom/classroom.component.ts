@@ -1,5 +1,6 @@
 import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { SfColumn, SfDataTableComponent } from '../../shared/ui';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
 
@@ -15,7 +16,7 @@ type ClassroomTab =
 @Component({
   selector: 'sf-classroom',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, SfDataTableComponent],
   templateUrl: './classroom.component.html',
   styleUrls: ['../../shared/admin-page.scss'],
 })
@@ -34,6 +35,15 @@ export class ClassroomComponent implements OnInit {
 
   tab: ClassroomTab = 'STUDY_MATERIAL';
   items: any[] = [];
+  readonly columns: SfColumn[] = [
+    { key: 'title', label: 'Title' },
+    { key: 'status', label: 'Status' },
+    {
+      key: 'detail',
+      label: 'Detail',
+      format: (r) => r.note || r.payload?.subject || r.payload?.url || r.payload?.eventDate,
+    },
+  ];
   loading = false;
   error = '';
   message = '';

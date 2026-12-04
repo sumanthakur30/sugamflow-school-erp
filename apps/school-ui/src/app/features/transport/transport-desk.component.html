@@ -199,7 +199,7 @@
           </tr>
         </thead>
         <tbody>
-          @for (row of visibleStudents; track row.id) {
+          @for (row of pager.rows(visibleStudents); track row.id) {
             <tr>
               <td>{{ row.name }}</td>
               <td>{{ row.className }}</td>
@@ -212,6 +212,7 @@
           }
         </tbody>
       </table>
+      <sf-table-pager [page]="pager.page" [size]="pager.size" [total]="visibleStudents.length" (pageChange)="pager.page = $event" (sizeChange)="pager.setSize($event)" />
     </div>
   }
 
