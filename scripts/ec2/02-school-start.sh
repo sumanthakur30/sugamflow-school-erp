@@ -22,6 +22,8 @@ PHASE_A=(
   subscription-service
   form-builder-service
   workflow-service
+  rule-engine-service
+  audit-service
   academic-structure-service
   staff-service
   student-service

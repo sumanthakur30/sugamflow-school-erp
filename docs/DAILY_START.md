@@ -155,7 +155,7 @@ Invoke-WebRequest http://localhost:4300 -UseBasicParsing
 | 4200 | shop-management-ui (platform admin / Register school) |
 | 4300 | school-ui |
 
-School services: settings `8181`, subscription `8182`, form-builder `8183`, workflow `8184`, rule-engine `8185`, report-builder `8186`, notification-config `8187`, audit `8188`, admission `8189`, fee `8190`, student `8191`, attendance `8192`, exam `8193`, library `8194`, hostel `8195`, transport `8196`, payroll `8197`, staff `8198`.
+School services: settings `8181`, subscription `8182`, form-builder `8183`, workflow `8184`, rule-engine `8185`, report-builder `8186`, notification-config `8187`, audit `8188`, admission `8189`, fee `8190`, student `8191`, attendance `8192`, exam `8193`, library `8194`, hostel `8195`, transport `8196`, payroll `8197`, staff `8198`, support `8203`.
 
 ---
 
