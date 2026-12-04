@@ -5,6 +5,9 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { ApiService } from '../../core/api.service';
 import { AuthSessionService } from '../../core/auth-session.service';
+import { catchError, of } from 'rxjs';
+import { CustomFieldDef } from '../custom-fields/custom-field.util';
+import { CustomFieldRow, customFieldRows, isCustomAnswerKey } from './student-custom-fields.util';
 
 @Component({
   selector: 'sf-student-360',
@@ -35,6 +38,7 @@ export class Student360Component implements OnInit {
   savingApaar = false;
   campuses: Array<{ branchKey: string; name: string }> = [];
   campusesLoaded = false;
+  customDefs: CustomFieldDef[] = [];
   targetBranchId = '';
   transferring = false;
   feeQuote: any = null;
@@ -72,6 +76,7 @@ export class Student360Component implements OnInit {
       if (this.studentId) {
         this.load();
         this.loadCampuses();
+        this.loadCustomDefs();
       }
     });
   }
@@ -96,6 +101,17 @@ export class Student360Component implements OnInit {
         this.error = err?.error?.message ?? err?.message ?? 'Failed to load Student 360';
       },
     });
+  }
+
+  private loadCustomDefs(): void {
+    this.api
+      .get<CustomFieldDef[]>('/api/forms/custom-fields?entity=STUDENT&includeArchived=true')
+      .pipe(catchError(() => of([] as CustomFieldDef[])))
+      .subscribe((rows) => (this.customDefs = rows ?? []));
+  }
+
+  customRows(): CustomFieldRow[] {
+    return customFieldRows(this.customDefs, this.data?.student?.answers);
   }
 
   setTab(t: string): void {
@@ -477,7 +493,7 @@ export class Student360Component implements OnInit {
   profileEntries(): Array<{ label: string; value: string }> {
     const answers = this.data?.student?.answers ?? {};
     return Object.entries(answers)
-      .filter(([, value]) => value != null && value !== '' && typeof value !== 'object')
+      .filter(([key, value]) => !isCustomAnswerKey(key) && value != null && value !== '' && typeof value !== 'object')
       .map(([key, value]) => ({
         label: this.prettyLabel(key),
         value: typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(value),

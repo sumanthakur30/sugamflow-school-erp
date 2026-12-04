@@ -121,6 +121,22 @@
             </div>
           }
         </dl>
+        @if (customRows().length) {
+          <h4>Additional details</h4>
+          <dl class="kv" data-testid="custom-fields">
+            @for (row of customRows(); track row.key) {
+              <div>
+                <dt>{{ row.label }}</dt>
+                <dd>
+                  {{ row.value }}
+                  @if (row.masked) {
+                    <span class="masked-tag" title="Hidden for your role. Ask an administrator who can view this field.">Masked</span>
+                  }
+                </dd>
+              </div>
+            }
+          </dl>
+        }
         <h4>APAAR</h4>
         <p class="muted">
           Record consent only. The APAAR ID is created on the government portal, not here.
