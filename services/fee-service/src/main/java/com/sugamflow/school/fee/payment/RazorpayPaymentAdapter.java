@@ -27,6 +27,7 @@ public class RazorpayPaymentAdapter implements PaymentGatewayAdapter {
 
   private static final Logger log = LoggerFactory.getLogger(RazorpayPaymentAdapter.class);
   private static final String ORDERS_URL = "https://api.razorpay.com/v1/orders";
+  private static final String PAYMENTS_URL = "https://api.razorpay.com/v1/payments";
 
   private final FeeProperties properties;
   private final RestClient.Builder restClientBuilder;
@@ -168,6 +169,94 @@ public class RazorpayPaymentAdapter implements PaymentGatewayAdapter {
       }
     }
     return null;
+  }
+
+  @Override
+  public String verifyPayment(PaymentCheck check) {
+    if (!isConfigured()) {
+      throw new FeeException(
+          "GATEWAY_NOT_CONFIGURED",
+          "Razorpay keys are not configured (fee.payment.razorpay.key-id / key-secret)");
+    }
+    String paymentId = check.paymentId() == null ? "" : check.paymentId().trim();
+    String orderId = check.gatewayOrderId() == null ? "" : check.gatewayOrderId().trim();
+    if (paymentId.isEmpty() || orderId.isEmpty()) {
+      throw new FeeException("VALIDATION", "A gateway payment id is required to confirm payment");
+    }
+    if (check.clientOrderId() != null
+        && !check.clientOrderId().isBlank()
+        && !orderId.equals(check.clientOrderId().trim())) {
+      throw new FeeException("PAYMENT_MISMATCH", "Payment belongs to a different gateway order");
+    }
+    if (check.signature() != null && !check.signature().isBlank()) {
+      String secret = properties.getPayment().getRazorpay().getKeySecret();
+      if (!constantTimeEquals(
+          hmacHex(secret, orderId + "|" + paymentId), check.signature().trim())) {
+        throw new FeeException("PAYMENT_NOT_VERIFIED", "Payment signature does not match");
+      }
+    }
+    Map<String, Object> payment = fetchPayment(paymentId);
+    if (payment == null || !paymentId.equals(stringOf(payment.get("id")))) {
+      throw new FeeException("PAYMENT_NOT_VERIFIED", "Gateway has no such payment");
+    }
+    if (!orderId.equals(stringOf(payment.get("order_id")))) {
+      throw new FeeException("PAYMENT_MISMATCH", "Payment belongs to a different gateway order");
+    }
+    long expectedPaise =
+        check.amount().multiply(BigDecimal.valueOf(100)).setScale(0, RoundingMode.HALF_UP).longValue();
+    if (!(payment.get("amount") instanceof Number paid) || paid.longValue() != expectedPaise) {
+      throw new FeeException("PAYMENT_MISMATCH", "Paid amount does not match the payment intent");
+    }
+    String currency = check.currency() == null || check.currency().isBlank() ? "INR" : check.currency();
+    if (!currency.equalsIgnoreCase(stringOf(payment.get("currency")))) {
+      throw new FeeException("PAYMENT_MISMATCH", "Paid currency does not match the payment intent");
+    }
+    if (!"captured".equalsIgnoreCase(stringOf(payment.get("status")))) {
+      throw new FeeException(
+          "PAYMENT_NOT_CAPTURED", "Gateway reports the payment as " + stringOf(payment.get("status")));
+    }
+    return paymentId;
+  }
+
+  /** Authoritative payment record from the Razorpay Payments API. */
+  public Map<String, Object> fetchPayment(String paymentId) {
+    FeeProperties.Payment.Razorpay rz = properties.getPayment().getRazorpay();
+    String auth =
+        Base64.getEncoder()
+            .encodeToString(
+                (rz.getKeyId() + ":" + rz.getKeySecret()).getBytes(StandardCharsets.UTF_8));
+    try {
+      return restClientBuilder
+          .build()
+          .get()
+          .uri(PAYMENTS_URL + "/{id}", paymentId)
+          .header("Authorization", "Basic " + auth)
+          .retrieve()
+          .body(new ParameterizedTypeReference<Map<String, Object>>() {});
+    } catch (RestClientResponseException ex) {
+      log.warn("Razorpay payment fetch failed: {} {}", ex.getStatusCode(), ex.getResponseBodyAsString());
+      if (ex.getStatusCode().is4xxClientError()) {
+        throw new FeeException("PAYMENT_NOT_VERIFIED", "Gateway has no such payment");
+      }
+      throw new FeeException("GATEWAY_ERROR", "Razorpay payment lookup failed");
+    } catch (Exception ex) {
+      log.warn("Razorpay payment fetch failed: {}", ex.getMessage());
+      throw new FeeException("GATEWAY_ERROR", "Razorpay payment lookup failed");
+    }
+  }
+
+  private static String stringOf(Object value) {
+    return value == null ? "" : String.valueOf(value);
+  }
+
+  private static String hmacHex(String secret, String message) {
+    try {
+      Mac mac = Mac.getInstance("HmacSHA256");
+      mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+      return bytesToHex(mac.doFinal(message.getBytes(StandardCharsets.UTF_8)));
+    } catch (Exception ex) {
+      throw new FeeException("GATEWAY_ERROR", "Could not compute payment signature");
+    }
   }
 
   /** True when event is a successful capture/paid notification. */
