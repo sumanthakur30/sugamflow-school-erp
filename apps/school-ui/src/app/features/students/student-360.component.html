@@ -161,6 +161,35 @@
             Save APAAR status
           </button>
         </div>
+        @if (transportEnabled) {
+          <h4>Transport</h4>
+          <p class="muted">
+            Route and stop for this student. Pick the route first, then a stop on that route.
+          </p>
+          @if (transportSummary()) {
+            <p>Now {{ transportSummary() }}</p>
+          }
+          <div class="grid two">
+            <sf-transport-picker
+              [choices]="routeChoices"
+              [selection]="transportSelection"
+              (selectionChange)="onTransportChange($event)"
+            ></sf-transport-picker>
+          </div>
+          <div class="actions">
+            <button
+              type="button"
+              class="primary-btn"
+              (click)="saveTransport()"
+              [disabled]="savingTransport || !transportDirty"
+            >
+              {{ savingTransport ? 'Saving…' : 'Save transport' }}
+            </button>
+            @if (transportMessage) {
+              <span class="muted">{{ transportMessage }}</span>
+            }
+          </div>
+        }
         <h4>Campus</h4>
         <p class="muted">
           Move this student to another campus. The same student record stays in place.

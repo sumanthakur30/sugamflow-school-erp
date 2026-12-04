@@ -113,12 +113,14 @@ export function selectedRouteValue(choices: RouteChoice[], selection: TransportS
 export function selectRoute(choices: RouteChoice[], value: string, current: TransportSelection): TransportSelection {
   const choice = choices.find((c) => choiceValue(c) === value);
   if (!choice) return { ...EMPTY_TRANSPORT_SELECTION };
+  const hadRoute = !!(current.routeId || current.routeKey);
   const same = findChoice(choices, current) === choice;
   return {
     routeId: choice.id,
     routeKey: choice.key,
     routeName: choice.label,
-    stop: same ? current.stop : '',
+    // A typed stop with no route yet is kept until a stop is picked from the route.
+    stop: same || !hadRoute ? current.stop : '',
   };
 }
 

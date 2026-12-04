@@ -745,18 +745,12 @@
         </label>
       }
       @if (transportEnabled && transportRequired) {
-        <label>
-          Transport route
-          <select [(ngModel)]="transportRoute" name="transportRoute">
-            <option value="">Select</option>
-            @for (row of routes; track row.key) {
-              <option [value]="row.key">{{ row.label }}</option>
-            }
-          </select>
-          @if (!routes.length) {
-            <span class="hint">No transport route is configured yet.</span>
-          }
-        </label>
+        <sf-transport-picker
+          [choices]="routeChoices"
+          [selection]="transportSelection"
+          (selectionChange)="onTransportChange($event)"
+        ></sf-transport-picker>
+
         <label>
           Pickup point
           <input [(ngModel)]="pickupPoint" name="pickupPoint" />

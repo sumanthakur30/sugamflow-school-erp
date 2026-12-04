@@ -111,6 +111,13 @@ describe('old free-text values', () => {
     expect(linked.stop).toBe('Market');
     expect(isLegacyStop(linked)).toBe(false);
   });
+  it('picking a route for a student with only a typed stop keeps that stop until a real one is picked', () => {
+    const sel = selectionFromAnswers({ transportStop: 'Main Gate' });
+    const linked = selectRoute(choices, 'r-1', sel);
+    expect(linked.stop).toBe('Main Gate');
+    expect(stopOptions(choices, linked)[0].legacy).toBe(true);
+    expect(selectStop(linked, 'Market').stop).toBe('Market');
+  });
   it('a stored route that is no longer listed shows no selection but is not lost', () => {
     const sel = selectionFromAnswers({ transportRoute: 'route_gone', transportRouteName: 'Gone', transportStop: 'Old' });
     expect(selectedRouteValue(choices, sel)).toBe('');

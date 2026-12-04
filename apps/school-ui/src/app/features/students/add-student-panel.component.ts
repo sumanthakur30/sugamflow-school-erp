@@ -6,6 +6,14 @@ import { catchError, map, switchMap, tap } from 'rxjs/operators';
 import { ApiService } from '../../core/api.service';
 import { AuthSessionService } from '../../core/auth-session.service';
 import { EntitlementsService } from '../../core/entitlements.service';
+import { TransportPickerComponent } from '../transport/transport-picker.component';
+import { TransportRouteChoicesService } from '../transport/transport-route-choices.service';
+import {
+  EMPTY_TRANSPORT_SELECTION,
+  RouteChoice,
+  TransportSelection,
+  toAnswers,
+} from '../transport/transport-link.util';
 import { matchFeeStructure } from '../settings-hub/fee-structure-match';
 import { CustomFieldInputComponent } from '../custom-fields/custom-field-input.component';
 import {
@@ -67,7 +75,7 @@ interface PendingFile {
 @Component({
   selector: 'sf-add-student-panel',
   standalone: true,
-  imports: [CommonModule, FormsModule, CustomFieldInputComponent],
+  imports: [CommonModule, FormsModule, CustomFieldInputComponent, TransportPickerComponent],
   templateUrl: './add-student-panel.component.html',
   styleUrls: ['../../shared/admin-page.scss', './add-student-panel.component.scss'],
 })
@@ -75,6 +83,7 @@ export class AddStudentPanelComponent implements OnInit {
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthSessionService);
   private readonly entitlements = inject(EntitlementsService);
+  private readonly transportChoices = inject(TransportRouteChoicesService);
 
   @Output() readonly closed = new EventEmitter<void>();
   @Output() readonly created = new EventEmitter<StudentCreated>();
@@ -182,6 +191,9 @@ export class AddStudentPanelComponent implements OnInit {
   concessionKey = '';
   transportRequired = false;
   transportRoute = '';
+  transportRouteId = '';
+  transportRouteName = '';
+  transportStop = '';
   pickupPoint = '';
   dropPoint = '';
 
@@ -192,7 +204,7 @@ export class AddStudentPanelComponent implements OnInit {
   feeStructures: Choice[] = [];
   private structureRows: any[] = [];
   concessions: Choice[] = [];
-  routes: Choice[] = [];
+  routeChoices: RouteChoice[] = [];
 
   saving = false;
   error = '';
@@ -422,6 +434,22 @@ export class AddStudentPanelComponent implements OnInit {
     return this.entitlements.isEnabled('FEATURE_TRANSPORT');
   }
 
+  get transportSelection(): TransportSelection {
+    return {
+      routeId: this.transportRouteId,
+      routeKey: this.transportRoute,
+      routeName: this.transportRouteName,
+      stop: this.transportStop,
+    };
+  }
+
+  onTransportChange(selection: TransportSelection): void {
+    this.transportRouteId = selection.routeId;
+    this.transportRoute = selection.routeKey;
+    this.transportRouteName = selection.routeName;
+    this.transportStop = selection.stop;
+  }
+
   get filteredClasses(): NamedRow[] {
     return this.filterRows(this.classes, this.classQuery);
   }
@@ -571,6 +599,7 @@ export class AddStudentPanelComponent implements OnInit {
   }
 
   private loadChoices(): void {
+    this.transportChoices.load().subscribe((rows) => (this.routeChoices = rows));
     forkJoin({
       classes: this.api.get<any[]>('/api/academic/class-catalog').pipe(
         catchError(() => this.api.get<any[]>('/api/academic/classes').pipe(catchError(() => of([])))),
@@ -580,7 +609,6 @@ export class AddStudentPanelComponent implements OnInit {
       sessions: this.api.get<any[]>('/api/student/lifecycle/sessions').pipe(catchError(() => of([]))),
       structures: this.api.get<any[]>('/api/fee/finance/structures').pipe(catchError(() => of([]))),
       concessions: this.api.get<any[]>('/api/fee/finance/concessions').pipe(catchError(() => of([]))),
-      routes: this.api.get<any[]>('/api/transport/ops/routes').pipe(catchError(() => of([]))),
     }).subscribe((rows) => {
       this.classes = this.named(rows.classes);
       this.sections = (rows.sections || [])
@@ -610,7 +638,6 @@ export class AddStudentPanelComponent implements OnInit {
         ['definitionKey'],
         ['label', 'name', 'definitionKey'],
       );
-      this.routes = this.choices(rows.routes, ['definitionKey', 'key'], ['label', 'name', 'definitionKey']);
     });
   }
 
@@ -717,7 +744,7 @@ export class AddStudentPanelComponent implements OnInit {
       feeStructureKey: this.feeStructureKey,
       concessionKey: this.concessionKey,
       transportRequired: this.transportRequired,
-      transportRoute: this.transportRequired ? this.transportRoute : '',
+      ...(this.transportRequired ? toAnswers(this.transportSelection) : toAnswers(EMPTY_TRANSPORT_SELECTION)),
       pickupPoint: this.transportRequired ? this.pickupPoint.trim() : '',
       dropPoint: this.transportRequired ? this.dropPoint.trim() : '',
       mobile,

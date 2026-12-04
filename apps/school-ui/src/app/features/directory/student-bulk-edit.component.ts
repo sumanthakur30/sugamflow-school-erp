@@ -1,9 +1,16 @@
 import { ChangeDetectionStrategy, Component, ElementRef, inject, input, signal } from '@angular/core';
 import { ApiService } from '../../core/api.service';
+import { TransportPickerComponent } from '../transport/transport-picker.component';
+import { TransportRouteChoicesService } from '../transport/transport-route-choices.service';
+import { RouteChoice, TransportSelection } from '../transport/transport-link.util';
 import {
   BULK_EDIT_COLUMNS,
   BulkEditColumn,
+  applyTransportToRow,
   buildBulkPatch,
+  buildTransportPatch,
+  isTransportChange,
+  transportSelectionFromRow,
   isBulkChange,
   nextRowIndex,
   normalizeBulkValue,
@@ -14,10 +21,12 @@ type CellState = 'saving' | 'saved' | 'error';
 @Component({
   selector: 'sf-student-bulk-edit',
   standalone: true,
+  imports: [TransportPickerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <p class="bulk-hint">
       Click a cell and type. Arrow Up / Down moves between students; each change saves when you leave the cell.
+      Transport Stop saves as soon as you pick a route or stop.
     </p>
     <div class="table-wrap">
       <table class="dir-table bulk-table">
@@ -38,6 +47,17 @@ type CellState = 'saving' | 'saved' | 'error';
               </td>
               @for (col of columns; track col.key) {
                 <td class="bulk-cell" [attr.data-state]="state(row.id, col.key)">
+                  @if (col.kind === 'transport') {
+                    <sf-transport-picker
+                      [compact]="true"
+                      [choices]="routeChoices()"
+                      [selection]="selectionOf(row)"
+                      [ariaPrefix]="(row.fullName || row.studentName || row.admissionNo) + ' '"
+                      [disabled]="state(row.id, col.key) === 'saving'"
+                      [title]="message(row.id, col.key)"
+                      (selectionChange)="commitTransport(row, col, $event)"
+                    ></sf-transport-picker>
+                  } @else {
                   <input
                     type="text"
                     [attr.data-col]="col.key"
@@ -48,6 +68,7 @@ type CellState = 'saving' | 'saved' | 'error';
                     (blur)="commit(row, col, $any($event.target).value)"
                     (keydown)="onKey($event, i, col)"
                   />
+                  }
                 </td>
               }
             </tr>
@@ -86,9 +107,15 @@ type CellState = 'saving' | 'saved' | 'error';
 export class StudentBulkEditComponent {
   private readonly api = inject(ApiService);
   private readonly host = inject(ElementRef<HTMLElement>);
+  private readonly transportChoices = inject(TransportRouteChoicesService);
 
   readonly rows = input<any[]>([]);
   readonly columns: BulkEditColumn[] = BULK_EDIT_COLUMNS;
+  readonly routeChoices = signal<RouteChoice[]>([]);
+
+  constructor() {
+    this.transportChoices.load().subscribe((rows) => this.routeChoices.set(rows));
+  }
 
   private readonly states = signal<Record<string, { state: CellState; message?: string }>>({});
 
@@ -109,6 +136,28 @@ export class StudentBulkEditComponent {
       (inputs[next] as HTMLInputElement).focus();
       (inputs[next] as HTMLInputElement).select();
     }
+  }
+
+  selectionOf(row: any): TransportSelection {
+    return transportSelectionFromRow(row);
+  }
+
+  commitTransport(row: any, col: BulkEditColumn, next: TransportSelection): void {
+    if (!isTransportChange(row, next)) return;
+    const cell = `:`;
+    const previous = transportSelectionFromRow(row);
+    applyTransportToRow(row, next);
+    this.set(cell, { state: 'saving' });
+    this.api.put<any>(`/api/student/students/`, buildTransportPatch(next)).subscribe({
+      next: () => this.set(cell, { state: 'saved' }),
+      error: (err) => {
+        applyTransportToRow(row, previous);
+        this.set(cell, {
+          state: 'error',
+          message: err?.error?.message ?? 'Could not save this change',
+        });
+      },
+    });
   }
 
   commit(row: any, col: BulkEditColumn, raw: string): void {
