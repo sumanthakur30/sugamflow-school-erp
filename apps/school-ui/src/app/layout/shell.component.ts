@@ -1,6 +1,8 @@
-import { Component, HostListener, OnInit, inject } from '@angular/core';
-import { AsyncPipe } from '@angular/common';
-import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
+import { AsyncPipe, NgTemplateOutlet } from '@angular/common';
+import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
+import { Observable, map, of } from 'rxjs';
+import { catchError, filter, switchMap } from 'rxjs/operators';
 import { AuthSessionService } from '../core/auth-session.service';
 import { EntitlementsService } from '../core/entitlements.service';
 import { OfflineQueueService } from '../core/offline-queue.service';
@@ -9,32 +11,59 @@ import { ThemeService } from '../core/theme.service';
 import { AdmissionBootstrapService } from '../core/admission-bootstrap.service';
 import { ModuleBootstrapService } from '../core/module-bootstrap.service';
 import { BranchSwitcherComponent } from '../features/branches/branch-switcher.component';
-import { StudentGlobalSearchComponent } from './student-global-search.component';
 import { ApiService } from '../core/api.service';
 import { applySavedMenu, SavedMenuNode } from './menu-drive';
 import { NavGroup, NavItem, SIDE_NAV, TOP_NAV, navHref } from './nav-catalog';
-import { buildSimpleNav } from './simple-nav';
+import { NavSection, buildNavSections, findActiveNav } from './nav-groups';
+import { NavPrefsService } from './nav-prefs.service';
+import { AcademicSessionSwitcherComponent } from './academic-session-switcher.component';
 import { InstitutionPresetService } from '../core/institution-preset.service';
 import { roleKey, roleLabel as displayRole } from '../core/role-label';
-import { filter, switchMap } from 'rxjs';
+import { SfIconComponent } from '../shared/ui/icon.component';
+import { SfBreadcrumbsComponent, SfCrumb } from '../shared/ui/layout-primitives.component';
+import { PaletteEntry, SfCommandPaletteComponent } from '../shared/ui/command-palette.component';
+import { DialogService } from '../shared/ui/dialog.service';
 
+interface QuickAction {
+  label: string;
+  url: string;
+  /** The page that must be visible to this user for the action to show. */
+  needs: string;
+}
 
-/**
- * SugamFlow-aligned shell:
- * - Context bar + module strip with split tabs (label → default route, caret → submenu)
- * - Sidebar for People / Reports / Admin / Design (not duplicated in top)
- * - Submenu rendered at shell root (never clipped by overflow)
- */
+const QUICK_ACTIONS: QuickAction[] = [
+  { label: 'Add student', url: '/admin/students?add=1', needs: '/admin/students' },
+  { label: 'New application', url: '/admin/admission?new=1', needs: '/admin/admission' },
+  { label: 'New enquiry', url: '/admin/leads', needs: '/admin/leads' },
+  { label: 'Collect fee', url: '/admin/fee?new=1', needs: '/admin/fee' },
+  { label: 'Mark attendance', url: '/admin/attendance?new=1', needs: '/admin/attendance' },
+  { label: 'Send notice', url: '/admin/notifications', needs: '/admin/notifications' },
+  { label: 'Add staff', url: '/admin/staff-directory/add', needs: '/admin/staff-directory/add' },
+  { label: 'Report issue', url: '/admin/support/new', needs: '/admin/support/new' },
+];
+
+interface StudentHit {
+  id: string;
+  fullName?: string;
+  admissionNo?: string;
+  fatherName?: string;
+  parentName?: string;
+  classSection?: string;
+}
+
 @Component({
   selector: 'sf-shell',
   standalone: true,
   imports: [
     RouterOutlet,
     RouterLink,
-    RouterLinkActive,
     AsyncPipe,
+    NgTemplateOutlet,
     BranchSwitcherComponent,
-    StudentGlobalSearchComponent,
+    AcademicSessionSwitcherComponent,
+    SfIconComponent,
+    SfBreadcrumbsComponent,
+    SfCommandPaletteComponent,
   ],
   templateUrl: './shell.component.html',
   styleUrl: './shell.component.scss',
@@ -48,31 +77,120 @@ export class ShellComponent implements OnInit {
   private readonly modules = inject(ModuleBootstrapService);
   private readonly api = inject(ApiService);
   private readonly presets = inject(InstitutionPresetService);
+  private readonly dialogs = inject(DialogService);
+  readonly prefs = inject(NavPrefsService);
   readonly themeService = inject(ThemeService);
   readonly offlineQueue = inject(OfflineQueueService);
 
   readonly theme$ = this.themeService.theme$;
   readonly online$ = this.offlineQueue.isOnline$;
   readonly offlineItems$ = this.offlineQueue.items$;
+  readonly navHref = navHref;
 
-
-  readonly topCatalog: NavGroup[] = TOP_NAV;
-  readonly sideCatalog: NavGroup[] = SIDE_NAV;
+  private readonly catalog: NavGroup[] = [...TOP_NAV, ...SIDE_NAV];
   private savedMenus: SavedMenuNode[] = [];
 
-  topGroups: NavGroup[] = [...this.topCatalog];
-  sideGroups: NavGroup[] = [...this.sideCatalog];
-  readonly navHref = navHref;
-  primaryLinks: NavItem[] = [];
-  moreLinks: NavItem[] = [];
+  readonly sections = signal<NavSection[]>([]);
+  readonly currentUrl = signal(this.router.url);
+  readonly expandedSection = signal<string | null>(null);
+  readonly mobileNavOpen = signal(false);
+  readonly paletteOpen = signal(false);
+  readonly quickOpen = signal(false);
+  readonly isMobile = signal(this.mobileQuery());
 
-  openTopId: string | null = null;
-  dropdownStyle: Record<string, string> = {};
-  expandedSide = new Set<string>(['reports', 'support', 'compliance']);
-  mobileNavOpen = false;
-  sidebarCollapsed = false;
+  readonly active = computed(() => findActiveNav(this.sections(), this.currentUrl()));
+  readonly activeHref = computed(() => {
+    const hit = this.active();
+    return hit ? navHref(hit.item) : '';
+  });
+  readonly crumbs = computed<SfCrumb[]>(() => {
+    const hit = this.active();
+    if (!hit || hit.item.path === '/admin/dashboard') return [];
+    const crumbs: SfCrumb[] = [];
+    const first = hit.section.items[0];
+    if (hit.section.label !== hit.item.label) {
+      crumbs.push({ label: hit.section.label, link: first.path, queryParams: first.queryParams });
+    }
+    const onItem = this.currentUrl().split('?')[0] === hit.item.path;
+    crumbs.push({
+      label: hit.item.label,
+      link: onItem ? undefined : hit.item.path,
+      queryParams: hit.item.queryParams,
+    });
+    return crumbs;
+  });
+
+  private readonly itemsByHref = computed(() => {
+    const out = new Map<string, { item: NavItem; section: NavSection }>();
+    for (const section of this.sections()) {
+      for (const item of section.items) out.set(navHref(item), { item, section });
+    }
+    return out;
+  });
+  readonly favoriteItems = computed(() =>
+    this.prefs
+      .favorites()
+      .map((href) => this.itemsByHref().get(href))
+      .filter((row): row is { item: NavItem; section: NavSection } => !!row),
+  );
+  readonly noticesVisible = computed(() => this.itemsByHref().has('/admin/notifications'));
+  readonly quickActions = computed(() => QUICK_ACTIONS.filter((action) => this.itemsByHref().has(action.needs)));
+  readonly paletteEntries = computed<PaletteEntry[]>(() => {
+    const pages: PaletteEntry[] = [];
+    for (const section of this.sections()) {
+      for (const item of section.items) {
+        const href = navHref(item);
+        pages.push({
+          id: href,
+          label: item.label,
+          group: 'Pages',
+          url: href,
+          hint: section.label,
+          icon: section.icon,
+          keywords: `${section.label} ${this.catalogLabel(href)}`,
+        });
+      }
+    }
+    const actions = this.quickActions().map<PaletteEntry>((action) => ({
+      id: action.url,
+      label: action.label,
+      group: 'Actions',
+      url: action.url,
+      icon: 'action',
+    }));
+    return [...actions, ...pages];
+  });
+  readonly paletteSuggestions = computed<PaletteEntry[]>(() => {
+    const toEntry = (group: string, icon: string) => (href: string): PaletteEntry | null => {
+      const row = this.itemsByHref().get(href);
+      return row ? { id: href, label: row.item.label, group, url: href, hint: row.section.label, icon } : null;
+    };
+    return [
+      ...this.prefs.favorites().map(toEntry('Favorites', 'star')),
+      ...this.prefs.recent().map(toEntry('Recent', 'clock')),
+    ].filter((entry): entry is PaletteEntry => !!entry);
+  });
+  readonly studentSearch = (q: string): Observable<PaletteEntry[]> => {
+    if (!this.itemsByHref().has('/admin/students') && !this.itemsByHref().has('/admin/student-directory')) {
+      return of([]);
+    }
+    return this.api.getPage<StudentHit>('/api/student/students/search', 0, 8, { q }).pipe(
+      map((page) =>
+        (page.items ?? []).map<PaletteEntry>((hit) => ({
+          id: hit.id,
+          label: hit.fullName || hit.admissionNo || 'Student',
+          group: 'Students',
+          url: `/admin/students/${encodeURIComponent(hit.id)}/360`,
+          hint: [hit.admissionNo, hit.classSection, hit.fatherName || hit.parentName].filter(Boolean).join(' · '),
+          icon: 'user',
+        })),
+      ),
+      catchError(() => of([] as PaletteEntry[])),
+    );
+  };
 
   ngOnInit(): void {
+    this.prefs.load();
     this.provision
       .ensureProvisioned()
       .pipe(switchMap(() => this.themeService.loadAuthenticated()))
@@ -94,9 +212,12 @@ export class ShellComponent implements OnInit {
       error: () => this.refreshNav(),
     });
     this.router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe(() => {
-      this.closeTopMenu();
-      this.mobileNavOpen = false;
-      this.ensureActiveSideExpanded();
+      this.currentUrl.set(this.router.url);
+      this.mobileNavOpen.set(false);
+      this.quickOpen.set(false);
+      this.expandActiveSection();
+      const href = this.activeHref();
+      if (href) this.prefs.recordVisit(href);
     });
   }
 
@@ -106,22 +227,42 @@ export class ShellComponent implements OnInit {
     if (target?.closest('[data-sf-nav-keep]')) {
       return;
     }
-    this.closeTopMenu();
-    // Dismiss the mobile drawer when tapping outside the sidebar/scrim controls.
-    if (this.mobileNavOpen && !target?.closest('aside.sidebar')) {
-      this.mobileNavOpen = false;
+    this.quickOpen.set(false);
+    if (this.mobileNavOpen() && !target?.closest('aside.sidebar')) {
+      this.mobileNavOpen.set(false);
     }
   }
 
-  @HostListener('document:keydown.escape')
-  onEscape(): void {
-    this.closeTopMenu();
-    this.mobileNavOpen = false;
+  @HostListener('document:keydown', ['$event'])
+  onKeydown(event: KeyboardEvent): void {
+    const key = event.key;
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && key.toLowerCase() === 'k') {
+      event.preventDefault();
+      this.togglePalette();
+      return;
+    }
+    if (key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey && !this.isTyping(event.target)) {
+      event.preventDefault();
+      this.openPalette();
+      return;
+    }
+    if (key === 'Escape') {
+      if (this.paletteOpen()) {
+        this.paletteOpen.set(false);
+        return;
+      }
+      this.quickOpen.set(false);
+      this.mobileNavOpen.set(false);
+    }
   }
 
   @HostListener('window:resize')
   onResize(): void {
-    this.closeTopMenu();
+    const mobile = this.mobileQuery();
+    if (mobile !== this.isMobile()) {
+      this.isMobile.set(mobile);
+      this.mobileNavOpen.set(false);
+    }
   }
 
   refreshNav(): void {
@@ -146,142 +287,96 @@ export class ShellComponent implements OnInit {
       return true;
     };
 
-    this.topGroups = applySavedMenu(this.topCatalog, this.savedMenus, keep);
-    this.sideGroups = applySavedMenu(this.sideCatalog, this.savedMenus, keep);
-    const simple = buildSimpleNav(this.presets.current(), [...this.topGroups, ...this.sideGroups], keep);
-    this.primaryLinks = simple.primary;
-    this.moreLinks = simple.more;
-
-    this.ensureActiveSideExpanded();
+    const groups = [...applySavedMenu(TOP_NAV, this.savedMenus, keep), ...applySavedMenu(SIDE_NAV, this.savedMenus, keep)];
+    this.sections.set(buildNavSections(this.presets.current(), groups, this.catalog, keep));
+    this.expandActiveSection();
   }
 
-  /** Default land path for a module tab (SugamFlow primary link). */
   /** Navigate to a list path, always landing on the clean list URL (clears ?new / ?id). */
-  goNav(path: string, event?: Event): void {
+  goNav(path: string, event?: MouseEvent): void {
+    if (event && (event.ctrlKey || event.metaKey || event.shiftKey || event.button === 1)) {
+      return;
+    }
     event?.preventDefault();
     event?.stopPropagation();
     const target = path || '/';
     const clean = target.split('?')[0];
     const current = this.router.url.split('?')[0];
     const hasQuery = this.router.url.includes('?') || target.includes('?');
+    this.quickOpen.set(false);
     if (current === clean && !hasQuery) {
-      this.closeTopMenu();
-      this.closeMobileNav();
+      this.mobileNavOpen.set(false);
       // Same list URL with stuck in-memory form/detail — force remount.
       void this.router.navigateByUrl('/', { skipLocationChange: true }).then(() => {
         void this.router.navigateByUrl(clean);
       });
       return;
     }
-    // Navigate before the flyout is removed. Closing first was destroying the
-    // link during the click, so the page never changed.
-    void this.router.navigateByUrl(target).then(() => {
-      this.closeTopMenu();
-      this.closeMobileNav();
-    });
+    void this.router.navigateByUrl(target).then(() => this.mobileNavOpen.set(false));
   }
 
-  groupHome(group: NavGroup): string {
-    return group.items[0]?.path || '/admin/admission';
+  isExpanded(section: NavSection): boolean {
+    return this.expandedSection() === section.id;
   }
 
-  openTopMenu(groupId: string, event: MouseEvent): void {
+  isSectionActive(section: NavSection): boolean {
+    return this.active()?.section.id === section.id;
+  }
+
+  toggleSection(section: NavSection, event: MouseEvent): void {
     event.preventDefault();
     event.stopPropagation();
-    if (this.openTopId === groupId) {
-      this.closeTopMenu();
+    if (this.prefs.collapsed() && !this.isMobile()) {
+      this.prefs.setCollapsed(false);
+      this.expandedSection.set(section.id);
       return;
     }
-    const btn = event.currentTarget as HTMLElement;
-    const rect = btn.getBoundingClientRect();
-    // Anchor under the whole split group when possible
-    const groupEl = btn.closest('.module-split') as HTMLElement | null;
-    const anchor = groupEl?.getBoundingClientRect() ?? rect;
-    const menuWidth = 240;
-    let left = anchor.left;
-    if (left + menuWidth > window.innerWidth - 8) {
-      left = window.innerWidth - menuWidth - 8;
-    }
-    this.dropdownStyle = {
-      top: `${Math.round(anchor.bottom + 4)}px`,
-      left: `${Math.max(8, Math.round(left))}px`,
-      minWidth: `${Math.max(menuWidth, Math.round(anchor.width))}px`,
-    };
-    this.openTopId = groupId;
+    this.expandedSection.set(this.isExpanded(section) ? null : section.id);
   }
 
-  openGroupItems(): NavItem[] {
-    const g = this.topGroups.find((x) => x.id === this.openTopId);
-    return g?.items ?? [];
-  }
-
-  openGroupLabel(): string {
-    return this.topGroups.find((x) => x.id === this.openTopId)?.label ?? '';
-  }
-
-  isTopOpen(groupId: string): boolean {
-    return this.openTopId === groupId;
-  }
-
-  closeTopMenu(): void {
-    this.openTopId = null;
-  }
-
-  isGroupActive(group: NavGroup): boolean {
-    const url = this.router.url.split('?')[0];
-    return group.items.some((item) => url === item.path || url.startsWith(item.path + '/'));
-  }
-
-  toggleSideSection(groupId: string, event: MouseEvent): void {
+  toggleFavorite(item: NavItem, event: MouseEvent): void {
     event.preventDefault();
     event.stopPropagation();
-    if (this.expandedSide.has(groupId)) {
-      this.expandedSide.delete(groupId);
-    } else {
-      this.expandedSide.add(groupId);
-    }
-    this.expandedSide = new Set(this.expandedSide);
-  }
-
-  isSideExpanded(groupId: string): boolean {
-    return this.expandedSide.has(groupId);
+    this.prefs.toggleFavorite(navHref(item));
   }
 
   toggleSidebar(event: MouseEvent): void {
     event.preventDefault();
     event.stopPropagation();
-    this.closeTopMenu();
-    if (window.matchMedia('(max-width: 900px)').matches) {
-      this.mobileNavOpen = !this.mobileNavOpen;
+    if (this.isMobile()) {
+      this.mobileNavOpen.update((open) => !open);
     } else {
-      this.sidebarCollapsed = !this.sidebarCollapsed;
+      this.prefs.setCollapsed(!this.prefs.collapsed());
     }
-  }
-
-  toggleMobileNav(event: MouseEvent): void {
-    event.preventDefault();
-    event.stopPropagation();
-    this.closeTopMenu();
-    this.mobileNavOpen = !this.mobileNavOpen;
   }
 
   closeMobileNav(): void {
-    this.mobileNavOpen = false;
-    this.closeTopMenu();
+    this.mobileNavOpen.set(false);
   }
 
-  private ensureActiveSideExpanded(): void {
-    for (const g of this.sideGroups) {
-      if (this.isGroupActive(g)) {
-        this.expandedSide.add(g.id);
-      }
+  toggleQuick(event: MouseEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.quickOpen.update((open) => !open);
+  }
+
+  openPalette(): void {
+    this.quickOpen.set(false);
+    this.mobileNavOpen.set(false);
+    this.paletteOpen.set(true);
+  }
+
+  togglePalette(): void {
+    if (this.paletteOpen()) {
+      this.paletteOpen.set(false);
+    } else {
+      this.openPalette();
     }
-    for (const g of this.topGroups) {
-      if (this.isGroupActive(g)) {
-        this.expandedSide.add('m-' + g.id);
-      }
-    }
-    this.expandedSide = new Set(this.expandedSide);
+  }
+
+  onPaletteChoose(entry: PaletteEntry): void {
+    this.paletteOpen.set(false);
+    this.goNav(entry.url);
   }
 
   schoolName(theme: { organizationId?: string; branding?: Record<string, string> } | null): string {
@@ -326,20 +421,19 @@ export class ShellComponent implements OnInit {
   }
 
   onBranchChanged(): void {
-    this.admissionBootstrap.invalidate();
-    this.modules.invalidate();
-    const url = this.router.url;
-    this.router.navigateByUrl('/', { skipLocationChange: true }).then(() => {
-      this.router.navigateByUrl(url);
-    });
+    this.reloadActiveView();
+  }
+
+  onSessionChanged(label: string): void {
+    this.reloadActiveView();
+    this.dialogs.toast(`Academic session switched to ${label}`, 'success');
   }
 
   logout(event?: Event): void {
     event?.preventDefault();
     event?.stopPropagation();
     try {
-      this.closeTopMenu();
-      this.mobileNavOpen = false;
+      this.mobileNavOpen.set(false);
       this.auth.logout();
       this.entitlements.clear();
       this.admissionBootstrap.invalidate();
@@ -360,5 +454,40 @@ export class ShellComponent implements OnInit {
     }
     // replace (not assign) — no back-button return into a half-cleared session.
     window.location.replace('/login');
+  }
+
+  private reloadActiveView(): void {
+    this.admissionBootstrap.invalidate();
+    this.modules.invalidate();
+    const url = this.router.url;
+    this.router.navigateByUrl('/', { skipLocationChange: true }).then(() => {
+      this.router.navigateByUrl(url);
+    });
+  }
+
+  private expandActiveSection(): void {
+    const hit = this.active();
+    if (hit && hit.section.items.length > 1) {
+      this.expandedSection.set(hit.section.id);
+    }
+  }
+
+  private catalogLabel(href: string): string {
+    for (const group of this.catalog) {
+      const item = group.items.find((candidate) => navHref(candidate) === href);
+      if (item) return item.label;
+    }
+    return '';
+  }
+
+  private isTyping(target: EventTarget | null): boolean {
+    const el = target as HTMLElement | null;
+    if (!el) return false;
+    const tag = el.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+  }
+
+  private mobileQuery(): boolean {
+    return typeof window !== 'undefined' && window.matchMedia('(max-width: 900px)').matches;
   }
 }

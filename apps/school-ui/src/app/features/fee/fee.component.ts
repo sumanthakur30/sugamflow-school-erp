@@ -1,4 +1,5 @@
 import { Component, HostListener, OnDestroy, OnInit, inject } from '@angular/core';
+import { DialogService } from '../../shared/ui/dialog.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -53,6 +54,7 @@ type DueFilter = '' | 'has_due' | 'no_due' | 'due_gt_500';
 })
 export class FeeComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
+  private readonly dialog = inject(DialogService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly auth = inject(AuthSessionService);
@@ -1133,7 +1135,7 @@ export class FeeComponent implements OnInit, OnDestroy {
       .replace(/"/g, '&quot;');
   }
 
-  deleteCollection(row: any): void {
+  async deleteCollection(row: any): Promise<void> {
     this.closeMoreMenu();
     if (!row?.id) return;
     const status = String(row.status || '').toUpperCase();
@@ -1146,7 +1148,12 @@ export class FeeComponent implements OnInit, OnDestroy {
       return;
     }
     const label = `${this.studentName(row)} · ${this.collectionIdShort(row)}`;
-    if (!window.confirm(`Delete collection for ${label}? This rejects the collection and cannot be undone.`)) {
+    if (
+      !(await this.dialog.confirm(
+        `Delete collection for ${label}? This rejects the collection and cannot be undone.`,
+        { title: 'Delete collection', confirmLabel: 'Delete', tone: 'danger' },
+      ))
+    ) {
       return;
     }
     this.error = '';

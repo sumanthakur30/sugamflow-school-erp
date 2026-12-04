@@ -1,4 +1,5 @@
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { DialogService } from '../../shared/ui/dialog.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -32,6 +33,7 @@ interface TeacherOption {
 })
 export class TimetableComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
+  private readonly dialog = inject(DialogService);
   private readonly tenantContext = inject(TenantContextService);
   private readonly modules = inject(ModuleBootstrapService);
   private campusReadySub?: Subscription;
@@ -225,8 +227,14 @@ export class TimetableComponent implements OnInit, OnDestroy {
     this.periodDraft.periodNo = max + 1;
   }
 
-  deletePeriod(id: string): void {
-    if (!confirm('Delete this period?')) {
+  async deletePeriod(id: string): Promise<void> {
+    if (
+      !(await this.dialog.confirm('Delete this period?', {
+        title: 'Delete period',
+        confirmLabel: 'Delete',
+        tone: 'danger',
+      }))
+    ) {
       return;
     }
     this.busy = true;
@@ -373,8 +381,15 @@ export class TimetableComponent implements OnInit, OnDestroy {
     });
   }
 
-  deleteRoom(id: string): void {
-    if (!confirm('Delete this room?')) return;
+  async deleteRoom(id: string): Promise<void> {
+    if (
+      !(await this.dialog.confirm('Delete this room?', {
+        title: 'Delete room',
+        confirmLabel: 'Delete',
+        tone: 'danger',
+      }))
+    )
+      return;
     this.busy = true;
     this.api.delete(`/api/academic/timetable/rooms/${id}`).subscribe({
       next: () => {

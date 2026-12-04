@@ -1,5 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject } from '@angular/core';
+import { DialogService } from '../../shared/ui/dialog.service';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
@@ -335,6 +336,7 @@ import {
 })
 export class ComplianceDocumentsComponent implements OnInit {
   private readonly api = inject(ComplianceApiService);
+  private readonly dialog = inject(DialogService);
   private readonly fb = inject(FormBuilder);
   private readonly route = inject(ActivatedRoute);
 
@@ -612,9 +614,16 @@ export class ComplianceDocumentsComponent implements OnInit {
     this.api.documentAudit(d.id).subscribe({ next: (rows) => (this.audits = rows || []) });
   }
 
-  act(d: ComplianceDocument, action: 'submit' | 'approve' | 'archive' | 'restore'): void {
+  async act(d: ComplianceDocument, action: 'submit' | 'approve' | 'archive' | 'restore'): Promise<void> {
     if (!d.id) return;
-    if (action === 'archive' && !confirm(`Archive ${d.title}? It can be restored later.`)) return;
+    if (
+      action === 'archive' &&
+      !(await this.dialog.confirm(`Archive ${d.title}? It can be restored later.`, {
+        title: 'Archive document',
+        confirmLabel: 'Archive',
+      }))
+    )
+      return;
     this.api.documentAction(d.id, action).subscribe({
       next: () => this.refresh(),
       error: (err) => {
@@ -623,9 +632,13 @@ export class ComplianceDocumentsComponent implements OnInit {
     });
   }
 
-  reject(d: ComplianceDocument): void {
+  async reject(d: ComplianceDocument): Promise<void> {
     if (!d.id) return;
-    const reason = prompt('Rejection reason');
+    const reason = await this.dialog.prompt('Rejection reason', {
+      confirmLabel: 'Reject',
+      tone: 'danger',
+      required: true,
+    });
     if (!reason) return;
     this.api.rejectDocument(d.id, reason).subscribe({
       next: () => this.refresh(),
@@ -641,8 +654,14 @@ export class ComplianceDocumentsComponent implements OnInit {
     else this.selectedIds.add(d.id);
   }
 
-  archiveSelected(): void {
-    if (!confirm(`Archive ${this.selectedIds.size} documents?`)) return;
+  async archiveSelected(): Promise<void> {
+    if (
+      !(await this.dialog.confirm(`Archive ${this.selectedIds.size} documents?`, {
+        title: 'Archive documents',
+        confirmLabel: 'Archive',
+      }))
+    )
+      return;
     const ids = [...this.selectedIds];
     ids.forEach((id) => this.api.documentAction(id, 'archive').subscribe({ next: () => this.refresh() }));
     this.selectedIds.clear();

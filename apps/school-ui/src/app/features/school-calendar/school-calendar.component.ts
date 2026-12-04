@@ -1,4 +1,5 @@
 import { Component, OnInit, inject } from '@angular/core';
+import { DialogService } from '../../shared/ui/dialog.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
@@ -54,6 +55,7 @@ interface Draft {
 })
 export class SchoolCalendarComponent implements OnInit {
   private readonly api = inject(ApiService);
+  private readonly dialog = inject(DialogService);
   private readonly auth = inject(AuthSessionService);
   private readonly storageKey = 'sf-school-calendar-events';
 
@@ -266,9 +268,16 @@ export class SchoolCalendarComponent implements OnInit {
     this.drawer = false;
   }
 
-  remove(row: Occurrence): void {
+  async remove(row: Occurrence): Promise<void> {
     if (!this.canEdit) return;
-    if (!window.confirm(`Delete “${row.event.title}”?`)) return;
+    if (
+      !(await this.dialog.confirm(`Delete “${row.event.title}”?`, {
+        title: 'Delete event',
+        confirmLabel: 'Delete',
+        tone: 'danger',
+      }))
+    )
+      return;
     this.events = this.events.filter((event) => event.id !== row.event.id);
     this.selected = null;
     this.log(`Deleted “${row.event.title}”.`);

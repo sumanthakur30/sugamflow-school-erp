@@ -1,4 +1,5 @@
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { DialogService } from '../../shared/ui/dialog.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -17,6 +18,7 @@ import { ModuleBootstrapService } from '../../core/module-bootstrap.service';
 })
 export class AcademicComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
+  private readonly dialog = inject(DialogService);
   private readonly tenantContext = inject(TenantContextService);
   private readonly modules = inject(ModuleBootstrapService);
   private campusReadySub?: Subscription;
@@ -309,8 +311,15 @@ export class AcademicComponent implements OnInit, OnDestroy {
     });
   }
 
-  deleteClass(id: string): void {
-    if (!confirm('Delete this class? Sections must be removed first.')) return;
+  async deleteClass(id: string): Promise<void> {
+    if (
+      !(await this.dialog.confirm('Delete this class? Sections must be removed first.', {
+        title: 'Delete class',
+        confirmLabel: 'Delete',
+        tone: 'danger',
+      }))
+    )
+      return;
     this.busy = true;
     this.api.delete(`/api/academic/classes/${id}`).subscribe({
       next: () => {
@@ -399,8 +408,15 @@ export class AcademicComponent implements OnInit, OnDestroy {
     });
   }
 
-  deleteSection(id: string): void {
-    if (!confirm('Delete this section and its teaching assignments?')) return;
+  async deleteSection(id: string): Promise<void> {
+    if (
+      !(await this.dialog.confirm('Delete this section and its teaching assignments?', {
+        title: 'Delete section',
+        confirmLabel: 'Delete',
+        tone: 'danger',
+      }))
+    )
+      return;
     this.busy = true;
     this.api.delete(`/api/academic/sections/${id}`).subscribe({
       next: () => {
@@ -462,8 +478,15 @@ export class AcademicComponent implements OnInit, OnDestroy {
     });
   }
 
-  deleteSubject(id: string): void {
-    if (!confirm('Delete this subject?')) return;
+  async deleteSubject(id: string): Promise<void> {
+    if (
+      !(await this.dialog.confirm('Delete this subject?', {
+        title: 'Delete subject',
+        confirmLabel: 'Delete',
+        tone: 'danger',
+      }))
+    )
+      return;
     this.busy = true;
     this.api.delete(`/api/academic/subjects/${id}`).subscribe({
       next: () => {
@@ -513,8 +536,15 @@ export class AcademicComponent implements OnInit, OnDestroy {
       });
   }
 
-  deleteAssignment(id: string): void {
-    if (!confirm('Remove this teaching assignment?')) return;
+  async deleteAssignment(id: string): Promise<void> {
+    if (
+      !(await this.dialog.confirm('Remove this teaching assignment?', {
+        title: 'Remove assignment',
+        confirmLabel: 'Remove',
+        tone: 'danger',
+      }))
+    )
+      return;
     this.busy = true;
     this.api.delete(`/api/academic/assignments/${id}`).subscribe({
       next: () => {

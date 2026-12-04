@@ -1,5 +1,6 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { DialogService } from '../../shared/ui/dialog.service';
 import { FormsModule } from '@angular/forms';
 import {
   CLASS_STATUSES,
@@ -37,6 +38,7 @@ interface ClassDraft {
   styleUrls: ['./online-classes.component.scss'],
 })
 export class OnlineClassesComponent {
+  private readonly dialog = inject(DialogService);
   readonly platforms = PLATFORMS;
   readonly statuses = CLASS_STATUSES;
   readonly windows = SESSION_WINDOWS;
@@ -179,8 +181,15 @@ export class OnlineClassesComponent {
     }
   }
 
-  remove(row: OnlineClass): void {
-    if (!window.confirm(`Delete “${row.title}”?`)) return;
+  async remove(row: OnlineClass): Promise<void> {
+    if (
+      !(await this.dialog.confirm(`Delete “${row.title}”?`, {
+        title: 'Delete online class',
+        confirmLabel: 'Delete',
+        tone: 'danger',
+      }))
+    )
+      return;
     this.classes = this.classes.filter((item) => item.id !== row.id);
   }
 

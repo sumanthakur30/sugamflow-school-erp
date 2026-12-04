@@ -1,4 +1,5 @@
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { DialogService } from '../../shared/ui/dialog.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -46,6 +47,7 @@ type TxnRow = {
 })
 export class IncomeExpenseComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
+  private readonly dialog = inject(DialogService);
   private readonly auth = inject(AuthSessionService);
   private readonly router = inject(Router);
   private sub?: Subscription;
@@ -565,8 +567,15 @@ export class IncomeExpenseComponent implements OnInit, OnDestroy {
     });
   }
 
-  deleteIncome(row: any): void {
-    if (!confirm(`Remove income entry ${row.voucherNo || ''}?`)) return;
+  async deleteIncome(row: any): Promise<void> {
+    if (
+      !(await this.dialog.confirm(`Remove income entry ${row.voucherNo || ''}?`, {
+        title: 'Remove income entry',
+        confirmLabel: 'Remove',
+        tone: 'danger',
+      }))
+    )
+      return;
     this.api.delete(`/api/fee/incomes/${row.id}`).subscribe({
       next: () => {
         this.status = 'Income entry removed';
@@ -577,8 +586,15 @@ export class IncomeExpenseComponent implements OnInit, OnDestroy {
     });
   }
 
-  deleteExpense(row: any): void {
-    if (!confirm(`Remove expense ${row.voucherNo || ''}?`)) return;
+  async deleteExpense(row: any): Promise<void> {
+    if (
+      !(await this.dialog.confirm(`Remove expense ${row.voucherNo || ''}?`, {
+        title: 'Remove expense',
+        confirmLabel: 'Remove',
+        tone: 'danger',
+      }))
+    )
+      return;
     this.api.delete(`/api/fee/expenses/${row.id}`).subscribe({
       next: () => {
         this.status = 'Expense removed';

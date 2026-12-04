@@ -1,7 +1,7 @@
 <div
   class="shell"
-  [class.nav-open]="mobileNavOpen"
-  [class.sidebar-collapsed]="sidebarCollapsed"
+  [class.nav-open]="mobileNavOpen()"
+  [class.sidebar-collapsed]="prefs.collapsed() && !isMobile()"
 >
   <header class="context-bar">
     <div class="context-row">
@@ -9,13 +9,12 @@
         type="button"
         class="context-menu-toggle"
         data-sf-nav-keep
-        (click)="toggleMobileNav($event)"
-        [attr.aria-expanded]="mobileNavOpen"
-        aria-label="Open navigation"
+        (click)="toggleSidebar($event)"
+        [attr.aria-expanded]="isMobile() ? mobileNavOpen() : !prefs.collapsed()"
+        [attr.aria-label]="isMobile() ? 'Open navigation' : prefs.collapsed() ? 'Expand menu' : 'Collapse menu'"
+        [attr.title]="isMobile() ? 'Menu' : prefs.collapsed() ? 'Expand menu' : 'Collapse menu'"
       >
-        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-          <path fill="currentColor" d="M4 6h16v2H4V6zm0 5h16v2H4v-2zm0 5h16v2H4v-2z" />
-        </svg>
+        <sf-icon [name]="isMobile() ? 'menu' : 'sidebar'" [size]="20" />
       </button>
 
       @if (theme$ | async; as theme) {
@@ -39,54 +38,74 @@
         </a>
       }
 
-      <div class="context-meta">
+      @if (!isMobile()) {
         <div class="context-pills">
-          <span class="context-pill">
-            <span class="pill-label">Campus</span>
-            <sf-branch-switcher (branchChanged)="onBranchChanged()" />
-          </span>
-          <span class="context-pill" [class.context-pill--offline]="(online$ | async) === false">
-            <span class="pill-label">Status</span>
-            <span class="pill-value">
-              @if (online$ | async) {
-                Online
-              } @else {
-                Offline
-              }
-              @if (offlineItems$ | async; as items) {
-                @if (items.length) {
-                  · {{ items.length }} queued
-                }
-              }
-            </span>
-          </span>
+          <ng-container *ngTemplateOutlet="contextPills" />
         </div>
-      </div>
+      }
 
-      <sf-student-global-search />
+      <button
+        type="button"
+        class="search-trigger"
+        data-sf-nav-keep
+        (click)="openPalette()"
+        aria-label="Search students, pages and actions"
+        title="Search (Ctrl+K)"
+      >
+        <sf-icon name="search" [size]="16" />
+        <span class="search-text">Search students, pages, actions…</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+
       <div class="context-actions">
+        @if (quickActions().length) {
+          <div class="quick" data-sf-nav-keep>
+            <button
+              type="button"
+              class="icon-btn"
+              aria-haspopup="menu"
+              [attr.aria-expanded]="quickOpen()"
+              aria-label="Quick create"
+              title="Quick create"
+              (click)="toggleQuick($event)"
+            >
+              <sf-icon name="plus" [size]="18" />
+            </button>
+            @if (quickOpen()) {
+              <div class="quick-menu" role="menu">
+                @for (action of quickActions(); track action.url) {
+                  <a role="menuitem" [href]="action.url" (click)="goNav(action.url, $event)">{{ action.label }}</a>
+                }
+              </div>
+            }
+          </div>
+        }
+        @if (noticesVisible()) {
+          <a
+            class="icon-btn"
+            routerLink="/admin/notifications"
+            (click)="goNav('/admin/notifications', $event)"
+            aria-label="Notices"
+            title="Notices"
+          >
+            <sf-icon name="bell" [size]="18" />
+          </a>
+        }
         <div class="user-chip">
           <span class="user-name">{{ sessionChip() }}</span>
           <span class="user-role">{{ roleLabel() }}</span>
         </div>
-        <button
-          type="button"
-          class="logout-btn"
-          data-sf-nav-keep
-          (click)="logout($event)"
-        >
-          Sign out
-        </button>
+        <button type="button" class="logout-btn" data-sf-nav-keep (click)="logout($event)">Sign out</button>
       </div>
     </div>
   </header>
 
-  @if (mobileNavOpen) {
+  @if (mobileNavOpen()) {
     <div class="nav-scrim" (click)="closeMobileNav()" aria-hidden="true"></div>
   }
 
   <div class="workspace">
-    <aside class="sidebar" aria-label="Staff, reports and admin">
+    <aside class="sidebar" aria-label="School menu" [attr.aria-hidden]="isMobile() && !mobileNavOpen() ? 'true' : null">
       <div class="sidebar-card">
         @if (theme$ | async; as theme) {
           <div class="sidebar-brand">
@@ -104,68 +123,137 @@
               <span class="sidebar-brand-name">{{ schoolName(theme) }}</span>
               <span class="sidebar-brand-sub">Workspace</span>
             </div>
-            <button
-              type="button"
-              class="sidebar-close"
-              (click)="closeMobileNav()"
-              aria-label="Close navigation"
-            >
-              ×
+            <button type="button" class="sidebar-close" (click)="closeMobileNav()" aria-label="Close navigation">
+              <sf-icon name="close" [size]="18" />
             </button>
           </div>
         }
 
-        <nav class="sidebar-nav" aria-label="School menu">
-          <div class="side-links side-links--primary">
-            @for (item of primaryLinks; track navHref(item)) {
-              <a
-                [routerLink]="item.path"
-                [queryParams]="item.queryParams"
-                routerLinkActive="active"
-                (click)="goNav(navHref(item), $event)"
-              >
-                {{ item.label }}
-              </a>
-            }
+        @if (isMobile()) {
+          <div class="sidebar-context">
+            <ng-container *ngTemplateOutlet="contextPills" />
           </div>
-          @if (moreLinks.length) {
-            <div class="side-group">
-              <button
-                type="button"
-                class="side-group-toggle"
-                [attr.aria-expanded]="isSideExpanded('more')"
-                (click)="toggleSideSection('more', $event)"
-              >
-                <span class="side-label">More</span>
-                <span class="side-chevron" [class.open]="isSideExpanded('more')"></span>
-              </button>
-              @if (isSideExpanded('more')) {
-                <div class="side-links">
-                  @for (item of moreLinks; track navHref(item) + item.label) {
-                    <a
-                      [routerLink]="item.path"
-                      [queryParams]="item.queryParams"
-                      routerLinkActive="active"
-                      [routerLinkActiveOptions]="
-                        item.queryParams
-                          ? { paths: 'exact', queryParams: 'subset', fragment: 'ignored', matrixParams: 'ignored' }
-                          : { exact: false }
-                      "
-                      (click)="goNav(navHref(item), $event)"
-                    >
-                      {{ item.label }}
-                    </a>
-                  }
-                </div>
+        }
+
+        <nav class="sidebar-nav" aria-label="School menu">
+          @if (favoriteItems().length) {
+            <div class="nav-favorites">
+              <p class="nav-heading">Favorites</p>
+              @for (fav of favoriteItems(); track navHref(fav.item)) {
+                <a
+                  class="nav-row nav-row--fav"
+                  [class.active]="activeHref() === navHref(fav.item)"
+                  [attr.aria-current]="activeHref() === navHref(fav.item) ? 'page' : null"
+                  [routerLink]="fav.item.path"
+                  [queryParams]="fav.item.queryParams"
+                  [attr.title]="fav.item.label"
+                  (click)="goNav(navHref(fav.item), $event)"
+                >
+                  <sf-icon name="star" [filled]="true" [size]="16" />
+                  <span class="nav-text">{{ fav.item.label }}</span>
+                </a>
               }
             </div>
+          }
+
+          @for (section of sections(); track section.id) {
+            @if (section.items.length === 1) {
+              <a
+                class="nav-row"
+                [class.active]="activeHref() === navHref(section.items[0])"
+                [attr.aria-current]="activeHref() === navHref(section.items[0]) ? 'page' : null"
+                [routerLink]="section.items[0].path"
+                [queryParams]="section.items[0].queryParams"
+                [attr.title]="section.items[0].label"
+                (click)="goNav(navHref(section.items[0]), $event)"
+              >
+                <sf-icon [name]="section.icon" [size]="18" />
+                <span class="nav-text">{{ section.items[0].label }}</span>
+              </a>
+            } @else {
+              <div class="nav-group" [class.active]="isSectionActive(section)">
+                <button
+                  type="button"
+                  class="nav-row nav-group-toggle"
+                  [attr.aria-expanded]="isExpanded(section)"
+                  [attr.title]="section.label"
+                  (click)="toggleSection(section, $event)"
+                >
+                  <sf-icon [name]="section.icon" [size]="18" />
+                  <span class="nav-text">{{ section.label }}</span>
+                  <sf-icon class="nav-chevron" [class.open]="isExpanded(section)" name="chevron-down" [size]="14" />
+                </button>
+                @if (isExpanded(section)) {
+                  <div class="nav-children">
+                    @for (item of section.items; track navHref(item)) {
+                      <div class="nav-child" [class.active]="activeHref() === navHref(item)">
+                        <a
+                          [routerLink]="item.path"
+                          [queryParams]="item.queryParams"
+                          [attr.aria-current]="activeHref() === navHref(item) ? 'page' : null"
+                          (click)="goNav(navHref(item), $event)"
+                        >
+                          {{ item.label }}
+                        </a>
+                        <button
+                          type="button"
+                          class="fav-toggle"
+                          [class.on]="prefs.isFavorite(navHref(item))"
+                          [attr.aria-pressed]="prefs.isFavorite(navHref(item))"
+                          [attr.aria-label]="(prefs.isFavorite(navHref(item)) ? 'Unpin ' : 'Pin ') + item.label"
+                          [attr.title]="prefs.isFavorite(navHref(item)) ? 'Remove from favorites' : 'Add to favorites'"
+                          (click)="toggleFavorite(item, $event)"
+                        >
+                          <sf-icon name="star" [filled]="prefs.isFavorite(navHref(item))" [size]="13" />
+                        </button>
+                      </div>
+                    }
+                  </div>
+                }
+              </div>
+            }
           }
         </nav>
       </div>
     </aside>
 
     <main class="outlet-well">
+      <sf-breadcrumbs class="shell-crumbs" [items]="crumbs()" />
       <router-outlet />
     </main>
   </div>
+
+  <sf-command-palette
+    [open]="paletteOpen()"
+    [entries]="paletteEntries()"
+    [suggestions]="paletteSuggestions()"
+    [search]="studentSearch"
+    (closed)="paletteOpen.set(false)"
+    (choose)="onPaletteChoose($event)"
+  />
 </div>
+
+<ng-template #contextPills>
+  <span class="context-pill">
+    <span class="pill-label">Campus</span>
+    <sf-branch-switcher (branchChanged)="onBranchChanged()" />
+  </span>
+  <span class="context-pill">
+    <sf-academic-session-switcher (sessionChanged)="onSessionChanged($event)" />
+  </span>
+  <span class="context-pill" [class.context-pill--offline]="(online$ | async) === false">
+    <span class="pill-label">Status</span>
+    <span class="pill-value">
+      @if (online$ | async) {
+        Online
+      } @else {
+        Offline
+      }
+      @if (offlineItems$ | async; as items) {
+        @if (items.length) {
+          · {{ items.length }} queued
+        }
+      }
+    </span>
+  </span>
+</ng-template>

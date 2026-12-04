@@ -1,0 +1,128 @@
+import { buildNavSections, findActiveNav } from './nav-groups';
+import { NavGroup, NavItem, SIDE_NAV, TOP_NAV, navHref } from './nav-catalog';
+import { applySavedMenu, catalogAsMenu } from './menu-drive';
+import { roleKey, roleLabel } from '../core/role-label';
+
+const catalog: NavGroup[] = [...TOP_NAV, ...SIDE_NAV];
+const all = () => true;
+
+function labels(sections: ReturnType<typeof buildNavSections>): string[] {
+  return sections.flatMap((section) => section.items.map((item) => item.label));
+}
+
+describe('15-group navigation', () => {
+  it('places every catalog route in exactly one group', () => {
+    const sections = buildNavSections('small', catalog, catalog, all);
+    const hrefs = sections.flatMap((section) => section.items.map((item) => navHref(item)));
+    const expected = [...new Set(catalog.flatMap((group) => group.items.map((item) => navHref(item))))];
+    expect(hrefs.length).toBe(expected.length);
+    for (const href of expected) {
+      expect(hrefs).toContain(href);
+    }
+    expect(sections.length <= 15).toBeTrue();
+  });
+
+  it('keeps the labels staff already use', () => {
+    const shown = labels(buildNavSections('small', catalog, catalog, all));
+    for (const label of [
+      'Home',
+      'Students',
+      'Fees',
+      'Attendance',
+      'Exams',
+      'Staff',
+      'Messages',
+      'Reports',
+      'Settings',
+      'Board export',
+      'Student search',
+      'Fee dues',
+      'Attendance devices',
+      'Biometric attendance',
+      'Enquiries',
+      'Applications',
+      'Promotions',
+      'Notices',
+      'Report designer',
+      'Offline attendance',
+      'Student privacy',
+      'Parent app',
+      'Student',
+      'Teacher app',
+      'ID Cards',
+      'Admit Cards',
+      'Transfer Certificate',
+      'Campuses',
+      'Payroll',
+      'Transport',
+      'Library',
+    ]) {
+      expect(shown).toContain(label);
+    }
+  });
+
+  it('lists the builder tools under Settings instead of hiding them', () => {
+    const settings = buildNavSections('small', catalog, catalog, all).find((s) => s.id === 'settings');
+    const settingLabels = settings?.items.map((item) => item.label) ?? [];
+    expect(settingLabels).toContain('Form Builder');
+    expect(settingLabels).toContain('Workflows');
+    expect(settingLabels).toContain('Menu Builder');
+  });
+
+  it('respects role, feature and permission filtering done by keep()', () => {
+    const keep = (item: NavItem) => item.feature !== 'FEATURE_TRANSPORT' && !item.roles?.length;
+    const groups = applySavedMenu(catalog, [], keep);
+    const sections = buildNavSections('small', groups, catalog, keep);
+    expect(sections.some((section) => section.id === 'transport')).toBeFalse();
+    expect(labels(sections)).not.toContain('Form Builder');
+    expect(labels(sections)).toContain('Fees');
+  });
+
+  it('uses college and coaching wording', () => {
+    const college = labels(buildNavSections('college', catalog, catalog, all));
+    expect(college).toContain('Results');
+    expect(college).toContain('Faculty');
+    expect(college).toContain('College');
+    expect(labels(buildNavSections('coaching', catalog, catalog, all))).toContain('Tests');
+    expect(labels(buildNavSections('small', catalog, catalog, all))).not.toContain('College');
+  });
+
+  it('keeps a label renamed in Menu Builder and hides items switched off there', () => {
+    const saved = catalogAsMenu(catalog);
+    const students = saved.find((node) => node.id === 'students')!;
+    students.children.find((child) => child.route === '/admin/student-directory')!.label = 'Find a student';
+    students.children.find((child) => child.route === '/admin/gate-pass')!.visible = false;
+    const groups = applySavedMenu(catalog, saved, all);
+    const shown = labels(buildNavSections('small', groups, catalog, all));
+    expect(shown).toContain('Find a student');
+    expect(shown).not.toContain('Gate pass');
+  });
+
+  it('calls notifications Messages when the comms hub is not available', () => {
+    const keep = (item: NavItem) => item.path !== '/admin/comms';
+    const comms = buildNavSections('small', applySavedMenu(catalog, [], keep), catalog, keep).find(
+      (s) => s.id === 'comms',
+    );
+    expect(comms?.items.map((item) => item.label)).toContain('Messages');
+  });
+});
+
+describe('active navigation lookup', () => {
+  const sections = buildNavSections('small', catalog, catalog, all);
+
+  it('matches query-param links and nested paths', () => {
+    expect(findActiveNav(sections, '/admin/reports?template=id_card')?.item.label).toBe('ID Cards');
+    expect(findActiveNav(sections, '/admin/reports')?.item.label).toBe('Report designer');
+    expect(findActiveNav(sections, '/admin/staff-directory/add')?.item.label).toBe('Add Staff');
+    expect(findActiveNav(sections, '/admin/students/abc/360')?.section.id).toBe('students');
+    expect(findActiveNav(sections, '/admin/unknown')).toBe(null);
+  });
+});
+
+describe('role labels', () => {
+  it('shows Owner without changing the role code', () => {
+    expect(roleKey('SHOP OWNER')).toBe('SHOP_OWNER');
+    expect(roleLabel('SHOP OWNER')).toBe('Owner');
+    expect(roleLabel('SHOP_OWNER')).toBe('Owner');
+  });
+});
