@@ -20,8 +20,11 @@ public class ConfigWriteGuardConfig implements WebMvcConfigurer {
     this.enabled = enabled;
   }
 
+  /** Dry-run validation stores nothing, so any signed-in role may call it. */
+  public static final List<String> OPEN_WRITE_PATHS = List.of("/api/forms/custom-fields/validate");
+
   public static ConfigWriteGuard guard(boolean enabled) {
-    return new ConfigWriteGuard(GUARDED_PATHS, List.of(), enabled);
+    return new ConfigWriteGuard(GUARDED_PATHS, OPEN_WRITE_PATHS, enabled);
   }
 
   @Override
