@@ -94,6 +94,17 @@ export class AuthSessionService {
     return this.http.post<AuthResponse>(`${this.authBase}/invitations/accept`, { token, password });
   }
 
+  validatePasswordReset(token: string): Observable<{ valid: boolean; shopId?: string; username?: string }> {
+    return this.http.get<{ valid: boolean; shopId?: string; username?: string }>(
+      `${this.authBase}/password-reset/validate`,
+      { params: { token } },
+    );
+  }
+
+  confirmPasswordReset(token: string, password: string): Observable<AuthResponse> {
+    return this.http.post<AuthResponse>(`${this.authBase}/password-reset/confirm`, { token, password });
+  }
+
   logout(): void {
     localStorage.removeItem(SESSION_TOKEN_KEY);
     localStorage.removeItem(SESSION_DATA_KEY);

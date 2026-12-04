@@ -17,6 +17,7 @@ export class SetPasswordComponent implements OnInit {
   private readonly auth = inject(AuthSessionService);
 
   token = '';
+  isReset = false;
   inviteValid: boolean | null = null;
   shopId = '';
   username = '';
@@ -28,11 +29,15 @@ export class SetPasswordComponent implements OnInit {
   ngOnInit(): void {
     this.route.queryParamMap.subscribe((params) => {
       this.token = params.get('token') ?? '';
+      this.isReset = (params.get('kind') ?? '').toLowerCase() === 'reset';
       if (!this.token) {
         this.inviteValid = false;
         return;
       }
-      this.auth.validateInvitation(this.token).subscribe({
+      const validate$ = this.isReset
+        ? this.auth.validatePasswordReset(this.token)
+        : this.auth.validateInvitation(this.token);
+      validate$.subscribe({
         next: (res) => {
           this.inviteValid = !!res.valid;
           this.shopId = res.shopId ?? '';
@@ -62,7 +67,10 @@ export class SetPasswordComponent implements OnInit {
       return;
     }
     this.submitting = true;
-    this.auth.acceptInvitation(this.token, this.password).subscribe({
+    const submit$ = this.isReset
+      ? this.auth.confirmPasswordReset(this.token, this.password)
+      : this.auth.acceptInvitation(this.token, this.password);
+    submit$.subscribe({
       next: () => {
         this.submitting = false;
         // Land on login — avoids dashboard role redirect loops for SHOP_EMPLOYEE.
@@ -74,9 +82,12 @@ export class SetPasswordComponent implements OnInit {
           },
         });
       },
-      error: () => {
+      error: (err) => {
         this.submitting = false;
-        this.error = 'Could not set password. The link may be expired or already used.';
+        this.error =
+          err?.error?.code === 'WEAK_PASSWORD' && err?.error?.message
+            ? err.error.message
+            : 'Could not set password. The link may be expired or already used.';
       },
     });
   }

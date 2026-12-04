@@ -255,16 +255,22 @@
             {{ parentPreview.students }} student(s) in {{ parentPreview.households }} household(s):
             {{ parentPreview.created }} {{ parentPreview.dryRun ? 'to create' : 'created' }},
             {{ parentPreview.existing }} already exist, {{ parentPreview.conflicts }} username conflict(s).
-            Accounts are listed under App users; use Reset password there to issue a sign-in.
+            Parents sign in after they open a one-time link or an admin sets a password; both are under App users too.
           </p>
           <ul class="parent-preview">
             @for (acc of parentPreview.accounts; track acc.username) {
               <li>
                 <strong>{{ acc.username }}</strong> · {{ acc.displayName }} · {{ acc.admissionNos.join(', ') }}
                 <span class="muted">({{ acc.status }})</span>
+                @if (!parentPreview.dryRun && (acc.status === 'CREATED' || acc.status === 'EXISTS')) {
+                  <sf-parent-login-actions [username]="acc.username" />
+                }
               </li>
             }
           </ul>
+          @if (!parentPreview.dryRun && linkableParents.length) {
+            <sf-parent-login-bulk [usernames]="linkableParents" />
+          }
           <div class="actions">
             @if (parentPreview.dryRun && parentPreview.created > 0) {
               <button type="button" (click)="confirmParentAccounts()" [disabled]="bulkBusy">
