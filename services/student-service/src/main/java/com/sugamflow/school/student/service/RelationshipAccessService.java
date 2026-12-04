@@ -5,7 +5,9 @@ import com.sugamflow.school.common.security.PersonaRoles;
 import com.sugamflow.school.common.tenant.TenantScope;
 import com.sugamflow.school.student.integration.AcademicClient;
 import com.sugamflow.school.student.integration.StaffClient;
+import com.sugamflow.school.student.persistence.entity.AppUserEntity;
 import com.sugamflow.school.student.persistence.entity.StudentRecordEntity;
+import com.sugamflow.school.student.persistence.repo.AppUserRepository;
 import com.sugamflow.school.student.persistence.repo.StudentRecordRepository;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -13,13 +15,18 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Resolves which students a PARENT / TEACHER may see. Fail-closed: restricted personas with no
- * links get an empty scope.
+ * Resolves which students a PARENT / STUDENT / TEACHER may see. Fail-closed: restricted personas
+ * with no links get an empty scope.
+ *
+ * <p>A STUDENT login is linked to exactly one student record through the staff-managed app-user
+ * directory: an {@code app_user} row with role STUDENT whose {@code username} is the login and whose
+ * {@code subjectRef} is the student's admission number.
  */
 @Service
 public class RelationshipAccessService {
@@ -29,14 +36,17 @@ public class RelationshipAccessService {
   private final StudentRecordRepository repository;
   private final StaffClient staffClient;
   private final AcademicClient academicClient;
+  private final AppUserRepository appUsers;
 
   public RelationshipAccessService(
       StudentRecordRepository repository,
       StaffClient staffClient,
-      AcademicClient academicClient) {
+      AcademicClient academicClient,
+      AppUserRepository appUsers) {
     this.repository = repository;
     this.staffClient = staffClient;
     this.academicClient = academicClient;
+    this.appUsers = appUsers;
   }
 
   @Transactional(readOnly = true)
@@ -53,8 +63,71 @@ public class RelationshipAccessService {
     if (PersonaRoles.isTeacher(scope.roleCode())) {
       return resolveTeacher(scope);
     }
-    // STUDENT persona: no self-link model yet — fail closed.
+    if (PersonaRoles.isStudent(scope.roleCode())) {
+      return resolveStudent(scope);
+    }
     return AccessScope.empty(PersonaRoles.normalize(scope.roleCode()));
+  }
+
+  private AccessScope resolveStudent(TenantScope scope) {
+    String user = scope.userId();
+    String org = scope.organizationId();
+    if (user == null || user.isBlank() || org == null || org.isBlank()) {
+      return AccessScope.empty("STUDENT");
+    }
+    Optional<AppUserEntity> account = findStudentAccount(org, user.trim());
+    if (account.isEmpty()) {
+      return AccessScope.empty("STUDENT");
+    }
+    String admissionNo = singleAdmissionNo(account.get().getSubjectRef());
+    if (admissionNo == null) {
+      return AccessScope.empty("STUDENT");
+    }
+    Optional<StudentRecordEntity> record =
+        repository.findByOrganizationIdAndAdmissionNoIgnoreCaseAndDeletedAtIsNull(org, admissionNo);
+    if (record.isEmpty()) {
+      return AccessScope.empty("STUDENT");
+    }
+    StudentRecordEntity e = record.get();
+    Set<String> studentIds = new LinkedHashSet<>();
+    Set<String> classSections = new LinkedHashSet<>();
+    if (e.getId() != null) {
+      studentIds.add(e.getId().toString());
+    }
+    addClass(classSections, e.getAnswers());
+    return AccessScope.of("STUDENT", studentIds, List.of(e.getAdmissionNo()), classSections);
+  }
+
+  /**
+   * The login is the directory username, or the username scoped with this organization
+   * ({@code <username>_<organizationId>}), which is how auth issues the token subject. Only the
+   * caller's own organization suffix is accepted; nothing else is stripped.
+   */
+  private Optional<AppUserEntity> findStudentAccount(String org, String user) {
+    List<String> candidates = new ArrayList<>();
+    candidates.add(user);
+    String suffix = "_" + org.trim();
+    if (user.length() > suffix.length() && user.toLowerCase(Locale.ROOT).endsWith(suffix.toLowerCase(Locale.ROOT))) {
+      candidates.add(user.substring(0, user.length() - suffix.length()));
+    }
+    for (String candidate : candidates) {
+      Optional<AppUserEntity> found = appUsers.findByOrganizationIdAndUsernameIgnoreCase(org, candidate);
+      if (found.isPresent() && PersonaRoles.isStudent(found.get().getRoleCode())) {
+        return found;
+      }
+    }
+    return Optional.empty();
+  }
+
+  private static String singleAdmissionNo(String subjectRef) {
+    if (subjectRef == null) {
+      return null;
+    }
+    String value = subjectRef.trim();
+    if (value.isEmpty() || value.matches(".*[,;|\\s].*")) {
+      return null;
+    }
+    return value;
   }
 
   private AccessScope resolveParent(TenantScope scope) {
