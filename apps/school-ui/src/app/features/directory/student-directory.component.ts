@@ -20,6 +20,7 @@ import { TenantContextService } from '../../core/tenant-context.service';
 import { ModuleBootstrapService } from '../../core/module-bootstrap.service';
 import { ListToolbarComponent } from '../../shared/list-toolbar/list-toolbar.component';
 import { PhotoSrcDirective } from '../../shared/photo-src.directive';
+import { StudentBulkEditComponent } from './student-bulk-edit.component';
 import {
   ListSortOption,
   headerSortIndicator,
@@ -31,7 +32,14 @@ import {
 @Component({
   selector: 'sf-student-directory',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, ListToolbarComponent, PhotoSrcDirective],
+  imports: [
+    CommonModule,
+    FormsModule,
+    RouterLink,
+    ListToolbarComponent,
+    PhotoSrcDirective,
+    StudentBulkEditComponent,
+  ],
   templateUrl: './student-directory.component.html',
   styleUrls: [
     '../../shared/admin-page.scss',
@@ -96,6 +104,8 @@ export class StudentDirectoryComponent implements OnInit, OnDestroy {
     { value: 'ALUMNI', label: 'Alumni' },
   ];
   showBulkDeleteConfirm = false;
+  bulkEditMode = false;
+  parentPreview: any = null;
   statusMsg = '';
   sortBy = 'updatedAt';
   sortDir: 'ASC' | 'DESC' = 'DESC';
@@ -118,6 +128,10 @@ export class StudentDirectoryComponent implements OnInit, OnDestroy {
   ];
 
   ngOnInit(): void {
+    const notice = history.state?.notice;
+    if (typeof notice === 'string' && notice) {
+      this.statusMsg = notice;
+    }
     const status = (this.route.snapshot.queryParamMap.get('status') || '').trim();
     if (status) {
       this.status = status.toUpperCase();
@@ -607,6 +621,43 @@ export class StudentDirectoryComponent implements OnInit, OnDestroy {
         error: (err) => {
           this.bulkBusy = false;
           this.error = err?.error?.message ?? 'Bulk status update failed';
+        },
+      });
+  }
+
+  toggleBulkEdit(): void {
+    this.bulkEditMode = !this.bulkEditMode;
+  }
+
+  previewParentAccounts(): void {
+    this.runParentAccounts(true);
+  }
+
+  confirmParentAccounts(): void {
+    this.runParentAccounts(false);
+  }
+
+  private runParentAccounts(dryRun: boolean): void {
+    if (!this.selectedCount || this.bulkBusy || this.trashMode) return;
+    this.bulkBusy = true;
+    this.error = '';
+    this.statusMsg = '';
+    this.api
+      .post<any>('/api/student/parent-accounts/generate', {
+        studentIds: [...this.selectedIds],
+        dryRun,
+      })
+      .subscribe({
+        next: (res) => {
+          this.bulkBusy = false;
+          this.parentPreview = res;
+          if (!dryRun) {
+            this.statusMsg = `Created ${res?.created ?? 0} parent account(s)`;
+          }
+        },
+        error: (err) => {
+          this.bulkBusy = false;
+          this.error = err?.error?.message ?? 'Could not generate parent accounts';
         },
       });
   }

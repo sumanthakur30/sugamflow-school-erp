@@ -5,7 +5,17 @@
       <p>Search and manage the school roster.</p>
     </div>
     <div class="head-actions">
-      <a class="head-link" routerLink="/admin/students">Student master</a>
+      <a class="head-link" routerLink="/admin/students" [queryParams]="{ add: 1 }">Add student</a>
+      <a class="head-link" routerLink="/admin/admission">Applications</a>
+      <button
+        type="button"
+        class="secondary"
+        [class.active-toggle]="bulkEditMode"
+        [disabled]="trashMode"
+        (click)="toggleBulkEdit()"
+      >
+        {{ bulkEditMode ? 'Exit bulk edit' : 'Bulk edit' }}
+      </button>
       <button
         type="button"
         class="secondary"
@@ -207,6 +217,9 @@
             <button type="button" (click)="applyBulkStatus()" [disabled]="bulkBusy">
               Apply
             </button>
+            <button type="button" class="secondary" (click)="previewParentAccounts()" [disabled]="bulkBusy">
+              Generate parent accounts
+            </button>
             <button
               type="button"
               class="danger"
@@ -232,6 +245,36 @@
           >
             Clear selection
           </button>
+        </div>
+      }
+
+      @if (parentPreview) {
+        <div class="bulk-confirm panel-inner" role="region" aria-label="Parent accounts">
+          <h3>{{ parentPreview.dryRun ? 'Parent accounts preview' : 'Parent accounts generated' }}</h3>
+          <p class="muted">
+            {{ parentPreview.students }} student(s) in {{ parentPreview.households }} household(s):
+            {{ parentPreview.created }} {{ parentPreview.dryRun ? 'to create' : 'created' }},
+            {{ parentPreview.existing }} already exist, {{ parentPreview.conflicts }} username conflict(s).
+            Accounts are listed under App users; use Reset password there to issue a sign-in.
+          </p>
+          <ul class="parent-preview">
+            @for (acc of parentPreview.accounts; track acc.username) {
+              <li>
+                <strong>{{ acc.username }}</strong> · {{ acc.displayName }} · {{ acc.admissionNos.join(', ') }}
+                <span class="muted">({{ acc.status }})</span>
+              </li>
+            }
+          </ul>
+          <div class="actions">
+            @if (parentPreview.dryRun && parentPreview.created > 0) {
+              <button type="button" (click)="confirmParentAccounts()" [disabled]="bulkBusy">
+                {{ bulkBusy ? 'Creating…' : 'Create ' + parentPreview.created + ' account(s)' }}
+              </button>
+            }
+            <button type="button" class="secondary" (click)="parentPreview = null" [disabled]="bulkBusy">
+              Close
+            </button>
+          </div>
         </div>
       }
 
@@ -283,7 +326,10 @@
         </span>
         <span>Page {{ page.page + 1 }} / {{ page.totalPages || 1 }}</span>
       </div>
-      <div class="table-wrap">
+      @if (bulkEditMode) {
+        <sf-student-bulk-edit [rows]="page.items" />
+      }
+      <div class="table-wrap" [hidden]="bulkEditMode">
         <table class="dir-table">
           <thead>
             <tr>

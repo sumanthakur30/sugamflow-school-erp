@@ -341,6 +341,7 @@ public class StudentDirectoryService {
     row.put("apaarId", firstNonBlank(stringVal(answers, "apaarId"), stringVal(answers, "apaarNumber")));
     row.put("samagraId", stringVal(answers, "samagraId"));
     row.put("schoolStudentId", stringVal(answers, "schoolStudentId"));
+    row.put("transportStop", stringVal(answers, "transportStop"));
     row.put("photoUrl", StudentRecordService.displayPhotoUrl(answers));
     row.put("parentName", parentName(answers));
     row.put("fatherName", StudentGuardianSync.nameForRelation(answers, "father"));

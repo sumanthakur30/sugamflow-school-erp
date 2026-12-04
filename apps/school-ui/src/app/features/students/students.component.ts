@@ -237,12 +237,16 @@ export class StudentsComponent implements OnInit, OnDestroy {
       }
       return;
     }
+    this.showAdd = params.get('add') === '1';
+    if (!this.showAdd) {
+      void this.router.navigate(['/admin/student-directory'], { replaceUrl: true });
+      return;
+    }
     this.selected = null;
     this.selectedId = null;
     this.editOpen = false;
     this.deleteOpen = false;
     this.showAudit = false;
-    this.showAdd = params.get('add') === '1';
     this.resetGuardianDraft();
     this.statusMsg = '';
   }
@@ -276,11 +280,16 @@ export class StudentsComponent implements OnInit, OnDestroy {
     this.error = '';
   }
 
+  closeAdd(): void {
+    this.showAdd = false;
+    void this.router.navigate(['/admin/student-directory']);
+  }
+
   onStudentCreated(row: StudentCreated): void {
     this.showAdd = false;
     const number = row.admissionNo ? ` Admission number ${row.admissionNo}.` : '';
-    this.statusMsg = `Student saved.${number}${row.note || ''}`;
-    this.reload();
+    const notice = `Student saved.${number}${row.note || ''}`;
+    void this.router.navigate(['/admin/student-directory'], { state: { notice } });
   }
 
   reload(): void {
