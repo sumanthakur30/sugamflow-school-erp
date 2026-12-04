@@ -144,6 +144,9 @@ export const DRAFT_FIELDS = [
   'concessionKey',
   'transportRequired',
   'transportRoute',
+  'transportRouteId',
+  'transportRouteName',
+  'transportStop',
   'pickupPoint',
   'dropPoint',
 ].filter((key) => !DRAFT_EXCLUDED_KEYS.includes(key));

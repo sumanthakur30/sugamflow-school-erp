@@ -8,11 +8,24 @@ import { AuthSessionService } from '../../core/auth-session.service';
 import { catchError, of } from 'rxjs';
 import { CustomFieldDef } from '../custom-fields/custom-field.util';
 import { CustomFieldRow, customFieldRows, isCustomAnswerKey } from './student-custom-fields.util';
+import { EntitlementsService } from '../../core/entitlements.service';
+import { TransportPickerComponent } from '../transport/transport-picker.component';
+import { TransportRouteChoicesService } from '../transport/transport-route-choices.service';
+import {
+  RouteChoice,
+  TransportSelection,
+  describeTransport,
+  selectionFromAnswers,
+  toAnswers,
+} from '../transport/transport-link.util';
+
+/** Link ids kept in the answers; the profile shows the route name and stop instead. */
+const TRANSPORT_INTERNAL_KEYS = ['transportRouteId', 'transportRouteName'];
 
 @Component({
   selector: 'sf-student-360',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, TransportPickerComponent],
   templateUrl: './student-360.component.html',
   styleUrls: ['../../shared/admin-page.scss', './student-360.component.scss'],
 })
@@ -21,6 +34,8 @@ export class Student360Component implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthSessionService);
   private readonly route = inject(ActivatedRoute);
+  private readonly entitlements = inject(EntitlementsService);
+  private readonly transportChoices = inject(TransportRouteChoicesService);
 
   loading = true;
   error = '';
@@ -36,6 +51,11 @@ export class Student360Component implements OnInit {
   apaarConsent = 'PENDING';
   apaarId = '';
   savingApaar = false;
+  routeChoices: RouteChoice[] = [];
+  transportSelection: TransportSelection = selectionFromAnswers({});
+  transportDirty = false;
+  savingTransport = false;
+  transportMessage = '';
   campuses: Array<{ branchKey: string; name: string }> = [];
   campusesLoaded = false;
   customDefs: CustomFieldDef[] = [];
@@ -77,6 +97,7 @@ export class Student360Component implements OnInit {
         this.load();
         this.loadCampuses();
         this.loadCustomDefs();
+        this.transportChoices.load().subscribe((rows) => (this.routeChoices = rows));
       }
     });
   }
@@ -91,6 +112,8 @@ export class Student360Component implements OnInit {
         const answers = d?.student?.answers ?? {};
         this.apaarConsent = answers.apaarConsent || 'PENDING';
         this.apaarId = answers.apaarId || '';
+        this.transportSelection = selectionFromAnswers(answers);
+        this.transportDirty = false;
         this.syncCampusTarget();
         this.portalUsername = this.admissionNo() || this.portalUsername;
         this.loading = false;
@@ -193,6 +216,42 @@ export class Student360Component implements OnInit {
         error: (err) => {
           this.savingApaar = false;
           this.error = err?.error?.message ?? 'Could not save APAAR status';
+        },
+      });
+  }
+
+  get transportEnabled(): boolean {
+    return this.entitlements.isEnabled('FEATURE_TRANSPORT');
+  }
+
+  transportSummary(): string {
+    return describeTransport(this.transportSelection);
+  }
+
+  onTransportChange(selection: TransportSelection): void {
+    this.transportSelection = selection;
+    this.transportDirty = true;
+    this.transportMessage = '';
+  }
+
+  saveTransport(): void {
+    if (!this.studentId || this.savingTransport) return;
+    this.savingTransport = true;
+    this.transportMessage = '';
+    this.api
+      .put(`/api/student/students/${this.studentId}`, {
+        answers: toAnswers(this.transportSelection),
+        reason: 'Transport route and stop updated',
+      })
+      .subscribe({
+        next: () => {
+          this.savingTransport = false;
+          this.transportDirty = false;
+          this.transportMessage = 'Transport saved.';
+        },
+        error: (err) => {
+          this.savingTransport = false;
+          this.transportMessage = err?.error?.message ?? 'Could not save transport';
         },
       });
   }
@@ -493,7 +552,7 @@ export class Student360Component implements OnInit {
   profileEntries(): Array<{ label: string; value: string }> {
     const answers = this.data?.student?.answers ?? {};
     return Object.entries(answers)
-      .filter(([key, value]) => !isCustomAnswerKey(key) && value != null && value !== '' && typeof value !== 'object')
+      .filter(([key, value]) => !isCustomAnswerKey(key) && !TRANSPORT_INTERNAL_KEYS.includes(key) && value != null && value !== '' && typeof value !== 'object')
       .map(([key, value]) => ({
         label: this.prettyLabel(key),
         value: typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(value),

@@ -816,6 +816,9 @@ public class StudentRecordService {
             "feeStructureKey",
             "concessionKey",
             "transportRoute",
+            "transportRouteId",
+            "transportRouteName",
+            "transportStop",
             "pickupPoint",
             "dropPoint"));
     String aadhaar = stringOr(answers.get("aadhaar"), null);
@@ -1296,6 +1299,7 @@ public class StudentRecordService {
     // Do not overwrite guardians via this endpoint (use replaceGuardians)
     Object preservedGuardians = before.get("guardians");
     answers.putAll(incoming);
+    TransportLink.applyOnUpdate(answers, before, incoming);
     if (!incomingCustom.isEmpty()) {
       Map<String, Object> custom =
           StudentCustomFields.prepareWrite(
@@ -2722,6 +2726,9 @@ public class StudentRecordService {
           "feeStructureKey",
           "concessionKey",
           "transportRoute",
+          "transportRouteId",
+          "transportRouteName",
+          "transportStop",
           "pickupPoint",
           "dropPoint");
 

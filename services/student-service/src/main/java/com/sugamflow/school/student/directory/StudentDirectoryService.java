@@ -12,6 +12,7 @@ import com.sugamflow.school.student.persistence.entity.StudentRecordEntity;
 import com.sugamflow.school.student.persistence.repo.StudentRecordRepository;
 import com.sugamflow.school.student.service.RelationshipAccessService;
 import com.sugamflow.school.student.service.StudentRecordService;
+import com.sugamflow.school.student.service.TransportLink;
 import com.sugamflow.school.student.sheet.StudentGuardianSync;
 import com.sugamflow.school.student.sheet.StudentSheetCatalog;
 import com.sugamflow.school.student.web.StudentException;
@@ -341,7 +342,7 @@ public class StudentDirectoryService {
     row.put("apaarId", firstNonBlank(stringVal(answers, "apaarId"), stringVal(answers, "apaarNumber")));
     row.put("samagraId", stringVal(answers, "samagraId"));
     row.put("schoolStudentId", stringVal(answers, "schoolStudentId"));
-    row.put("transportStop", stringVal(answers, "transportStop"));
+    row.putAll(TransportLink.view(answers));
     row.put("photoUrl", StudentRecordService.displayPhotoUrl(answers));
     row.put("parentName", parentName(answers));
     row.put("fatherName", StudentGuardianSync.nameForRelation(answers, "father"));
