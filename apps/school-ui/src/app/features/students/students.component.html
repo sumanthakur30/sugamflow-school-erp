@@ -743,7 +743,7 @@
     }
 
     @if (showAdd && featureEnabled && !loading) {
-      <sf-add-student-panel (closed)="showAdd = false" (created)="onStudentCreated($event)" />
+      <sf-add-student-panel (closed)="closeAdd()" (created)="onStudentCreated($event)" />
     } @else {
     @if (error) {
       <p class="error panel" role="alert">{{ error }}</p>
