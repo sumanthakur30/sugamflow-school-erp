@@ -79,6 +79,48 @@ public class ConfigEngineClient {
     return get(properties.getIntegrations().getFormsBaseUrl() + "/api/forms/" + formKey, scope);
   }
 
+  private final TtlCache<String, List<Map<String, Object>>> customFieldCache = TtlCache.forConfig();
+
+  /**
+   * Active custom field definitions for an entity type. Returns null (never cached) when
+   * form-builder cannot be reached or does not serve the endpoint yet.
+   */
+  public List<Map<String, Object>> getCustomFieldDefinitions(TenantScope scope, String entity) {
+    return customFieldCache.get(
+        scope.organizationId() + "|" + entity,
+        key -> {
+          String url =
+              properties.getIntegrations().getFormsBaseUrl()
+                  + "/api/forms/custom-fields?entity="
+                  + encode(entity);
+          try {
+            Map<String, Object> envelope =
+                restClientBuilder
+                    .build()
+                    .get()
+                    .uri(url)
+                    .headers(h -> applyTenant(h, scope))
+                    .retrieve()
+                    .body(MAP_TYPE);
+            if (envelope != null && envelope.get("data") instanceof List<?> rows) {
+              List<Map<String, Object>> out = new java.util.ArrayList<>();
+              for (Object row : rows) {
+                if (row instanceof Map<?, ?> m) {
+                  @SuppressWarnings("unchecked")
+                  Map<String, Object> typed = (Map<String, Object>) m;
+                  out.add(typed);
+                }
+              }
+              return out;
+            }
+            return null;
+          } catch (Exception ex) {
+            log.warn("GET {} failed: {}", url, ex.getMessage());
+            return null;
+          }
+        });
+  }
+
   public Map<String, Object> renderReport(
       TenantScope scope, String templateKey, Map<String, Object> data) {
     return renderReport(scope, templateKey, data, "PDF");
