@@ -160,3 +160,110 @@ label {
     grid-column: auto;
   }
 }
+
+.mode-switch {
+  display: inline-flex;
+  gap: 0.25rem;
+  padding: 0.2rem;
+  border: 1px solid color-mix(in srgb, var(--sf-text, #26352e) 18%, transparent);
+  border-radius: 0.6rem;
+  background: #fff;
+  flex-shrink: 0;
+}
+
+.mode-btn {
+  border: 0;
+  background: none;
+  padding: 0.35rem 0.75rem;
+  border-radius: 0.45rem;
+  font: inherit;
+  font-weight: 650;
+  color: var(--sf-text, #26352e);
+  cursor: pointer;
+}
+
+.mode-btn.active {
+  background: var(--sf-primary, #176b45);
+  color: #fff;
+}
+
+.draft-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0;
+}
+
+.stepper {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.6rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.step-btn {
+  display: flex;
+  width: 100%;
+  gap: 0.6rem;
+  align-items: center;
+  text-align: left;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--sf-text, #26352e) 16%, transparent);
+  border-radius: 0.6rem;
+  background: #fff;
+  font: inherit;
+  color: var(--sf-text, #26352e);
+}
+
+.step-btn:not(:disabled) {
+  cursor: pointer;
+}
+
+.step-no {
+  display: inline-grid;
+  place-items: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--sf-text, #26352e) 12%, #fff);
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.step-text {
+  display: flex;
+  flex-direction: column;
+  font-weight: 700;
+}
+
+.step-text small {
+  font-weight: 400;
+  color: #66756d;
+}
+
+.stepper .current .step-btn {
+  border-color: var(--sf-primary, #176b45);
+}
+
+.stepper .current .step-no,
+.stepper .done .step-no {
+  background: var(--sf-primary, #176b45);
+  color: #fff;
+}
+
+@media (max-width: 720px) {
+  .admit-head {
+    flex-direction: column;
+  }
+
+  .stepper {
+    grid-template-columns: 1fr;
+  }
+
+  .step-text small {
+    display: none;
+  }
+}

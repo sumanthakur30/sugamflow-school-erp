@@ -7,6 +7,36 @@ import { ApiService } from '../../core/api.service';
 import { AuthSessionService } from '../../core/auth-session.service';
 import { EntitlementsService } from '../../core/entitlements.service';
 import { matchFeeStructure } from '../settings-hub/fee-structure-match';
+import { CustomFieldInputComponent } from '../custom-fields/custom-field-input.component';
+import {
+  CustomFieldDef,
+  CustomFieldValue,
+  buildCustomPayload,
+
+  isVisible,
+  validateCustomValue,
+  validateCustomValues,
+} from '../custom-fields/custom-field.util';
+import {
+  ADMIT_MODES,
+  AdmitMode,
+  AdmitSection,
+  DRAFT_FIELDS,
+  StudentDraft,
+  WIZARD_STEPS,
+  draftHasContent,
+  draftKey,
+  errorsForStep,
+  firstStepWithErrors,
+  isAdmitMode,
+  parseDraft,
+  pickDraftFields,
+  quickCoversErrors,
+  sectionVisible,
+  serializeDraft,
+} from './student-wizard.util';
+
+const MODE_PREF_KEY = 'sf.admit-mode';
 
 export interface StudentCreated {
   id: string;
@@ -37,7 +67,7 @@ interface PendingFile {
 @Component({
   selector: 'sf-add-student-panel',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, CustomFieldInputComponent],
   templateUrl: './add-student-panel.component.html',
   styleUrls: ['../../shared/admin-page.scss', './add-student-panel.component.scss'],
 })
@@ -169,11 +199,223 @@ export class AddStudentPanelComponent implements OnInit {
   fieldErrors: Record<string, string> = {};
   readonly today = new Date().toISOString().slice(0, 10);
 
+  readonly modes = ADMIT_MODES;
+  readonly steps = WIZARD_STEPS;
+  mode: AdmitMode = 'wizard';
+  step = 1;
+  customDefs: CustomFieldDef[] = [];
+  customValues: Record<string, CustomFieldValue> = {};
+  savedDraft: StudentDraft | null = null;
+  private draftTimer: ReturnType<typeof setTimeout> | null = null;
+
   ngOnInit(): void {
     this.admissionDate = this.today;
     this.sessionId = this.auth.getSessionId();
     this.branchId = this.auth.getBranchId();
+    const savedMode = localStorage.getItem(MODE_PREF_KEY);
+    if (isAdmitMode(savedMode)) {
+      this.mode = savedMode;
+    }
+    this.savedDraft = this.readDraft();
     this.loadChoices();
+    this.loadCustomFields();
+  }
+
+  show(section: AdmitSection): boolean {
+    return sectionVisible(this.mode, this.step, section);
+  }
+
+  get isQuick(): boolean {
+    return this.mode === 'quick';
+  }
+
+  get lastStep(): boolean {
+    return this.mode !== 'wizard' || this.step === this.steps.length;
+  }
+
+  setMode(mode: AdmitMode): void {
+    this.mode = mode;
+    this.error = '';
+    this.fieldErrors = {};
+    localStorage.setItem(MODE_PREF_KEY, mode);
+    this.scheduleDraft();
+  }
+
+  goToStep(step: number): void {
+    if (step < this.step) {
+      this.step = step;
+      this.error = '';
+      this.scheduleDraft();
+    }
+  }
+
+  next(): void {
+    const errors = errorsForStep(this.validate(), this.step);
+    this.fieldErrors = errors;
+    if (Object.keys(errors).length) {
+      this.error = 'Check the highlighted fields to continue.';
+      return;
+    }
+    this.error = '';
+    this.step = Math.min(this.steps.length, this.step + 1);
+    this.scheduleDraft();
+  }
+
+  back(): void {
+    this.step = Math.max(1, this.step - 1);
+    this.error = '';
+    this.scheduleDraft();
+  }
+
+  /** Checks one field when the user leaves it, so mistakes show up before Save. */
+  onFocusOut(event: FocusEvent): void {
+    const target = event.target as HTMLInputElement | null;
+    const name = target?.name;
+    if (!name || name.endsWith('Query')) return;
+    const all = this.validate();
+    const next = { ...this.fieldErrors };
+    if (all[name]) {
+      next[name] = all[name];
+    } else {
+      delete next[name];
+    }
+    if (name === 'fatherMobile' || name === 'motherMobile' || name === 'guardianMobile') {
+      if (!all['mobile']) delete next['mobile'];
+    }
+    this.fieldErrors = next;
+  }
+
+  setCustom(key: string, value: CustomFieldValue): void {
+    this.customValues = { ...this.customValues, [key]: value };
+    this.scheduleDraft();
+  }
+
+  customBlur(def: CustomFieldDef): void {
+    const message = this.customError(def);
+    const next = { ...this.fieldErrors };
+    if (message) next['cf_' + def.key] = message;
+    else delete next['cf_' + def.key];
+    this.fieldErrors = next;
+  }
+
+  visibleCustom(): CustomFieldDef[] {
+    return this.customDefs.filter((def) => isVisible(def, this.customValues));
+  }
+
+  get hasCustomFields(): boolean {
+    return this.customDefs.length > 0;
+  }
+
+  private customError(def: CustomFieldDef): string {
+    if (!isVisible(def, this.customValues)) return '';
+    return validateCustomValue(def, this.customValues[def.key]);
+  }
+
+  private loadCustomFields(): void {
+    this.api
+      .get<CustomFieldDef[]>('/api/forms/custom-fields?entity=STUDENT')
+      .pipe(catchError(() => of([] as CustomFieldDef[])))
+      .subscribe((rows) => {
+        const role = (this.auth.getRole() || '').toUpperCase().replace(/[\s-]+/g, '_');
+        this.customDefs = (rows || [])
+          .filter((row) => row.status !== 'ARCHIVED')
+          .filter((row) => !(row.editRoles ?? []).length || (row.editRoles ?? []).includes(role))
+          .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+        this.customLoaded = true;
+        this.restoreCustomDraft();
+      });
+  }
+
+  private pendingCustomDraft: Record<string, unknown> = {};
+
+  private customLoaded = false;
+
+  private restoreCustomDraft(): void {
+    if (!this.customLoaded) return;
+    for (const def of this.customDefs) {
+      const value = this.pendingCustomDraft[def.key];
+      if (value !== undefined && this.customValues[def.key] === undefined) {
+        this.customValues = { ...this.customValues, [def.key]: value as CustomFieldValue };
+      }
+    }
+    this.pendingCustomDraft = {};
+  }
+
+  private get draftStorageKey(): string {
+    return draftKey(this.auth.getOrganizationId(), this.auth.getBranchId());
+  }
+
+  private readDraft(): StudentDraft | null {
+    try {
+      const raw = localStorage.getItem(this.draftStorageKey);
+      const draft = parseDraft(raw, Date.now());
+      if (raw && !draft) localStorage.removeItem(this.draftStorageKey);
+      return draft && draftHasContent(draft.fields, draft.custom) ? draft : null;
+    } catch {
+      return null;
+    }
+  }
+
+  scheduleDraft(): void {
+    if (this.draftTimer) clearTimeout(this.draftTimer);
+    this.draftTimer = setTimeout(() => this.writeDraft(), 800);
+  }
+
+  private writeDraft(): void {
+    this.draftTimer = null;
+    if (this.saving) return;
+    const fields = pickDraftFields(this as unknown as Record<string, unknown>);
+    const custom: Record<string, unknown> = {};
+    for (const def of this.customDefs) {
+      const value = this.customValues[def.key];
+      const sensitive = def.sensitive ?? ['AADHAAR', 'PEN', 'APAAR', 'SAMAGRA_ID'].includes(def.type);
+      if (value !== undefined && value !== '' && !sensitive) custom[def.key] = value;
+    }
+    try {
+      if (!draftHasContent(fields, custom)) {
+        localStorage.removeItem(this.draftStorageKey);
+        return;
+      }
+      localStorage.setItem(
+        this.draftStorageKey,
+        serializeDraft({ savedAt: Date.now(), mode: this.mode, step: this.step, fields, custom }),
+      );
+    } catch {
+      // Storage can be full or blocked; the draft is a convenience only.
+    }
+  }
+
+  restoreDraft(): void {
+    const draft = this.savedDraft;
+    if (!draft) return;
+    const target = this as unknown as Record<string, unknown>;
+    for (const key of DRAFT_FIELDS) {
+      if (key in draft.fields) target[key] = draft.fields[key];
+    }
+    this.mode = draft.mode;
+    this.step = draft.step;
+    this.pendingCustomDraft = draft.custom;
+    this.restoreCustomDraft();
+    this.classQuery = '';
+    this.sectionQuery = '';
+    this.savedDraft = null;
+    this.fieldErrors = {};
+    this.error = '';
+  }
+
+  discardDraft(): void {
+    if (this.draftTimer) clearTimeout(this.draftTimer);
+    this.draftTimer = null;
+    this.savedDraft = null;
+    try {
+      localStorage.removeItem(this.draftStorageKey);
+    } catch {
+      // Nothing to clear.
+    }
+  }
+
+  get draftSavedLabel(): string {
+    return this.savedDraft ? new Date(this.savedDraft.savedAt).toLocaleString() : '';
   }
 
   get transportEnabled(): boolean {
@@ -276,9 +518,16 @@ export class AddStudentPanelComponent implements OnInit {
 
   save(): void {
     this.error = '';
-    this.fieldErrors = this.validate();
-    if (Object.keys(this.fieldErrors).length) {
+    const errors = this.validate();
+    this.fieldErrors = errors;
+    if (Object.keys(errors).length) {
       this.error = 'Check the highlighted fields before saving.';
+      if (this.mode === 'quick' && !quickCoversErrors(errors)) {
+        this.mode = 'wizard';
+      }
+      if (this.mode === 'wizard') {
+        this.step = firstStepWithErrors(errors) ?? this.step;
+      }
       return;
     }
     if (this.sameAddress) this.onSameAddress();
@@ -298,6 +547,7 @@ export class AddStudentPanelComponent implements OnInit {
       next: (row) => {
         const id = String(row?.id || '');
         const admissionNo = String(row?.admissionNo || '');
+        this.discardDraft();
         this.uploadFiles(id).then(
           () => {
             this.saving = false;
@@ -390,12 +640,18 @@ export class AddStudentPanelComponent implements OnInit {
     this.checkAadhaar('motherAadhaar', this.motherAadhaar, errors);
     this.checkPin('permanentPin', this.permanentPin, errors);
     this.checkPin('pinCode', this.sameAddress ? this.permanentPin : this.pinCode, errors);
+    for (const [key, message] of Object.entries(validateCustomValues(this.customDefs, this.customValues))) {
+      errors['cf_' + key] = message;
+    }
     return errors;
   }
 
   private payload(mobile: string): Record<string, unknown> {
     return {
       admissionForm: true,
+      ...(this.customDefs.length
+        ? { customFields: buildCustomPayload(this.customDefs, this.customValues) }
+        : {}),
       firstName: this.firstName.trim(),
       middleName: this.middleName.trim(),
       lastName: this.lastName.trim(),
