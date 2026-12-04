@@ -15,6 +15,7 @@ import { TenantContextService } from './tenant-context.service';
 import { AdmissionBootstrapService } from './admission-bootstrap.service';
 import { ModuleBootstrapService } from './module-bootstrap.service';
 import { resolveOrganizationId } from './tenant-context.util';
+import { canViewStaffAttendance } from './attendance-access.util';
 
 export interface AuthResponse {
   accountId?: number | null;
@@ -207,6 +208,12 @@ export class AuthSessionService {
       return true;
     }
     return codes.some((c) => this.hasPermission(c));
+  }
+
+  /** Staff attendance sheet: admins, or other staff holding the permission; teachers need MARK_ATTENDANCE. */
+  canViewStaffAttendance(): boolean {
+    const tokenRole = this.decodeToken()?.role ?? this.getSession()?.role;
+    return canViewStaffAttendance(tokenRole, this.getPermissions());
   }
 
   /** Override role header for portal experiences (PARENT / TEACHER) without re-login. */

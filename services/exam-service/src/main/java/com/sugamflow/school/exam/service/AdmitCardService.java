@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AdmitCardService {
 
+  private static final String NOT_YOUR_SECTION = "This section is not assigned to you";
   private static final String NO_PORTAL_CARD = "No admit card found for your linked students";
 
   private final ExamDefinitionRepository definitions;
@@ -48,8 +49,14 @@ public class AdmitCardService {
     if (!PersonaRoles.isStaff(scope.roleCode()) && !PersonaRoles.isPortalReadOnly(scope.roleCode())) {
       throw new SecurityException("A signed-in role is required");
     }
+    boolean teacher = PersonaRoles.isTeacher(scope.roleCode());
     AccessScope access =
-        PersonaRoles.isPortalReadOnly(scope.roleCode()) ? studentAccess.resolve(scope) : null;
+        PersonaRoles.isPortalReadOnly(scope.roleCode()) || teacher
+            ? studentAccess.resolve(scope)
+            : null;
+    if (teacher && access.studentIds().isEmpty() && access.admissionNos().isEmpty()) {
+      throw new SecurityException(NOT_YOUR_SECTION);
+    }
     if (sectionId == null) {
       throw new ExamException("VALIDATION", "sectionId is required");
     }
@@ -67,7 +74,7 @@ public class AdmitCardService {
                 Comparator.comparing(
                     ExamDefinitionEntity::getExamDate, Comparator.nullsLast(Comparator.naturalOrder())))
             .toList();
-    if (defs.isEmpty()) {
+    if (defs.isEmpty() && !teacher) {
       throw new ExamException(
           "NOT_FOUND",
           access != null ? NO_PORTAL_CARD : "No exams are scheduled for this class");
@@ -104,7 +111,10 @@ public class AdmitCardService {
 
     List<Map<String, Object>> students = new ArrayList<>();
     for (Map<String, Object> row : directory.listByClassSection(scope, label, 500)) {
-      if (access != null && !access.allowsStudentDto(row)) {
+      if (teacher
+          ? !(access.allowsStudentId(str(row.get("id")))
+              || access.allowsAdmissionNo(str(row.get("admissionNo"))))
+          : access != null && !access.allowsStudentDto(row)) {
         continue;
       }
       Map<String, Object> student = new LinkedHashMap<>();
@@ -121,8 +131,14 @@ public class AdmitCardService {
       students.add(student);
     }
     if (students.isEmpty()) {
+      if (teacher) {
+        throw new SecurityException(NOT_YOUR_SECTION);
+      }
       throw new ExamException(
           "NOT_FOUND", access != null ? NO_PORTAL_CARD : "No students on this class roster");
+    }
+    if (defs.isEmpty()) {
+      throw new ExamException("NOT_FOUND", "No exams are scheduled for this class");
     }
     int missingPhotos = 0;
     for (Map<String, Object> student : students) {

@@ -113,7 +113,13 @@ class ClassroomAdmitCardScopeTest {
                     : AccessScope.empty("STUDENT");
               }
               if (role.equals("TEACHER")) {
-                return AccessScope.of("TEACHER", List.of(), List.of(), List.of("5-a"));
+                if ("teacher-5a".equals(s.userId())) {
+                  return AccessScope.of("TEACHER", List.of("stu-1"), List.of("ADM-1"), List.of("5-a"));
+                }
+                if ("teacher-9b".equals(s.userId())) {
+                  return AccessScope.of("TEACHER", List.of("stu-9"), List.of("ADM-9"), List.of("9-b"));
+                }
+                return AccessScope.empty("TEACHER");
               }
               return AccessScope.elevated();
             });
@@ -399,11 +405,51 @@ class ClassroomAdmitCardScopeTest {
 
   @Test
   void staffStillGetsWholeClassAdmitCards() throws Exception {
-    for (String role : List.of(STAFF, "TEACHER")) {
+    for (String role : List.of(STAFF, "RECEPTION")) {
       mvc.perform(as(get("/api/exam/admit-cards?sectionId=" + SECTION), role))
           .andExpect(status().isOk())
           .andExpect(jsonPath("$.data.students.length()").value(2));
     }
+  }
+
+  @Test
+  void assignedTeacherGetsOnlyStudentsInTheirSection() throws Exception {
+    mvc.perform(as(get("/api/exam/admit-cards?sectionId=" + SECTION), "TEACHER", "teacher-5a"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.students.length()").value(1))
+        .andExpect(jsonPath("$.data.students[0].admissionNo").value("ADM-1"));
+  }
+
+  @Test
+  void assignedTeacherPdfIsBuiltFromTheirStudentsOnly() throws Exception {
+    mvc.perform(as(get("/api/exam/admit-cards/pdf?sectionId=" + SECTION), "TEACHER", "teacher-5a"))
+        .andExpect(status().isOk());
+    @SuppressWarnings("unchecked")
+    ArgumentCaptor<Map<String, Object>> pack = ArgumentCaptor.forClass(Map.class);
+    verify(pdf).render(pack.capture(), anyString());
+    @SuppressWarnings("unchecked")
+    List<Map<String, Object>> students = (List<Map<String, Object>>) pack.getValue().get("students");
+    assertEquals(1, students.size());
+    assertEquals("ADM-1", students.get(0).get("admissionNo"));
+  }
+
+  @Test
+  void teacherCannotReadASectionTheyAreNotAssignedTo() throws Exception {
+    mvc.perform(as(get("/api/exam/admit-cards?sectionId=" + SECTION), "TEACHER", "teacher-9b"))
+        .andExpect(status().isForbidden());
+    mvc.perform(as(get("/api/exam/admit-cards/pdf?sectionId=" + SECTION), "TEACHER", "teacher-9b"))
+        .andExpect(status().isForbidden());
+    verify(pdf, never()).render(any(), anyString());
+  }
+
+  @Test
+  void teacherWithNoAssignedSectionsIsDeniedBeforeAnyLookup() throws Exception {
+    mvc.perform(as(get("/api/exam/admit-cards?sectionId=" + SECTION), "TEACHER", "teacher-none"))
+        .andExpect(status().isForbidden());
+    mvc.perform(as(get("/api/exam/admit-cards/pdf?sectionId=" + SECTION), "TEACHER", "teacher-none"))
+        .andExpect(status().isForbidden());
+    verifyNoInteractions(directory, academic);
+    verify(pdf, never()).render(any(), anyString());
   }
 
   @Test

@@ -19,6 +19,7 @@ import com.sugamflow.school.common.tenant.TenantScope;
 import com.sugamflow.school.student.integration.ConfigEngineClient;
 import com.sugamflow.school.student.persistence.entity.AppUserEntity;
 import com.sugamflow.school.student.persistence.entity.CampusDeskItemEntity;
+import com.sugamflow.school.student.persistence.entity.StudentRecordEntity;
 import com.sugamflow.school.student.persistence.repo.AppUserRepository;
 import com.sugamflow.school.student.persistence.repo.CampusDeskItemRepository;
 import com.sugamflow.school.student.persistence.repo.StudentRecordRepository;
@@ -47,6 +48,7 @@ class DeskAndAppUserScopeTest {
   private CampusDeskItemRepository desk;
   private AppUserRepository appUsers;
   private RelationshipAccessService relationships;
+  private StudentRecordRepository studentRecords;
   private MockMvc mvc;
 
   private CampusDeskItemEntity ownLeave;
@@ -62,6 +64,15 @@ class DeskAndAppUserScopeTest {
     appUsers = mock(AppUserRepository.class);
     relationships = mock(RelationshipAccessService.class);
     ConfigEngineClient engines = mock(ConfigEngineClient.class);
+    studentRecords = mock(StudentRecordRepository.class);
+    StudentRecordEntity child = new StudentRecordEntity();
+    child.setId(UUID.fromString(CHILD_ID));
+    child.setOrganizationId(ORG);
+    child.setAdmissionNo("ADM-1");
+    child.setStatus("ACTIVE");
+    child.setAnswers(Map.of("fullName", "Own Child", "classSection", "5-A"));
+    when(studentRecords.findByIdAndOrganizationId(UUID.fromString(CHILD_ID), ORG))
+        .thenReturn(Optional.of(child));
     when(engines.getWorkflow(any(), anyString())).thenReturn(Map.of());
 
     ownLeave = item("LEAVE", CHILD_ID, "PENDING", Map.of());
@@ -89,6 +100,11 @@ class DeskAndAppUserScopeTest {
               if (role.equals("PARENT") || role.equals("GUARDIAN")) {
                 return AccessScope.of("PARENT", List.of(CHILD_ID), List.of("ADM-1"), List.of("5-a"));
               }
+              if (role.equals("TEACHER")) {
+                return "teacher-own".equals(s.userId())
+                    ? AccessScope.of("TEACHER", List.of(CHILD_ID), List.of("ADM-1"), List.of("5-a"))
+                    : AccessScope.empty("TEACHER");
+              }
               if (role.equals("STUDENT")) {
                 return "student-own".equals(s.userId())
                     ? AccessScope.of("STUDENT", List.of(CHILD_ID), List.of("ADM-1"), List.of("5-a"))
@@ -101,7 +117,7 @@ class DeskAndAppUserScopeTest {
         MockMvcBuilders.standaloneSetup(
                 new CampusDeskController(
                     new CampusDeskService(
-                        desk, mock(StudentRecordRepository.class), engines, relationships)),
+                        desk, studentRecords, engines, relationships)),
                 new AppUserController(new AppUserService(appUsers)))
             .setControllerAdvice(new StudentExceptionHandler())
             .addFilters(new TenantFilter())
@@ -248,7 +264,7 @@ class DeskAndAppUserScopeTest {
 
   @Test
   void staffStillSeesEverythingOnTheirCampus() throws Exception {
-    for (String role : List.of("SHOP_OWNER", "RECEPTION", "TEACHER")) {
+    for (String role : List.of("SHOP_OWNER", "RECEPTION")) {
       mvc.perform(as(get("/api/student/desk/LEAVE"), role, null))
           .andExpect(status().isOk())
           .andExpect(jsonPath("$.data.length()").value(2));
@@ -356,6 +372,127 @@ class DeskAndAppUserScopeTest {
                 "{\"status\":\"REJECTED\"}"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.status").value("REJECTED"));
+  }
+
+  // --- teacher: assigned sections only ---
+
+  private static MockHttpServletRequestBuilder asTeacher(
+      MockHttpServletRequestBuilder req, String userId, String json) {
+    return as(req, "TEACHER", json, userId);
+  }
+
+  @Test
+  void assignedTeacherListsOnlyStudentsInTheirSections() throws Exception {
+    mvc.perform(asTeacher(get("/api/student/desk/LEAVE"), "teacher-own", null))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(1))
+        .andExpect(jsonPath("$.data[0].subjectRef").value(CHILD_ID));
+    mvc.perform(asTeacher(get("/api/student/desk/GATE_PASS"), "teacher-own", null))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(1))
+        .andExpect(jsonPath("$.data[0].subjectRef").value(CHILD_ID));
+  }
+
+  @Test
+  void teacherWithoutAssignedSectionsListsNothingStudentKeyed() throws Exception {
+    for (String kind : List.of("LEAVE", "GATE_PASS")) {
+      mvc.perform(asTeacher(get("/api/student/desk/" + kind), "teacher-none", null))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.data.length()").value(0));
+    }
+  }
+
+  @Test
+  void teacherSeesCatalogsButOnlyOwnPersonalItems() throws Exception {
+    mvc.perform(asTeacher(get("/api/student/desk/LEAVE_TYPE"), "teacher-own", null))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(0));
+    task.setCreatedBy("teacher-own");
+    mvc.perform(asTeacher(get("/api/student/desk/TASK"), "teacher-own", null))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(1));
+    mvc.perform(asTeacher(get("/api/student/desk/TASK"), "teacher-none", null))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(0));
+  }
+
+  @Test
+  void assignedTeacherCanCreateLeaveForOwnStudentOnly() throws Exception {
+    mvc.perform(
+            asTeacher(
+                post("/api/student/desk/LEAVE"),
+                "teacher-own",
+                "{\"subjectRef\":\"" + CHILD_ID + "\",\"status\":\"APPROVED\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.subjectRef").value(CHILD_ID));
+    mvc.perform(
+            asTeacher(post("/api/student/desk/LEAVE"), "teacher-own", "{\"subjectRef\":\"" + OTHER_ID + "\"}"))
+        .andExpect(status().isForbidden());
+    mvc.perform(asTeacher(post("/api/student/desk/LEAVE"), "teacher-own", "{\"title\":\"Leave\"}"))
+        .andExpect(status().isForbidden());
+    mvc.perform(
+            asTeacher(post("/api/student/desk/LEAVE"), "teacher-none", "{\"subjectRef\":\"" + CHILD_ID + "\"}"))
+        .andExpect(status().isForbidden());
+    verify(desk, org.mockito.Mockito.times(1)).save(any(CampusDeskItemEntity.class));
+  }
+
+  @Test
+  void assignedTeacherCanIssueStudentGatePassOnlyForOwnStudent() throws Exception {
+    ownGatePass.setStatus("RETURNED");
+    mvc.perform(
+            asTeacher(
+                post("/api/student/desk/GATE_PASS"),
+                "teacher-own",
+                "{\"subjectRef\":\"" + CHILD_ID + "\",\"payload\":{\"purpose\":\"Doctor\"}}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.subjectRef").value(CHILD_ID));
+    mvc.perform(
+            asTeacher(
+                post("/api/student/desk/GATE_PASS"),
+                "teacher-own",
+                "{\"subjectRef\":\"" + OTHER_ID + "\",\"payload\":{\"purpose\":\"Doctor\"}}"))
+        .andExpect(status().isForbidden());
+    mvc.perform(
+            asTeacher(
+                post("/api/student/desk/GATE_PASS"),
+                "teacher-own",
+                "{\"subjectType\":\"VISITOR\",\"payload\":{\"passType\":\"VISITOR\",\"purpose\":\"Meet\"}}"))
+        .andExpect(status().isForbidden());
+    verify(desk, org.mockito.Mockito.times(1)).save(any(CampusDeskItemEntity.class));
+  }
+
+  @Test
+  void teacherCannotCreateCatalogEntries() throws Exception {
+    for (String kind : List.of("LEAVE_TYPE", "VISIT_PURPOSE", "EXIT_GATE")) {
+      mvc.perform(asTeacher(post("/api/student/desk/" + kind), "teacher-own", "{\"title\":\"x\"}"))
+          .andExpect(status().isForbidden());
+    }
+    verify(desk, never()).save(any());
+  }
+
+  @Test
+  void teacherCanChangeStatusOnlyForTheirOwnStudentsItems() throws Exception {
+    when(desk.findByIdAndOrganizationId(otherLeave.getId(), ORG)).thenReturn(Optional.of(otherLeave));
+    mvc.perform(
+            asTeacher(
+                post("/api/student/desk/items/" + ownLeave.getId() + "/status"),
+                "teacher-own",
+                "{\"status\":\"REJECTED\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.status").value("REJECTED"));
+    mvc.perform(
+            asTeacher(
+                post("/api/student/desk/items/" + otherLeave.getId() + "/status"),
+                "teacher-own",
+                "{\"status\":\"APPROVED\"}"))
+        .andExpect(status().isForbidden());
+    mvc.perform(
+            asTeacher(
+                post("/api/student/desk/items/" + ownLeave.getId() + "/status"),
+                "teacher-none",
+                "{\"status\":\"APPROVED\"}"))
+        .andExpect(status().isForbidden());
+    verify(desk, org.mockito.Mockito.times(1)).save(any(CampusDeskItemEntity.class));
   }
 
   // --- app users ---
