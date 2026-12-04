@@ -8,10 +8,23 @@
         <span class="live-badge">{{ liveLoading ? 'Refreshing' : 'Live' }}</span>
       </div>
       <p>{{ boot?.subtitle }}</p>
+      @if (previewRoleLabel) {
+        <p class="preview-note" role="status">
+          Preview as {{ previewRoleLabel }}. Linked-child details appear only for the parent or student account.
+        </p>
+      }
       @if (liveWarning) {
         <p class="live-warning">{{ liveWarning }} Showing available information.</p>
       }
     </div>
+
+    @if (quickActions.length) {
+      <nav class="quick-bar" aria-label="Quick actions">
+        @for (action of quickActions; track action.route) {
+          <a class="quick-chip" [routerLink]="action.route">{{ action.label }}</a>
+        }
+      </nav>
+    }
 
     @if (liveLoading) {
       <section class="panel live-loading">Loading relationship-scoped portal data…</section>

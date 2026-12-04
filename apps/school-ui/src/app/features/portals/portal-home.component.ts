@@ -5,6 +5,14 @@ import { RouterLink } from '@angular/router';
 import { Observable, Subscription, catchError, forkJoin, of, timeout } from 'rxjs';
 import { ApiService, PageResult } from '../../core/api.service';
 import { AuthSessionService } from '../../core/auth-session.service';
+import { EntitlementsService } from '../../core/entitlements.service';
+import { roleKey, roleLabel } from '../../core/role-label';
+import {
+  DashboardPersona,
+  QuickAction,
+  allowedQuickActions,
+  quickActionsFor,
+} from '../dashboard/dashboard-spec';
 import { PortalBootstrap, PortalContextService } from './portal-context.service';
 import { environment } from '../../environments/environment';
 
@@ -29,6 +37,7 @@ export class PortalHomeComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthSessionService);
+  private readonly entitlements = inject(EntitlementsService);
   private sub?: Subscription;
   private liveSub?: Subscription;
   private hydratedPortal = '';
@@ -36,6 +45,9 @@ export class PortalHomeComponent implements OnInit, OnDestroy {
   liveLoading = false;
   liveWarning = '';
   inAppAlerts: InAppAlert[] = [];
+  quickActions: QuickAction[] = [];
+  /** Set when a campus admin opens a portal that belongs to another role. */
+  previewRoleLabel = '';
 
   ngOnInit(): void {
     this.sub = this.portalCtx.bootstrap$.subscribe((boot) => {
@@ -50,6 +62,8 @@ export class PortalHomeComponent implements OnInit, OnDestroy {
         summary: {},
         notices: boot.notices ?? [],
       };
+      this.previewRoleLabel = this.previewLabelFor(boot.portalKey);
+      this.quickActions = this.quickActionsFor(boot.portalKey);
       if (boot.featureEnabled && boot.portalKey !== this.hydratedPortal) {
         this.hydratedPortal = boot.portalKey;
         this.loadLive(boot);
@@ -107,11 +121,45 @@ export class PortalHomeComponent implements OnInit, OnDestroy {
       });
   }
 
+  private previewLabelFor(portalKey: string): string {
+    const role = roleKey(this.auth.getRole());
+    const native: Record<string, string[]> = {
+      parent: ['PARENT', 'GUARDIAN'],
+      student: ['STUDENT'],
+      teacher: ['TEACHER'],
+    };
+    const owners = native[portalKey];
+    return owners && role && !owners.includes(role) ? roleLabel(role) : '';
+  }
+
+  private quickActionsFor(portalKey: string): QuickAction[] {
+    const personas: Record<string, DashboardPersona> = {
+      parent: 'PARENT',
+      student: 'STUDENT',
+      teacher: 'TEACHER',
+    };
+    const persona = personas[portalKey];
+    if (!persona) {
+      return [];
+    }
+    return allowedQuickActions(
+      quickActionsFor(persona),
+      (feature) => this.entitlements.isEnabled(feature),
+      (codes) => this.auth.hasAnyPermission(codes),
+    );
+  }
+
   private loadLive(boot: PortalBootstrap): void {
     this.liveSub?.unsubscribe();
     this.liveLoading = true;
     this.liveWarning = '';
     this.inAppAlerts = [];
+    // A campus admin previewing /parent or /student is not a guardian. The student list
+    // for that session is the whole campus, so never present it as linked children.
+    if (this.previewRoleLabel && boot.portalKey !== 'teacher') {
+      this.applyLive(boot, { profile: {}, summary: {}, unavailable: 0 });
+      return;
+    }
     this.liveSub =
       boot.portalKey === 'teacher' ? this.loadTeacher(boot) : this.loadParent(boot);
   }
