@@ -110,7 +110,11 @@ public class CampusDeskService {
             .stream()
             .filter(item -> sameCampus(scope, item))
             .filter(item -> ownOnly == null || linkedTo(ownOnly, item))
-            .filter(item -> sections == null || teacherMayAct(scope, sections, item))
+            .filter(
+                item ->
+                    sections == null
+                        || TEACHER_CATALOG_KINDS.contains(normalized)
+                        || teacherMayAct(scope, sections, item))
             .map(this::toDto)
             .toList();
     if (!"GATE_PASS".equals(normalized) || query == null || query.isEmpty()) {

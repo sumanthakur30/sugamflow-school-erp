@@ -406,7 +406,7 @@ class DeskAndAppUserScopeTest {
   void teacherSeesCatalogsButOnlyOwnPersonalItems() throws Exception {
     mvc.perform(asTeacher(get("/api/student/desk/LEAVE_TYPE"), "teacher-own", null))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data.length()").value(0));
+        .andExpect(jsonPath("$.data.length()").value(1));
     task.setCreatedBy("teacher-own");
     mvc.perform(asTeacher(get("/api/student/desk/TASK"), "teacher-own", null))
         .andExpect(status().isOk())
