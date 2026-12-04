@@ -10,6 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.sugamflow.school.common.security.AccessScope;
 import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.common.tenant.TenantScope;
 import com.sugamflow.school.student.integration.ConfigEngineClient;
@@ -45,6 +46,7 @@ class StudentAttachmentSignedUrlTest {
   @Mock private StudentAttachmentRepository attachments;
   @Mock private StudentRecordRepository students;
   @Mock private ConfigEngineClient engines;
+  @Mock private RelationshipAccessService relationshipAccess;
 
   private AttachmentUrlSigner signer;
   private StudentAttachmentService service;
@@ -52,7 +54,10 @@ class StudentAttachmentSignedUrlTest {
   @BeforeEach
   void setUp() {
     signer = new AttachmentUrlSigner("test-secret", 900, Clock.fixed(NOW, ZoneOffset.UTC));
-    service = new StudentAttachmentService(attachments, students, engines, signer);
+    when(relationshipAccess.resolve(any())).thenReturn(AccessScope.elevated());
+    service =
+        new StudentAttachmentService(
+            attachments, students, engines, signer, new StudentVaultAccess(relationshipAccess));
   }
 
   @AfterEach
