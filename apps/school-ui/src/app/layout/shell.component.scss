@@ -32,7 +32,7 @@
   display: flex;
   align-items: center;
   gap: 0.6rem;
-  height: var(--header-h);
+  height: calc(var(--header-h) - 1px);
   padding: 0 1rem;
   min-width: 0;
 }
@@ -683,6 +683,7 @@
     left: 0;
     bottom: 0;
     width: min(300px, 88vw);
+    align-self: stretch;
     z-index: 400;
     transform: translateX(-105%);
     visibility: hidden;
