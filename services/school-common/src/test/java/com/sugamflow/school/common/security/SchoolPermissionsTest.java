@@ -77,4 +77,30 @@ class SchoolPermissionsTest {
         () -> SchoolPermissions.requireInstitutionSettingsWrite(scope("TEACHER", Set.of())));
     SchoolPermissions.requireInstitutionSettingsWrite(scope("PRINCIPAL", Set.of()));
   }
+
+  @Test
+  void attendanceOperatorNeedsAdminRoleOrAttendancePermissionAndNeverPortalRoles() {
+    assertTrue(SchoolPermissions.canOperateAttendance(scope("PRINCIPAL", Set.of())));
+    assertTrue(SchoolPermissions.canOperateAttendance(scope("TEACHER", Set.of("MARK_ATTENDANCE"))));
+    assertFalse(SchoolPermissions.canOperateAttendance(scope("TEACHER", Set.of())));
+    assertFalse(SchoolPermissions.canOperateAttendance(scope(null, Set.of("MARK_ATTENDANCE"))));
+    assertFalse(SchoolPermissions.canOperateAttendance(scope("PARENT", Set.of("MARK_ATTENDANCE"))));
+    assertFalse(SchoolPermissions.canOperateAttendance(scope("STUDENT", Set.of("MARK_ATTENDANCE"))));
+    assertFalse(SchoolPermissions.canOperateAttendance(null));
+  }
+
+  @Test
+  void attendanceDeviceAdminIsConfigAdminOnly() {
+    SchoolPermissions.requireAttendanceDeviceAdmin(scope("ADMIN", Set.of()));
+    SchoolPermissions.requireAttendanceDeviceAdmin(
+        scope("ACCOUNTANT", Set.of("MANAGE_INSTITUTION_SETTINGS")));
+    assertThrows(
+        SecurityException.class,
+        () -> SchoolPermissions.requireAttendanceDeviceAdmin(scope("TEACHER", Set.of("MARK_ATTENDANCE"))));
+    assertThrows(
+        SecurityException.class,
+        () ->
+            SchoolPermissions.requireAttendanceDeviceAdmin(
+                scope("PARENT", Set.of("MANAGE_INSTITUTION_SETTINGS"))));
+  }
 }

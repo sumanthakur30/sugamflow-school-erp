@@ -81,4 +81,41 @@ public final class SchoolPermissions {
               + ")");
     }
   }
+
+  /**
+   * Staff who run attendance data (biometric punches, staff attendance sheets): config admins or
+   * holders of {@link #MARK_ATTENDANCE}. Parents and students never qualify, whatever permissions a
+   * token carries.
+   */
+  public static boolean canOperateAttendance(TenantScope scope) {
+    if (!isStaffScope(scope)) {
+      return false;
+    }
+    return isConfigAdminRole(scope.roleCode())
+        || scope.hasPermission(MANAGE_INSTITUTION_SETTINGS)
+        || scope.hasPermission(MARK_ATTENDANCE);
+  }
+
+  private static boolean isStaffScope(TenantScope scope) {
+    return scope != null
+        && scope.roleCode() != null
+        && !scope.roleCode().isBlank()
+        && !PersonaRoles.isPortalReadOnly(scope.roleCode());
+  }
+
+  public static void requireAttendanceOperator(TenantScope scope) {
+    if (!canOperateAttendance(scope)) {
+      throw new SecurityException(
+          "Attendance data requires a staff role with " + MARK_ATTENDANCE + " or an admin role");
+    }
+  }
+
+  /** Device registration, keys, commands and rules: config admins only. */
+  public static void requireAttendanceDeviceAdmin(TenantScope scope) {
+    if (!isStaffScope(scope) || !canManageInstitutionSettings(scope)) {
+      throw new SecurityException(
+          "Attendance device administration requires an admin role or "
+              + MANAGE_INSTITUTION_SETTINGS);
+    }
+  }
 }
