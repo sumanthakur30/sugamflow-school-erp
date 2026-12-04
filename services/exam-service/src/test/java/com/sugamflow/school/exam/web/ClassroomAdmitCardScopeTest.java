@@ -108,7 +108,9 @@ class ClassroomAdmitCardScopeTest {
                 return AccessScope.of("PARENT", List.of("stu-1"), List.of("ADM-1"), List.of("5-a"));
               }
               if (role.equals("STUDENT")) {
-                return AccessScope.empty("STUDENT");
+                return "student-own".equals(s.userId())
+                    ? AccessScope.of("STUDENT", List.of("stu-1"), List.of("ADM-1"), List.of("5-a"))
+                    : AccessScope.empty("STUDENT");
               }
               if (role.equals("TEACHER")) {
                 return AccessScope.of("TEACHER", List.of(), List.of(), List.of("5-a"));
@@ -166,11 +168,20 @@ class ClassroomAdmitCardScopeTest {
   }
 
   private static MockHttpServletRequestBuilder as(MockHttpServletRequestBuilder req, String role) {
-    req.header("X-Tenant-Id", ORG).header("X-Branch-Id", "main").header("X-User-Id", "u1");
+    return as(req, role, "u1");
+  }
+
+  private static MockHttpServletRequestBuilder as(
+      MockHttpServletRequestBuilder req, String role, String userId) {
+    req.header("X-Tenant-Id", ORG).header("X-Branch-Id", "main").header("X-User-Id", userId);
     if (role != null) {
       req.header("X-Role-Code", role);
     }
     return req.contentType(MediaType.APPLICATION_JSON);
+  }
+
+  private static MockHttpServletRequestBuilder asStudent(MockHttpServletRequestBuilder req, String userId) {
+    return as(req, "STUDENT", userId);
   }
 
   private static MockHttpServletRequestBuilder withBody(MockHttpServletRequestBuilder req, String json) {
@@ -400,5 +411,65 @@ class ClassroomAdmitCardScopeTest {
     mvc.perform(as(get("/api/exam/admit-cards?sectionId=" + SECTION), null))
         .andExpect(status().isForbidden());
     verifyNoInteractions(directory, academic);
+  }
+
+  // --- linked student token ---
+
+  @Test
+  void linkedStudentReadsOnlyOwnResponses() throws Exception {
+    String url = "/api/exam/classroom/items/" + quiz.getId() + "/responses";
+    mvc.perform(asStudent(get(url), "student-own"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(2))
+        .andExpect(jsonPath("$.data[0].admissionNo").value("ADM-1"))
+        .andExpect(jsonPath("$.data[1].admissionNo").value("ADM-1"));
+    mvc.perform(asStudent(get(url), "student-other"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(0));
+  }
+
+  @Test
+  void linkedStudentCanAnswerQuizForThemselvesOnly() throws Exception {
+    String url = "/api/exam/classroom/items/" + quiz.getId() + "/responses";
+    mvc.perform(
+            withBody(
+                asStudent(post(url), "student-own"),
+                "{\"admissionNo\":\"ADM-1\",\"score\":100,\"payload\":{\"answer\":\"b\"}}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.admissionNo").value("ADM-1"))
+        .andExpect(jsonPath("$.data.status").value("SUBMITTED"))
+        .andExpect(jsonPath("$.data.score").doesNotExist());
+    mvc.perform(withBody(asStudent(post(url), "student-own"), "{}")).andExpect(status().isOk());
+    mvc.perform(withBody(asStudent(post(url), "student-own"), "{\"admissionNo\":\"ADM-2\"}"))
+        .andExpect(status().isForbidden());
+    mvc.perform(withBody(asStudent(post(url), "student-other"), "{\"admissionNo\":\"ADM-1\"}"))
+        .andExpect(status().isForbidden());
+    mvc.perform(withBody(asStudent(post(url), "student-other"), "{}")).andExpect(status().isForbidden());
+    verify(responses, org.mockito.Mockito.times(2)).save(any(ClassroomResponseEntity.class));
+  }
+
+  @Test
+  void linkedStudentAdmitCardContainsOnlyOwnRecord() throws Exception {
+    mvc.perform(asStudent(get("/api/exam/admit-cards?sectionId=" + SECTION), "student-own"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.students.length()").value(1))
+        .andExpect(jsonPath("$.data.students[0].admissionNo").value("ADM-1"));
+    mvc.perform(asStudent(get("/api/exam/admit-cards/pdf?sectionId=" + SECTION), "student-own"))
+        .andExpect(status().isOk());
+    @SuppressWarnings("unchecked")
+    ArgumentCaptor<Map<String, Object>> pack = ArgumentCaptor.forClass(Map.class);
+    verify(pdf).render(pack.capture(), anyString());
+    @SuppressWarnings("unchecked")
+    List<Map<String, Object>> students = (List<Map<String, Object>>) pack.getValue().get("students");
+    assertEquals(1, students.size());
+    assertEquals("ADM-1", students.get(0).get("admissionNo"));
+  }
+
+  @Test
+  void unlinkedStudentStillGetsNoAdmitCard() throws Exception {
+    mvc.perform(asStudent(get("/api/exam/admit-cards?sectionId=" + SECTION), "student-other"))
+        .andExpect(status().isNotFound());
+    mvc.perform(asStudent(get("/api/exam/admit-cards/pdf?sectionId=" + SECTION), "student-other"))
+        .andExpect(status().isNotFound());
   }
 }

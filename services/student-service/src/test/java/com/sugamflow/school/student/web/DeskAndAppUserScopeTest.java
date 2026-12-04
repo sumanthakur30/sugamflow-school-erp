@@ -90,7 +90,9 @@ class DeskAndAppUserScopeTest {
                 return AccessScope.of("PARENT", List.of(CHILD_ID), List.of("ADM-1"), List.of("5-a"));
               }
               if (role.equals("STUDENT")) {
-                return AccessScope.empty("STUDENT");
+                return "student-own".equals(s.userId())
+                    ? AccessScope.of("STUDENT", List.of(CHILD_ID), List.of("ADM-1"), List.of("5-a"))
+                    : AccessScope.empty("STUDENT");
               }
               return AccessScope.elevated();
             });
@@ -124,12 +126,84 @@ class DeskAndAppUserScopeTest {
   }
 
   private static MockHttpServletRequestBuilder as(MockHttpServletRequestBuilder req, String role, String json) {
-    req.header("X-Tenant-Id", ORG).header("X-Branch-Id", "main").header("X-User-Id", "u1");
+    return as(req, role, json, "u1");
+  }
+
+  private static MockHttpServletRequestBuilder as(
+      MockHttpServletRequestBuilder req, String role, String json, String userId) {
+    req.header("X-Tenant-Id", ORG).header("X-Branch-Id", "main").header("X-User-Id", userId);
     if (role != null) {
       req.header("X-Role-Code", role);
     }
     req.contentType(MediaType.APPLICATION_JSON);
     return json == null ? req : req.content(json);
+  }
+
+  private static MockHttpServletRequestBuilder asStudent(
+      MockHttpServletRequestBuilder req, String userId, String json) {
+    return as(req, "STUDENT", json, userId);
+  }
+
+  // --- linked student token ---
+
+  @Test
+  void linkedStudentSeesOnlyOwnLeaveAndGatePasses() throws Exception {
+    mvc.perform(asStudent(get("/api/student/desk/LEAVE"), "student-own", null))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(1))
+        .andExpect(jsonPath("$.data[0].subjectRef").value(CHILD_ID));
+    mvc.perform(asStudent(get("/api/student/desk/GATE_PASS"), "student-own", null))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(1))
+        .andExpect(jsonPath("$.data[0].subjectRef").value(CHILD_ID));
+    mvc.perform(asStudent(get("/api/student/desk/LEAVE"), "student-other", null))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(0));
+    mvc.perform(asStudent(get("/api/student/desk/TASK"), "student-own", null))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void linkedStudentCanRequestOwnLeaveButNotForAnotherStudent() throws Exception {
+    mvc.perform(
+            asStudent(
+                post("/api/student/desk/LEAVE"),
+                "student-own",
+                "{\"subjectRef\":\"" + CHILD_ID + "\",\"status\":\"APPROVED\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.status").value("PENDING"))
+        .andExpect(jsonPath("$.data.subjectRef").value(CHILD_ID));
+    mvc.perform(asStudent(post("/api/student/desk/LEAVE"), "student-own", "{\"title\":\"Leave\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.subjectRef").value(CHILD_ID));
+    mvc.perform(
+            asStudent(
+                post("/api/student/desk/LEAVE"), "student-own", "{\"subjectRef\":\"" + OTHER_ID + "\"}"))
+        .andExpect(status().isForbidden());
+    mvc.perform(
+            asStudent(
+                post("/api/student/desk/LEAVE"), "student-other", "{\"subjectRef\":\"" + CHILD_ID + "\"}"))
+        .andExpect(status().isForbidden());
+    mvc.perform(asStudent(post("/api/student/desk/LEAVE"), "student-other", "{}"))
+        .andExpect(status().isForbidden());
+    mvc.perform(
+            asStudent(
+                post("/api/student/desk/GATE_PASS"), "student-own", "{\"subjectRef\":\"" + CHILD_ID + "\"}"))
+        .andExpect(status().isForbidden());
+    verify(desk, org.mockito.Mockito.times(2)).save(any(CampusDeskItemEntity.class));
+  }
+
+  @Test
+  void linkedStudentCannotChangeStatusOrManageAppUsers() throws Exception {
+    mvc.perform(
+            asStudent(
+                post("/api/student/desk/items/" + ownLeave.getId() + "/status"),
+                "student-own",
+                "{\"status\":\"APPROVED\"}"))
+        .andExpect(status().isForbidden());
+    mvc.perform(asStudent(get("/api/student/app-users"), "student-own", null)).andExpect(status().isForbidden());
+    mvc.perform(asStudent(post("/api/student/app-users"), "student-own", "{\"username\":\"x\"}"))
+        .andExpect(status().isForbidden());
   }
 
   // --- desk list ---

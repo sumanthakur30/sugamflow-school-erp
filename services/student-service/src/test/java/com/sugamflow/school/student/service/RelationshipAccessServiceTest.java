@@ -12,11 +12,14 @@ import com.sugamflow.school.common.security.AccessScope;
 import com.sugamflow.school.common.tenant.TenantScope;
 import com.sugamflow.school.student.integration.AcademicClient;
 import com.sugamflow.school.student.integration.StaffClient;
+import com.sugamflow.school.student.persistence.entity.AppUserEntity;
 import com.sugamflow.school.student.persistence.entity.StudentRecordEntity;
+import com.sugamflow.school.student.persistence.repo.AppUserRepository;
 import com.sugamflow.school.student.persistence.repo.StudentRecordRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -24,13 +27,17 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
 
 @ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
 class RelationshipAccessServiceTest {
 
   @Mock private StudentRecordRepository repository;
   @Mock private StaffClient staffClient;
   @Mock private AcademicClient academicClient;
+  @Mock private AppUserRepository appUsers;
   @InjectMocks private RelationshipAccessService service;
 
   private static StudentRecordEntity student(
@@ -216,5 +223,142 @@ class RelationshipAccessServiceTest {
             new TenantScope("NAT-01", "main", "2025-26", "parent-9876543210", "PARENT"));
     assertTrue(generated.allowsAdmissionNo("ADM-2"));
     assertFalse(generated.allowsAdmissionNo("ADM-1"));
+  }
+
+  private static AppUserEntity appUser(String username, String role, String subjectRef) {
+    AppUserEntity u = new AppUserEntity();
+    u.setId(UUID.randomUUID());
+    u.setOrganizationId("NAT-01");
+    u.setUsername(username);
+    u.setRoleCode(role);
+    u.setSubjectRef(subjectRef);
+    return u;
+  }
+
+  private StudentRecordEntity linkedStudent(String admissionNo, String classApplied) {
+    StudentRecordEntity e = student(admissionNo, classApplied, List.of());
+    when(repository.findByOrganizationIdAndAdmissionNoIgnoreCaseAndDeletedAtIsNull("NAT-01", admissionNo))
+        .thenReturn(Optional.of(e));
+    return e;
+  }
+
+  private static TenantScope studentToken(String userId) {
+    return new TenantScope("NAT-01", "main", "2025-26", userId, "STUDENT");
+  }
+
+  @Test
+  void studentSeesOnlyTheRecordLinkedToTheirLogin() {
+    StudentRecordEntity own = linkedStudent("ADM-1", "8-A");
+    when(appUsers.findByOrganizationIdAndUsernameIgnoreCase("NAT-01", "ADM-1"))
+        .thenReturn(Optional.of(appUser("ADM-1", "STUDENT", "ADM-1")));
+
+    AccessScope scope = service.resolve(studentToken("ADM-1"));
+
+    assertTrue(scope.restricted());
+    assertEquals("STUDENT", scope.persona());
+    assertEquals(Set.of(own.getId().toString()), scope.studentIds());
+    assertTrue(scope.allowsAdmissionNo("ADM-1"));
+    assertTrue(scope.allowsStudentId(own.getId().toString()));
+    assertFalse(scope.allowsAdmissionNo("ADM-2"));
+    assertFalse(scope.allowsStudentId(UUID.randomUUID().toString()));
+  }
+
+  @Test
+  void studentTokenCarriesTheOrganizationScopedUsername() {
+    linkedStudent("ADM-1", "8-A");
+    when(appUsers.findByOrganizationIdAndUsernameIgnoreCase("NAT-01", "ADM-1"))
+        .thenReturn(Optional.of(appUser("ADM-1", "STUDENT", "ADM-1")));
+
+    AccessScope scope = service.resolve(studentToken("ADM-1_NAT-01"));
+
+    assertTrue(scope.allowsAdmissionNo("ADM-1"));
+    assertEquals(1, scope.studentIds().size());
+  }
+
+  @Test
+  void studentWithAnotherStudentsUsernameStaysBlockedFromTheFirstStudent() {
+    linkedStudent("ADM-1", "8-A");
+    linkedStudent("ADM-2", "8-A");
+    when(appUsers.findByOrganizationIdAndUsernameIgnoreCase("NAT-01", "ADM-2"))
+        .thenReturn(Optional.of(appUser("ADM-2", "STUDENT", "ADM-2")));
+
+    AccessScope scope = service.resolve(studentToken("ADM-2_NAT-01"));
+
+    assertTrue(scope.allowsAdmissionNo("ADM-2"));
+    assertFalse(scope.allowsAdmissionNo("ADM-1"));
+  }
+
+  @Test
+  void studentLoginWithoutADirectoryRowGetsAnEmptyScope() {
+    AccessScope scope = service.resolve(studentToken("ADM-1_NAT-01"));
+    assertTrue(scope.restricted());
+    assertTrue(scope.studentIds().isEmpty());
+    assertTrue(scope.admissionNos().isEmpty());
+  }
+
+  @Test
+  void onlyTheCallersOwnOrganizationSuffixIsRemoved() {
+    linkedStudent("ADM-1", "8-A");
+    when(appUsers.findByOrganizationIdAndUsernameIgnoreCase("NAT-01", "ADM-1"))
+        .thenReturn(Optional.of(appUser("ADM-1", "STUDENT", "ADM-1")));
+
+    assertTrue(service.resolve(studentToken("ADM-1_OTHER-ORG")).studentIds().isEmpty());
+    assertTrue(service.resolve(studentToken("ADM-1_x")).studentIds().isEmpty());
+    assertTrue(service.resolve(studentToken("_NAT-01")).studentIds().isEmpty());
+  }
+
+  @Test
+  void directoryRowsOfOtherRolesDoNotLinkAStudentLogin() {
+    linkedStudent("ADM-1", "8-A");
+    when(appUsers.findByOrganizationIdAndUsernameIgnoreCase("NAT-01", "shared"))
+        .thenReturn(Optional.of(appUser("shared", "PARENT", "ADM-1")));
+
+    assertTrue(service.resolve(studentToken("shared")).studentIds().isEmpty());
+  }
+
+  @Test
+  void ambiguousOrMissingSubjectRefFailsClosed() {
+    linkedStudent("ADM-1", "8-A");
+    linkedStudent("ADM-2", "8-A");
+    for (String ref : new String[] {null, "", "  ", "ADM-1,ADM-2", "ADM-1;ADM-2", "ADM-1 ADM-2", "ADM-1|ADM-2"}) {
+      when(appUsers.findByOrganizationIdAndUsernameIgnoreCase("NAT-01", "kid"))
+          .thenReturn(Optional.of(appUser("kid", "STUDENT", ref)));
+      assertTrue(service.resolve(studentToken("kid")).studentIds().isEmpty(), String.valueOf(ref));
+    }
+  }
+
+  @Test
+  void unknownAdmissionNoInTheDirectoryRowFailsClosed() {
+    when(appUsers.findByOrganizationIdAndUsernameIgnoreCase("NAT-01", "kid"))
+        .thenReturn(Optional.of(appUser("kid", "STUDENT", "ADM-404")));
+    when(repository.findByOrganizationIdAndAdmissionNoIgnoreCaseAndDeletedAtIsNull("NAT-01", "ADM-404"))
+        .thenReturn(Optional.empty());
+
+    assertTrue(service.resolve(studentToken("kid")).studentIds().isEmpty());
+  }
+
+  @Test
+  void blankStudentIdentityGetsAnEmptyScope() {
+    assertTrue(service.resolve(studentToken(null)).studentIds().isEmpty());
+    assertTrue(service.resolve(studentToken("  ")).studentIds().isEmpty());
+  }
+
+  @Test
+  void parentScopeIgnoresTheStudentDirectory() {
+    StudentRecordEntity mine =
+        student(
+            "ADM-1",
+            "8-A",
+            List.of(Map.of("fullName", "Dad", "userId", "parent_NAT-01", "relation", "Father")));
+    when(repository.findByOrganizationIdAndBranchIdAndAcademicSessionIdAndDeletedAtIsNullOrderByUpdatedAtDesc(
+            any(), any(), any()))
+        .thenReturn(List.of(mine));
+
+    AccessScope scope =
+        service.resolve(new TenantScope("NAT-01", "main", "2025-26", "parent_NAT-01", "PARENT"));
+
+    assertEquals("PARENT", scope.persona());
+    assertTrue(scope.allowsAdmissionNo("ADM-1"));
+    org.mockito.Mockito.verifyNoInteractions(appUsers);
   }
 }

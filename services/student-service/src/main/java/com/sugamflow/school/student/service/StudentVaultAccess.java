@@ -11,8 +11,8 @@ import org.springframework.stereotype.Component;
 /**
  * Who may read a student's photos, KYC attachments and issued documents. Staff without a
  * relationship restriction see every student on their campus; a parent sees only linked children;
- * a teacher sees photos of students in their classes but never KYC or issued documents; the
- * student persona has no self-link and is denied.
+ * a teacher sees photos of students in their classes but never KYC or issued documents; a
+ * student sees only their own photo, never KYC or issued documents.
  */
 @Component
 public class StudentVaultAccess {
