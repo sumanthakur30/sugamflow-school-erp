@@ -170,6 +170,7 @@ public class FormDefinitionService {
               "Parent / Guardian",
               List.of(field("fatherName", "Father Name", "TEXTBOX", false, true, false)));
       changed |= ensureFieldVisibilityFlags(payload);
+      changed |= ensureListColumns(payload);
       if (changed) {
         e.setPayload(payload);
         e.setUpdatedAt(Instant.now());
@@ -518,14 +519,14 @@ public class FormDefinitionService {
     form.put(
         "listColumns",
         List.of(
+            "admissionNo",
+            "rollNo",
             "fullName",
-            "mobile",
             "fatherName",
             "classApplied",
             "classGrade",
             "sectionLetter",
-            "rollNo",
-            "admissionNo"));
+            "mobile"));
     return form;
   }
 
@@ -931,6 +932,57 @@ public class FormDefinitionService {
       }
     }
     return changed;
+  }
+
+  /**
+   * AM-5 / D5 — when {@code listColumns} is missing, derive it from field {@code showInListing}
+   * flags (enabled fields only). Additive; does not overwrite an existing list.
+   */
+  @SuppressWarnings("unchecked")
+  private boolean ensureListColumns(Map<String, Object> form) {
+    if (form == null) {
+      return false;
+    }
+    Object existing = form.get("listColumns");
+    if (existing instanceof List<?> list && !list.isEmpty()) {
+      return false;
+    }
+    Object sectionsObj = form.get("sections");
+    if (!(sectionsObj instanceof List<?> sections)) {
+      return false;
+    }
+    List<String> columns = new ArrayList<>();
+    for (Object sectionObj : sections) {
+      if (!(sectionObj instanceof Map<?, ?>)) {
+        continue;
+      }
+      Map<String, Object> section = (Map<String, Object>) sectionObj;
+      Object fieldsObj = section.get("fields");
+      if (!(fieldsObj instanceof List<?> fields)) {
+        continue;
+      }
+      for (Object fieldObj : fields) {
+        if (!(fieldObj instanceof Map<?, ?>)) {
+          continue;
+        }
+        Map<String, Object> field = (Map<String, Object>) fieldObj;
+        String key = String.valueOf(field.getOrDefault("key", "")).trim();
+        if (key.isEmpty()) {
+          continue;
+        }
+        if (Boolean.FALSE.equals(field.get("enabled"))) {
+          continue;
+        }
+        if (Boolean.TRUE.equals(field.get("showInListing"))) {
+          columns.add(key);
+        }
+      }
+    }
+    if (columns.isEmpty()) {
+      return false;
+    }
+    form.put("listColumns", columns);
+    return true;
   }
 
   /** Adds missing fields to a section (creates the section when absent). */

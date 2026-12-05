@@ -43,6 +43,16 @@ import {
   toAdmissionRuntimeDefinition,
   toDynamicFormDefinition,
 } from './admission-dynamic-form.util';
+import {
+  ListingColumn,
+  isAdmissionNoListingKey,
+  isClassListingKey,
+  isMobileListingKey,
+  isNameListingKey,
+  isSectionListingKey,
+  listingColSpan,
+  resolveListingColumns,
+} from './admission-listing.util';
 
 type FormField = {
   key: string;
@@ -112,6 +122,8 @@ export class AdmissionComponent implements OnInit, OnDestroy {
   classGrade = '';
   classSectionLetter = '';
   applications: any[] = [];
+  /** AM-5 — metadata columns from published form listColumns + Status/Step/Updated. */
+  listColumns: ListingColumn[] = resolveListingColumns(null);
   selectedId: string | null = null;
   selected: any = null;
   /** List-first: form/detail driven by ?new=1 / ?id= / ?id=&edit=1 */
@@ -146,7 +158,7 @@ export class AdmissionComponent implements OnInit, OnDestroy {
   };
   readonly sortOptions: ListSortOption[] = [
     { key: 'updatedAt', label: 'Updated' },
-    { key: 'fullName', label: 'Applicant Name' },
+    { key: 'fullName', label: 'Student Name' },
     { key: 'status', label: 'Status' },
   ];
   readonly statusOptions: ListStatusOption[] = [
@@ -496,6 +508,7 @@ export class AdmissionComponent implements OnInit, OnDestroy {
       formKey: this.formKey,
       formVersion: this.formVersion,
     });
+    this.listColumns = resolveListingColumns(this.formDefinition);
     this.runtimeDefinition = toAdmissionRuntimeDefinition(this.formDefinition, {
       houseOptions: this.houseOptions,
     });
@@ -508,6 +521,52 @@ export class AdmissionComponent implements OnInit, OnDestroy {
     } else {
       this.answers = mergeAnswers(flattenFields(this.formDefinition.sections), this.answers);
     }
+  }
+
+  listColSpan(): number {
+    return listingColSpan(this.listColumns);
+  }
+
+  /** Cell text for a metadata / system listing column. */
+  listCellValue(app: any, col: ListingColumn): string {
+    if (col.kind === 'status') {
+      return this.statusLabel(app?.status, app?.statusLabel);
+    }
+    if (col.kind === 'step') {
+      return String(app?.currentStepName || '—');
+    }
+    if (col.kind === 'updatedAt') {
+      return this.formatListDate(app?.updatedAt || app?.createdAt);
+    }
+    if (isNameListingKey(col.key)) {
+      return this.applicantName(app);
+    }
+    if (isClassListingKey(col.key)) {
+      return this.formatClass(app);
+    }
+    if (isSectionListingKey(col.key)) {
+      return this.firstAnswer(app, 'sectionLetter', 'section', 'sectionName');
+    }
+    if (isMobileListingKey(col.key)) {
+      return this.formatMobile(app);
+    }
+    if (isAdmissionNoListingKey(col.key)) {
+      const enrolled = String(app?.enrolledAdmissionNo || '').trim();
+      if (enrolled) return enrolled;
+      return this.firstAnswer(app, 'admissionNo');
+    }
+    return this.firstAnswer(app, col.key);
+  }
+
+  /** AM-8 will wire report-builder print; placeholder keeps Vedmarg action shape. */
+  printRowPlaceholder(_app: any, event?: Event): void {
+    event?.stopPropagation();
+    this.statusMsg = 'Admission form print will be enabled in a later update (AM-8).';
+  }
+
+  downloadRowPlaceholder(_app: any, event?: Event): void {
+    event?.stopPropagation();
+    this.statusMsg = 'Admission form download will be enabled in a later update (AM-8).';
   }
 
   loadApplications(options?: { settleRetry?: boolean }): void {
