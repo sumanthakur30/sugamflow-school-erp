@@ -303,6 +303,34 @@
               Bind path
               <input [(ngModel)]="selected.bind" name="bind" placeholder="student.name" />
             </label>
+            <div class="token-picker">
+              <div class="token-picker-head">
+                <span>Field tokens</span>
+                <input
+                  type="search"
+                  [(ngModel)]="tokenFilter"
+                  name="tokenFilter"
+                  placeholder="Search tokens"
+                  aria-label="Search field tokens"
+                />
+              </div>
+              <div class="token-list" role="listbox" aria-label="Insert field token">
+                @for (token of filteredFieldTokens; track token.path) {
+                  <button
+                    type="button"
+                    class="token-chip"
+                    (click)="applyFieldToken(token)"
+                    [title]="token.path + (token.sample ? ' · ' + token.sample : '')"
+                  >
+                    <span class="token-label">{{ token.label }}</span>
+                    <span class="token-path">{{ token.path }}</span>
+                  </button>
+                } @empty {
+                  <p class="muted">No tokens match.</p>
+                }
+              </div>
+              <p class="muted">Click a token to set bind and insert the placeholder.</p>
+            </div>
             <div class="grid two">
               <label>
                 X
@@ -393,7 +421,10 @@
       <div class="bulk-backdrop" (click)="closeBulk()">
         <div class="bulk-dialog panel" (click)="$event.stopPropagation()" role="dialog" aria-label="Generate for students">
           <h3>Generate {{ draft?.name || 'documents' }}</h3>
-          <p class="muted">Uses the saved template. Student values are filled per page and are not written into the template.</p>
+          <p class="muted">
+            Generate PDF previews a multi-page file without registering. Issue &amp; register creates
+            student_document rows with QR (≤80, needs MANAGE_CERTIFICATES).
+          </p>
           <div class="bulk-filters">
             <label>
               Academic session
@@ -462,10 +493,26 @@
           @if (bulkNote) {
             <p class="muted">{{ bulkNote }}</p>
           }
+          @if (bulkIssueFailures.length) {
+            <div class="bulk-failures photo-warning" role="status">
+              @for (row of bulkIssueFailures; track row.studentId || row.admissionNo || $index) {
+                <div>
+                  {{ row.studentName || row.admissionNo || row.studentId || 'Student' }}
+                  · {{ row.code || 'ERROR' }}
+                  · {{ row.message || 'Issue failed' }}
+                </div>
+              }
+            </div>
+          }
           <div class="bulk-actions">
             <button type="button" (click)="generateBulk()" [disabled]="busy || !bulkSelectedCount">
               Generate PDF ({{ bulkSelectedCount }})
             </button>
+            @if (canBulkIssue) {
+              <button type="button" (click)="issueBulk()" [disabled]="busy || !bulkSelectedCount">
+                Issue &amp; register ({{ bulkSelectedCount }})
+              </button>
+            }
             <button type="button" class="secondary" (click)="closeBulk()">Close</button>
           </div>
         </div>

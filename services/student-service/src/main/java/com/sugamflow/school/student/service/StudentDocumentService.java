@@ -1,8 +1,11 @@
 package com.sugamflow.school.student.service;
 
+import com.sugamflow.school.common.api.PageQuery;
+import com.sugamflow.school.common.api.PageResult;
 import com.sugamflow.school.common.security.AccessScope;
 import com.sugamflow.school.common.security.BranchAccess;
 import com.sugamflow.school.common.security.PersonaRoles;
+import com.sugamflow.school.common.security.SchoolPermissions;
 import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.common.tenant.TenantScope;
 import com.sugamflow.school.student.config.StudentProperties;
@@ -17,7 +20,6 @@ import com.sugamflow.school.student.web.StudentException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -39,6 +41,9 @@ public class StudentDocumentService {
   public static final String TYPE_ID_CARD = "ID_CARD";
   public static final String TYPE_BONAFIDE = "BONAFIDE";
   public static final String TYPE_CHARACTER = "CHARACTER_CERTIFICATE";
+  public static final String TYPE_TRANSFER = "TRANSFER_CERTIFICATE";
+  /** CM-7 sync bulk issue cap (D4). Async school-wide jobs stay deferred. */
+  public static final int MAX_BULK_ISSUE = 80;
 
   private final StudentDocumentRepository documents;
   private final StudentRecordRepository students;
@@ -46,6 +51,7 @@ public class StudentDocumentService {
   private final ConfigEngineClient engines;
   private final StudentProperties properties;
   private final StudentVaultAccess vaultAccess;
+  private final CertificateNumberSeriesService numberSeries;
 
   public StudentDocumentService(
       StudentDocumentRepository documents,
@@ -53,13 +59,15 @@ public class StudentDocumentService {
       StudentAttachmentRepository attachments,
       ConfigEngineClient engines,
       StudentProperties properties,
-      StudentVaultAccess vaultAccess) {
+      StudentVaultAccess vaultAccess,
+      CertificateNumberSeriesService numberSeries) {
     this.documents = documents;
     this.students = students;
     this.attachments = attachments;
     this.engines = engines;
     this.properties = properties;
     this.vaultAccess = vaultAccess;
+    this.numberSeries = numberSeries;
   }
 
   @Transactional(readOnly = true)
@@ -81,14 +89,169 @@ public class StudentDocumentService {
         .toList();
   }
 
+  /**
+   * CM-2 school-wide issued-certificate register over {@code student_document}. Lifecycle-only TC
+   * rows are not included until CM-4 writes them into this table.
+   */
+  @Transactional(readOnly = true)
+  public PageResult<Map<String, Object>> listRegister(
+      String type,
+      String status,
+      String admission,
+      String classSection,
+      String issuedFrom,
+      String issuedTo,
+      String q,
+      Integer page,
+      Integer size) {
+    TenantScope scope = TenantContext.require();
+    requireManageCertificates(scope);
+    AccessScope access = vaultAccess.resolve(scope);
+    PageQuery pq = PageQuery.of(page, size);
+
+    String typeFilter = normalizeRegisterTypeFilter(type);
+    String statusFilter = normalizeStatusFilter(status);
+    String admissionFilter = trimLower(admission);
+    String classFilter = trimLower(classSection);
+    String query = trimLower(q);
+    Instant from = parseStartOfDay(issuedFrom);
+    Instant to = parseEndOfDay(issuedTo);
+
+    List<Map<String, Object>> filtered = new ArrayList<>();
+    for (StudentDocumentEntity entity :
+        documents.findByOrganizationIdOrderByIssuedAtDesc(scope.organizationId())) {
+      if (!branchAllowed(scope, entity.getBranchId())) {
+        continue;
+      }
+      if (!vaultAccess.allowsStudent(
+          access,
+          entity.getStudentId() == null ? null : entity.getStudentId().toString(),
+          entity.getAdmissionNo())) {
+        continue;
+      }
+      if (typeFilter != null && !typeFilter.equalsIgnoreCase(entity.getDocumentType())) {
+        continue;
+      }
+      if (statusFilter != null && !statusFilter.equalsIgnoreCase(entity.getStatus())) {
+        continue;
+      }
+      if (from != null
+          && (entity.getIssuedAt() == null || entity.getIssuedAt().isBefore(from))) {
+        continue;
+      }
+      if (to != null && (entity.getIssuedAt() == null || entity.getIssuedAt().isAfter(to))) {
+        continue;
+      }
+      if (!admissionFilter.isEmpty()) {
+        String adm = entity.getAdmissionNo() == null ? "" : entity.getAdmissionNo().toLowerCase(Locale.ROOT);
+        if (!adm.contains(admissionFilter)) {
+          continue;
+        }
+      }
+      String classValue =
+          stringOr(entity.getMeta() == null ? null : entity.getMeta().get("classSection"), "")
+              .toLowerCase(Locale.ROOT);
+      if (!classFilter.isEmpty() && !classValue.contains(classFilter)) {
+        continue;
+      }
+      if (!query.isEmpty() && !matchesRegisterQuery(entity, query)) {
+        continue;
+      }
+      filtered.add(toDto(entity));
+    }
+
+    int fromIdx = Math.min(pq.page() * pq.size(), filtered.size());
+    int toIdx = Math.min(fromIdx + pq.size(), filtered.size());
+    return PageResult.of(filtered.subList(fromIdx, toIdx), pq.page(), pq.size(), filtered.size());
+  }
+
   @Transactional
   public Map<String, Object> issue(UUID studentId, Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
-    try {
-      PersonaRoles.requireStaffWrite(scope);
-    } catch (SecurityException ex) {
-      throw new StudentException("FORBIDDEN", ex.getMessage());
+    requireManageCertificates(scope);
+    return issueOne(scope, studentId, body == null ? Map.of() : body);
+  }
+
+  /**
+   * CM-7: validate bulk request (permission, type, ≤{@link #MAX_BULK_ISSUE} ids). Controller issues
+   * each student via {@link #issue} so every row gets its own transaction and series allocate.
+   */
+  public BulkIssuePlan beginBulkIssue(Map<String, Object> body) {
+    TenantScope scope = TenantContext.require();
+    requireManageCertificates(scope);
+    Map<String, Object> raw = body == null ? Map.of() : body;
+    String type = normalizeType(String.valueOf(raw.getOrDefault("type", "")));
+    String templateKey = templateFor(type, raw.get("templateKey"));
+    List<UUID> studentIds = parseBulkStudentIds(raw.get("studentIds"));
+    if (studentIds.isEmpty()) {
+      throw new StudentException("VALIDATION", "studentIds is required");
     }
+    if (studentIds.size() > MAX_BULK_ISSUE) {
+      throw new StudentException(
+          "VALIDATION",
+          "Bulk issue is limited to "
+              + MAX_BULK_ISSUE
+              + " students at a time ("
+              + studentIds.size()
+              + " selected). Narrow the selection.");
+    }
+    Map<String, Object> issueBody = new LinkedHashMap<>();
+    issueBody.put("type", type);
+    issueBody.put("templateKey", templateKey);
+    String expiresAt = stringOr(raw.get("expiresAt"), "");
+    if (!expiresAt.isBlank()) {
+      issueBody.put("expiresAt", expiresAt);
+    }
+    return new BulkIssuePlan(type, templateKey, List.copyOf(studentIds), Map.copyOf(issueBody));
+  }
+
+  public Map<String, Object> bulkFailure(UUID studentId, RuntimeException ex) {
+    Map<String, Object> row = new LinkedHashMap<>();
+    row.put("studentId", studentId == null ? null : studentId.toString());
+    if (studentId != null) {
+      try {
+        TenantScope scope = TenantContext.require();
+        students
+            .findByIdAndOrganizationId(studentId, scope.organizationId())
+            .ifPresent(
+                student -> {
+                  row.put("admissionNo", student.getAdmissionNo());
+                  Map<String, Object> summary =
+                      StudentRecordService.toIdentitySummary(studentAnswersDto(student));
+                  row.put("studentName", stringOr(summary.get("fullName"), ""));
+                });
+      } catch (RuntimeException ignored) {
+        // keep failure row minimal
+      }
+    }
+    if (ex instanceof StudentException se) {
+      row.put("code", se.getCode());
+      row.put("message", se.getMessage());
+    } else {
+      row.put("code", "ERROR");
+      row.put(
+          "message",
+          ex.getMessage() == null || ex.getMessage().isBlank() ? "Issue failed" : ex.getMessage());
+    }
+    return row;
+  }
+
+  public Map<String, Object> finishBulkIssue(
+      BulkIssuePlan plan, List<Map<String, Object>> issued, List<Map<String, Object>> failures) {
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("type", plan.type());
+    out.put("templateKey", plan.templateKey());
+    out.put("requested", plan.studentIds().size());
+    out.put("issuedCount", issued == null ? 0 : issued.size());
+    out.put("failureCount", failures == null ? 0 : failures.size());
+    out.put("maxBatch", MAX_BULK_ISSUE);
+    out.put("issued", issued == null ? List.of() : issued);
+    out.put("failures", failures == null ? List.of() : failures);
+    return out;
+  }
+
+  private Map<String, Object> issueOne(
+      TenantScope scope, UUID studentId, Map<String, Object> body) {
     StudentRecordEntity student = requireStudent(studentId, scope.organizationId());
     try {
       BranchAccess.requireEntityBranch(scope, student.getBranchId());
@@ -100,14 +263,8 @@ public class StudentDocumentService {
     String token = UUID.randomUUID().toString().replace("-", "");
     String verifyUrl = publicVerifyUrl(token);
     Instant now = Instant.now();
-    String referenceNo =
-        type.replace('_', '-')
-            + "-"
-            + DateTimeFormatter.ofPattern("yyyyMMddHHmmss")
-                .withZone(ZoneOffset.UTC)
-                .format(now)
-            + "-"
-            + token.substring(0, 6).toUpperCase(Locale.ROOT);
+    // CM-3: PREFIX[-SESSION]-SEQ for new issues only; historical rows keep timestamp refs.
+    String referenceNo = numberSeries.allocateForDocumentType(type);
 
     Map<String, Object> studentDto = StudentRecordService.toIdentitySummary(studentAnswersDto(student));
     StudentPhoto photo = resolveStudentPhoto(scope.organizationId(), studentId, student);
@@ -168,6 +325,131 @@ public class StudentDocumentService {
     }
     entity.setMeta(meta);
     return toDto(documents.save(entity));
+  }
+
+  static List<UUID> parseBulkStudentIds(Object raw) {
+    if (!(raw instanceof List<?> list) || list.isEmpty()) {
+      return List.of();
+    }
+    LinkedHashMap<UUID, Boolean> unique = new LinkedHashMap<>();
+    for (Object item : list) {
+      if (item == null) {
+        continue;
+      }
+      try {
+        unique.putIfAbsent(UUID.fromString(String.valueOf(item).trim()), Boolean.TRUE);
+      } catch (IllegalArgumentException ex) {
+        throw new StudentException("VALIDATION", "Invalid studentId: " + item);
+      }
+    }
+    return List.copyOf(unique.keySet());
+  }
+
+  public record BulkIssuePlan(
+      String type, String templateKey, List<UUID> studentIds, Map<String, Object> issueBody) {}
+
+  /**
+   * CM-4: Allocate series number + verification token for a lifecycle TC render, then persist the
+   * issued PDF into {@code student_document} after render succeeds.
+   */
+  public TransferIssuePrep prepareTransferIssue() {
+    TenantScope scope = TenantContext.require();
+    String token = UUID.randomUUID().toString().replace("-", "");
+    String verifyUrl = publicVerifyUrl(token);
+    String referenceNo = numberSeries.allocateForDocumentType(TYPE_TRANSFER);
+    return new TransferIssuePrep(referenceNo, token, verifyUrl);
+  }
+
+  @Transactional
+  public Map<String, Object> persistTransferCertificate(
+      StudentRecordEntity student,
+      String templateKey,
+      TransferIssuePrep prep,
+      Map<String, Object> rendered,
+      Map<String, Object> tcMeta) {
+    TenantScope scope = TenantContext.require();
+    if (student == null || prep == null || rendered == null || rendered.get("contentBase64") == null) {
+      throw new StudentException("VALIDATION", "Transfer certificate PDF is required to persist");
+    }
+    Instant now = Instant.now();
+    StudentDocumentEntity entity = new StudentDocumentEntity();
+    entity.setId(UUID.randomUUID());
+    entity.setOrganizationId(scope.organizationId());
+    entity.setBranchId(
+        student.getBranchId() != null && !student.getBranchId().isBlank()
+            ? student.getBranchId()
+            : scope.branchId());
+    entity.setAcademicSessionId(
+        student.getAcademicSessionId() != null && !student.getAcademicSessionId().isBlank()
+            ? student.getAcademicSessionId()
+            : scope.academicSessionId());
+    entity.setStudentId(student.getId());
+    entity.setAdmissionNo(student.getAdmissionNo());
+    entity.setDocumentType(TYPE_TRANSFER);
+    entity.setTemplateKey(
+        templateKey == null || templateKey.isBlank() ? "transfer_certificate" : templateKey.trim());
+    entity.setReferenceNo(prep.referenceNo());
+    entity.setVerificationToken(prep.verificationToken());
+    entity.setStatus("ISSUED");
+    entity.setFileName(String.valueOf(rendered.getOrDefault("fileName", entity.getTemplateKey() + ".pdf")));
+    entity.setContentType(String.valueOf(rendered.getOrDefault("contentType", "application/pdf")));
+    entity.setContentBase64(String.valueOf(rendered.get("contentBase64")));
+    Object bytes = rendered.get("byteLength");
+    entity.setByteLength(bytes instanceof Number n ? n.intValue() : null);
+    entity.setIssuedBy(scope.userId());
+    entity.setIssuedAt(now);
+    Map<String, Object> meta = new LinkedHashMap<>();
+    meta.put("verifyUrl", prep.verifyUrl());
+    Map<String, Object> answers = student.getAnswers() != null ? student.getAnswers() : Map.of();
+    meta.put("studentName", stringOr(answers.get("fullName"), student.getAdmissionNo()));
+    meta.put(
+        "classSection",
+        stringOr(
+            answers.get("classApplied"),
+            stringOr(answers.get("classSection"), "")));
+    if (tcMeta != null) {
+      if (tcMeta.get("leavingDate") != null) {
+        meta.put("leavingDate", String.valueOf(tcMeta.get("leavingDate")));
+      }
+      if (tcMeta.get("reason") != null) {
+        meta.put("reason", String.valueOf(tcMeta.get("reason")));
+      }
+      if (tcMeta.get("remarks") != null) {
+        meta.put("remarks", String.valueOf(tcMeta.get("remarks")));
+      }
+    }
+    entity.setMeta(meta);
+    return toDto(documents.save(entity));
+  }
+
+  /**
+   * Parent/student mine: latest ISSUED document for an admission + type (includes PDF payload).
+   */
+  @Transactional(readOnly = true)
+  public Map<String, Object> latestIssuedForAdmission(String admissionNo, String documentType) {
+    TenantScope scope = TenantContext.require();
+    String admission = admissionNo == null ? "" : admissionNo.trim();
+    if (admission.isBlank()) {
+      throw new StudentException("VALIDATION", "admissionNo is required");
+    }
+    String type = normalizeMineType(documentType);
+    AccessScope access = vaultAccess.resolve(scope);
+    if (access.restricted()
+        && !vaultAccess.allowsStudent(access, null, admission)) {
+      throw new StudentException("NOT_FOUND", "Document not found");
+    }
+    StudentDocumentEntity entity =
+        documents
+            .findFirstByOrganizationIdAndAdmissionNoAndDocumentTypeAndStatusOrderByIssuedAtDesc(
+                scope.organizationId(), admission, type, "ISSUED")
+            .orElse(null);
+    if (entity == null) {
+      return null;
+    }
+    Map<String, Object> out = toDto(entity);
+    out.put("contentBase64", entity.getContentBase64());
+    out.put("source", "student_document");
+    return out;
   }
 
   /** Issued documents whose expiry still matches the document rule. */
@@ -238,14 +520,35 @@ public class StudentDocumentService {
     return decodePdf(entity);
   }
 
+  /** CM-6 Certificates dashboard: issued-by-type, revoked total, expiring preview. */
+  @Transactional(readOnly = true)
+  public Map<String, Object> dashboard() {
+    TenantScope scope = TenantContext.require();
+    requireManageCertificates(scope);
+    String org = scope.organizationId();
+    long issuedTotal = documents.countByOrganizationIdAndStatus(org, "ISSUED");
+    long revokedTotal = documents.countByOrganizationIdAndStatus(org, "REVOKED");
+    List<Map<String, Object>> issuedByType = new ArrayList<>();
+    for (Object[] row : documents.countByOrganizationIdAndStatusGroupByDocumentType(org, "ISSUED")) {
+      Map<String, Object> item = new LinkedHashMap<>();
+      item.put("documentType", row[0] == null ? "" : String.valueOf(row[0]));
+      item.put("count", row[1] instanceof Number n ? n.longValue() : 0L);
+      issuedByType.add(item);
+    }
+    List<Map<String, Object>> expiring = expiring();
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("issuedTotal", issuedTotal);
+    out.put("revokedTotal", revokedTotal);
+    out.put("expiringCount", expiring.size());
+    out.put("issuedByType", issuedByType);
+    out.put("expiring", expiring);
+    return out;
+  }
+
   @Transactional
   public Map<String, Object> revoke(UUID documentId, Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
-    try {
-      PersonaRoles.requireStaffWrite(scope);
-    } catch (SecurityException ex) {
-      throw new StudentException("FORBIDDEN", ex.getMessage());
-    }
+    requireManageCertificates(scope);
     StudentDocumentEntity entity =
         documents
             .findByIdAndOrganizationId(documentId, scope.organizationId())
@@ -292,10 +595,105 @@ public class StudentDocumentService {
     return out;
   }
 
+  private static void requireManageCertificates(TenantScope scope) {
+    try {
+      SchoolPermissions.requireManageCertificates(scope);
+    } catch (SecurityException ex) {
+      throw new StudentException("FORBIDDEN", ex.getMessage());
+    }
+  }
+
   private StudentRecordEntity requireStudent(UUID studentId, String org) {
     return students
         .findByIdAndOrganizationId(studentId, org)
         .orElseThrow(() -> new StudentException("NOT_FOUND", "Student not found"));
+  }
+
+  private static boolean branchAllowed(TenantScope scope, String entityBranchId) {
+    try {
+      BranchAccess.requireEntityBranch(scope, entityBranchId);
+      return true;
+    } catch (SecurityException ex) {
+      return false;
+    }
+  }
+
+  private static boolean matchesRegisterQuery(StudentDocumentEntity entity, String query) {
+    String studentName =
+        stringOr(entity.getMeta() == null ? null : entity.getMeta().get("studentName"), "");
+    String classSection =
+        stringOr(entity.getMeta() == null ? null : entity.getMeta().get("classSection"), "");
+    String haystack =
+        (studentName
+                + " "
+                + classSection
+                + " "
+                + stringOr(entity.getAdmissionNo(), "")
+                + " "
+                + stringOr(entity.getReferenceNo(), "")
+                + " "
+                + stringOr(entity.getDocumentType(), "")
+                + " "
+                + stringOr(entity.getTemplateKey(), ""))
+            .toLowerCase(Locale.ROOT);
+    return haystack.contains(query);
+  }
+
+  /** Soft filter for register lists — blank means all known issued types. */
+  private static String normalizeRegisterTypeFilter(String raw) {
+    if (raw == null || raw.isBlank()) {
+      return null;
+    }
+    String type = raw.trim().toUpperCase(Locale.ROOT).replace('-', '_');
+    return switch (type) {
+      case TYPE_ID_CARD, "ID", "STUDENT_ID" -> TYPE_ID_CARD;
+      case TYPE_BONAFIDE, "BONAFIDE_CERTIFICATE" -> TYPE_BONAFIDE;
+      case TYPE_CHARACTER, "CHARACTER" -> TYPE_CHARACTER;
+      case "TRANSFER_CERTIFICATE", "TC" -> "TRANSFER_CERTIFICATE";
+      default -> type;
+    };
+  }
+
+  private static String normalizeStatusFilter(String raw) {
+    if (raw == null || raw.isBlank()) {
+      return null;
+    }
+    String status = raw.trim().toUpperCase(Locale.ROOT);
+    if ("ISSUED".equals(status) || "REVOKED".equals(status)) {
+      return status;
+    }
+    throw new StudentException("VALIDATION", "Supported statuses: ISSUED, REVOKED");
+  }
+
+  private static String trimLower(String raw) {
+    return raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT);
+  }
+
+  private static Instant parseStartOfDay(String raw) {
+    LocalDate day = parseLocalDate(raw);
+    return day == null ? null : day.atStartOfDay(ZoneId.of("Asia/Kolkata")).toInstant();
+  }
+
+  private static Instant parseEndOfDay(String raw) {
+    LocalDate day = parseLocalDate(raw);
+    return day == null
+        ? null
+        : day.plusDays(1).atStartOfDay(ZoneId.of("Asia/Kolkata")).toInstant().minusMillis(1);
+  }
+
+  private static LocalDate parseLocalDate(String raw) {
+    if (raw == null || raw.isBlank()) {
+      return null;
+    }
+    String value = raw.trim();
+    try {
+      if (value.length() >= 10) {
+        return LocalDate.parse(value.substring(0, 10));
+      }
+      return LocalDate.parse(value);
+    } catch (RuntimeException ex) {
+      throw new StudentException("VALIDATION", "Invalid date: " + raw);
+    }
   }
 
   private Map<String, Object> studentAnswersDto(StudentRecordEntity student) {
@@ -321,6 +719,29 @@ public class StudentDocumentService {
     };
   }
 
+  private static String normalizeMineType(String raw) {
+    if (raw == null || raw.isBlank()) {
+      throw new StudentException("VALIDATION", "document type is required");
+    }
+    String lower = raw.trim().toLowerCase(Locale.ROOT).replace('-', '_');
+    return switch (lower) {
+      case "id_card", "id", "student_id", "idcard" -> TYPE_ID_CARD;
+      case "transfer_certificate", "migration_certificate", "transfer", "tc" -> TYPE_TRANSFER;
+      case "bonafide", "bonafide_certificate" -> TYPE_BONAFIDE;
+      case "character_certificate", "character" -> TYPE_CHARACTER;
+      default -> {
+        String upper = lower.toUpperCase(Locale.ROOT);
+        if (TYPE_ID_CARD.equals(upper)
+            || TYPE_TRANSFER.equals(upper)
+            || TYPE_BONAFIDE.equals(upper)
+            || TYPE_CHARACTER.equals(upper)) {
+          yield upper;
+        }
+        throw new StudentException("VALIDATION", "Unsupported mine document type: " + raw);
+      }
+    };
+  }
+
   private static String templateFor(String type, Object override) {
     if (override != null && !String.valueOf(override).isBlank()) {
       return String.valueOf(override).trim();
@@ -329,9 +750,12 @@ public class StudentDocumentService {
       case TYPE_ID_CARD -> "id_card";
       case TYPE_BONAFIDE -> "bonafide";
       case TYPE_CHARACTER -> "character_certificate";
+      case TYPE_TRANSFER -> "transfer_certificate";
       default -> throw new StudentException("VALIDATION", "Unknown document type: " + type);
     };
   }
+
+  public record TransferIssuePrep(String referenceNo, String verificationToken, String verifyUrl) {}
 
   private String publicVerifyUrl(String token) {
     String base = properties.getIntegrations().getPublicUiBaseUrl();

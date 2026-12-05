@@ -54,6 +54,16 @@ export interface IdCardField {
   label: string;
   type: string;
   showOnIdCard: boolean;
+  showInReports?: boolean;
+}
+
+export interface FieldToken {
+  path: string;
+  label: string;
+  group: string;
+  kind?: string;
+  sample?: string;
+  source?: 'catalog' | 'form';
 }
 
 export interface IdCardLine {
@@ -157,6 +167,8 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
     hasText: boolean;
   }> = [];
   samplePreviewData: Record<string, unknown> = {};
+  fieldTokens: FieldToken[] = [];
+  tokenFilter = '';
   idCardFormFields: IdCardField[] = [];
   formats: string[] = [];
 
@@ -194,6 +206,10 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
   bulkMissingOnly = false;
   bulkAllowIncomplete = false;
   bulkNote = '';
+  /** CM-7: last bulk issue result summary (issued + per-student failures). */
+  bulkIssueSummary = '';
+  bulkIssueFailures: Array<{ studentId?: string; admissionNo?: string; studentName?: string; code?: string; message?: string }> =
+    [];
 
   private dragPaletteType: string | null = null;
   private moveState: {
@@ -239,6 +255,7 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
       this.featureEnabled = !!boot.featureEnabled;
       this.elementTypes = boot.elementTypes ?? [];
       this.samplePreviewData = boot.samplePreviewData ?? {};
+      this.fieldTokens = this.normalizeCatalogTokens(boot.fieldTokens ?? []);
       this.ensureSamplePhoto();
       this.formats = boot.exportFormats ?? [];
       this.templates = boot.templates ?? [];
@@ -718,6 +735,7 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
       this.absorbIdCardFields(fields, studentForm);
       this.absorbIdCardFields(fields, admissionForm);
       this.idCardFormFields = [...fields.values()];
+      this.mergeShowInReportsTokens(studentForm);
     });
   }
 
@@ -732,26 +750,139 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
         continue;
       }
       for (const field of sectionFields) {
-        if (!field || typeof field !== 'object' || !('showOnIdCard' in field)) {
+        if (!field || typeof field !== 'object') {
+          continue;
+        }
+        const hasId = 'showOnIdCard' in field;
+        const hasReports = 'showInReports' in field;
+        if (!hasId && !hasReports) {
           continue;
         }
         const key = this.text(field.key);
         if (!key) {
           continue;
         }
-        const on = field.showOnIdCard === true || String(field.showOnIdCard).toLowerCase() === 'true';
+        const onId = field.showOnIdCard === true || String(field.showOnIdCard).toLowerCase() === 'true';
+        const onReports =
+          field.showInReports === true || String(field.showInReports).toLowerCase() === 'true';
         const existing = fields.get(key);
         if (!existing) {
           fields.set(key, {
             key,
             label: this.text(field.label) || key,
             type: this.text(field.type) || 'TEXTBOX',
-            showOnIdCard: on,
+            showOnIdCard: onId,
+            showInReports: onReports,
           });
-        } else if (on) {
-          existing.showOnIdCard = true;
+        } else {
+          if (onId) {
+            existing.showOnIdCard = true;
+          }
+          if (onReports) {
+            existing.showInReports = true;
+          }
         }
       }
+    }
+  }
+
+  private normalizeCatalogTokens(raw: unknown[]): FieldToken[] {
+    const out: FieldToken[] = [];
+    for (const item of raw) {
+      if (!item || typeof item !== 'object') {
+        continue;
+      }
+      const row = item as Record<string, unknown>;
+      const path = this.text(row['path']);
+      if (!path) {
+        continue;
+      }
+      out.push({
+        path,
+        label: this.text(row['label']) || path,
+        group: this.text(row['group']) || path.split('.')[0] || 'field',
+        kind: this.text(row['kind']) || 'field',
+        sample: row['sample'] == null ? undefined : String(row['sample']),
+        source: 'catalog',
+      });
+    }
+    return out;
+  }
+
+  /** CM-5: merge student_master showInReports keys into the designer token picker. */
+  private mergeShowInReportsTokens(form: any): void {
+    const sections = form?.sections;
+    if (!Array.isArray(sections)) {
+      return;
+    }
+    const byPath = new Map(this.fieldTokens.map((t) => [t.path, t]));
+    for (const section of sections) {
+      const sectionFields = section?.fields;
+      if (!Array.isArray(sectionFields)) {
+        continue;
+      }
+      for (const field of sectionFields) {
+        if (!field || typeof field !== 'object') {
+          continue;
+        }
+        const on =
+          field.showInReports === true || String(field.showInReports).toLowerCase() === 'true';
+        if (!on) {
+          continue;
+        }
+        const key = this.text(field.key);
+        if (!key) {
+          continue;
+        }
+        const path = key.includes('.') ? key : `student.${key}`;
+        if (byPath.has(path)) {
+          continue;
+        }
+        const token: FieldToken = {
+          path,
+          label: this.text(field.label) || key,
+          group: 'student',
+          kind: 'field',
+          source: 'form',
+        };
+        byPath.set(path, token);
+        this.fieldTokens = [...this.fieldTokens, token];
+      }
+    }
+  }
+
+  get filteredFieldTokens(): FieldToken[] {
+    const q = this.tokenFilter.trim().toLowerCase();
+    const list = this.fieldTokens.filter((t) => t.kind !== 'list');
+    if (!q) {
+      return list;
+    }
+    return list.filter(
+      (t) =>
+        t.path.toLowerCase().includes(q) ||
+        t.label.toLowerCase().includes(q) ||
+        t.group.toLowerCase().includes(q),
+    );
+  }
+
+  applyFieldToken(token: FieldToken): void {
+    if (!this.selected || !token?.path) {
+      return;
+    }
+    this.selected.bind = token.path;
+    if (this.selected.type === 'table' || this.selected.type === 'grid') {
+      this.selected.rowsBind = token.path;
+      return;
+    }
+    if (this.selected.type === 'image' || this.selected.type === 'qr') {
+      this.selected.text = `{{${token.path}}}`;
+      return;
+    }
+    const existing = (this.selected.text || '').trim();
+    if (!existing || /^\{\{[^}]+\}\}$/.test(existing)) {
+      this.selected.text = `{{${token.path}}}`;
+    } else if (!existing.includes(`{{${token.path}}}`)) {
+      this.selected.text = `${existing} {{${token.path}}}`;
     }
   }
 
@@ -1268,6 +1399,8 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
   openBulk(): void {
     this.bulkOpen = true;
     this.bulkNote = '';
+    this.bulkIssueSummary = '';
+    this.bulkIssueFailures = [];
     this.bulkAllowIncomplete = false;
     this.bulkMissingOnly = false;
     this.bulkClassId = this.filterClassId;
@@ -1277,6 +1410,19 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
 
   closeBulk(): void {
     this.bulkOpen = false;
+  }
+
+  /** Maps designer template keys that can create student_document rows. */
+  get bulkIssueDocumentType(): 'ID_CARD' | 'BONAFIDE' | 'CHARACTER_CERTIFICATE' | null {
+    const key = (this.selectedKey || '').trim().toLowerCase();
+    if (key === 'id_card') return 'ID_CARD';
+    if (key === 'bonafide') return 'BONAFIDE';
+    if (key === 'character_certificate') return 'CHARACTER_CERTIFICATE';
+    return null;
+  }
+
+  get canBulkIssue(): boolean {
+    return this.documentSubject === 'student' && !!this.bulkIssueDocumentType;
   }
 
   onBulkClassChange(): void {
@@ -1314,6 +1460,8 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
     }
     this.busy = true;
     this.bulkNote = `Preparing ${chosen.length} pages…`;
+    this.bulkIssueSummary = '';
+    this.bulkIssueFailures = [];
     this.error = '';
     try {
       const records: Record<string, unknown>[] = [];
@@ -1333,6 +1481,74 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
       this.bulkOpen = false;
     } catch (err: any) {
       this.bulkNote = err?.error?.message ?? 'Bulk generation failed';
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /**
+   * CM-7: issue selected students into student_document + QR (≤80). Preview Generate PDF stays
+   * separate and does not register rows.
+   */
+  async issueBulk(): Promise<void> {
+    const type = this.bulkIssueDocumentType;
+    const chosen = this.bulkStudents.filter((student) => student.selected);
+    if (!type) {
+      this.bulkNote =
+        'Issue & register is available for ID card, Bonafide, and Character templates. Transfer uses Lifecycle.';
+      return;
+    }
+    if (!chosen.length) {
+      this.bulkNote = 'Select at least one student.';
+      return;
+    }
+    if (this.bulkWarnings.length && !this.bulkAllowIncomplete) {
+      this.bulkNote = 'Review the missing data, then confirm to continue.';
+      return;
+    }
+    if (chosen.length > 80) {
+      this.bulkNote = `Issue at most 80 students at a time. ${chosen.length} are selected. Narrow the section or clear some students.`;
+      return;
+    }
+    this.busy = true;
+    this.bulkNote = `Issuing ${chosen.length} certificates…`;
+    this.bulkIssueSummary = '';
+    this.bulkIssueFailures = [];
+    this.error = '';
+    try {
+      const result = await firstValueFrom(
+        this.api.post<{
+          issuedCount?: number;
+          failureCount?: number;
+          requested?: number;
+          failures?: Array<{
+            studentId?: string;
+            admissionNo?: string;
+            studentName?: string;
+            code?: string;
+            message?: string;
+          }>;
+        }>('/api/student/documents/bulk-issue', {
+          type,
+          templateKey: this.selectedKey,
+          studentIds: chosen.map((student) => student.id),
+        }),
+      );
+      const issuedCount = result?.issuedCount ?? 0;
+      const failureCount = result?.failureCount ?? 0;
+      this.bulkIssueFailures = result?.failures ?? [];
+      this.bulkIssueSummary = `Issued ${issuedCount} of ${result?.requested ?? chosen.length}. ${
+        failureCount ? `${failureCount} failed — see list below.` : 'All succeeded.'
+      }`;
+      this.bulkNote = this.bulkIssueSummary;
+      this.status = this.bulkIssueSummary;
+      if (!failureCount) {
+        this.bulkOpen = false;
+      }
+    } catch (err: any) {
+      this.bulkNote = err?.error?.message ?? 'Bulk issue failed';
+      this.bulkIssueSummary = '';
+      this.bulkIssueFailures = [];
     } finally {
       this.busy = false;
     }

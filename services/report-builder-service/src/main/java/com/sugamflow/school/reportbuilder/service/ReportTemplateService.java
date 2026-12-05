@@ -22,16 +22,19 @@ public class ReportTemplateService {
   private final ReportPdfRenderService pdfRenderService;
   private final ReportTabularExportService tabularExportService;
   private final ConfigEngineClient engines;
+  private final PrintingContextEnricher printingContext;
 
   public ReportTemplateService(
       ReportTemplateRepository repo,
       ReportPdfRenderService pdfRenderService,
       ReportTabularExportService tabularExportService,
-      ConfigEngineClient engines) {
+      ConfigEngineClient engines,
+      PrintingContextEnricher printingContext) {
     this.repo = repo;
     this.pdfRenderService = pdfRenderService;
     this.tabularExportService = tabularExportService;
     this.engines = engines;
+    this.printingContext = printingContext;
   }
 
   @Transactional
@@ -43,6 +46,7 @@ public class ReportTemplateService {
     out.put("requiredFeatureFlag", FEATURE_REPORT_BUILDER);
     out.put("elementTypes", ReportElementCatalog.ELEMENT_TYPES);
     out.put("samplePreviewData", ReportElementCatalog.samplePreviewData());
+    out.put("fieldTokens", ReportElementCatalog.fieldTokens());
     out.put(
         "defaultLayout",
         Map.of("width", 794, "height", 1123, "units", "px", "paper", "A4"));
@@ -151,9 +155,9 @@ public class ReportTemplateService {
     }
     List<Map<String, Object>> records = recordPages(body);
     if (records != null) {
-      return pdfRenderService.renderMany(template, records);
+      return pdfRenderService.renderMany(template, printingContext.enrichAll(key, records));
     }
-    return pdfRenderService.render(template, data);
+    return pdfRenderService.render(template, printingContext.enrich(key, data));
   }
 
   @Transactional
@@ -163,16 +167,17 @@ public class ReportTemplateService {
     template.remove("records");
     template.remove("data");
     template.remove("format");
+    String key = String.valueOf(template.getOrDefault("templateKey", "report"));
     List<Map<String, Object>> records = recordPages(body);
     if (records != null) {
-      return pdfRenderService.renderMany(template, records);
+      return pdfRenderService.renderMany(template, printingContext.enrichAll(key, records));
     }
     @SuppressWarnings("unchecked")
     Map<String, Object> data =
         body != null && body.get("data") instanceof Map<?, ?> m
             ? (Map<String, Object>) m
             : ReportElementCatalog.samplePreviewData();
-    return pdfRenderService.render(template, data);
+    return pdfRenderService.render(template, printingContext.enrich(key, data));
   }
 
   /** Runtime pages. Empty when the caller did not send a records list. Capped so one request cannot load the whole school. */
@@ -520,13 +525,23 @@ public class ReportTemplateService {
             element("text", "Remarks: {{tc.remarks}}", 40, 250, 10, 520, 48),
             element(
                 "text",
-                "Organization: {{context.organizationId}} · Branch: {{context.branchId}}",
+                "Certificate No: {{document.referenceNo}}",
                 40,
                 310,
+                11,
+                520,
+                24),
+            element(
+                "text",
+                "Organization: {{context.organizationId}} · Branch: {{context.branchId}}",
+                40,
+                350,
                 10,
                 520,
                 24),
-            element("text", "Issued at {{tc.issuedAt}}", 40, 350, 10, 400, 24)));
+            element("qr", "{{context.verifyUrl}}", 40, 400, 11, 120, 120),
+            element("text", "Scan QR to verify authenticity", 180, 440, 10, 300, 24),
+            element("text", "Issued at {{tc.issuedAt}}", 40, 540, 10, 400, 24)));
     t.put("charts", List.of());
     t.put("filters", List.of());
     t.put("calculatedFields", List.of());
@@ -626,10 +641,16 @@ public class ReportTemplateService {
             "migration_certificate",
             "MIGRATION CERTIFICATE",
             "This is to certify that {{student.name}} (PRN: {{student.prn}}) is permitted to migrate from {{student.program}}. No dues are pending as on the date of issue."),
-        "student.prn");
+        "context.verifyUrl");
   }
 
   private Map<String, Object> collegeCertificateTemplate(String key, String title, String body) {
+    // Migration certificate shares QR + reference binds with transfer certificates (CM-4).
+    if ("migration_certificate".equals(key)) {
+      Map<String, Object> t = certificateTemplate(key, title, body);
+      t.put("name", "Migration Certificate");
+      return t;
+    }
     return certificateTemplate(key, title, body);
   }
 
@@ -668,12 +689,23 @@ public class ReportTemplateService {
         .ifPresentOrElse(
             e -> {
               String payload = String.valueOf(e.getPayload());
-              // Refresh when QR/verify marker missing, or id_card still lacks photo slot.
-              boolean hasQr = payload.contains(marker) && payload.contains("\"type\":\"qr\"");
+              // Refresh when QR/verify marker missing, reference bind missing, or id_card photo slot.
+              boolean hasQr =
+                  payload.contains("\"type\":\"qr\"") && payload.contains("context.verifyUrl");
+              boolean needsReference =
+                  ("bonafide".equals(key)
+                          || "character_certificate".equals(key)
+                          || "transfer_certificate".equals(key)
+                          || "migration_certificate".equals(key)
+                          || "certificate".equals(key))
+                      && !payload.contains("document.referenceNo");
+              boolean needsQr =
+                  ("transfer_certificate".equals(key) || "migration_certificate".equals(key))
+                      && !hasQr;
               boolean needsPhoto =
                   "id_card".equals(key)
                       && (!payload.contains("photoBase64") || !payload.contains("penNumber"));
-              if (hasQr && !needsPhoto) {
+              if (hasQr && !needsPhoto && !needsReference && !needsQr && payload.contains(marker)) {
                 if ("id_card".equals(key) && !payload.contains("photoDirectUrl")) {
                   rewriteIdCardPhotoBind(e);
                 }

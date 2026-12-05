@@ -29,16 +29,19 @@ public class LifecycleService {
   private final LifecycleEventRepository eventRepo;
   private final StudentRecordRepository studentRepo;
   private final ConfigEngineClient engines;
+  private final StudentDocumentService documents;
 
   public LifecycleService(
       LifecycleDefinitionRepository definitionRepo,
       LifecycleEventRepository eventRepo,
       StudentRecordRepository studentRepo,
-      ConfigEngineClient engines) {
+      ConfigEngineClient engines,
+      StudentDocumentService documents) {
     this.definitionRepo = definitionRepo;
     this.eventRepo = eventRepo;
     this.studentRepo = studentRepo;
     this.engines = engines;
+    this.documents = documents;
   }
 
   @Transactional
@@ -418,13 +421,44 @@ public class LifecycleService {
         stringOr(
             body.get("templateKey"),
             stringOr(tcPolicy.get("templateKey"), stringOr(settings.get("tcTemplateKey"), "transfer_certificate")));
-    Map<String, Object> document = tryRenderTc(scope, student, templateKey, leavingDate, reason, remarks, classField);
+    // CM-4: allocate series + QR token before render so the PDF includes verify binds.
+    StudentDocumentService.TransferIssuePrep prep = documents.prepareTransferIssue();
+    Map<String, Object> document =
+        tryRenderTc(
+            scope, student, templateKey, leavingDate, reason, remarks, classField, prep);
+
+    Map<String, Object> issuedDoc = null;
+    if (document != null && "READY".equals(document.get("status"))) {
+      try {
+        Map<String, Object> renderedPayload = new LinkedHashMap<>();
+        renderedPayload.put("contentBase64", document.get("contentBase64"));
+        renderedPayload.put("fileName", document.getOrDefault("fileName", templateKey + ".pdf"));
+        renderedPayload.put("contentType", "application/pdf");
+        if (document.get("byteLength") != null) {
+          renderedPayload.put("byteLength", document.get("byteLength"));
+        }
+        issuedDoc =
+            documents.persistTransferCertificate(
+                student, templateKey, prep, renderedPayload, tcMeta);
+        document.put("studentDocumentId", issuedDoc.get("id"));
+        document.put("referenceNo", prep.referenceNo());
+        document.put("verifyUrl", prep.verifyUrl());
+        document.put("verificationToken", prep.verificationToken());
+        document.put("downloadPath", issuedDoc.get("downloadPath"));
+      } catch (RuntimeException ex) {
+        document.put("persistError", ex.getMessage());
+      }
+    }
 
     Map<String, Object> payload = new LinkedHashMap<>(tcMeta);
     payload.put("templateKey", templateKey);
     payload.put("document", document);
     payload.put("tcPolicyKey", tcPolicyKey);
     payload.put("clearance", clearance);
+    if (issuedDoc != null) {
+      payload.put("studentDocumentId", issuedDoc.get("id"));
+      payload.put("referenceNo", issuedDoc.get("referenceNo"));
+    }
 
     LifecycleEventEntity event =
         newEvent(scope, student, LifecycleCatalog.EVENT_TC, "COMPLETED", idempotencyKey, payload);
@@ -443,6 +477,11 @@ public class LifecycleService {
     Map<String, Object> out = toEventDto(event);
     out.put("student", slimStudent(student, classField));
     out.put("hasTcDocument", document != null && "READY".equals(document.get("status")));
+    if (issuedDoc != null) {
+      out.put("studentDocumentId", issuedDoc.get("id"));
+      out.put("referenceNo", issuedDoc.get("referenceNo"));
+      out.put("verifyUrl", issuedDoc.get("verifyUrl"));
+    }
     return out;
   }
 
@@ -624,7 +663,8 @@ public class LifecycleService {
       String leavingDate,
       String reason,
       String remarks,
-      String classField) {
+      String classField,
+      StudentDocumentService.TransferIssuePrep prep) {
     Map<String, Object> data = new LinkedHashMap<>();
     Map<String, Object> studentData = new LinkedHashMap<>();
     studentData.put("id", student.getId().toString());
@@ -640,10 +680,21 @@ public class LifecycleService {
     tc.put("remarks", remarks);
     tc.put("issuedAt", Instant.now().toString());
     data.put("tc", tc);
-    data.put("context", Map.of(
-        "organizationId", scope.organizationId(),
-        "branchId", stringOr(scope.branchId(), ""),
-        "academicSessionId", stringOr(student.getAcademicSessionId(), "")));
+    Map<String, Object> documentBind = new LinkedHashMap<>();
+    documentBind.put("type", StudentDocumentService.TYPE_TRANSFER);
+    documentBind.put("templateKey", templateKey);
+    documentBind.put("referenceNo", prep.referenceNo());
+    data.put("document", documentBind);
+    Map<String, Object> context = new LinkedHashMap<>();
+    context.put("organizationId", scope.organizationId());
+    context.put("branchId", stringOr(scope.branchId(), ""));
+    context.put(
+        "academicSessionId",
+        stringOr(student.getAcademicSessionId(), stringOr(scope.academicSessionId(), "")));
+    context.put("verifyUrl", prep.verifyUrl());
+    context.put("verificationToken", prep.verificationToken());
+    context.put("issuedAt", Instant.now().toString());
+    data.put("context", context);
 
     try {
       Map<String, Object> rendered = engines.renderReport(scope, templateKey, data);
@@ -663,6 +714,9 @@ public class LifecycleService {
       doc.put("status", "READY");
       doc.put("fileName", rendered.getOrDefault("fileName", templateKey + ".pdf"));
       doc.put("contentBase64", content);
+      doc.put("byteLength", rendered.get("byteLength"));
+      doc.put("referenceNo", prep.referenceNo());
+      doc.put("verifyUrl", prep.verifyUrl());
       doc.put("renderedAt", Instant.now().toString());
       return doc;
     } catch (Exception ex) {

@@ -71,7 +71,13 @@ class StudentVaultAccessTest {
     attachmentService = new StudentAttachmentService(attachments, students, engines, signer, vault);
     documentService =
         new StudentDocumentService(
-            documents, students, attachments, engines, new StudentProperties(), vault);
+            documents,
+            students,
+            attachments,
+            engines,
+            new StudentProperties(),
+            vault,
+            org.mockito.Mockito.mock(CertificateNumberSeriesService.class));
 
     mine = student("ADM-1");
     classmate = student("ADM-2");

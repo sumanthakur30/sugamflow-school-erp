@@ -19,7 +19,7 @@ describe('15-group navigation', () => {
     for (const href of expected) {
       expect(hrefs).toContain(href);
     }
-    expect(sections.length <= 15).toBeTrue();
+    expect(sections.length <= 16).toBeTrue();
   });
 
   it('keeps the labels staff already use', () => {
@@ -48,6 +48,10 @@ describe('15-group navigation', () => {
       'Promotions',
       'Notices',
       'Report designer',
+      'Dashboard',
+      'All Certificates',
+      'Certificate Types',
+      'Designer',
       'Offline attendance',
       'Student privacy',
       'Parent app',
@@ -63,6 +67,16 @@ describe('15-group navigation', () => {
     ]) {
       expect(shown).toContain(label);
     }
+  });
+
+  it('places certificate screens under the Certificates group', () => {
+    const sections = buildNavSections('small', catalog, catalog, all);
+    const certs = sections.find((s) => s.id === 'certificates');
+    const certLabels = certs?.items.map((item) => item.label) ?? [];
+    expect(certLabels).toContain('Dashboard');
+    expect(certLabels).toContain('All Certificates');
+    expect(certLabels).toContain('Certificate Types');
+    expect(certLabels).toContain('Designer');
   });
 
   it('lists the builder tools under Settings instead of hiding them', () => {

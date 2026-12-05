@@ -7,6 +7,7 @@ import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.common.tenant.TenantScope;
 import com.sugamflow.school.reportbuilder.config.ReportProperties;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Map;
@@ -56,7 +57,54 @@ public class ParentDocumentService {
     if (!access.allowsAdmissionNo(admission)) {
       throw new IllegalStateException("This document is only available for your own child");
     }
+    // CM-4: prefer the issued student_document PDF (with QR / series number) when present.
+    Map<String, Object> issued = fetchIssuedDocument(scope, admission, key);
+    if (issued != null && issued.get("contentBase64") != null) {
+      Map<String, Object> out = new LinkedHashMap<>();
+      out.put("contentBase64", issued.get("contentBase64"));
+      out.put("contentType", issued.getOrDefault("contentType", "application/pdf"));
+      out.put("fileName", issued.getOrDefault("fileName", key + ".pdf"));
+      out.put("byteLength", issued.get("byteLength"));
+      out.put("source", "student_document");
+      out.put("referenceNo", issued.get("referenceNo"));
+      out.put("documentId", issued.get("id"));
+      return out;
+    }
     return templates.renderIssued(scope.organizationId(), key, body == null ? Map.of() : body);
+  }
+
+  private Map<String, Object> fetchIssuedDocument(
+      TenantScope scope, String admissionNo, String templateKey) {
+    String base = properties.getIntegrations().getStudentBaseUrl();
+    if (base == null || base.isBlank()) {
+      return null;
+    }
+    String url =
+        base.replaceAll("/$", "")
+            + "/api/student/documents/mine?admissionNo="
+            + encode(admissionNo)
+            + "&templateKey="
+            + encode(templateKey);
+    try {
+      Map<String, Object> envelope =
+          restClientBuilder
+              .build()
+              .get()
+              .uri(url)
+              .headers(h -> TenantHeaders.apply(h, scope))
+              .retrieve()
+              .body(MAP_TYPE);
+      Object data = envelope == null ? null : envelope.get("data");
+      if (data instanceof Map<?, ?> map && map.get("contentBase64") != null) {
+        @SuppressWarnings("unchecked")
+        Map<String, Object> issued = (Map<String, Object>) map;
+        return issued;
+      }
+      return null;
+    } catch (Exception ex) {
+      log.warn("Issued document lookup failed for {}: {}", templateKey, ex.getMessage());
+      return null;
+    }
   }
 
   private AccessScope resolve(TenantScope scope) {
@@ -124,5 +172,9 @@ public class ParentDocumentService {
       }
     }
     return out;
+  }
+
+  private static String encode(String value) {
+    return java.net.URLEncoder.encode(value, java.nio.charset.StandardCharsets.UTF_8);
   }
 }
