@@ -27,6 +27,8 @@ export interface ReportElement {
   fillColor?: string;
   color?: string;
   quietZone?: number;
+  /** Linear barcode symbology (IC-3); renderer currently draws CODE_128. */
+  format?: string;
   z?: number;
   /** Repeating table / marksheet grid */
   rowsBind?: string;
@@ -559,6 +561,9 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
     if (el.type === 'qr') {
       return 'QR';
     }
+    if (el.type === 'barcode') {
+      return '▮▮▮';
+    }
     const raw = el.text || (el.bind ? `{{${el.bind}}}` : el.type);
     if (!this.previewContext) {
       return raw;
@@ -874,7 +879,7 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
       this.selected.rowsBind = token.path;
       return;
     }
-    if (this.selected.type === 'image' || this.selected.type === 'qr') {
+    if (this.selected.type === 'image' || this.selected.type === 'qr' || this.selected.type === 'barcode') {
       this.selected.text = `{{${token.path}}}`;
       return;
     }

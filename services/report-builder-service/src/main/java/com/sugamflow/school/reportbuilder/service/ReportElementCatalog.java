@@ -23,6 +23,7 @@ public final class ReportElementCatalog {
           type("box", "Box / frame", 320, 80, false),
           type("image", "Image placeholder", 120, 120, false),
           type("qr", "QR code", 120, 120, true),
+          type("barcode", "Barcode (CODE_128)", 160, 40, true),
           type("table", "Repeating table / grid", 520, 140, false));
 
   private static Map<String, Object> type(
@@ -69,6 +70,12 @@ public final class ReportElementCatalog {
       case "qr" -> {
         el.put("bind", "context.verifyUrl");
         el.put("text", "{{context.verifyUrl}}");
+      }
+      case "barcode" -> {
+        // Default: admission no for student ID cards; re-bind to employee.employeeNo for staff.
+        el.put("bind", "student.admissionNo");
+        el.put("text", "{{student.admissionNo}}");
+        el.put("format", "CODE_128");
       }
       case "table", "grid" -> {
         el.put("rowsBind", "marks.rows");
@@ -130,6 +137,17 @@ public final class ReportElementCatalog {
           el.put("objectFit", "cover");
         }
       }
+      if ("barcode".equals(type)) {
+        if (!el.containsKey("format") || String.valueOf(el.get("format")).isBlank()) {
+          el.put("format", "CODE_128");
+        }
+        if (!el.containsKey("bind") || String.valueOf(el.get("bind")).isBlank()) {
+          el.put("bind", "student.admissionNo");
+        }
+        if (!el.containsKey("text") || String.valueOf(el.get("text")).isBlank()) {
+          el.put("text", "{{" + el.get("bind") + "}}");
+        }
+      }
       if ("table".equals(type) || "grid".equals(type)) {
         el.put("type", "table");
         if (!el.containsKey("rowsBind") || String.valueOf(el.get("rowsBind")).isBlank()) {
@@ -159,6 +177,7 @@ public final class ReportElementCatalog {
       case "box" -> 320;
       case "image" -> 120;
       case "qr" -> 120;
+      case "barcode" -> 160;
       case "field" -> 280;
       case "table", "grid" -> 520;
       default -> 420;
@@ -172,6 +191,7 @@ public final class ReportElementCatalog {
       case "box" -> 80;
       case "image" -> 120;
       case "qr" -> 120;
+      case "barcode" -> 40;
       case "table", "grid" -> 140;
       default -> 24;
     };
@@ -210,6 +230,12 @@ public final class ReportElementCatalog {
     student.put("photoBase64", "");
     student.put("photoDirectUrl", SAMPLE_PHOTO_DATA_URL);
     student.put("photoContentUrl", "");
+    Map<String, Object> employee = new LinkedHashMap<>();
+    employee.put("name", "Anita Rao");
+    employee.put("fullName", "Anita Rao");
+    employee.put("employeeNo", "EMP-204");
+    employee.put("designation", "Teacher");
+    employee.put("department", "Science");
     Map<String, Object> application = new LinkedHashMap<>();
     application.put("fullName", "Priya Nair");
     application.put("classApplied", "Grade 8");
@@ -246,6 +272,8 @@ public final class ReportElementCatalog {
     context.put("watermarkText", "Demo School");
     Map<String, Object> data = new LinkedHashMap<>();
     data.put("student", student);
+    data.put("employee", employee);
+    data.put("staff", employee);
     data.put("application", application);
     data.put("payment", payment);
     data.put("marks", marks);

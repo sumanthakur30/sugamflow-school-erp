@@ -56,7 +56,20 @@ class CertificateTypeThumbnailRendererTest {
                     "z",
                     2),
                 Map.of("type", "image", "x", 8, "y", 48, "width", 48, "height", 64, "z", 2),
-                Map.of("type", "qr", "x", 258, "y", 74, "width", 48, "height", 48, "z", 3)));
+                Map.of("type", "qr", "x", 258, "y", 74, "width", 48, "height", 48, "z", 3),
+                Map.of(
+                    "type",
+                    "barcode",
+                    "x",
+                    8,
+                    "y",
+                    172,
+                    "width",
+                    148,
+                    "height",
+                    26,
+                    "z",
+                    3)));
 
     BufferedImage image = renderer.renderImage(template);
     assertEquals(160, image.getWidth());
