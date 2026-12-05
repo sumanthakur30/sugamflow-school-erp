@@ -11,9 +11,26 @@ import {
   pageMeta,
   sortRows,
 } from '../../shared/list-toolbar/list-controls';
+import {
+  SfErrorBannerComponent,
+  mapHttpError,
+  type SfHttpErrorView,
+} from '../../shared/ui';
+import {
+  AssignmentFilter,
+  HomeworkRow,
+  HomeworkSubmission,
+  daysUntil,
+  isDueSoon,
+  isOverdue,
+  matchHomework,
+  normalizedStatus,
+  statusClass,
+  statusLabel,
+  submissionStatusLabel,
+} from './lms.util';
 
 type LmsView = 'assignments' | 'publish' | 'settings';
-type AssignmentFilter = '' | 'PUBLISHED' | 'DRAFT' | 'CLOSED' | 'DUE_SOON' | 'OVERDUE';
 
 interface AcademicClass {
   id: string;
@@ -33,22 +50,10 @@ interface AcademicSubject {
   code?: string;
 }
 
-interface HomeworkRow {
-  id: string;
-  title?: string;
-  description?: string;
-  subjectKey?: string;
-  classSection?: string;
-  sectionId?: string;
-  dueAt?: string;
-  status?: string;
-  createdAt?: string;
-}
-
 @Component({
   selector: 'sf-lms',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, SfErrorBannerComponent],
   templateUrl: './lms.component.html',
   styleUrls: [
     '../../shared/admin-page.scss',
@@ -61,7 +66,8 @@ export class LmsComponent implements OnInit {
 
   loading = true;
   saving = false;
-  error = '';
+  grading = false;
+  error: SfHttpErrorView | null = null;
   message = '';
   academicWarning = '';
   settings: Record<string, unknown> = {};
@@ -73,6 +79,7 @@ export class LmsComponent implements OnInit {
   view: LmsView = 'assignments';
   formSubmitted = false;
   form = this.emptyForm();
+  publishAs: 'PUBLISHED' | 'DRAFT' = 'PUBLISHED';
 
   q = '';
   sectionFilter = '';
@@ -83,17 +90,27 @@ export class LmsComponent implements OnInit {
   pageIndex = 0;
   pageSize = 25;
 
+  selectedId = '';
+  selectedTitle = '';
+  submissions: HomeworkSubmission[] = [];
+  submissionsLoading = false;
+
+  readonly statusClass = statusClass;
+  readonly statusLabel = statusLabel;
+  readonly submissionStatusLabel = submissionStatusLabel;
+  readonly assignmentStatus = normalizedStatus;
+
   ngOnInit(): void {
     this.reload();
   }
 
   reload(): void {
     this.loading = true;
-    this.error = '';
+    this.error = null;
     this.academicWarning = '';
 
     forkJoin({
-      config: this.api.get<any>('/api/config/modules/lms').pipe(
+      config: this.api.get<{ settings?: Record<string, unknown> }>('/api/config/modules/lms').pipe(
         catchError((err) => {
           this.academicWarning =
             err?.error?.message ?? 'LMS settings are unavailable; homework remains accessible.';
@@ -118,10 +135,15 @@ export class LmsComponent implements OnInit {
           return of([]);
         }),
       ),
-      homework: this.api.get<HomeworkRow[]>('/api/exam/homework'),
+      homework: this.api.get<HomeworkRow[]>('/api/exam/homework').pipe(
+        catchError((err) => {
+          this.error = mapHttpError(err, 'Failed to load assignments');
+          return of([] as HomeworkRow[]);
+        }),
+      ),
     }).subscribe({
       next: ({ config, classes, sections, subjects, homework }) => {
-        this.settings = (config?.settings as Record<string, unknown>) || {};
+        this.settings = config?.settings || {};
         this.classes = classes ?? [];
         this.sections = sections ?? [];
         this.subjects = subjects ?? [];
@@ -130,7 +152,7 @@ export class LmsComponent implements OnInit {
       },
       error: (err) => {
         this.loading = false;
-        this.error = err?.error?.message ?? 'Failed to load assignments';
+        this.error = mapHttpError(err, 'Failed to load assignments');
       },
     });
   }
@@ -141,24 +163,27 @@ export class LmsComponent implements OnInit {
       next: (rows) => {
         this.items = rows ?? [];
         this.loading = false;
+        if (this.selectedId && !this.items.some((item) => item.id === this.selectedId)) {
+          this.clearSelection();
+        }
       },
       error: (err) => {
         this.loading = false;
-        this.error = err?.error?.message ?? 'Failed to load assignments';
+        this.error = mapHttpError(err, 'Failed to load assignments');
       },
     });
   }
 
   selectView(view: LmsView): void {
     this.view = view;
-    this.error = '';
+    this.error = null;
   }
 
   openSummary(filter: AssignmentFilter): void {
     this.view = 'assignments';
     this.statusFilter = filter;
     this.pageIndex = 0;
-    this.error = '';
+    this.error = null;
   }
 
   get homeworkEnabled(): boolean {
@@ -166,19 +191,19 @@ export class LmsComponent implements OnInit {
   }
 
   get publishedCount(): number {
-    return this.items.filter((item) => this.normalizedStatus(item) === 'PUBLISHED').length;
+    return this.items.filter((item) => normalizedStatus(item) === 'PUBLISHED').length;
   }
 
   get dueSoonCount(): number {
-    return this.items.filter((item) => this.isDueSoon(item)).length;
+    return this.items.filter((item) => isDueSoon(item)).length;
   }
 
   get overdueCount(): number {
-    return this.items.filter((item) => this.isOverdue(item)).length;
+    return this.items.filter((item) => isOverdue(item)).length;
   }
 
   get draftCount(): number {
-    return this.items.filter((item) => this.normalizedStatus(item) === 'DRAFT').length;
+    return this.items.filter((item) => normalizedStatus(item) === 'DRAFT').length;
   }
 
   get minDueDate(): string {
@@ -199,17 +224,21 @@ export class LmsComponent implements OnInit {
 
   create(): void {
     this.formSubmitted = true;
-    this.error = '';
+    this.error = null;
     this.message = '';
     if (!this.formValid) {
-      this.error = 'Complete the required fields and choose a due date that is not in the past.';
+      this.error = {
+        message: 'Complete the required fields and choose a due date that is not in the past.',
+      };
       return;
     }
 
     const section = this.sections.find((item) => item.id === this.form.sectionId);
     const subject = this.subjects.find((item) => item.id === this.form.subjectId);
     if (!section || !subject) {
-      this.error = 'The selected section or subject is no longer available. Refresh and try again.';
+      this.error = {
+        message: 'The selected section or subject is no longer available. Refresh and try again.',
+      };
       return;
     }
 
@@ -222,21 +251,93 @@ export class LmsComponent implements OnInit {
         sectionId: section.id,
         classSection: this.sectionLabel(section),
         dueDate: this.form.dueDate,
-        status: 'PUBLISHED',
+        status: this.publishAs,
       })
       .subscribe({
         next: () => {
           this.saving = false;
           this.formSubmitted = false;
-          this.message = `“${this.form.title.trim()}” was published successfully.`;
+          const verb = this.publishAs === 'DRAFT' ? 'saved as draft' : 'published';
+          this.message = `“${this.form.title.trim()}” was ${verb} successfully.`;
           this.form = this.emptyForm();
+          this.publishAs = 'PUBLISHED';
           this.view = 'assignments';
           this.statusFilter = '';
           this.loadHomework();
         },
         error: (err) => {
           this.saving = false;
-          this.error = err?.error?.message ?? 'Homework could not be published';
+          this.error = mapHttpError(err, 'Homework could not be published');
+        },
+      });
+  }
+
+  openAssignment(item: HomeworkRow): void {
+    this.selectedId = item.id;
+    this.selectedTitle = item.title || 'Untitled assignment';
+    this.submissions = [];
+    this.submissionsLoading = true;
+    this.error = null;
+    this.api.get<HomeworkSubmission[]>(`/api/exam/homework/${item.id}/submissions`).subscribe({
+      next: (rows) => {
+        this.submissions = (rows ?? []).map((row) => ({
+          ...row,
+          _marks: row.gradedMarks ?? '',
+          _feedback: row.feedback ?? '',
+        }));
+        this.submissionsLoading = false;
+      },
+      error: (err) => {
+        this.submissionsLoading = false;
+        this.error = mapHttpError(err, 'Failed to load submissions');
+      },
+    });
+  }
+
+  clearSelection(): void {
+    this.selectedId = '';
+    this.selectedTitle = '';
+    this.submissions = [];
+  }
+
+  setStatus(item: HomeworkRow, status: 'PUBLISHED' | 'DRAFT' | 'CLOSED'): void {
+    this.error = null;
+    this.saving = true;
+    this.api.post<HomeworkRow>(`/api/exam/homework/${item.id}/status`, { status }).subscribe({
+      next: () => {
+        this.saving = false;
+        this.message = `Assignment marked ${status.toLowerCase()}.`;
+        this.loadHomework();
+        if (this.selectedId === item.id) {
+          this.openAssignment({ ...item, status });
+        }
+      },
+      error: (err) => {
+        this.saving = false;
+        this.error = mapHttpError(err, 'Could not update assignment status');
+      },
+    });
+  }
+
+  grade(sub: HomeworkSubmission): void {
+    this.error = null;
+    this.grading = true;
+    this.api
+      .post<HomeworkSubmission>(`/api/exam/homework/submissions/${sub.id}/grade`, {
+        marks: sub._marks === '' || sub._marks == null ? null : sub._marks,
+        feedback: sub._feedback ?? '',
+      })
+      .subscribe({
+        next: (updated) => {
+          this.grading = false;
+          sub.status = updated?.status || 'GRADED';
+          sub.gradedMarks = updated?.gradedMarks ?? sub._marks;
+          sub.feedback = updated?.feedback ?? sub._feedback;
+          this.message = `Graded ${sub.studentName || sub.admissionNo || 'submission'}.`;
+        },
+        error: (err) => {
+          this.grading = false;
+          this.error = mapHttpError(err, 'Grading failed');
         },
       });
   }
@@ -273,22 +374,6 @@ export class LmsComponent implements OnInit {
     return value.replace(/[_-]+/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
   }
 
-  statusLabel(item: HomeworkRow): string {
-    if (this.isOverdue(item)) return 'Overdue';
-    if (this.isDueSoon(item)) return 'Due soon';
-    const status = this.normalizedStatus(item);
-    return status.charAt(0) + status.slice(1).toLowerCase();
-  }
-
-  statusClass(item: HomeworkRow): string {
-    if (this.isOverdue(item)) return 'overdue';
-    if (this.isDueSoon(item)) return 'soon';
-    const status = this.normalizedStatus(item);
-    if (status === 'CLOSED') return 'closed';
-    if (status === 'DRAFT') return 'draft';
-    return 'published';
-  }
-
   fmtDate(value?: string): string {
     if (!value) return 'No due date';
     const date = new Date(value);
@@ -302,7 +387,7 @@ export class LmsComponent implements OnInit {
 
   dueHint(item: HomeworkRow): string {
     if (!item.dueAt) return 'No deadline';
-    const days = this.daysUntil(item.dueAt);
+    const days = daysUntil(item.dueAt);
     if (days < 0) return `${Math.abs(days)} day${Math.abs(days) === 1 ? '' : 's'} overdue`;
     if (days === 0) return 'Due today';
     if (days === 1) return 'Due tomorrow';
@@ -321,40 +406,21 @@ export class LmsComponent implements OnInit {
   }
 
   private matchingAssignments(): HomeworkRow[] {
-    let rows = this.items;
-    const q = this.q.trim().toLowerCase();
-    if (q) {
-      rows = rows.filter(
-        (item) =>
-          String(item.title || '').toLowerCase().includes(q) ||
-          String(item.description || '').toLowerCase().includes(q) ||
-          this.assignmentSection(item).toLowerCase().includes(q) ||
-          this.subjectLabel(item.subjectKey).toLowerCase().includes(q),
-      );
-    }
-    if (this.sectionFilter) {
-      rows = rows.filter((item) => item.sectionId === this.sectionFilter);
-    }
-    if (this.subjectFilter) {
-      rows = rows.filter(
-        (item) => this.subjectLabel(item.subjectKey) === this.subjectLabel(this.subjectFilter),
-      );
-    }
-    if (this.statusFilter === 'OVERDUE') {
-      rows = rows.filter((item) => this.isOverdue(item));
-    } else if (this.statusFilter === 'DUE_SOON') {
-      rows = rows.filter((item) => this.isDueSoon(item));
-    } else if (this.statusFilter) {
-      rows = rows.filter((item) => this.normalizedStatus(item) === this.statusFilter);
-    }
-    return rows;
+    return matchHomework(this.items, {
+      q: this.q,
+      sectionId: this.sectionFilter,
+      subjectKey: this.subjectFilter,
+      status: this.statusFilter,
+      subjectLabel: (key) => this.subjectLabel(key),
+      sectionLabel: (item) => this.assignmentSection(item),
+    });
   }
 
   get filteredAssignments(): HomeworkRow[] {
     const rows = sortRows(this.matchingAssignments(), this.sortBy, this.sortDir, (row, key) => {
       if (key === 'section') return this.assignmentSection(row);
       if (key === 'subject') return this.subjectLabel(row.subjectKey);
-      if (key === 'status') return this.statusLabel(row);
+      if (key === 'status') return statusLabel(row);
       return row[key as keyof HomeworkRow];
     });
     const start = this.pageIndex * this.pageSize;
@@ -386,33 +452,6 @@ export class LmsComponent implements OnInit {
 
   subjectOptionKey(subject: AcademicSubject): string {
     return subject.code?.trim() || subject.name?.trim() || subject.id;
-  }
-
-  private normalizedStatus(item: HomeworkRow): string {
-    return String(item.status || 'PUBLISHED').toUpperCase();
-  }
-
-  private isOverdue(item: HomeworkRow): boolean {
-    return (
-      this.normalizedStatus(item) === 'PUBLISHED' &&
-      !!item.dueAt &&
-      this.daysUntil(item.dueAt) < 0
-    );
-  }
-
-  private isDueSoon(item: HomeworkRow): boolean {
-    if (this.normalizedStatus(item) !== 'PUBLISHED' || !item.dueAt) return false;
-    const days = this.daysUntil(item.dueAt);
-    return days >= 0 && days <= 7;
-  }
-
-  private daysUntil(value: string): number {
-    const due = new Date(value);
-    if (Number.isNaN(due.getTime())) return 0;
-    const today = new Date();
-    due.setHours(0, 0, 0, 0);
-    today.setHours(0, 0, 0, 0);
-    return Math.ceil((due.getTime() - today.getTime()) / 86400000);
   }
 
   private isPastDate(value: string): boolean {
