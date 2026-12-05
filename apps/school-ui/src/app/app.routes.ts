@@ -500,6 +500,13 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'admin/parents',
+        canActivate: [featureGuard],
+        data: { feature: 'FEATURE_STUDENT_MASTER' },
+        loadComponent: () =>
+          import('./features/parents/parents.component').then((m) => m.ParentsComponent),
+      },
+      {
         path: 'admin/udise-export',
         canActivate: [featureGuard],
         data: { feature: 'FEATURE_STUDENT_MASTER' },

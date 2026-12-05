@@ -1,0 +1,242 @@
+import { Component, OnInit, inject } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { ApiService } from '../../core/api.service';
+import { ParentLoginActionsComponent } from '../parent-login/parent-login-actions.component';
+import {
+  SfCellTemplateDirective,
+  SfColumn,
+  SfCrumb,
+  SfDataTableComponent,
+  SfFilterBarComponent,
+  SfKpiCardComponent,
+  SfPageHeaderComponent,
+} from '../../shared/ui';
+
+export interface ParentChildRow {
+  id: string;
+  admissionNo?: string;
+  fullName?: string;
+  classSection?: string;
+  status?: string;
+}
+
+export interface ParentDeskRow {
+  id: string;
+  username: string;
+  displayName?: string;
+  subjectRef?: string;
+  installed?: boolean;
+  mobile?: string | null;
+  childrenCount: number;
+  children: ParentChildRow[];
+  mergeConflict?: boolean;
+  conflictMobile?: string;
+  conflictUsernames?: string[];
+  createdAt?: string;
+  lastSeenAt?: string;
+}
+
+@Component({
+  selector: 'sf-parents',
+  standalone: true,
+  imports: [
+    CommonModule,
+    FormsModule,
+    RouterLink,
+    ParentLoginActionsComponent,
+    SfPageHeaderComponent,
+    SfKpiCardComponent,
+    SfFilterBarComponent,
+    SfDataTableComponent,
+    SfCellTemplateDirective,
+  ],
+  templateUrl: './parents.component.html',
+  styleUrls: ['../../shared/admin-page.scss', './parents.component.scss'],
+})
+export class ParentsComponent implements OnInit {
+  private readonly api = inject(ApiService);
+
+  readonly breadcrumbs: SfCrumb[] = [
+    { label: 'Students', link: '/admin/student-directory' },
+    { label: 'Parents' },
+  ];
+
+  readonly columns: SfColumn<ParentDeskRow>[] = [
+    { key: 'parent', label: 'Parent' },
+    { key: 'contact', label: 'Contact' },
+    { key: 'childrenCount', label: 'Students', align: 'right' },
+    { key: 'status', label: 'Status' },
+    { key: 'actions', label: '' },
+  ];
+
+  rows: ParentDeskRow[] = [];
+  conflicts: Array<{ type: string; mobile?: string; admissionNo?: string; usernames: string[] }> = [];
+  query = '';
+  loading = false;
+  error = '';
+  statusMsg = '';
+
+  selected: ParentDeskRow | null = null;
+  linkAdmissionNos = '';
+  unlinkAdmissionNo = '';
+  mergeKeep = '';
+  mergeDiscard = '';
+  busy = false;
+
+  ngOnInit(): void {
+    this.load();
+  }
+
+  get totalParents(): number {
+    return this.rows.length;
+  }
+
+  get linkedParents(): number {
+    return this.rows.filter((r) => (r.childrenCount || 0) > 0).length;
+  }
+
+  get conflictCount(): number {
+    return this.conflicts.length;
+  }
+
+  load(): void {
+    this.loading = true;
+    this.error = '';
+    const q = this.query.trim();
+    const path = q ? `/api/student/parent-accounts?q=${encodeURIComponent(q)}` : '/api/student/parent-accounts';
+    this.api.get<any>(path).subscribe({
+      next: (res) => {
+        this.loading = false;
+        this.rows = res?.parents || [];
+        this.conflicts = res?.conflicts || [];
+        if (this.selected) {
+          this.selected = this.rows.find((r) => r.username === this.selected?.username) || null;
+        }
+      },
+      error: (err) => {
+        this.loading = false;
+        this.error = err?.error?.message ?? 'Could not load parents';
+      },
+    });
+  }
+
+  search(): void {
+    this.load();
+  }
+
+  clearSearch(): void {
+    this.query = '';
+    this.load();
+  }
+
+  openParent(row: ParentDeskRow): void {
+    this.selected = row;
+    this.linkAdmissionNos = '';
+    this.unlinkAdmissionNo = '';
+    this.mergeKeep = row.username;
+    this.mergeDiscard =
+      (row.conflictUsernames || []).find((u) => u !== row.username) || '';
+    this.statusMsg = '';
+    this.error = '';
+  }
+
+  closeDetail(): void {
+    this.selected = null;
+  }
+
+  linkChildren(): void {
+    if (!this.selected || this.busy) return;
+    const admissionNos = this.linkAdmissionNos
+      .split(/[\s,;]+/)
+      .map((v) => v.trim())
+      .filter(Boolean);
+    if (!admissionNos.length) {
+      this.error = 'Enter at least one admission number to link.';
+      return;
+    }
+    this.busy = true;
+    this.error = '';
+    this.api
+      .post<any>('/api/student/parent-accounts/link', {
+        username: this.selected.username,
+        admissionNos,
+      })
+      .subscribe({
+        next: (res) => {
+          this.busy = false;
+          this.statusMsg = `Linked ${res?.linked ?? 0} student(s) to ${this.selected?.username}`;
+          this.linkAdmissionNos = '';
+          this.load();
+        },
+        error: (err) => {
+          this.busy = false;
+          this.error = err?.error?.message ?? 'Link failed';
+        },
+      });
+  }
+
+  unlinkChild(admissionNo?: string): void {
+    if (!this.selected || this.busy) return;
+    const no = (admissionNo || this.unlinkAdmissionNo || '').trim();
+    if (!no) {
+      this.error = 'Choose a student to unlink.';
+      return;
+    }
+    this.busy = true;
+    this.error = '';
+    this.api
+      .post<any>('/api/student/parent-accounts/unlink', {
+        username: this.selected.username,
+        admissionNos: [no],
+      })
+      .subscribe({
+        next: (res) => {
+          this.busy = false;
+          this.statusMsg = `Unlinked ${res?.unlinked ?? 0} student(s) from ${this.selected?.username}`;
+          this.unlinkAdmissionNo = '';
+          this.load();
+        },
+        error: (err) => {
+          this.busy = false;
+          this.error = err?.error?.message ?? 'Unlink failed';
+        },
+      });
+  }
+
+  mergeAccounts(): void {
+    if (this.busy) return;
+    const keep = this.mergeKeep.trim();
+    const discard = this.mergeDiscard.trim();
+    if (!keep || !discard || keep === discard) {
+      this.error = 'Pick two different parent usernames to merge.';
+      return;
+    }
+    this.busy = true;
+    this.error = '';
+    this.api
+      .post<any>('/api/student/parent-accounts/merge', {
+        keepUsername: keep,
+        discardUsername: discard,
+      })
+      .subscribe({
+        next: (res) => {
+          this.busy = false;
+          this.statusMsg = `Merged into ${res?.keepUsername}; moved ${res?.movedChildren ?? 0} child link(s)`;
+          this.selected = null;
+          this.load();
+        },
+        error: (err) => {
+          this.busy = false;
+          this.error = err?.error?.message ?? 'Merge failed';
+        },
+      });
+  }
+
+  formatCreated(row: ParentDeskRow): string {
+    if (!row.createdAt) return '—';
+    const d = new Date(row.createdAt);
+    return Number.isNaN(d.getTime()) ? row.createdAt : d.toLocaleString();
+  }
+}
