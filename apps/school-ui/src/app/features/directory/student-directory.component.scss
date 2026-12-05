@@ -2,6 +2,15 @@
   max-width: 1280px;
 }
 
+/* Keep header actions as one consistent button row (anchors + buttons). */
+:host ::ng-deep .sf-page-header-actions {
+  align-items: center;
+}
+
+:host ::ng-deep .sf-page-header-actions :is(a.btn, button) {
+  min-height: 2.25rem;
+}
+
 .kpi-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));

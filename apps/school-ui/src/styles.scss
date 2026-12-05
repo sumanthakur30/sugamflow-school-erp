@@ -55,6 +55,41 @@ textarea {
 }
 
 /* —— Shared button system (all admin pages) —— */
+/* Anchor actions in page headers must match <button class="btn"> (Directory, Parents, …). */
+a.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  min-height: 2.25rem;
+  padding: 0.55rem 0.95rem;
+  border: 1px solid transparent;
+  border-radius: var(--sf-radius, 8px);
+  background: var(--sf-button, #176b45);
+  color: var(--sf-on-button, #fff);
+  font-weight: 600;
+  line-height: 1.1;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+a.btn:hover {
+  background: var(--sf-primary-hover, #125638);
+  color: var(--sf-on-button, #fff);
+}
+
+a.btn.secondary {
+  background: var(--sf-panel, #fff);
+  color: var(--sf-text, #26352e);
+  border: 1px solid var(--sf-border, #dce4df);
+}
+
+a.btn.secondary:hover {
+  background: var(--sf-table-head, #e8efeb);
+  color: var(--sf-text, #26352e);
+}
+
 button.tiny,
 .tiny {
   display: inline-flex;

@@ -193,6 +193,32 @@ button.secondary.danger:hover:not(:disabled) {
   font-size: 0.86rem;
 }
 
+/* Tab chips: never inherit white-on-light from the global button fill. */
+button.chip {
+  background: var(--sf-panel, #fff);
+  color: var(--sf-text, #26352e);
+  border: 1px solid var(--sf-border, #dce4df);
+  font-weight: 600;
+}
+
+button.chip:hover:not(:disabled) {
+  background: var(--sf-table-head, #e8efeb);
+  color: var(--sf-text, #26352e);
+}
+
+button.chip.ok,
+button.chip.active {
+  background: color-mix(in srgb, var(--sf-primary, #176b45) 14%, #fff);
+  color: var(--sf-primary, #176b45);
+  border-color: color-mix(in srgb, var(--sf-primary, #176b45) 45%, transparent);
+}
+
+button.chip.ok:hover:not(:disabled),
+button.chip.active:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--sf-primary, #176b45) 20%, #fff);
+  color: var(--sf-primary, #176b45);
+}
+
 .badge {
   display: inline-flex;
   align-items: center;

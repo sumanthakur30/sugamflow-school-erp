@@ -139,12 +139,9 @@ export class LibraryComponent implements OnInit, OnDestroy {
       this.loadRecords();
       this.loadCirculation();
     };
-    const peeked = this.modules.peek(path);
-    if (peeked) {
-      apply(peeked);
-      return;
-    }
-    this.modules.load(path).subscribe({
+    // Always re-probe after Retry so a recovered service can reappear in nav (D7).
+    this.modules.invalidate(path);
+    this.modules.load(path, true).subscribe({
       next: apply,
       error: (err) => {
         this.loading = false;

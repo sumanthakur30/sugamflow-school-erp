@@ -6,6 +6,7 @@ import { catchError } from 'rxjs/operators';
 import { ApiService } from '../../core/api.service';
 import { AuthSessionService } from '../../core/auth-session.service';
 import { EntitlementsService } from '../../core/entitlements.service';
+import { ModuleRuntimeHealthService } from '../../core/module-runtime-health.service';
 import { TenantContextService } from '../../core/tenant-context.service';
 import { roleKey } from '../../core/role-label';
 import { DialogService } from '../../shared/ui/dialog.service';
@@ -122,6 +123,7 @@ export class SettingsCentreComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthSessionService);
   private readonly entitlements = inject(EntitlementsService);
+  private readonly runtimeHealth = inject(ModuleRuntimeHealthService);
   private readonly tenant = inject(TenantContextService);
   private readonly dialog = inject(DialogService);
   private readonly route = inject(ActivatedRoute);
@@ -185,7 +187,12 @@ export class SettingsCentreComponent implements OnInit, OnDestroy {
 
   readonly links = computed(() => {
     const cat = this.selected();
-    return cat ? linksOnPlan(cat, this.flags()) : [];
+    if (!cat) return [];
+    // Re-read unhealthy so desk deep-links hide when Library/Hostel are down (D7).
+    this.runtimeHealth.unhealthy();
+    return linksOnPlan(cat, this.flags()).filter(
+      (link) => !this.runtimeHealth.isNavPathUnhealthy(link.route),
+    );
   });
 
   readonly errors = computed<Record<string, string>>(() => {
