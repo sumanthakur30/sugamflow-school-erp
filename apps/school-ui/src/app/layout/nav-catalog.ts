@@ -162,6 +162,17 @@ export const TOP_NAV: NavGroup[] = [
           roles: ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN', 'PRINCIPAL'],
         },
         { path: '/admin/exam', label: 'Exam / Gradebook', feature: 'FEATURE_EXAM' },
+        {
+          path: '/admin/exam/report-cards',
+          label: 'Report cards',
+          feature: 'FEATURE_EXAM',
+        },
+        {
+          path: '/admin/exam',
+          queryParams: { tab: 'student' },
+          label: 'Result approvals',
+          feature: 'FEATURE_EXAM',
+        },
         { path: '/admin/lms', label: 'LMS', feature: 'FEATURE_LMS' },
         { path: '/admin/classroom', label: 'Classroom', feature: 'FEATURE_LMS' },
         {

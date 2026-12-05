@@ -417,6 +417,15 @@ export const routes: Routes = [
           import('./features/offline/offline.component').then((m) => m.OfflineComponent),
       },
       {
+        path: 'admin/exam/report-cards',
+        canActivate: [featureGuard],
+        data: { feature: 'FEATURE_EXAM' },
+        loadComponent: () =>
+          import('./features/portals/teacher-report-cards.component').then(
+            (m) => m.TeacherReportCardsComponent,
+          ),
+      },
+      {
         path: 'admin/exam',
         canActivate: [featureGuard],
         data: { feature: 'FEATURE_EXAM' },

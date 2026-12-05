@@ -126,7 +126,15 @@ export const SETTINGS_CATEGORIES: SettingsCategoryDef[] = [
     { roles: ['TEACHER'], permissions: ['MARK_ATTENDANCE'] }),
   def('exam', 'Exams', 'Result approval messages, grading bands and marks lock rules.', 'Organisation / campus / session',
     'exam marks grade band result publish approve report card passing maxMarks', ['Exam desk', 'Report cards', 'Parent portal'],
-    [{ label: 'Exam / Gradebook', route: '/admin/exam', feature: 'FEATURE_EXAM' }],
+    [
+      { label: 'Exam / Gradebook', route: '/admin/exam', feature: 'FEATURE_EXAM' },
+      { label: 'Report cards', route: '/admin/exam/report-cards', feature: 'FEATURE_EXAM' },
+      {
+        label: 'Result approvals',
+        route: '/admin/exam?tab=student',
+        feature: 'FEATURE_EXAM',
+      },
+    ],
     { roles: ['TEACHER'], permissions: ['ENTER_MARKS', 'PUBLISH_RESULTS'] }),
   def('fee', 'Fees', 'Primary fee settings: currency, GST, late fees, reminders, scholarships and demand bills. Use Module Settings only for advanced raw keys.',
     'Organisation / campus / session', 'fee gst late fine scholarship discount reminder demand currency receipt hostel transport',

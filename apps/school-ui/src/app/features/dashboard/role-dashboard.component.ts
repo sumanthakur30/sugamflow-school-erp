@@ -510,7 +510,11 @@ export class RoleDashboardComponent implements OnInit, OnDestroy {
           route: '/admin/admission',
         },
         { label: 'Timetable', description: 'Review class schedules', route: '/admin/timetable' },
-        { label: 'Report cards', description: 'Review exam performance', route: '/admin/exam' },
+        {
+          label: 'Report cards',
+          description: 'Review exam performance',
+          route: '/admin/exam/report-cards',
+        },
         {
           label: 'Income & expense',
           description: 'Campus finance overview',
