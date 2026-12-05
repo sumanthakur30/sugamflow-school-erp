@@ -4,7 +4,9 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sugamflow.school.common.tenant.TenantScope;
 import com.sugamflow.school.settings.integration.SubscriptionClient;
+import com.sugamflow.school.settings.catalog.ModuleDependencyCatalog;
 import com.sugamflow.school.settings.model.DesignTheme;
+import com.sugamflow.school.settings.model.DisableMode;
 import com.sugamflow.school.settings.model.LocalizationSettings;
 import com.sugamflow.school.settings.model.MenuNode;
 import com.sugamflow.school.settings.model.ModuleSettings;
@@ -13,6 +15,7 @@ import com.sugamflow.school.settings.model.UiScreenConfig;
 import com.sugamflow.school.settings.model.UserNavPrefs;
 import com.sugamflow.school.settings.portal.PortalCatalog;
 import com.sugamflow.school.settings.offline.OfflineCatalog;
+import com.sugamflow.school.settings.web.ModuleDisabledException;
 import com.sugamflow.school.settings.persistence.entity.AiSettingsEntity;
 import com.sugamflow.school.settings.persistence.entity.DesignThemeEntity;
 import com.sugamflow.school.settings.persistence.entity.LocalizationSettingsEntity;
@@ -47,7 +50,7 @@ public class SettingsConfigService {
           "lms",
           "parent_portal", "teacher_portal", "student_portal", "offline",
           "communication", "inventory", "notification", "security", "ai", "dashboard", "workflow",
-          "printing");
+          "printing", "masters");
 
   private final DesignThemeRepository designThemeRepository;
   private final ModuleSettingsRepository moduleSettingsRepository;
@@ -123,78 +126,177 @@ public class SettingsConfigService {
   /** Read-only look at a stored module document; never seeds defaults or writes. */
   @Transactional(readOnly = true)
   public Optional<Map<String, Object>> peekModulePayload(String moduleKey, String org, String branch) {
-    return moduleSettingsRepository
-        .findByOrganizationIdAndBranchIdAndModuleKey(org, branch, moduleKey)
-        .map(entity -> toModule(entity).getSettings());
+    return peekModulePayload(moduleKey, org, branch, null);
+  }
+
+  /** Read-only look using 3-tier inheritance; never seeds defaults or writes. */
+  @Transactional(readOnly = true)
+  public Optional<Map<String, Object>> peekModulePayload(
+      String moduleKey, String org, String branch, String session) {
+    return resolveStored(moduleKey, org, branch, session).map(resolved -> resolved.module().getSettings());
+  }
+
+  /**
+   * Resolve module settings with 3-tier inheritance:
+   * {@code (org, branch, session) → (org, branch, null) → (org, null, null) → typed defaults}.
+   */
+  @Transactional
+  public ModuleSettings getModule(String moduleKey, String org, String branch) {
+    return getModule(moduleKey, org, branch, null);
   }
 
   @Transactional
-  public ModuleSettings getModule(String moduleKey, String org, String branch) {
+  public ModuleSettings getModule(String moduleKey, String org, String branch, String session) {
+    Optional<ResolvedModule> stored = resolveStored(moduleKey, org, branch, session);
+    if (stored.isPresent()) {
+      ModuleSettings ms = stored.get().module();
+      ms.setResolvedFrom(stored.get().tier());
+      ms.setDependencyWarnings(ModuleDependencyCatalog.dependentsOf(moduleKey));
+      boolean enriched = enrichModuleDefaults(ms);
+      // Only auto-persist enrichment on the exact session row; inherited tiers stay virtual.
+      if (enriched && "SESSION".equals(stored.get().tier())) {
+        return saveModule(ms);
+      }
+      return ms;
+    }
+    ModuleSettings ms = new ModuleSettings(moduleKey, org, branch);
+    ms.setAcademicSessionId(blankToNull(session));
+    ms.setResolvedFrom("DEFAULT");
+    ms.setDisableMode(DisableMode.HIDE_NAV_READ_HISTORY.name());
+    ms.setDependencyWarnings(ModuleDependencyCatalog.dependentsOf(moduleKey));
+    Map<String, Object> settings = new LinkedHashMap<>();
+    settings.put("enabled", true);
+    settings.put("moduleKey", moduleKey);
+    settings.put("notes", "Configure without code changes");
+    applyAllModuleDefaults(moduleKey, settings);
+    ms.setSettings(settings);
+    return saveModule(ms);
+  }
+
+  /** Throws {@link ModuleDisabledException} when the resolved module blocks writes. */
+  @Transactional(readOnly = true)
+  public void assertModuleWritable(String moduleKey, String org, String branch, String session) {
+    Optional<ResolvedModule> stored = resolveStored(moduleKey, org, branch, session);
+    if (stored.isEmpty()) {
+      return;
+    }
+    ModuleSettings ms = stored.get().module();
+    if (ms.isEnabled()) {
+      return;
+    }
+    DisableMode mode = ms.resolvedDisableMode();
+    if (mode.blocksWrites()) {
+      throw new ModuleDisabledException(moduleKey, mode.name());
+    }
+  }
+
+  private record ResolvedModule(ModuleSettings module, String tier) {}
+
+  private Optional<ResolvedModule> resolveStored(
+      String moduleKey, String org, String branch, String session) {
+    String sessionKey = blankToNull(session);
+    String branchKey = blankToNull(branch);
+    List<ModuleSettingsEntity> candidates =
+        sessionKey == null
+            ? moduleSettingsRepository.findInheritanceCandidatesWithoutSession(org, branchKey, moduleKey)
+            : moduleSettingsRepository.findInheritanceCandidates(org, branchKey, sessionKey, moduleKey);
+    ModuleSettingsEntity sessionHit = null;
+    ModuleSettingsEntity branchHit = null;
+    ModuleSettingsEntity orgHit = null;
+    for (ModuleSettingsEntity e : candidates) {
+      boolean sameBranch =
+          (branchKey == null && e.getBranchId() == null)
+              || (branchKey != null && branchKey.equals(e.getBranchId()));
+      boolean sameSession =
+          (sessionKey == null && e.getAcademicSessionId() == null)
+              || (sessionKey != null && sessionKey.equals(e.getAcademicSessionId()));
+      if (sameBranch && sameSession && sessionKey != null) {
+        sessionHit = e;
+      } else if (sameBranch && e.getAcademicSessionId() == null) {
+        branchHit = e;
+      } else if (e.getBranchId() == null && e.getAcademicSessionId() == null) {
+        orgHit = e;
+      }
+    }
+    if (sessionHit != null) {
+      return Optional.of(new ResolvedModule(toModule(sessionHit), "SESSION"));
+    }
+    if (branchHit != null) {
+      return Optional.of(new ResolvedModule(toModule(branchHit), "BRANCH"));
+    }
+    if (orgHit != null) {
+      return Optional.of(new ResolvedModule(toModule(orgHit), "ORG"));
+    }
+    // Legacy rows that only match the old unique key (session ignored).
     return moduleSettingsRepository
         .findByOrganizationIdAndBranchIdAndModuleKey(org, branch, moduleKey)
-        .map(
-            entity -> {
-              ModuleSettings ms = toModule(entity);
-              if (enrichModuleDefaults(ms)) {
-                return saveModule(ms);
-              }
-              return ms;
-            })
-        .orElseGet(
-            () -> {
-              ModuleSettings ms = new ModuleSettings(moduleKey, org, branch);
-              Map<String, Object> settings = new LinkedHashMap<>();
-              settings.put("enabled", true);
-              settings.put("moduleKey", moduleKey);
-              settings.put("notes", "Configure without code changes");
-              if ("admission".equals(moduleKey)) {
-                applyAdmissionDefaults(settings);
-              }
-              if ("fee".equals(moduleKey)) {
-                applyFeeDefaults(settings);
-              }
-              if ("student".equals(moduleKey)) {
-                applyStudentDefaults(settings);
-              }
-              if ("staff".equals(moduleKey)) {
-                applyStaffDefaults(settings);
-              }
-              if ("attendance".equals(moduleKey)) {
-                applyAttendanceDefaults(settings);
-              }
-              if ("exam".equals(moduleKey)) {
-                applyExamDefaults(settings);
-              }
-              if ("library".equals(moduleKey)) {
-                applyLibraryDefaults(settings);
-              }
-              if ("hostel".equals(moduleKey)) {
-                applyHostelDefaults(settings);
-              }
-              if ("transport".equals(moduleKey)) {
-                applyTransportDefaults(settings);
-              }
-              if ("payroll".equals(moduleKey)) {
-                applyPayrollDefaults(settings);
-              }
-              if ("lms".equals(moduleKey)) {
-                applyLmsDefaults(settings);
-              }
-              if (PortalCatalog.MODULE_PARENT.equals(moduleKey)) {
-                settings.putAll(PortalCatalog.defaultParentSettings());
-              }
-              if (PortalCatalog.MODULE_TEACHER.equals(moduleKey)) {
-                settings.putAll(PortalCatalog.defaultTeacherSettings());
-              }
-              if (PortalCatalog.MODULE_STUDENT.equals(moduleKey)) {
-                settings.putAll(PortalCatalog.defaultStudentSettings());
-              }
-              if (OfflineCatalog.MODULE_KEY.equals(moduleKey)) {
-                settings.putAll(OfflineCatalog.defaultSettings());
-              }
-              ms.setSettings(settings);
-              return saveModule(ms);
-            });
+        .map(e -> new ResolvedModule(toModule(e), e.getAcademicSessionId() == null ? "BRANCH" : "SESSION"));
+  }
+
+  private void applyAllModuleDefaults(String moduleKey, Map<String, Object> settings) {
+    if ("admission".equals(moduleKey)) {
+      applyAdmissionDefaults(settings);
+    }
+    if ("fee".equals(moduleKey)) {
+      applyFeeDefaults(settings);
+    }
+    if ("student".equals(moduleKey)) {
+      applyStudentDefaults(settings);
+    }
+    if ("staff".equals(moduleKey)) {
+      applyStaffDefaults(settings);
+    }
+    if ("attendance".equals(moduleKey)) {
+      applyAttendanceDefaults(settings);
+    }
+    if ("exam".equals(moduleKey)) {
+      applyExamDefaults(settings);
+    }
+    if ("library".equals(moduleKey)) {
+      applyLibraryDefaults(settings);
+    }
+    if ("hostel".equals(moduleKey)) {
+      applyHostelDefaults(settings);
+    }
+    if ("transport".equals(moduleKey)) {
+      applyTransportDefaults(settings);
+    }
+    if ("payroll".equals(moduleKey)) {
+      applyPayrollDefaults(settings);
+    }
+    if ("lms".equals(moduleKey)) {
+      applyLmsDefaults(settings);
+    }
+    if ("printing".equals(moduleKey)) {
+      applyPrintingDefaults(settings);
+    }
+    if ("masters".equals(moduleKey)) {
+      applyMastersDefaults(settings);
+    }
+    if ("security".equals(moduleKey)) {
+      applySecurityDefaults(settings);
+    }
+    if ("communication".equals(moduleKey) || "notification".equals(moduleKey)) {
+      applyCommunicationDefaults(settings);
+    }
+    if ("inventory".equals(moduleKey)) {
+      applyInventoryDefaults(settings);
+    }
+    if ("workflow".equals(moduleKey)) {
+      applyWorkflowDefaults(settings);
+    }
+    if (PortalCatalog.MODULE_PARENT.equals(moduleKey)) {
+      settings.putAll(PortalCatalog.defaultParentSettings());
+    }
+    if (PortalCatalog.MODULE_TEACHER.equals(moduleKey)) {
+      settings.putAll(PortalCatalog.defaultTeacherSettings());
+    }
+    if (PortalCatalog.MODULE_STUDENT.equals(moduleKey)) {
+      settings.putAll(PortalCatalog.defaultStudentSettings());
+    }
+    if (OfflineCatalog.MODULE_KEY.equals(moduleKey)) {
+      settings.putAll(OfflineCatalog.defaultSettings());
+    }
   }
 
   private boolean enrichModuleDefaults(ModuleSettings ms) {
@@ -330,6 +432,23 @@ public class SettingsConfigService {
       boolean changed = applyOfflineDefaults(settings);
       if (changed) {
         ms.setSettings(settings);
+      }
+      return changed;
+    }
+    if ("printing".equals(ms.getModuleKey())
+        || "masters".equals(ms.getModuleKey())
+        || "security".equals(ms.getModuleKey())
+        || "communication".equals(ms.getModuleKey())
+        || "notification".equals(ms.getModuleKey())
+        || "inventory".equals(ms.getModuleKey())
+        || "workflow".equals(ms.getModuleKey())) {
+      Map<String, Object> probe =
+          ms.getSettings() != null ? new LinkedHashMap<>(ms.getSettings()) : new LinkedHashMap<>();
+      int sizeBefore = probe.size();
+      applyAllModuleDefaults(ms.getModuleKey(), probe);
+      boolean changed = probe.size() != sizeBefore;
+      if (changed) {
+        ms.setSettings(probe);
       }
       return changed;
     }
@@ -579,6 +698,11 @@ public class SettingsConfigService {
             List.of("BIOMETRIC", "FACE", "GPS", "AI_CAMERA"));
     changed |= putIfAbsent(settings, "notifyOnRosterSubmit", true);
     changed |= putIfAbsent(settings, "rosterAlertStatuses", List.of("ABSENT", "LATE"));
+    changed |= putIfAbsent(settings, "lateCutoffTime", "09:15");
+    changed |= putIfAbsent(settings, "halfDayThresholdMinutes", 240);
+    changed |= putIfAbsent(settings, "lockWindowMinutes", 120);
+    changed |= putIfAbsent(settings, "escalationMinutes", 30);
+    changed |= putIfAbsent(settings, "absentAutoAlert", true);
     Object channels = settings.get("rosterNotificationChannels");
     if (channels == null) {
       settings.put("rosterNotificationChannels", List.of("SMS", "EMAIL", "IN_APP"));
@@ -602,6 +726,73 @@ public class SettingsConfigService {
     changed |= putIfAbsent(settings, "notifyOnApprove", true);
     changed |= putIfAbsent(settings, "approveNotificationChannels", List.of("EMAIL", "IN_APP"));
     changed |= putIfAbsent(settings, "approveNotificationTemplateId", "exam_approved");
+    changed |= putIfAbsent(settings, "defaultMaxMarks", 100);
+    changed |= putIfAbsent(settings, "defaultPassingMarks", 33);
+    changed |= putIfAbsent(settings, "deleteLockAfterMarksEntry", true);
+    changed |= putIfAbsent(settings, "copyMarksheetFromPreviousSession", true);
+    return changed;
+  }
+
+  private static boolean applyPrintingDefaults(Map<String, Object> settings) {
+    boolean changed = false;
+    for (String doc :
+        List.of("idCard", "admitCard", "marksheet", "transferCertificate", "receipt")) {
+      changed |= putIfAbsent(settings, doc + "ShowLogo", true);
+      changed |= putIfAbsent(settings, doc + "ShowAddress", true);
+      changed |= putIfAbsent(settings, doc + "ShowAffiliation", true);
+      changed |= putIfAbsent(settings, doc + "ShowWatermark", false);
+    }
+    return changed;
+  }
+
+  private static boolean applyMastersDefaults(Map<String, Object> settings) {
+    boolean changed = false;
+    changed |= putIfAbsent(settings, "genders", List.of("Male", "Female", "Other"));
+    changed |=
+        putIfAbsent(settings, "bloodGroups", List.of("A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"));
+    changed |=
+        putIfAbsent(settings, "categories", List.of("General", "OBC", "SC", "ST", "EWS", "Other"));
+    changed |= putIfAbsent(settings, "houses", List.of("Red", "Blue", "Green", "Yellow"));
+    changed |=
+        putIfAbsent(
+            settings,
+            "paymentModes",
+            List.of("CASH", "UPI", "CARD", "CHEQUE", "BANK", "NEFT", "RTGS", "ONLINE"));
+    changed |=
+        putIfAbsent(
+            settings,
+            "feeFrequencies",
+            List.of("ONE_TIME", "MONTHLY", "QUARTERLY", "HALF_YEARLY", "YEARLY"));
+    return changed;
+  }
+
+  private static boolean applySecurityDefaults(Map<String, Object> settings) {
+    boolean changed = false;
+    changed |= putIfAbsent(settings, "gatePassOtpRequired", true);
+    changed |= putIfAbsent(settings, "visitorPhotoRequired", false);
+    changed |= putIfAbsent(settings, "exitLogEnabled", true);
+    return changed;
+  }
+
+  private static boolean applyCommunicationDefaults(Map<String, Object> settings) {
+    boolean changed = false;
+    changed |= putIfAbsent(settings, "defaultChannels", List.of("IN_APP", "EMAIL"));
+    changed |= putIfAbsent(settings, "whatsappEnabled", false);
+    changed |= putIfAbsent(settings, "smsEnabled", true);
+    return changed;
+  }
+
+  private static boolean applyInventoryDefaults(Map<String, Object> settings) {
+    boolean changed = false;
+    changed |= putIfAbsent(settings, "lowStockThreshold", 5);
+    changed |= putIfAbsent(settings, "requirePurchaseApproval", true);
+    return changed;
+  }
+
+  private static boolean applyWorkflowDefaults(Map<String, Object> settings) {
+    boolean changed = false;
+    changed |= putIfAbsent(settings, "slaHours", 48);
+    changed |= putIfAbsent(settings, "escalationEnabled", true);
     return changed;
   }
 
@@ -686,18 +877,51 @@ public class SettingsConfigService {
 
   @Transactional
   public ModuleSettings saveModule(ModuleSettings settings) {
+    String org = settings.getOrganizationId();
+    String branch = blankToNull(settings.getBranchId());
+    String session = blankToNull(settings.getAcademicSessionId());
+    String moduleKey = settings.getModuleKey();
     ModuleSettingsEntity entity =
-        moduleSettingsRepository
-            .findByOrganizationIdAndBranchIdAndModuleKey(
-                settings.getOrganizationId(), settings.getBranchId(), settings.getModuleKey())
+        (session == null
+                ? moduleSettingsRepository
+                    .findInheritanceCandidatesWithoutSession(org, branch, moduleKey)
+                    .stream()
+                    .filter(
+                        e ->
+                            java.util.Objects.equals(blankToNull(e.getBranchId()), branch)
+                                && e.getAcademicSessionId() == null)
+                    .findFirst()
+                : moduleSettingsRepository
+                    .findByOrganizationIdAndBranchIdAndAcademicSessionIdAndModuleKey(
+                        org, branch, session, moduleKey))
+            .or(
+                () ->
+                    session == null
+                        ? moduleSettingsRepository.findByOrganizationIdAndBranchIdAndModuleKey(
+                            org, branch, moduleKey)
+                        : Optional.empty())
             .orElseGet(ModuleSettingsEntity::new);
-    entity.setOrganizationId(settings.getOrganizationId());
-    entity.setBranchId(settings.getBranchId());
-    entity.setAcademicSessionId(settings.getAcademicSessionId());
-    entity.setModuleKey(settings.getModuleKey());
-    entity.setPayload(settings.getSettings() == null ? new LinkedHashMap<>() : settings.getSettings());
+    entity.setOrganizationId(org);
+    entity.setBranchId(branch);
+    entity.setAcademicSessionId(session);
+    entity.setModuleKey(moduleKey);
+    Map<String, Object> payload =
+        settings.getSettings() == null ? new LinkedHashMap<>() : new LinkedHashMap<>(settings.getSettings());
+    String disableMode =
+        blankToNull(settings.getDisableMode()) == null
+            ? DisableMode.HIDE_NAV_READ_HISTORY.name()
+            : DisableMode.from(settings.getDisableMode()).name();
+    if (payload.get("disableMode") != null) {
+      disableMode = DisableMode.from(payload.get("disableMode")).name();
+    }
+    entity.setDisableMode(disableMode);
+    entity.setSchemaVersion(settings.getSchemaVersion() <= 0 ? 1 : settings.getSchemaVersion());
+    entity.setPayload(payload);
     entity.setUpdatedAt(Instant.now());
-    return toModule(moduleSettingsRepository.save(entity));
+    ModuleSettings saved = toModule(moduleSettingsRepository.save(entity));
+    saved.setResolvedFrom(session != null ? "SESSION" : branch != null ? "BRANCH" : "ORG");
+    saved.setDependencyWarnings(ModuleDependencyCatalog.dependentsOf(moduleKey));
+    return saved;
   }
 
   @Transactional
@@ -1045,7 +1269,12 @@ public class SettingsConfigService {
     ModuleSettings ms =
         new ModuleSettings(entity.getModuleKey(), entity.getOrganizationId(), entity.getBranchId());
     ms.setAcademicSessionId(entity.getAcademicSessionId());
-    ms.setSettings(entity.getPayload());
+    ms.setSettings(entity.getPayload() == null ? new LinkedHashMap<>() : new LinkedHashMap<>(entity.getPayload()));
+    ms.setDisableMode(
+        entity.getDisableMode() == null
+            ? DisableMode.HIDE_NAV_READ_HISTORY.name()
+            : entity.getDisableMode());
+    ms.setSchemaVersion(entity.getSchemaVersion() <= 0 ? 1 : entity.getSchemaVersion());
     return ms;
   }
 
