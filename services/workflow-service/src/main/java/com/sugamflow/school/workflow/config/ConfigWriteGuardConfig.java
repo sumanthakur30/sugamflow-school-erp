@@ -13,6 +13,10 @@ public class ConfigWriteGuardConfig implements WebMvcConfigurer {
 
   public static final List<String> GUARDED_PATHS = List.of("/api/workflows", "/api/workflows/**");
 
+  /** Runtime start/decide/sync are operational approvals — not blueprint configuration writes. */
+  public static final List<String> EXCLUDED_PATHS =
+      List.of("/api/workflows/runtime", "/api/workflows/runtime/**");
+
   private final boolean enabled;
 
   public ConfigWriteGuardConfig(
@@ -21,7 +25,7 @@ public class ConfigWriteGuardConfig implements WebMvcConfigurer {
   }
 
   public static ConfigWriteGuard guard(boolean enabled) {
-    return new ConfigWriteGuard(GUARDED_PATHS, List.of(), enabled);
+    return new ConfigWriteGuard(GUARDED_PATHS, EXCLUDED_PATHS, enabled);
   }
 
   @Override

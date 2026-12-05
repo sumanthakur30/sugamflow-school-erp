@@ -53,6 +53,7 @@ type Label = string | ((preset: InstitutionPreset) => string);
  */
 const SLOTS: Array<[href: string, section: NavSectionId, label?: Label]> = [
   ['/admin/dashboard', 'dashboard', 'Home'],
+  ['/admin/approvals', 'dashboard', 'Approval Inbox'],
   ['/parent', 'dashboard', 'Parent app'],
   ['/student', 'dashboard', 'Student'],
   ['/teacher', 'dashboard', 'Teacher app'],

@@ -202,6 +202,14 @@ public class ExamRecordService {
     } catch (RuntimeException ex) {
       // The workflow record is the individual-entry contract. A missing gradebook match must not fail it.
     }
+    engines.startWorkflowRuntime(
+        scope,
+        "exam_result",
+        "EXAM_RECORD",
+        saved.getId().toString(),
+        "Exam · " + saved.getId(),
+        null,
+        Map.of("formKey", formKey, "workflowKey", workflowKey));
     return toDto(saved);
   }
 
@@ -220,13 +228,26 @@ public class ExamRecordService {
       throw new ExamException(
           "WORKFLOW_MISSING", "Workflow definition not found: " + entity.getWorkflowKey());
     }
-    return switch (action) {
-      case "REJECT" -> reject(entity, scope, comment);
-      case "REQUEST_INFO" -> requestInfo(entity, scope, comment);
-      case "APPROVE" -> approve(entity, scope, workflow, comment);
-      default -> throw new ExamException(
-          "UNKNOWN_ACTION", "Supported actions: APPROVE, REJECT, REQUEST_INFO");
-    };
+    Map<String, Object> result =
+        switch (action) {
+          case "REJECT" -> reject(entity, scope, comment);
+          case "REQUEST_INFO" -> requestInfo(entity, scope, comment);
+          case "APPROVE" -> approve(entity, scope, workflow, comment);
+          default -> throw new ExamException(
+              "UNKNOWN_ACTION", "Supported actions: APPROVE, REJECT, REQUEST_INFO");
+        };
+    String runtimeAction =
+        switch (action) {
+          case "REJECT" -> "REJECT";
+          case "REQUEST_INFO" -> "RETURN";
+          case "APPROVE" -> "APPROVE";
+          default -> null;
+        };
+    if (runtimeAction != null) {
+      engines.syncWorkflowRuntime(
+          scope, "exam_result", "EXAM_RECORD", entity.getId().toString(), runtimeAction, comment);
+    }
+    return result;
   }
 
   private Map<String, Object> reject(

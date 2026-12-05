@@ -1,0 +1,138 @@
+<section class="admin-page approval-inbox">
+  <sf-page-header
+    title="Approval Inbox"
+    subtitle="Pending workflow decisions for your role — admit, fees, leave, exams, payroll and more."
+    [breadcrumbs]="breadcrumbs"
+  >
+    <button type="button" class="btn ghost" (click)="reload()" [disabled]="loading || busy">Refresh</button>
+  </sf-page-header>
+
+  @if (error) {
+    <div class="notice error-notice" role="alert">{{ error }}</div>
+  }
+  @if (statusMsg) {
+    <div class="notice success-notice" role="status">{{ statusMsg }}</div>
+  }
+
+  <div class="inbox-filters">
+    <label>
+      Workflow
+      <select [(ngModel)]="filterWorkflow">
+        <option value="">All</option>
+        @for (key of workflowKeys; track key) {
+          <option [value]="key">{{ key }}</option>
+        }
+      </select>
+    </label>
+    <label class="check">
+      <input type="checkbox" [(ngModel)]="filterOverdueOnly" />
+      Overdue only
+    </label>
+    <sf-badge tone="info">{{ filtered.length }} pending</sf-badge>
+    <span class="muted">Signed in as {{ roleLabel() }}</span>
+  </div>
+
+  @if (loading) {
+    <p class="muted">Loading approvals…</p>
+  } @else if (!filtered.length) {
+    <sf-empty-state
+      title="No pending approvals"
+      message="When staff submit admissions, concessions, leave, exams or payroll for your role, they appear here."
+    />
+  } @else {
+    <div class="inbox-layout">
+      <ul class="task-list" role="list">
+        @for (task of filtered; track task.id) {
+          <li>
+            <button
+              type="button"
+              class="task-card"
+              [class.active]="selected?.id === task.id"
+              (click)="open(task)"
+            >
+              <div class="task-top">
+                <strong>{{ task.title || task.workflowKey }}</strong>
+                @if (task.overdue) {
+                  <sf-badge tone="danger">Overdue</sf-badge>
+                } @else if (task.status === 'ESCALATED') {
+                  <sf-badge tone="warning">Escalated</sf-badge>
+                } @else {
+                  <sf-badge tone="info">{{ task.assigneeRole }}</sf-badge>
+                }
+              </div>
+              <p>{{ task.stepName || 'Review' }} · {{ task.workflowKey }}</p>
+              <p class="muted small">
+                {{ task.entityType }} · {{ task.entityId }}
+                @if (task.slaDueAt) {
+                  · SLA {{ task.slaDueAt | date: 'medium' }}
+                }
+              </p>
+            </button>
+          </li>
+        }
+      </ul>
+
+      <aside class="task-detail" aria-live="polite">
+        @if (!selected) {
+          <p class="muted">Select a request to review history and decide.</p>
+        } @else {
+          <header>
+            <h2>{{ selected.title || selected.workflowKey }}</h2>
+            <p class="muted">
+              {{ selected.stepName }} · assigned to {{ selected.assigneeRole }}
+            </p>
+          </header>
+
+          <dl class="meta">
+            <div><dt>Workflow</dt><dd>{{ selected.workflowKey }}</dd></div>
+            <div><dt>Entity</dt><dd>{{ selected.entityType }} / {{ selected.entityId }}</dd></div>
+            <div><dt>Instance</dt><dd>{{ selected.instanceId }}</dd></div>
+            <div><dt>Status</dt><dd>{{ selected.status }} / {{ selected.instanceStatus }}</dd></div>
+          </dl>
+
+          <label class="remarks">
+            Remarks
+            <textarea [(ngModel)]="remarks" rows="3" placeholder="Optional note for the audit trail"></textarea>
+          </label>
+
+          <div class="actions">
+            <button type="button" class="btn primary" [disabled]="busy" (click)="decide('APPROVE')">
+              Approve
+            </button>
+            <button type="button" class="btn" [disabled]="busy" (click)="decide('RETURN')">
+              Return
+            </button>
+            <button type="button" class="btn danger" [disabled]="busy" (click)="decide('REJECT')">
+              Reject
+            </button>
+          </div>
+
+          <h3>History</h3>
+          @if (!history.length) {
+            <p class="muted">No transitions yet.</p>
+          } @else {
+            <ol class="timeline">
+              @for (entry of history; track entry.id) {
+                <li>
+                  <strong>{{ entry.action }}</strong>
+                  <span class="muted">
+                    {{ entry.actorRole || 'system' }}
+                    @if (entry.createdAt) {
+                      · {{ entry.createdAt | date: 'medium' }}
+                    }
+                  </span>
+                  @if (entry.remarks) {
+                    <p>{{ entry.remarks }}</p>
+                  }
+                  @if (entry.ruleMatched) {
+                    <p class="muted small">Rule: {{ entry.ruleMatched }}</p>
+                  }
+                </li>
+              }
+            </ol>
+          }
+        }
+      </aside>
+    </div>
+  }
+</section>

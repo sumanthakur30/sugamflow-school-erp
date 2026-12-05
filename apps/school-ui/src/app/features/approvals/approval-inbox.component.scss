@@ -1,0 +1,157 @@
+.approval-inbox {
+  .inbox-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 1rem;
+    align-items: center;
+    margin-bottom: 1rem;
+  }
+
+  .inbox-filters label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    font-size: 0.85rem;
+  }
+
+  .inbox-filters .check {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .inbox-layout {
+    display: grid;
+    grid-template-columns: minmax(240px, 1fr) minmax(280px, 1.2fr);
+    gap: 1rem;
+    align-items: start;
+  }
+
+  .task-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    max-height: 70vh;
+    overflow: auto;
+  }
+
+  .task-card {
+    width: 100%;
+    text-align: left;
+    border: 1px solid var(--sf-border, #d7e0d9);
+    background: var(--sf-surface, #fff);
+    border-radius: 10px;
+    padding: 0.75rem 0.9rem;
+    cursor: pointer;
+  }
+
+  .task-card.active {
+    border-color: var(--sf-primary, #176b45);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--sf-primary, #176b45) 35%, transparent);
+  }
+
+  .task-top {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+    align-items: flex-start;
+  }
+
+  .task-card p {
+    margin: 0.35rem 0 0;
+    font-size: 0.88rem;
+  }
+
+  .task-detail {
+    border: 1px solid var(--sf-border, #d7e0d9);
+    border-radius: 12px;
+    padding: 1rem 1.1rem;
+    background: var(--sf-surface, #fff);
+    min-height: 280px;
+  }
+
+  .task-detail h2 {
+    margin: 0 0 0.25rem;
+    font-size: 1.15rem;
+  }
+
+  .task-detail h3 {
+    margin: 1.25rem 0 0.5rem;
+    font-size: 0.95rem;
+  }
+
+  .meta {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem 1rem;
+    margin: 0.85rem 0;
+  }
+
+  .meta dt {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--sf-text-muted, #64736a);
+  }
+
+  .meta dd {
+    margin: 0.1rem 0 0;
+    font-size: 0.88rem;
+    word-break: break-all;
+  }
+
+  .remarks {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    font-size: 0.85rem;
+    margin-bottom: 0.85rem;
+  }
+
+  .remarks textarea {
+    resize: vertical;
+    min-height: 72px;
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .timeline {
+    margin: 0;
+    padding-left: 1.1rem;
+  }
+
+  .timeline li {
+    margin-bottom: 0.65rem;
+  }
+
+  .timeline li p {
+    margin: 0.2rem 0 0;
+  }
+
+  .small {
+    font-size: 0.78rem;
+  }
+
+  .btn.danger {
+    background: color-mix(in srgb, var(--sf-error, #991b1b) 12%, #fff);
+    color: var(--sf-error, #991b1b);
+    border-color: color-mix(in srgb, var(--sf-error, #991b1b) 35%, #fff);
+  }
+
+  @media (max-width: 900px) {
+    .inbox-layout {
+      grid-template-columns: 1fr;
+    }
+
+    .task-list {
+      max-height: none;
+    }
+  }
+}

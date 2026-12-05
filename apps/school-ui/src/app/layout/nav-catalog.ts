@@ -219,7 +219,10 @@ export const SIDE_NAV: NavGroup[] = [
       id: 'home',
       label: 'Home',
       icon: 'home',
-      items: [{ path: '/admin/dashboard', label: 'Dashboard' }],
+      items: [
+        { path: '/admin/dashboard', label: 'Dashboard' },
+        { path: '/admin/approvals', label: 'Approval Inbox' },
+      ],
     },
     {
       id: 'reports',
