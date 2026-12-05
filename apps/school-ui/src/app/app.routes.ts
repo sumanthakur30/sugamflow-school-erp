@@ -569,6 +569,15 @@ export const routes: Routes = [
           import('./features/comms/comms-hub.component').then((m) => m.CommsHubComponent),
       },
       {
+        path: 'admin/whatsapp',
+        canActivate: [featureGuard],
+        data: { feature: 'FEATURE_COMMS_HUB', roles: CAMPUS_ADMIN_ROLES },
+        loadComponent: () =>
+          import('./features/comms/whatsapp-console.component').then(
+            (m) => m.WhatsAppConsoleComponent,
+          ),
+      },
+      {
         path: 'admin/staff-directory/add',
         canActivate: [featureGuard],
         data: {

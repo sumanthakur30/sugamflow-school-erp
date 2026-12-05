@@ -161,9 +161,10 @@ export const SETTINGS_CATEGORIES: SettingsCategoryDef[] = [
     ],
     { permissions: ['MANAGE_STAFF', 'MANAGE_PAYROLL'] }),
   def('communication', 'Communication', 'Message providers, templates and automatic triggers.', 'Organisation / campus',
-    'sms email whatsapp push template trigger notification provider birthday defaulter', ['Comms Hub', 'Notifications'],
+    'sms email whatsapp push template trigger notification provider birthday defaulter', ['Comms Hub', 'WhatsApp', 'Notifications'],
     [
       { label: 'Comms Hub', route: '/admin/comms', feature: 'FEATURE_COMMS_HUB' },
+      { label: 'WhatsApp', route: '/admin/whatsapp', feature: 'FEATURE_COMMS_HUB' },
       { label: 'Notifications', route: '/admin/notifications' },
     ]),
   def('library', 'Library', 'Library masters and approval messages.', 'Organisation / campus / session',
