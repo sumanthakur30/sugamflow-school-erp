@@ -31,17 +31,30 @@ public class LibraryOpsService {
   @Transactional
   public Map<String, Object> bootstrap() {
     TenantScope scope = TenantContext.require();
-    requireOps(scope);
+    if (!engines.isFeatureEnabled(scope, LibraryRecordService.FEATURE_LIBRARY)
+        || !engines.isFeatureEnabled(scope, LibraryOpsCatalog.FEATURE_OPS_DEPTH)) {
+      return Map.of("featureEnabled", false);
+    }
     ensureDefaults(scope);
     Map<String, Object> module = engines.getModuleSettings(scope, LibraryRecordService.MODULE_LIBRARY);
     Map<String, Object> settings = moduleSettingsMap(module);
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("featureEnabled", true);
     out.put("settings", settings);
-    out.put("categories", listDefinitions(LibraryOpsCatalog.TYPE_BOOK_CATEGORY));
-    out.put("finePolicies", listDefinitions(LibraryOpsCatalog.TYPE_FINE_POLICY));
-    out.put("circulationPolicies", listDefinitions(LibraryOpsCatalog.TYPE_CIRCULATION_POLICY));
+    out.put("categories", listDefinitionsUnlocked(LibraryOpsCatalog.TYPE_BOOK_CATEGORY));
+    out.put("finePolicies", listDefinitionsUnlocked(LibraryOpsCatalog.TYPE_FINE_POLICY));
+    out.put("circulationPolicies", listDefinitionsUnlocked(LibraryOpsCatalog.TYPE_CIRCULATION_POLICY));
     return out;
+  }
+
+  private List<Map<String, Object>> listDefinitionsUnlocked(String type) {
+    TenantScope scope = TenantContext.require();
+    return definitionRepo
+        .findByOrganizationIdAndDefinitionTypeAndStatusOrderByDefinitionKeyAsc(
+            scope.organizationId(), type, "ACTIVE")
+        .stream()
+        .map(this::toDefinitionDto)
+        .toList();
   }
 
   @Transactional(readOnly = true)

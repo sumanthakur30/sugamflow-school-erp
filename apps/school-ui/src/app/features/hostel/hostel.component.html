@@ -27,6 +27,14 @@
 
   @if (loading) {
     <p class="panel">Loading hostel configuration…</p>
+  } @else if (serviceUnavailable) {
+    <section class="panel" role="status">
+      <h3>Hostel temporarily unavailable</h3>
+      <p>The hostel service could not be reached. Bed inventory will show here once it is healthy again.</p>
+      <div class="actions">
+        <button type="button" (click)="reload()">Retry</button>
+      </div>
+    </section>
   } @else if (!featureEnabled && !error) {
     <p class="panel">Hostel is not enabled for this plan (FEATURE_HOSTEL).</p>
   } @else {

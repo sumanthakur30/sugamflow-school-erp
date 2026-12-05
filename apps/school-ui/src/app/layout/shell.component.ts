@@ -1,4 +1,4 @@
-import { Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, HostListener, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { AsyncPipe, NgTemplateOutlet } from '@angular/common';
 import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { Observable, map, of } from 'rxjs';
@@ -11,6 +11,7 @@ import { ProvisionService } from '../core/provision.service';
 import { ThemeService } from '../core/theme.service';
 import { AdmissionBootstrapService } from '../core/admission-bootstrap.service';
 import { ModuleBootstrapService } from '../core/module-bootstrap.service';
+import { ModuleRuntimeHealthService } from '../core/module-runtime-health.service';
 import { BranchSwitcherComponent } from '../features/branches/branch-switcher.component';
 import { ApiService } from '../core/api.service';
 import { applySavedMenu, SavedMenuNode } from './menu-drive';
@@ -78,12 +79,19 @@ export class ShellComponent implements OnInit {
   private readonly provision = inject(ProvisionService);
   private readonly admissionBootstrap = inject(AdmissionBootstrapService);
   private readonly modules = inject(ModuleBootstrapService);
+  private readonly runtimeHealth = inject(ModuleRuntimeHealthService);
   private readonly api = inject(ApiService);
   private readonly presets = inject(InstitutionPresetService);
   private readonly dialogs = inject(DialogService);
   readonly prefs = inject(NavPrefsService);
   readonly themeService = inject(ThemeService);
   readonly offlineQueue = inject(OfflineQueueService);
+
+  /** Nav paths hidden when the matching bootstrap is unreachable (D7 hide-on-fail). */
+  private static readonly RUNTIME_NAV_BOOTSTRAP: Record<string, string> = {
+    '/admin/library': '/api/library/bootstrap',
+    '/admin/hostel': '/api/hostel/bootstrap',
+  };
 
   readonly theme$ = this.themeService.theme$;
   readonly online$ = this.offlineQueue.isOnline$;
@@ -227,6 +235,14 @@ export class ShellComponent implements OnInit {
     );
   };
 
+  constructor() {
+    // Hide Library/Hostel nav entries when runtime probes mark them unhealthy.
+    effect(() => {
+      this.runtimeHealth.unhealthy();
+      untracked(() => this.refreshNav());
+    });
+  }
+
   ngOnInit(): void {
     this.prefs.load();
     this.provision
@@ -241,7 +257,10 @@ export class ShellComponent implements OnInit {
       });
     this.presets.load();
     this.presets.preset$.subscribe(() => this.refreshNav());
-    this.entitlements.load().subscribe(() => this.refreshNav());
+    this.entitlements.load().subscribe(() => {
+      this.refreshNav();
+      this.runtimeHealth.probe(Object.values(ShellComponent.RUNTIME_NAV_BOOTSTRAP));
+    });
     this.api.get<SavedMenuNode[]>('/api/config/menus').subscribe({
       next: (menus) => {
         this.savedMenus = menus || [];
@@ -328,6 +347,10 @@ export class ShellComponent implements OnInit {
         return item.path === '/teacher' || item.path === '/admin/dashboard';
       }
       if (!this.entitlements.isEnabled(item.feature)) return false;
+      const bootstrapPath = ShellComponent.RUNTIME_NAV_BOOTSTRAP[item.path];
+      if (bootstrapPath && this.runtimeHealth.isUnhealthy(bootstrapPath)) {
+        return false;
+      }
       if (item.roles?.length) {
         if (!item.roles.map((r) => roleKey(r)).includes(role)) {
           return false;
@@ -509,6 +532,7 @@ export class ShellComponent implements OnInit {
       this.dashboardCache.clear();
       this.admissionBootstrap.invalidate();
       this.modules.invalidate();
+      this.runtimeHealth.clear();
       // Wipe any leftover sf.* keys so login never inherits HCP theme/session.
       for (let i = localStorage.length - 1; i >= 0; i--) {
         const key = localStorage.key(i);

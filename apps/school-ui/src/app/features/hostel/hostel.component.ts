@@ -5,6 +5,7 @@ import { Subscription } from 'rxjs';
 import { ApiService, PageResult } from '../../core/api.service';
 import { TenantContextService } from '../../core/tenant-context.service';
 import { ModuleBootstrapService } from '../../core/module-bootstrap.service';
+import { ModuleRuntimeHealthService } from '../../core/module-runtime-health.service';
 import {
   headerSortIndicator,
   nextHeaderSort,
@@ -31,12 +32,15 @@ export class HostelComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
   private readonly tenantContext = inject(TenantContextService);
   private readonly modules = inject(ModuleBootstrapService);
+  private readonly runtimeHealth = inject(ModuleRuntimeHealthService);
   private campusReadySub?: Subscription;
 
   loading = true;
   error = '';
   statusMsg = '';
   featureEnabled = false;
+  /** Runtime 503 / network — hide interactive desk (D7 hide-on-fail). */
+  serviceUnavailable = false;
   view: HostelView = 'beds';
   formKey = 'hostel_allocation';
   workflowKey = 'hostel';
@@ -102,8 +106,11 @@ export class HostelComponent implements OnInit, OnDestroy {
   reload(): void {
     this.loading = true;
     this.error = '';
+    this.serviceUnavailable = false;
     const path = '/api/hostel/bootstrap';
     const apply = (boot: any) => {
+      this.runtimeHealth.markHealthy(path);
+      this.serviceUnavailable = false;
       this.featureEnabled = !!boot.featureEnabled;
       this.formKey = boot.formKey;
       this.workflowKey = boot.workflowKey;
@@ -122,12 +129,21 @@ export class HostelComponent implements OnInit, OnDestroy {
       next: apply,
       error: (err) => {
         this.loading = false;
+        if (ModuleBootstrapService.isServiceUnavailable(err)) {
+          this.runtimeHealth.markUnhealthy(path);
+          this.serviceUnavailable = true;
+          this.featureEnabled = false;
+          this.error = '';
+          this.beds = [];
+          this.occupancies = [];
+          return;
+        }
         this.error = ModuleBootstrapService.errorMessage(err, 'Hostel bootstrap failed');
         if (ModuleBootstrapService.isFeatureDisabled(err)) {
           this.featureEnabled = false;
         } else {
-          // Do NOT imply plan feature is off on workflow/form/network errors
           this.featureEnabled = true;
+          this.loadBeds();
         }
       },
     });

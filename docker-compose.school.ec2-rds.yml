@@ -441,7 +441,7 @@ services:
   library-service:
     <<: *jvm-service
     profiles: ["phase-b"]
-    image: ${IMAGE_PREFIX:-sumanthakur30}/library-service:${IMAGE_TAG:-1.0.0}
+    image: ${IMAGE_PREFIX:-sumanthakur30}/library-service:${LIBRARY_IMAGE_TAG:-${IMAGE_TAG:-1.0.0}}
     environment:
       <<: *common-env
       EUREKA_INSTANCE_HOSTNAME: library-service
@@ -456,13 +456,16 @@ services:
       LIBRARY_SETTINGS_URL: http://school-settings-service:8181
       LIBRARY_FORMS_URL: http://form-builder-service:8183
       LIBRARY_WORKFLOWS_URL: http://workflow-service:8184
+      LIBRARY_RULES_URL: http://rule-engine-service:8185
+      LIBRARY_NOTIF_CFG_URL: http://school-notification-config-service:8187
+      LIBRARY_REPORTS_URL: http://report-builder-service:8186
       LIBRARY_PUBLIC_API_URL: http://gateway-service:9090
       LIBRARY_NOTIF_DELIVERY_URL: http://notification-service:8087
 
   hostel-service:
     <<: *jvm-service
     profiles: ["phase-b"]
-    image: ${IMAGE_PREFIX:-sumanthakur30}/hostel-service:${IMAGE_TAG:-1.0.0}
+    image: ${IMAGE_PREFIX:-sumanthakur30}/hostel-service:${HOSTEL_IMAGE_TAG:-${IMAGE_TAG:-1.0.0}}
     environment:
       <<: *common-env
       EUREKA_INSTANCE_HOSTNAME: hostel-service
@@ -477,6 +480,9 @@ services:
       HOSTEL_SETTINGS_URL: http://school-settings-service:8181
       HOSTEL_FORMS_URL: http://form-builder-service:8183
       HOSTEL_WORKFLOWS_URL: http://workflow-service:8184
+      HOSTEL_RULES_URL: http://rule-engine-service:8185
+      HOSTEL_NOTIF_CFG_URL: http://school-notification-config-service:8187
+      HOSTEL_REPORTS_URL: http://report-builder-service:8186
       HOSTEL_PUBLIC_API_URL: http://gateway-service:9090
       HOSTEL_NOTIF_DELIVERY_URL: http://notification-service:8087
 
