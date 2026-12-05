@@ -7,11 +7,13 @@ import {
   FormLayoutMode,
   FormVersionSummary,
   LAYOUT_MODES,
+  PAYMENT_GATEWAYS,
   canArchive,
   canPublish,
   draftSaveBody,
   isDraftVersion,
   normalizeLayoutMode,
+  normalizePublicConfig,
   pickOpenVersion,
   versionLabel,
 } from './form-version.util';
@@ -38,6 +40,7 @@ export class FormBuilderComponent implements OnInit {
   status = '';
   error = '';
   readonly layouts = LAYOUT_MODES;
+  readonly gateways = PAYMENT_GATEWAYS;
   /** Reload after save must not wipe the success message. */
   private preserveStatus = false;
   /** Deep-link from Admission Form Settings (`?form=admission_form`). */
@@ -130,16 +133,7 @@ export class FormBuilderComponent implements OnInit {
       changeNote: '',
       branchId: null,
       academicSessionId: null,
-      publicConfig: {
-        enabled: false,
-        slug: '',
-        leadSync: true,
-        createApplication: false,
-        paymentEnabled: false,
-        paymentGateway: 'SIMULATED',
-        paymentAmount: 0,
-        paymentLabel: 'Registration fee',
-      },
+      publicConfig: normalizePublicConfig(null),
       sections: [
         {
           id: 'main',
@@ -310,6 +304,7 @@ export class FormBuilderComponent implements OnInit {
     this.error = '';
     this.draft.formKey = key;
     this.draft.layoutMode = normalizeLayoutMode(this.draft.layoutMode);
+    this.draft.publicConfig = normalizePublicConfig(this.draft.publicConfig);
 
     if (this.isNew) {
       this.saveLiveForm(key);
@@ -441,6 +436,7 @@ export class FormBuilderComponent implements OnInit {
     const body = this.clone(this.draft);
     body.formKey = key;
     body.layoutMode = normalizeLayoutMode(body.layoutMode);
+    body.publicConfig = normalizePublicConfig(body.publicConfig);
     this.api.post<any>('/api/forms', body).subscribe({
       next: (saved) => {
         this.busy = false;
@@ -472,13 +468,7 @@ export class FormBuilderComponent implements OnInit {
           // No versions yet — show the live form so staff can start a draft from it.
           this.api.get<any>(`/api/forms/${encodeURIComponent(formKey)}`).subscribe({
             next: (form) => {
-              this.draft = {
-                ...this.clone(form),
-                layoutMode: normalizeLayoutMode(form?.layoutMode),
-                changeNote: '',
-                branchId: null,
-                academicSessionId: null,
-              };
+              this.draft = this.draftFromLiveForm(form);
               this.selectedVersion = null;
             },
             error: (err) => (this.error = err?.error?.message ?? 'Failed to load form'),
@@ -488,13 +478,7 @@ export class FormBuilderComponent implements OnInit {
           this.versions = [];
           this.api.get<any>(`/api/forms/${encodeURIComponent(formKey)}`).subscribe({
             next: (form) => {
-              this.draft = {
-                ...this.clone(form),
-                layoutMode: normalizeLayoutMode(form?.layoutMode),
-                changeNote: '',
-                branchId: null,
-                academicSessionId: null,
-              };
+              this.draft = this.draftFromLiveForm(form);
             },
             error: (err) => (this.error = err?.error?.message ?? 'Failed to load form'),
           });
@@ -502,19 +486,21 @@ export class FormBuilderComponent implements OnInit {
       });
   }
 
+  /** Live form_definition may omit publicConfig — always normalize before the template binds `.enabled`. */
+  private draftFromLiveForm(form: Record<string, unknown> | null | undefined): any {
+    const cloned = this.clone(form ?? {}) as Record<string, unknown>;
+    return {
+      ...cloned,
+      layoutMode: normalizeLayoutMode(cloned['layoutMode']),
+      changeNote: '',
+      branchId: null,
+      academicSessionId: null,
+      publicConfig: normalizePublicConfig(cloned['publicConfig']),
+    };
+  }
+
   private draftFromVersion(row: FormVersionSummary): any {
     const payload = this.clone(row.payload ?? {}) as Record<string, unknown>;
-    const publicConfig = {
-      enabled: false,
-      slug: '',
-      leadSync: true,
-      createApplication: false,
-      paymentEnabled: false,
-      paymentGateway: 'SIMULATED',
-      paymentAmount: 0,
-      paymentLabel: 'Registration fee',
-      ...((payload['publicConfig'] as Record<string, unknown>) || {}),
-    };
     return {
       formKey: row.formKey || this.selectedKey,
       title: payload['title'] ?? row.formKey,
@@ -525,7 +511,7 @@ export class FormBuilderComponent implements OnInit {
       changeNote: row.changeNote ?? '',
       branchId: row.branchId ?? null,
       academicSessionId: row.academicSessionId ?? null,
-      publicConfig,
+      publicConfig: normalizePublicConfig(payload['publicConfig']),
     };
   }
 
