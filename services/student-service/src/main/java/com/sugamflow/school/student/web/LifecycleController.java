@@ -154,6 +154,18 @@ public class LifecycleController {
     return ApiResponse.ok(wrap(() -> service.listEvents(studentId)));
   }
 
+  /** SPM-7 batch Migrations register. */
+  @GetMapping("/migrations")
+  public ApiResponse<List<Map<String, Object>>> migrations(
+      @RequestParam(required = false) String session) {
+    return ApiResponse.ok(wrap(() -> service.listMigrationRuns(session)));
+  }
+
+  @GetMapping("/migrations/{runId}")
+  public ApiResponse<Map<String, Object>> migrationDetail(@PathVariable("runId") String runId) {
+    return ApiResponse.ok(wrap(() -> service.migrationRunDetail(runId)));
+  }
+
   private <T> T wrap(java.util.concurrent.Callable<T> call) {
     try {
       return call.call();

@@ -17,4 +17,10 @@ public interface LifecycleEventRepository extends JpaRepository<LifecycleEventEn
       String organizationId, String idempotencyKey);
 
   Optional<LifecycleEventEntity> findByIdAndOrganizationId(UUID id, String organizationId);
+
+  List<LifecycleEventEntity> findByOrganizationIdAndMigrationRunIdOrderByCreatedAtAsc(
+      String organizationId, UUID migrationRunId);
+
+  List<LifecycleEventEntity> findByOrganizationIdAndMigrationRunIdIsNullAndEventTypeInOrderByCreatedAtDesc(
+      String organizationId, List<String> eventTypes);
 }

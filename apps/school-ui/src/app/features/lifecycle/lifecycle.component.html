@@ -49,10 +49,125 @@
       />
     </section>
 
+    <section class="panel migrations-register" aria-label="Migration history">
+      <div class="panel-title-row">
+        <div>
+          <h3>Migrations</h3>
+          <p class="muted">
+            Batch promote / session moves — from/to session · class · section, totals, actor. View detail for
+            students in each run.
+          </p>
+        </div>
+        <div class="migrations-filters">
+          <label class="filter-field">
+            <span class="muted">Session</span>
+            <select
+              [(ngModel)]="migrationSessionFilter"
+              name="migrationSessionFilter"
+              (ngModelChange)="onMigrationSessionFilter()"
+            >
+              <option value="">All sessions</option>
+              @for (s of sessions; track s.definitionKey || s.id || $index) {
+                <option [value]="payload(s).definitionKey || s.definitionKey">
+                  {{ payload(s).label || payload(s).definitionKey || s.definitionKey }}
+                </option>
+              }
+            </select>
+          </label>
+          <button type="button" class="btn secondary" (click)="loadMigrations()" [disabled]="migrationsLoading">
+            Refresh
+          </button>
+        </div>
+      </div>
+
+      <sf-data-table
+        [columns]="migrationColumns"
+        [rows]="migrations"
+        [loading]="migrationsLoading"
+        trackKey="id"
+        emptyTitle="No migrations yet"
+        emptyMessage="Complete a promotion wizard run to see batch history here."
+        [pageSize]="20"
+      >
+        <ng-template sfCell="fromSession" let-row>{{ row.fromSession || '—' }}</ng-template>
+        <ng-template sfCell="toSession" let-row>{{ row.toSession || '—' }}</ng-template>
+        <ng-template sfCell="fromClasses" let-row>{{ row.fromClasses || '—' }}</ng-template>
+        <ng-template sfCell="fromSections" let-row>{{ row.fromSections || '—' }}</ng-template>
+        <ng-template sfCell="toClasses" let-row>{{ row.toClasses || '—' }}</ng-template>
+        <ng-template sfCell="toSections" let-row>{{ row.toSections || '—' }}</ng-template>
+        <ng-template sfCell="totalStudents" let-row>{{ row.totalStudents ?? 0 }}</ng-template>
+        <ng-template sfCell="createdAt" let-row>{{ formatMigrationDate(row.createdAt) }}</ng-template>
+        <ng-template sfCell="actorLabel" let-row>{{ migrationActor(row) }}</ng-template>
+        <ng-template sfCell="actions" let-row>
+          <button type="button" class="btn secondary view-btn" (click)="viewMigration(row, $event)">
+            View detail
+          </button>
+        </ng-template>
+      </sf-data-table>
+
+      @if (selectedMigration) {
+        <div class="migration-detail" aria-label="Migration detail">
+          <div class="detail-head">
+            <div>
+              <h4>
+                {{ selectedMigration.fromSession || '—' }} → {{ selectedMigration.toSession || '—' }}
+                @if (selectedMigration.derived) {
+                  <span class="derived-chip">Historical</span>
+                }
+              </h4>
+              <p class="muted">
+                {{ selectedMigration.fromClasses || '—' }}
+                @if (selectedMigration.fromSections) {
+                  / {{ selectedMigration.fromSections }}
+                }
+                →
+                {{ selectedMigration.toClasses || '—' }}
+                @if (selectedMigration.toSections) {
+                  / {{ selectedMigration.toSections }}
+                }
+                · {{ selectedMigration.totalStudents ?? 0 }} student(s)
+                · {{ formatMigrationDate(selectedMigration.createdAt) }}
+                · {{ migrationActor(selectedMigration) }}
+              </p>
+            </div>
+            <button type="button" class="ghost-btn" (click)="closeMigrationDetail()">Close</button>
+          </div>
+          @if (migrationDetailLoading) {
+            <p class="muted">Loading students…</p>
+          } @else if (!migrationDetailStudents.length) {
+            <p class="muted">No student rows for this run.</p>
+          } @else {
+            <table class="detail-table">
+              <thead>
+                <tr>
+                  <th>Student</th>
+                  <th>Admission</th>
+                  <th>From</th>
+                  <th>To</th>
+                  <th>Reference</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (s of migrationDetailStudents; track s.eventId || s.studentId) {
+                  <tr>
+                    <td>{{ s.fullName || s.studentId || '—' }}</td>
+                    <td>{{ s.admissionNo || '—' }}</td>
+                    <td>{{ s.fromClass || '—' }}</td>
+                    <td>{{ s.toClass || '—' }}</td>
+                    <td>{{ s.referenceNo || '—' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+        </div>
+      }
+    </section>
+
     <details class="panel advanced-panel" [attr.open]="showAdvanced ? true : null" (toggle)="onAdvancedToggle($event)">
       <summary>
         <span>Advanced</span>
-        <span class="muted">Legacy panels — plan editor, one-off promote, TC, recent activity</span>
+        <span class="muted">Legacy panels — plan editor, one-off promote, TC, flat recent activity</span>
       </summary>
 
       <div class="advanced-body">
@@ -330,7 +445,10 @@
         </section>
 
         <section class="advanced-block">
-          <h3>Recent activity</h3>
+          <h3>Recent activity (per-student events)</h3>
+          <p class="muted">
+            Flat event stream. Prefer the Migrations register above for batch history.
+          </p>
           @if (!events.length) {
             <p class="muted">Nothing has happened yet. Promotions and certificates will show up here.</p>
           } @else {
