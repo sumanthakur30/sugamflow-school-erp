@@ -2,6 +2,8 @@ package com.sugamflow.school.student.web;
 
 import com.sugamflow.school.common.api.ApiResponse;
 import com.sugamflow.school.common.api.PageResult;
+import com.sugamflow.school.student.idcard.StaffIdCardService;
+import com.sugamflow.school.student.idcard.StaffIdCardService.BulkStaffIssuePlan;
 import com.sugamflow.school.student.service.StudentDocumentService;
 import com.sugamflow.school.student.service.StudentDocumentService.BulkIssuePlan;
 import java.util.ArrayList;
@@ -24,9 +26,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class StudentDocumentController {
 
   private final StudentDocumentService service;
+  private final StaffIdCardService staffIdCards;
 
-  public StudentDocumentController(StudentDocumentService service) {
+  public StudentDocumentController(StudentDocumentService service, StaffIdCardService staffIdCards) {
     this.service = service;
+    this.staffIdCards = staffIdCards;
   }
 
   /** CM-6 Certificates dashboard cards. */
@@ -45,11 +49,21 @@ public class StudentDocumentController {
       @RequestParam(required = false) String issuedFrom,
       @RequestParam(required = false) String issuedTo,
       @RequestParam(required = false) String q,
+      @RequestParam(required = false) String subjectType,
       @RequestParam(required = false) Integer page,
       @RequestParam(required = false) Integer size) {
     return ApiResponse.ok(
         service.listRegister(
-            type, status, admission, classSection, issuedFrom, issuedTo, q, page, size));
+            type,
+            status,
+            admission,
+            classSection,
+            issuedFrom,
+            issuedTo,
+            q,
+            subjectType,
+            page,
+            size));
   }
 
   @GetMapping("/documents/expiring")
@@ -97,6 +111,34 @@ public class StudentDocumentController {
   public ApiResponse<Map<String, Object>> issue(
       @PathVariable("id") UUID id, @RequestBody Map<String, Object> body) {
     return ApiResponse.ok(service.issue(id, body));
+  }
+
+  /** IC-5: issue staff/teacher ID card (subject STAFF on shared spine). */
+  @PostMapping("/staff/{id}/documents")
+  public ApiResponse<Map<String, Object>> issueStaff(
+      @PathVariable("id") UUID id, @RequestBody Map<String, Object> body) {
+    return ApiResponse.ok(staffIdCards.issue(id, body));
+  }
+
+  /**
+   * IC-5 sync bulk staff ID issue (≤80). Pass {@code staffIds} and/or {@code staffGroup}
+   * (TEACHER|NON_TEACHING).
+   */
+  @PostMapping("/documents/bulk-issue-staff")
+  public ApiResponse<Map<String, Object>> bulkIssueStaff(@RequestBody Map<String, Object> body) {
+    BulkStaffIssuePlan plan = staffIdCards.beginBulkIssue(body);
+    List<Map<String, Object>> issued = new ArrayList<>();
+    List<Map<String, Object>> failures = new ArrayList<>();
+    for (UUID staffId : plan.staffIds()) {
+      try {
+        issued.add(staffIdCards.issue(staffId, plan.issueBody()));
+      } catch (StudentException ex) {
+        failures.add(staffIdCards.bulkFailure(staffId, ex));
+      } catch (RuntimeException ex) {
+        failures.add(staffIdCards.bulkFailure(staffId, ex));
+      }
+    }
+    return ApiResponse.ok(staffIdCards.finishBulkIssue(plan, issued, failures));
   }
 
   @GetMapping("/documents/{documentId}/pdf")

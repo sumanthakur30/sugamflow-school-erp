@@ -83,7 +83,9 @@ export class IdCardsComponent implements OnInit {
   error = signal('');
   info = signal('');
   showAdd = false;
-  openStudentsMenu: string | null = null;
+  /** Open audience menu: `${rowId}:students|teacher|employee`. */
+  openAudienceMenu: string | null = null;
+  issuedSubject: '' | 'STUDENT' | 'STAFF' = '';
 
   draft = {
     typeKey: '',
@@ -161,6 +163,7 @@ export class IdCardsComponent implements OnInit {
           q: this.issuedQ || undefined,
           status: this.issuedStatus || undefined,
           type: 'ID_CARD',
+          subjectType: this.issuedSubject || undefined,
         },
       )
       .subscribe({
@@ -212,6 +215,13 @@ export class IdCardsComponent implements OnInit {
   onIssuedClear(): void {
     this.issuedQ = '';
     this.issuedStatus = 'ISSUED';
+    this.issuedSubject = '';
+    this.issuedPageIndex = 0;
+    this.reloadIssued();
+  }
+
+  setIssuedSubject(subject: '' | 'STUDENT' | 'STAFF'): void {
+    this.issuedSubject = subject;
     this.issuedPageIndex = 0;
     this.reloadIssued();
   }
@@ -311,19 +321,69 @@ export class IdCardsComponent implements OnInit {
     return { template: row.templateKey || row.typeKey };
   }
 
-  toggleStudentsMenu(row: CertificateTypeRow, event: Event): void {
+  toggleAudienceMenu(
+    row: CertificateTypeRow,
+    audience: 'students' | 'teacher' | 'employee',
+    event: Event,
+  ): void {
     event.stopPropagation();
-    this.openStudentsMenu = this.openStudentsMenu === row.id ? null : row.id;
+    const key = `${row.id}:${audience}`;
+    this.openAudienceMenu = this.openAudienceMenu === key ? null : key;
   }
 
+  isAudienceMenuOpen(row: CertificateTypeRow, audience: 'students' | 'teacher' | 'employee'): boolean {
+    return this.openAudienceMenu === `${row.id}:${audience}`;
+  }
+
+  closeAudienceMenus(): void {
+    this.openAudienceMenu = null;
+  }
+
+  /** @deprecated use closeAudienceMenus */
   closeStudentsMenu(): void {
-    this.openStudentsMenu = null;
+    this.closeAudienceMenus();
   }
 
-  scrollToIssued(): void {
-    this.closeStudentsMenu();
+  scrollToIssued(subject: '' | 'STUDENT' | 'STAFF' = ''): void {
+    this.closeAudienceMenus();
+    if (subject) {
+      this.setIssuedSubject(subject);
+    }
     const el = document.getElementById('id-cards-issued');
     el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  staffDirectoryQuery(group: 'TEACHER' | 'NON_TEACHING'): Record<string, string> {
+    return { staffGroup: group };
+  }
+
+  staffBulkQuery(row: CertificateTypeRow, group: 'TEACHER' | 'NON_TEACHING'): Record<string, string> {
+    return {
+      template: row.templateKey?.includes('staff') ? row.templateKey : 'staff_id_card',
+      staffGroup: group,
+    };
+  }
+
+  issuedDisplayName(doc: CertificateRegisterRow): string {
+    if (doc.subjectType === 'STAFF') {
+      return doc.staffName || doc.studentName || 'Staff';
+    }
+    return doc.studentName || 'Student';
+  }
+
+  issuedDisplayMeta(doc: CertificateRegisterRow): string {
+    if (doc.subjectType === 'STAFF') {
+      const bits = [doc.employeeNo || doc.admissionNo || '—'];
+      if (doc.designation || doc.classSection) {
+        bits.push(doc.designation || doc.classSection || '');
+      }
+      return bits.filter(Boolean).join(' · ');
+    }
+    const bits = [doc.admissionNo || '—'];
+    if (doc.classSection) {
+      bits.push(doc.classSection);
+    }
+    return bits.join(' · ');
   }
 
   download(doc: CertificateRegisterRow): void {

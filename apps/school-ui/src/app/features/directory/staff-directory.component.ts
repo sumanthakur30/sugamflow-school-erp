@@ -227,6 +227,12 @@ export class StaffDirectoryComponent implements OnInit, OnDestroy {
     return 'Manage teaching and non-teaching employees from one directory.';
   }
 
+  idCardBusyId: string | null = null;
+
+  get canManageCertificates(): boolean {
+    return this.auth.hasPermission('MANAGE_CERTIFICATES');
+  }
+
   ngOnInit(): void {
     const status = (this.route.snapshot.queryParamMap.get('status') || '').trim();
     if (status) {
@@ -236,6 +242,14 @@ export class StaffDirectoryComponent implements OnInit, OnDestroy {
       } else if (this.status === 'ACTIVE') {
         this.activeSummary = 'active';
       }
+    }
+    const staffGroup = (this.route.snapshot.queryParamMap.get('staffGroup') || '').trim().toUpperCase();
+    if (staffGroup === 'TEACHER') {
+      this.staffGroup = 'TEACHER';
+      this.activeSummary = 'teachers';
+    } else if (staffGroup === 'NON_TEACHING') {
+      this.staffGroup = 'NON_TEACHING';
+      this.activeSummary = 'nonTeaching';
     }
     const path = this.router.url.split('?')[0];
     this.showCreate = path.endsWith('/staff-directory/add');
@@ -823,6 +837,47 @@ export class StaffDirectoryComponent implements OnInit, OnDestroy {
     const { id, name } = this.pendingDelete;
     this.pendingDelete = null;
     this.deleteStaffById(id, name);
+  }
+
+  /** IC-5: issue staff CR80 ID card on the shared certificate spine. */
+  issueIdCard(row: any): void {
+    const id = String(row?.id || '').trim();
+    if (!id || this.idCardBusyId || !this.canManageCertificates) return;
+    this.closeRowMenu(false);
+    const name = this.staffLabel(row);
+    this.idCardBusyId = id;
+    this.error = '';
+    this.statusMsg = '';
+    this.api
+      .post<any>(`/api/student/staff/${id}/documents`, {
+        type: 'ID_CARD',
+        templateKey: 'staff_id_card',
+      })
+      .subscribe({
+        next: (doc) => {
+          this.idCardBusyId = null;
+          this.statusMsg = `Issued ID card ${doc?.referenceNo || ''} for ${name}`.trim();
+          if (doc?.id) {
+            this.api.getBlob(`/api/student/documents/${doc.id}/pdf`).subscribe({
+              next: (blob) => {
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = doc.fileName || `staff-id-${doc.referenceNo || doc.id}.pdf`;
+                a.click();
+                URL.revokeObjectURL(url);
+              },
+              error: () => {
+                /* issue succeeded; download optional */
+              },
+            });
+          }
+        },
+        error: (err) => {
+          this.idCardBusyId = null;
+          this.error = err?.error?.message ?? 'Could not issue staff ID card';
+        },
+      });
   }
 
   toggleStaffStatus(row: any): void {
