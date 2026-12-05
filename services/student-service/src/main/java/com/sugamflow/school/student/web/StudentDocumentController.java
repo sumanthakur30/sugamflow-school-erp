@@ -1,6 +1,7 @@
 package com.sugamflow.school.student.web;
 
 import com.sugamflow.school.common.api.ApiResponse;
+import com.sugamflow.school.common.api.PageResult;
 import com.sugamflow.school.student.service.StudentDocumentService;
 import java.util.List;
 import java.util.Map;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -23,6 +25,23 @@ public class StudentDocumentController {
 
   public StudentDocumentController(StudentDocumentService service) {
     this.service = service;
+  }
+
+  /** CM-2 school-wide All Certificates register. */
+  @GetMapping("/documents")
+  public ApiResponse<PageResult<Map<String, Object>>> register(
+      @RequestParam(required = false) String type,
+      @RequestParam(required = false) String status,
+      @RequestParam(required = false) String admission,
+      @RequestParam(required = false) String classSection,
+      @RequestParam(required = false) String issuedFrom,
+      @RequestParam(required = false) String issuedTo,
+      @RequestParam(required = false) String q,
+      @RequestParam(required = false) Integer page,
+      @RequestParam(required = false) Integer size) {
+    return ApiResponse.ok(
+        service.listRegister(
+            type, status, admission, classSection, issuedFrom, issuedTo, q, page, size));
   }
 
   @GetMapping("/documents/expiring")

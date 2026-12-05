@@ -1,0 +1,170 @@
+<section class="page all-certificates-page">
+  <sf-page-header
+    title="All Certificates"
+    subtitle="School-wide register of issued student certificates. Download, revoke, or open the public verify link without opening a student first."
+    [breadcrumbs]="breadcrumbs"
+  >
+    <a class="btn secondary" routerLink="/admin/certificate-types">Certificate Types</a>
+  </sf-page-header>
+
+  @if (error()) {
+    <p class="error panel" role="alert">{{ error() }}</p>
+  }
+  @if (info()) {
+    <p class="status panel">{{ info() }}</p>
+  }
+
+  <div class="panel">
+    <sf-list-toolbar
+      searchPlaceholder="Search name, admission, reference…"
+      [q]="q"
+      (qChange)="q = $event"
+      [status]="status"
+      (statusChange)="status = $event"
+      [statusOptions]="statusOptions"
+      [pageSize]="pageSize"
+      (pageSizeChange)="onPageSize($event)"
+      [showSort]="false"
+      [live]="true"
+      [showFiltersToggle]="true"
+      [filtersOpen]="filtersOpen"
+      (filtersOpenChange)="filtersOpen = $event"
+      [clearEnabled]="clearEnabled"
+      (search)="onSearch()"
+      (clear)="onClear()"
+    >
+      <div filters class="extra-filters">
+        <label>
+          <span class="field-title">Type</span>
+          <select [(ngModel)]="type" (ngModelChange)="onSearch()">
+            @for (opt of typeOptions; track opt.value) {
+              <option [value]="opt.value">{{ opt.label }}</option>
+            }
+          </select>
+        </label>
+        <label>
+          <span class="field-title">Admission</span>
+          <input
+            [(ngModel)]="admission"
+            (keyup.enter)="onSearch()"
+            placeholder="ADM-…"
+          />
+        </label>
+        <label>
+          <span class="field-title">Class</span>
+          <input
+            [(ngModel)]="classSection"
+            (keyup.enter)="onSearch()"
+            placeholder="Grade 9"
+          />
+        </label>
+        <label>
+          <span class="field-title">Issued from</span>
+          <input type="date" [(ngModel)]="issuedFrom" (change)="onSearch()" />
+        </label>
+        <label>
+          <span class="field-title">Issued to</span>
+          <input type="date" [(ngModel)]="issuedTo" (change)="onSearch()" />
+        </label>
+        <div class="filter-actions">
+          <button type="button" class="btn secondary" (click)="onSearch()">Apply</button>
+          <button type="button" class="btn secondary" (click)="onClear()" [disabled]="!clearEnabled">
+            Clear
+          </button>
+        </div>
+      </div>
+    </sf-list-toolbar>
+
+    @if (loading()) {
+      <p class="muted">Loading certificates…</p>
+    } @else if (!rows.length) {
+      <p class="muted">
+        No certificates match. Issue ID / Bonafide / Character from a student profile — Transfer
+        Certificates join this register in a later slice.
+      </p>
+    } @else {
+      <div class="table-wrap">
+        <table class="data cert-register-table">
+          <thead>
+            <tr>
+              <th class="col-num">#</th>
+              <th>Student</th>
+              <th>Type</th>
+              <th>Reference</th>
+              <th>Status</th>
+              <th>Issued</th>
+              <th class="col-actions">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of rows; track row.id; let i = $index) {
+              <tr>
+                <td class="col-num muted">{{ totalElements - pageIndex * pageSize - i }}</td>
+                <td>
+                  <strong>{{ row.studentName || 'Student' }}</strong>
+                  <div class="muted meta">
+                    {{ row.admissionNo || '—' }}
+                    @if (row.classSection) {
+                      · {{ row.classSection }}
+                    }
+                  </div>
+                  @if (row.studentId) {
+                    <a class="tiny-link" [routerLink]="['/admin/students', row.studentId]">Open student</a>
+                  }
+                </td>
+                <td>{{ documentLabel(row.documentType) }}</td>
+                <td class="mono">{{ row.referenceNo }}</td>
+                <td>
+                  <span class="status-pill" [attr.data-status]="row.status">{{ row.status }}</span>
+                </td>
+                <td class="muted">{{ formatWhen(row.issuedAt) }}</td>
+                <td class="col-actions">
+                  <button
+                    type="button"
+                    class="tiny"
+                    (click)="download(row)"
+                    [disabled]="busy()"
+                    title="Download PDF"
+                  >
+                    PDF
+                  </button>
+                  @if (row.status === 'ISSUED') {
+                    <button
+                      type="button"
+                      class="tiny danger"
+                      (click)="revoke(row)"
+                      [disabled]="busy()"
+                      title="Revoke"
+                    >
+                      Revoke
+                    </button>
+                  }
+                  @if (row.verifyUrl) {
+                    <a
+                      class="tiny"
+                      [href]="row.verifyUrl"
+                      target="_blank"
+                      rel="noopener"
+                      title="Verify"
+                    >
+                      Verify
+                    </a>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <sf-list-pager
+        [pageIndex]="pageIndex"
+        [pageSize]="pageSize"
+        [totalElements]="totalElements"
+        [hasNext]="hasNext"
+        itemLabel="certificates"
+        (pageChange)="onPage($event)"
+      />
+    }
+  </div>
+</section>

@@ -51,7 +51,7 @@ export class CertificateTypesComponent implements OnInit {
 
   readonly breadcrumbs = [
     { label: 'Home', link: '/admin/dashboard' },
-    { label: 'Reports', link: '/admin/reports-hub' },
+    { label: 'Certificates', link: '/admin/certificates' },
     { label: 'Certificate Types' },
   ];
 

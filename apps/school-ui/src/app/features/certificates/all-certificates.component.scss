@@ -1,0 +1,125 @@
+.all-certificates-page {
+  .extra-filters {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+    gap: 0.75rem 1rem;
+    margin-top: 0.35rem;
+    align-items: end;
+  }
+
+  .filter-actions {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+  }
+
+  .table-wrap {
+    overflow-x: auto;
+  }
+
+  .cert-register-table {
+    width: 100%;
+    border-collapse: collapse;
+
+    th,
+    td {
+      padding: 0.65rem 0.55rem;
+      border-bottom: 1px solid color-mix(in srgb, var(--sf-border, #dce4df) 80%, transparent);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      font-size: 0.82rem;
+      text-transform: uppercase;
+      letter-spacing: 0.02em;
+      color: color-mix(in srgb, var(--sf-text) 65%, #405549);
+    }
+  }
+
+  .col-num {
+    width: 3rem;
+    white-space: nowrap;
+  }
+
+  .col-actions {
+    white-space: nowrap;
+    width: 12rem;
+  }
+
+  .meta {
+    font-size: 0.82rem;
+    margin-top: 0.15rem;
+  }
+
+  .mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.85rem;
+  }
+
+  .status-pill {
+    display: inline-block;
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 0.15rem 0.45rem;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--sf-border, #dce4df) 55%, #fff);
+  }
+
+  .status-pill[data-status='ISSUED'] {
+    background: color-mix(in srgb, #1f7a4d 18%, #fff);
+    color: #145c38;
+  }
+
+  .status-pill[data-status='REVOKED'] {
+    background: color-mix(in srgb, #9b1c1c 14%, #fff);
+    color: #9b1c1c;
+  }
+
+  .tiny,
+  .tiny-link {
+    display: inline-flex;
+    align-items: center;
+    margin-right: 0.35rem;
+    margin-top: 0.25rem;
+    padding: 0.25rem 0.5rem;
+    border-radius: var(--sf-radius, 6px);
+    border: 1px solid var(--sf-border, #dce4df);
+    background: #fff;
+    font-size: 0.82rem;
+    text-decoration: none;
+    color: inherit;
+    cursor: pointer;
+  }
+
+  .tiny-link {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: color-mix(in srgb, var(--sf-primary, #1f6b4a) 85%, #0f3d2a);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .tiny.danger {
+    color: #9b1c1c;
+    border-color: color-mix(in srgb, #9b1c1c 35%, var(--sf-border, #dce4df));
+  }
+
+  .error {
+    border-color: #c45c5c;
+  }
+
+  .status {
+    border-color: color-mix(in srgb, #1f7a4d 35%, var(--sf-border, #dce4df));
+  }
+}
+
+@media (max-width: 720px) {
+  .all-certificates-page {
+    .cert-register-table th:nth-child(4),
+    .cert-register-table td:nth-child(4) {
+      display: none;
+    }
+  }
+}
