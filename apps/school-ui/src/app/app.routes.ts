@@ -599,6 +599,13 @@ export const routes: Routes = [
           import('./features/lifecycle/lifecycle.component').then((m) => m.LifecycleComponent),
       },
       {
+        path: 'admin/lifecycle/promote',
+        canActivate: [featureGuard],
+        data: { feature: 'FEATURE_ACADEMIC_LIFECYCLE' },
+        loadComponent: () =>
+          import('./features/lifecycle/lifecycle.component').then((m) => m.LifecycleComponent),
+      },
+      {
         path: 'admin/academic',
         canActivate: [featureGuard],
         data: { roles: CAMPUS_ADMIN_ROLES },
