@@ -178,7 +178,10 @@ export const SETTINGS_CATEGORIES: SettingsCategoryDef[] = [
   def('portals', 'Portals', 'What parents, students and teachers see in their portals.',
     'Organisation / campus / session', 'parent student teacher portal app toggle fee visibility report card publish',
     ['Parent portal', 'Student portal', 'Teacher portal'],
-    [{ label: 'App users', route: '/admin/app-users', feature: 'FEATURE_STUDENT_MASTER' }]),
+    [
+      { label: 'Parents', route: '/admin/parents', feature: 'FEATURE_STUDENT_MASTER' },
+      { label: 'App users', route: '/admin/app-users', feature: 'FEATURE_STUDENT_MASTER' },
+    ]),
   def('forms_fields', 'Forms and fields', 'Custom fields and the dynamic form builder.',
     'Organisation / campus / session', 'form field custom builder wizard tabs section',
     ['Admission form', 'Student form', 'Staff form'],

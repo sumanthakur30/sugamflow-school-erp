@@ -254,7 +254,7 @@ public class RelationshipAccessService {
     return repository.findByOrganizationIdAndDeletedAtIsNullOrderByUpdatedAtDesc(scope.organizationId());
   }
 
-  static boolean guardianMatches(Map<String, Object> answers, String userId) {
+  public static boolean guardianMatches(Map<String, Object> answers, String userId) {
     return guardianMatches(answers, userId, null);
   }
 
@@ -262,7 +262,7 @@ public class RelationshipAccessService {
    * A guardian matches when the token user id equals the stored identity exactly, or equals it
    * once the caller's own {@code _<org>} suffix is removed.
    */
-  static boolean guardianMatches(Map<String, Object> answers, String userId, String org) {
+  public static boolean guardianMatches(Map<String, Object> answers, String userId, String org) {
     if (answers == null || userId == null || userId.isBlank()) {
       return false;
     }
@@ -290,7 +290,7 @@ public class RelationshipAccessService {
    * stripped here, so {@code ravi_kumar} never matches {@code ravi_sharma}; the caller's own
    * organization suffix is handled by {@link #loginCandidates}.
    */
-  static boolean identityMatches(String candidate, String userId) {
+  public static boolean identityMatches(String candidate, String userId) {
     String a = normalizeIdentity(candidate);
     String b = normalizeIdentity(userId);
     return !a.isEmpty() && a.equals(b);
