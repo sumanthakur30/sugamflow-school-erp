@@ -80,6 +80,14 @@ export class GatePassComponent implements OnInit {
   detail: GatePass | null = null;
   menuId: string | null = null;
   confirm: { id: string; action: string; title: string; body: string } | null = null;
+  confirmPass: GatePass | null = null;
+  otpCode = '';
+  otpBusy = false;
+  otpNotice = '';
+  otpError = '';
+  exitPhotoBase64 = '';
+  webcamError = '';
+  private webcamStream: MediaStream | null = null;
   clientRequestId = '';
   requestApproval = false;
   student: StudentLookupRow | null = null;
@@ -289,12 +297,134 @@ export class GatePassComponent implements OnInit {
       CHECK_OUT: 'Record guest check-out?',
       APPROVE: 'Approve this gate pass?',
     };
+    this.confirmPass = row;
+    this.otpCode = '';
+    this.otpNotice = '';
+    this.otpError = '';
+    this.exitPhotoBase64 = '';
+    this.webcamError = '';
     this.confirm = {
       id: row.id,
       action,
       title: titles[action] || 'Continue?',
       body: 'This updates the saved gate pass.',
     };
+    if (action === 'EXIT' && passTypeOf(row) === 'STUDENT') {
+      void this.startWebcam();
+    } else {
+      this.stopWebcam();
+    }
+  }
+
+  get studentExitConfirm(): boolean {
+    return (
+      !!this.confirm &&
+      this.confirm.action === 'EXIT' &&
+      !!this.confirmPass &&
+      passTypeOf(this.confirmPass) === 'STUDENT'
+    );
+  }
+
+  sendExitOtp(): void {
+    if (!this.confirm || this.otpBusy) {
+      return;
+    }
+    this.otpBusy = true;
+    this.otpError = '';
+    this.otpNotice = '';
+    this.api.post<any>(`/api/student/desk/items/${this.confirm.id}/otp/send`, {}).subscribe({
+      next: (result) => {
+        this.otpBusy = false;
+        const masked = result?.otpMobileMasked || 'registered mobile';
+        this.otpNotice = `OTP sent to ${masked}`;
+      },
+      error: (err) => {
+        this.otpBusy = false;
+        this.otpError = err?.error?.message || 'Could not send OTP';
+      },
+    });
+  }
+
+  verifyExitOtp(): void {
+    if (!this.confirm || this.otpBusy || !this.otpCode.trim()) {
+      this.otpError = 'Enter the OTP code';
+      return;
+    }
+    this.otpBusy = true;
+    this.otpError = '';
+    this.api
+      .post<any>(`/api/student/desk/items/${this.confirm.id}/otp/verify`, {
+        otp: this.otpCode.trim(),
+      })
+      .subscribe({
+        next: () => {
+          this.otpBusy = false;
+          this.otpNotice = 'OTP verified';
+        },
+        error: (err) => {
+          this.otpBusy = false;
+          this.otpError = err?.error?.message || 'Invalid OTP';
+        },
+      });
+  }
+
+  async startWebcam(): Promise<void> {
+    this.webcamError = '';
+    this.stopWebcam();
+    if (!navigator.mediaDevices?.getUserMedia) {
+      this.webcamError = 'Webcam is not available in this browser';
+      return;
+    }
+    try {
+      this.webcamStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user' },
+        audio: false,
+      });
+      const video = document.getElementById('gate-exit-webcam') as HTMLVideoElement | null;
+      if (video) {
+        video.srcObject = this.webcamStream;
+        await video.play();
+      }
+    } catch {
+      this.webcamError = 'Could not access the camera';
+    }
+  }
+
+  captureExitPhoto(): void {
+    const video = document.getElementById('gate-exit-webcam') as HTMLVideoElement | null;
+    if (!video || !video.videoWidth) {
+      this.webcamError = 'Start the camera before capturing';
+      return;
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      return;
+    }
+    ctx.drawImage(video, 0, 0);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+    this.exitPhotoBase64 = dataUrl.replace(/^data:image\/\w+;base64,/, '');
+    this.otpNotice = 'Exit photo captured';
+    this.webcamError = '';
+  }
+
+  stopWebcam(): void {
+    if (this.webcamStream) {
+      this.webcamStream.getTracks().forEach((track) => track.stop());
+      this.webcamStream = null;
+    }
+    const video = document.getElementById('gate-exit-webcam') as HTMLVideoElement | null;
+    if (video) {
+      video.srcObject = null;
+    }
+  }
+
+  cancelConfirm(): void {
+    this.confirm = null;
+    this.confirmPass = null;
+    this.stopWebcam();
   }
 
   runConfirm(): void {
@@ -302,24 +432,31 @@ export class GatePassComponent implements OnInit {
       return;
     }
     const pending = this.confirm;
+    const body: Record<string, unknown> = { action: pending.action };
+    if (pending.action === 'EXIT' && this.confirmPass && passTypeOf(this.confirmPass) === 'STUDENT') {
+      if (this.otpCode.trim()) {
+        body['otp'] = this.otpCode.trim();
+      }
+      if (this.exitPhotoBase64) {
+        body['exitPhotoBase64'] = this.exitPhotoBase64;
+      }
+    }
     this.saving = true;
-    this.api
-      .post(`/api/student/desk/items/${pending.id}/status`, { action: pending.action })
-      .subscribe({
-        next: () => {
-          this.saving = false;
-          this.confirm = null;
-          this.detail = null;
-          this.notice = 'Gate pass updated';
-          this.reload();
-        },
-        error: (err) => {
-          this.saving = false;
-          this.notice = '';
-          this.error = err?.error?.message || 'Could not update the gate pass';
-          this.confirm = null;
-        },
-      });
+    this.api.post(`/api/student/desk/items/${pending.id}/status`, body).subscribe({
+      next: () => {
+        this.saving = false;
+        this.cancelConfirm();
+        this.detail = null;
+        this.notice = 'Gate pass updated';
+        this.reload();
+      },
+      error: (err) => {
+        this.saving = false;
+        this.notice = '';
+        this.error = err?.error?.message || 'Could not update the gate pass';
+        this.cancelConfirm();
+      },
+    });
   }
 
   print(row: GatePass): void {

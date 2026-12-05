@@ -19,6 +19,7 @@ type DeskTab = 'defaulters' | 'followups' | 'demand';
 export class FeeDeskComponent implements OnInit, OnDestroy {
   readonly defaulterPager = new ClientPager();
   readonly followUpPager = new ClientPager();
+  readonly batchPager = new ClientPager();
   private readonly api = inject(ApiService);
   private readonly tenantContext = inject(TenantContextService);
   private campusReadySub?: Subscription;
@@ -32,12 +33,18 @@ export class FeeDeskComponent implements OnInit, OnDestroy {
   followUps: any[] = [];
   structures: any[] = [];
   demand: any = null;
+  demandBatches: any[] = [];
 
   structureKey = '';
   studentRef = '';
   studentName = '';
   classSection = '';
   periodKey = '';
+
+  batchClassSection = '';
+  batchPeriodKey = '';
+  batchGeneratePdf = true;
+  batchEnqueueFollowUps = true;
 
   ngOnInit(): void {
     this.campusReadySub = this.tenantContext.whenCampusReady().subscribe(() => this.reload());
@@ -51,6 +58,11 @@ export class FeeDeskComponent implements OnInit, OnDestroy {
     this.tab = tab;
     this.error = '';
     this.status = '';
+    if (tab === 'followups') {
+      this.loadFollowUps();
+    } else if (tab === 'demand') {
+      this.loadBatches();
+    }
   }
 
   reload(): void {
@@ -66,14 +78,10 @@ export class FeeDeskComponent implements OnInit, OnDestroy {
         this.error = err?.error?.message ?? 'Could not load fee defaulters';
       },
     });
-    this.api.get<any[]>('/api/fee/due-reminders/history').subscribe({
-      next: (rows) => {
-        this.followUps = rows || [];
-      },
-      error: () => {
-        this.followUps = [];
-      },
-    });
+    if (this.tab === 'followups') {
+      this.loadFollowUps();
+    }
+    this.loadBatches();
     this.api.get<any>('/api/fee/finance/bootstrap').subscribe({
       next: (boot) => {
         this.structures = boot?.structures || boot?.feeStructures || [];
@@ -85,6 +93,28 @@ export class FeeDeskComponent implements OnInit, OnDestroy {
       },
       error: () => {
         this.structures = [];
+      },
+    });
+  }
+
+  loadFollowUps(): void {
+    this.api.get<any[]>('/api/fee/finance/follow-ups?status=OPEN').subscribe({
+      next: (rows) => {
+        this.followUps = rows || [];
+      },
+      error: () => {
+        this.followUps = [];
+      },
+    });
+  }
+
+  loadBatches(): void {
+    this.api.get<any[]>('/api/fee/finance/demand-bills/batches').subscribe({
+      next: (rows) => {
+        this.demandBatches = rows || [];
+      },
+      error: () => {
+        this.demandBatches = [];
       },
     });
   }
@@ -104,6 +134,82 @@ export class FeeDeskComponent implements OnInit, OnDestroy {
         this.error = err?.error?.message ?? 'Could not send fee reminders';
       },
     });
+  }
+
+  followUpAction(row: any, action: string): void {
+    if (!row?.id || this.busy) {
+      return;
+    }
+    this.busy = true;
+    this.error = '';
+    const body: Record<string, unknown> = { action };
+    if (action === 'SNOOZE') {
+      body['days'] = 2;
+    }
+    this.api.post<any>(`/api/fee/finance/follow-ups/${row.id}/actions`, body).subscribe({
+      next: () => {
+        this.busy = false;
+        this.status = `Follow-up ${action.toLowerCase()} recorded`;
+        this.loadFollowUps();
+      },
+      error: (err) => {
+        this.busy = false;
+        this.error = err?.error?.message ?? 'Follow-up action failed';
+      },
+    });
+  }
+
+  generateBatch(): void {
+    this.busy = true;
+    this.error = '';
+    this.status = '';
+    this.api
+      .post<any>('/api/fee/finance/demand-bills/batches', {
+        classSection: this.batchClassSection || undefined,
+        periodKey: this.batchPeriodKey || undefined,
+        structureKey: this.structureKey || undefined,
+        generatePdf: this.batchGeneratePdf,
+        enqueueFollowUps: this.batchEnqueueFollowUps,
+        idempotencyKey: crypto.randomUUID(),
+      })
+      .subscribe({
+        next: (result) => {
+          this.busy = false;
+          const created = result?.totalBills ?? result?.bulk?.created ?? 0;
+          this.status = `Demand batch created (${created} bills)`;
+          this.loadBatches();
+          if (this.tab === 'followups') {
+            this.loadFollowUps();
+          }
+        },
+        error: (err) => {
+          this.busy = false;
+          this.error = err?.error?.message ?? 'Could not create demand batch';
+        },
+      });
+  }
+
+  dispatchBatch(batch: any): void {
+    if (!batch?.id || this.busy) {
+      return;
+    }
+    this.busy = true;
+    this.error = '';
+    this.api
+      .post<any>(`/api/fee/finance/demand-bills/batches/${batch.id}/dispatch`, {
+        generatePdf: true,
+      })
+      .subscribe({
+        next: () => {
+          this.busy = false;
+          this.status = 'WhatsApp dispatch queued for batch';
+          this.loadBatches();
+        },
+        error: (err) => {
+          this.busy = false;
+          this.error = err?.error?.message ?? 'Dispatch failed';
+        },
+      });
   }
 
   previewDemand(): void {

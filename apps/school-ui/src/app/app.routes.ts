@@ -333,6 +333,15 @@ export const routes: Routes = [
           import('./features/attendance/attendance.component').then((m) => m.AttendanceComponent),
       },
       {
+        path: 'admin/attendance/pending',
+        canActivate: [featureGuard],
+        data: { feature: 'FEATURE_ATTENDANCE' },
+        loadComponent: () =>
+          import('./features/attendance/pending-attendance.component').then(
+            (m) => m.PendingAttendanceComponent,
+          ),
+      },
+      {
         path: 'admin/devices',
         canActivate: [featureGuard],
         data: { feature: 'FEATURE_ATTENDANCE', roles: CAMPUS_ADMIN_ROLES },
