@@ -137,7 +137,7 @@ const SLOTS: Array<[href: string, section: NavSectionId, label?: Label]> = [
   ['/admin/settings', 'settings', 'Settings'],
   ['/admin/branches', 'settings', 'Campuses'],
   ['/admin/subscription', 'settings', 'Subscription'],
-  ['/admin/modules', 'settings', 'Module Settings'],
+  ['/admin/modules', 'settings', 'Module Settings (Advanced)'],
   ['/admin/design-studio', 'settings', 'Design Studio'],
   ['/admin/localization', 'settings', 'Localization'],
   ['/admin/forms', 'settings', 'Form Builder'],

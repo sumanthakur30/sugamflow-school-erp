@@ -70,7 +70,7 @@ export class SettingsHubComponent implements OnInit {
     { group: 'Institution', title: 'School profile', detail: 'Board profile used by compliance.', path: '/admin/compliance/profile', feature: 'FEATURE_CBSE_COMPLIANCE' },
     { group: 'Institution', title: 'Branding', detail: 'Logo and theme for this school only.', path: '/admin/design-studio', feature: 'FEATURE_WHITE_LABEL' },
     { group: 'Modules', title: 'Plan modules', detail: 'What this subscription includes. Turning a module off here is a plan change, not a data delete.', path: '/admin/subscription' },
-    { group: 'Modules', title: 'Module settings', detail: 'School-specific keys for admission, fees, payroll, and the other modules. Saving does not remove historical records.', path: '/admin/modules', feature: 'FEATURE_ADMIN_CONFIG' },
+    { group: 'Modules', title: 'Module settings (Advanced)', detail: 'Raw key editor for modules. Prefer Settings Centre for day-to-day fee/admission settings; use this only for advanced keys. Saving does not remove historical records.', path: '/admin/modules', feature: 'FEATURE_ADMIN_CONFIG' },
     { group: 'Academics', title: 'Classes and sessions', detail: 'Sessions, classes, and sections.', path: '/admin/academic' },
     { group: 'Academics', title: 'Calendar', detail: 'Working days and holidays.', path: '/admin/school-calendar' },
     { group: 'Students', title: 'Admission numbers', detail: 'Number format used for the next student.', path: '/admin/settings/setup' },
