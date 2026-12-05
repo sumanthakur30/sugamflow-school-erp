@@ -23,18 +23,21 @@ public class ReportTemplateService {
   private final ReportTabularExportService tabularExportService;
   private final ConfigEngineClient engines;
   private final PrintingContextEnricher printingContext;
+  private final CertificateTypeThumbnailSync thumbnailSync;
 
   public ReportTemplateService(
       ReportTemplateRepository repo,
       ReportPdfRenderService pdfRenderService,
       ReportTabularExportService tabularExportService,
       ConfigEngineClient engines,
-      PrintingContextEnricher printingContext) {
+      PrintingContextEnricher printingContext,
+      CertificateTypeThumbnailSync thumbnailSync) {
     this.repo = repo;
     this.pdfRenderService = pdfRenderService;
     this.tabularExportService = tabularExportService;
     this.engines = engines;
     this.printingContext = printingContext;
+    this.thumbnailSync = thumbnailSync;
   }
 
   @Transactional
@@ -102,7 +105,10 @@ public class ReportTemplateService {
     e.setTemplateKey(key);
     e.setPayload(normalized);
     e.setUpdatedAt(Instant.now());
-    return normalizeTemplate(repo.save(e).getPayload());
+    Map<String, Object> saved = normalizeTemplate(repo.save(e).getPayload());
+    // IC-2: refresh Identity/certificate design thumbs for this template overlay.
+    thumbnailSync.syncFromTemplate(org, key, saved);
+    return saved;
   }
 
   @Transactional
@@ -154,10 +160,15 @@ public class ReportTemplateService {
           "Unsupported format: " + format + " (provide data.columns + data.rows for EXCEL/CSV)");
     }
     List<Map<String, Object>> records = recordPages(body);
+    Map<String, Object> rendered;
     if (records != null) {
-      return pdfRenderService.renderMany(template, printingContext.enrichAll(key, records));
+      rendered = pdfRenderService.renderMany(template, printingContext.enrichAll(key, records));
+    } else {
+      rendered = pdfRenderService.render(template, printingContext.enrich(key, data));
     }
-    return pdfRenderService.render(template, printingContext.enrich(key, data));
+    // IC-2: keep desk thumbs current when staff preview/render a design.
+    thumbnailSync.syncFromTemplate(org, key, template);
+    return rendered;
   }
 
   @Transactional

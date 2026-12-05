@@ -1,7 +1,9 @@
 package com.sugamflow.school.reportbuilder.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -49,11 +51,13 @@ class CertificateTypeServiceTest {
   private final Map<String, CertificateTypeEntity> store = new ConcurrentHashMap<>();
 
   private CertificateTypeService service;
+  private CertificateTypeThumbnailRenderer thumbnails;
 
   @BeforeEach
   void setUp() {
     store.clear();
-    service = new CertificateTypeService(repo, templates, engines);
+    thumbnails = new CertificateTypeThumbnailRenderer();
+    service = new CertificateTypeService(repo, templates, engines, thumbnails);
     lenient()
         .when(engines.isFeatureEnabled(any(), eq(ReportTemplateService.FEATURE_REPORT_BUILDER)))
         .thenReturn(true);
@@ -65,9 +69,35 @@ class CertificateTypeServiceTest {
               Map<String, Object> t = new LinkedHashMap<>();
               t.put("templateKey", key);
               t.put("name", key);
-              t.put("elements", List.of());
+              if ("id_card".equals(key) || key.contains("identity") || key.contains("badge")) {
+                t.put("layout", Map.of("width", 324, "height", 204, "units", "px", "paper", "CR80"));
+                t.put(
+                    "elements",
+                    List.of(
+                        Map.of(
+                            "type", "box", "x", 0, "y", 0, "width", 324, "height", 36,
+                            "fillColor", "#0E3A5D", "borderWidth", 0, "z", 1),
+                        Map.of(
+                            "type", "heading", "text", "{{context.organizationName}}",
+                            "x", 40, "y", 8, "width", 260, "height", 16, "color", "#FFFFFF",
+                            "bold", true, "z", 2),
+                        Map.of(
+                            "type", "image", "x", 8, "y", 48, "width", 48, "height", 64,
+                            "borderWidth", 1, "z", 2),
+                        Map.of(
+                            "type", "qr", "x", 258, "y", 74, "width", 48, "height", 48, "z", 3)));
+              } else {
+                t.put("layout", Map.of("width", 794, "height", 1123, "units", "px", "paper", "A4"));
+                t.put(
+                    "elements",
+                    List.of(
+                        Map.of(
+                            "type", "heading", "text", key, "x", 40, "y", 40, "width", 400,
+                            "height", 28, "z", 1)));
+              }
               return t;
             });
+    lenient().when(templates.save(anyString(), anyString(), any())).thenAnswer(inv -> inv.getArgument(2));
 
     lenient()
         .when(repo.countByOrganizationId(anyString()))
@@ -100,6 +130,22 @@ class CertificateTypeServiceTest {
                               CertificateTypeEntity::getUpdatedAt,
                               Comparator.nullsLast(Comparator.naturalOrder()))
                           .reversed());
+                  return rows;
+                });
+    lenient()
+        .when(repo.findByOrganizationIdAndTemplateKey(anyString(), anyString()))
+        .thenAnswer(
+            (Answer<List<CertificateTypeEntity>>)
+                inv -> {
+                  String org = inv.getArgument(0);
+                  String templateKey = inv.getArgument(1);
+                  List<CertificateTypeEntity> rows = new ArrayList<>();
+                  for (CertificateTypeEntity row : store.values()) {
+                    if (org.equals(row.getOrganizationId())
+                        && templateKey.equals(row.getTemplateKey())) {
+                      rows.add(row);
+                    }
+                  }
                   return rows;
                 });
     lenient()
@@ -282,19 +328,6 @@ class CertificateTypeServiceTest {
   @Test
   void createClonesFromIdCardWhenRequested() {
     when(templates.get(eq("org-a"), eq("staff_badge"))).thenReturn(null);
-    when(templates.get(eq("org-a"), eq("id_card")))
-        .thenReturn(
-            Map.of(
-                "templateKey",
-                "id_card",
-                "name",
-                "Student ID Card",
-                "layout",
-                Map.of("paper", "CR80", "width", 324, "height", 204),
-                "elements",
-                List.of(Map.of("type", "qr", "bind", "context.verifyUrl"))));
-    when(templates.save(eq("org-a"), eq("staff_badge"), any()))
-        .thenAnswer(inv -> inv.getArgument(2));
 
     service.list(null, null, 0, 10);
     Map<String, Object> created =
@@ -308,7 +341,64 @@ class CertificateTypeServiceTest {
                 "cloneFromTemplateKey", "id_card"));
     assertEquals("staff_badge", created.get("templateKey"));
     assertEquals("Identity", created.get("category"));
+    assertNotNull(created.get("thumbnailBase64"));
+    assertFalse(String.valueOf(created.get("thumbnailBase64")).isBlank());
     verify(templates).save(eq("org-a"), eq("staff_badge"), any());
+  }
+
+  @Test
+  void seedsIncludeGeneratedThumbnails() {
+    Map<String, Object> page = service.list(null, null, 0, 10);
+    @SuppressWarnings("unchecked")
+    List<Map<String, Object>> items = (List<Map<String, Object>>) page.get("items");
+    assertTrue(
+        items.stream()
+            .allMatch(
+                i ->
+                    i.get("thumbnailBase64") != null
+                        && !String.valueOf(i.get("thumbnailBase64")).isBlank()));
+    Map<String, Object> idCard =
+        items.stream().filter(i -> "id_card".equals(i.get("typeKey"))).findFirst().orElseThrow();
+    assertTrue(String.valueOf(idCard.get("thumbnailBase64")).length() > 80);
+  }
+
+  @Test
+  void identityCloneKeepsUniqueTypeKeyPerOrg() {
+    service.list(null, null, 0, 10);
+    Map<String, Object> a =
+        service.create(
+            Map.of(
+                "typeKey", "identity_card_blue",
+                "title", "Identity Card Blue",
+                "category", "Identity",
+                "status", "PUBLISHED",
+                "templateKey", "identity_card_blue",
+                "cloneFromTemplateKey", "id_card"));
+    assertEquals("identity_card_blue", a.get("typeKey"));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            service.create(
+                Map.of(
+                    "typeKey", "identity_card_blue",
+                    "title", "Dup",
+                    "category", "Identity",
+                    "templateKey", "identity_card_blue_2")));
+
+    TenantContext.set(ORG_B);
+    service.list(null, null, 0, 10);
+    Map<String, Object> b =
+        service.create(
+            Map.of(
+                "typeKey", "identity_card_blue",
+                "title", "Identity Card Blue",
+                "category", "Identity",
+                "status", "PUBLISHED",
+                "templateKey", "identity_card_blue",
+                "cloneFromTemplateKey", "id_card"));
+    assertEquals("identity_card_blue", b.get("typeKey"));
+    assertNotEquals(a.get("id"), b.get("id"));
+    assertNotNull(b.get("thumbnailBase64"));
   }
 
   private static String key(String org, String typeKey) {
