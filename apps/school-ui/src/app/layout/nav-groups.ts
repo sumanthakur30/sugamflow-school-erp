@@ -60,8 +60,9 @@ const SLOTS: Array<[href: string, section: NavSectionId, label?: Label]> = [
   ['/admin/leads', 'admissions', 'Enquiries'],
   ['/admin/admission', 'admissions', 'Applications'],
 
-  ['/admin/students', 'students', 'Students'],
-  ['/admin/student-directory', 'students', 'Student search'],
+  ['/admin/student-directory', 'students', 'Students'],
+  ['/admin/students?add=1', 'students', 'Add student'],
+  ['/admin/students', 'students', 'Add student'],
   ['/admin/lifecycle', 'students', 'Promotions'],
   ['/admin/gate-pass', 'students', 'Gate pass'],
   ['/admin/reports?template=id_card', 'students', 'ID Cards'],
@@ -87,6 +88,10 @@ const SLOTS: Array<[href: string, section: NavSectionId, label?: Label]> = [
   ['/admin/reports?template=admit_card', 'exams', 'Admit Cards'],
 
   ['/admin/finance-workspace', 'finance', 'Finance Workspace'],
+  ['/admin/finance-workspace?tab=collection', 'finance', 'Fees'],
+  ['/admin/finance-workspace?tab=dues', 'finance', 'Fee dues'],
+  ['/admin/finance-workspace?tab=payments', 'finance', 'Finance / Payments'],
+  ['/admin/finance-workspace?tab=income-expense', 'finance', 'Income & Expense'],
   ['/admin/fee', 'finance', 'Fees'],
   ['/admin/fee-desk', 'finance', 'Fee dues'],
   ['/admin/finance', 'finance', 'Finance / Payments'],
@@ -232,8 +237,10 @@ export function findActiveNav(
       const exact = path === item.path;
       if (!exact && !path.startsWith(item.path + '/')) continue;
       const wanted = Object.entries(item.queryParams ?? {});
-      if (wanted.some(([key, value]) => params.get(key) !== value)) continue;
-      const score = item.path.length * 10 + (exact ? 5 : 0) + wanted.length;
+      // Query filters apply to the exact screen only (e.g. Fees tab). Nested
+      // routes such as /admin/students/:id/360 still highlight Students.
+      if (exact && wanted.some(([key, value]) => params.get(key) !== value)) continue;
+      const score = item.path.length * 10 + (exact ? 5 : 0) + (exact ? wanted.length : 0);
       if (!best || score > best.score) best = { section, item, score };
     }
   }

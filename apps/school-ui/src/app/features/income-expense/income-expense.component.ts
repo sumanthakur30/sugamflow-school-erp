@@ -487,7 +487,9 @@ export class IncomeExpenseComponent implements OnInit, OnDestroy {
   }
 
   openPendingFee(row: any): void {
-    void this.router.navigate(['/admin/fee'], { queryParams: { id: row.id } });
+    void this.router.navigate(['/admin/finance-workspace'], {
+      queryParams: { tab: 'collection', id: row.id },
+    });
   }
 
   openSalaryRow(row: any): void {
@@ -500,7 +502,9 @@ export class IncomeExpenseComponent implements OnInit, OnDestroy {
       return;
     }
     if (row.type === 'INCOME') {
-      void this.router.navigate(['/admin/fee'], { queryParams: { id: row.id } });
+      void this.router.navigate(['/admin/finance-workspace'], {
+        queryParams: { tab: 'collection', id: row.id },
+      });
     }
   }
 

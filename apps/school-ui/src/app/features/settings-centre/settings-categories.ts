@@ -103,7 +103,7 @@ export const SETTINGS_CATEGORIES: SettingsCategoryDef[] = [
     'Organisation / campus / session', 'student aadhaar pen apaar samagra photo document guardian promotion transfer tc mask gender blood house category',
     ['Student Master', 'Student 360', 'Guardians', 'Certificates'],
     [
-      { label: 'Student Master', route: '/admin/students', feature: 'FEATURE_STUDENT_MASTER' },
+      { label: 'Student Directory', route: '/admin/student-directory', feature: 'FEATURE_STUDENT_MASTER' },
       { label: 'Promotions and transfers', route: '/admin/lifecycle' },
       { label: 'Privacy and consent', route: '/admin/privacy' },
     ],
@@ -125,9 +125,9 @@ export const SETTINGS_CATEGORIES: SettingsCategoryDef[] = [
     'Organisation / campus / session', 'fee gst late fine scholarship discount reminder demand currency receipt hostel transport',
     ['Fee Counter', 'Demand bills', 'Parent portal', 'Reminders'],
     [
-      { label: 'Standard fee structure', route: '/admin/settings/fees', feature: 'FEATURE_FEE' },
-      { label: 'Fee collection', route: '/admin/fee', feature: 'FEATURE_FEE' },
-      { label: 'Fee desk', route: '/admin/fee-desk', feature: 'FEATURE_FEE' },
+      { label: 'Standard fee structure', route: '/admin/finance-workspace?tab=structure', feature: 'FEATURE_FEE' },
+      { label: 'Fee collection', route: '/admin/finance-workspace?tab=collection', feature: 'FEATURE_FEE' },
+      { label: 'Fee desk', route: '/admin/finance-workspace?tab=dues', feature: 'FEATURE_FEE' },
     ],
     { roles: ['ACCOUNTANT'], permissions: ['MANAGE_FEE_STRUCTURES', 'COLLECT_FEE'] }),
   def('staff_payroll', 'Staff and payroll', 'Staff directory and payroll approvals.', 'Organisation / campus / session',

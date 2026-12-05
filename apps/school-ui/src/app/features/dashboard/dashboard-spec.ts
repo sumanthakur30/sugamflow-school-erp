@@ -114,12 +114,12 @@ const QUICK_ACTIONS: Record<DashboardPersona, QuickAction[]> = {
     { label: 'New enquiry', route: '/admin/leads', feature: 'FEATURE_ADMISSION' },
     { label: 'Quick admit', route: '/admin/students', queryParams: { add: '1' }, feature: 'FEATURE_STUDENT_MASTER' },
     { label: 'Issue gate pass', route: '/admin/gate-pass', feature: 'FEATURE_STUDENT_MASTER' },
-    { label: 'Find student', route: '/admin/students', feature: 'FEATURE_STUDENT_MASTER' },
+    { label: 'Find student', route: '/admin/student-directory', feature: 'FEATURE_STUDENT_MASTER' },
   ],
   ACCOUNTANT: [
-    { label: 'Collect fee', route: '/admin/fee', feature: 'FEATURE_FEE', permissions: ['MANAGE_FINANCE'] },
-    { label: 'Finance overview', route: '/admin/finance', feature: 'FEATURE_FEE', permissions: ['MANAGE_FINANCE'] },
-    { label: 'Income & expense', route: '/admin/income-expense', feature: 'FEATURE_FEE' },
+    { label: 'Collect fee', route: '/admin/finance-workspace', queryParams: { tab: 'collection' }, feature: 'FEATURE_FEE', permissions: ['MANAGE_FINANCE'] },
+    { label: 'Finance overview', route: '/admin/finance-workspace', queryParams: { tab: 'payments' }, feature: 'FEATURE_FEE', permissions: ['MANAGE_FINANCE'] },
+    { label: 'Income & expense', route: '/admin/finance-workspace', queryParams: { tab: 'income-expense' }, feature: 'FEATURE_FEE' },
     { label: 'Daybook report', route: '/admin/reports-hub' },
   ],
   TEACHER: [
