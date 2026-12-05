@@ -214,6 +214,7 @@ export class ThemeService {
       '--sf-surface': '#F4F7F5',
       '--sf-panel': '#FFFFFF',
       '--sf-text': '#26352E',
+      '--sf-on-surface-pill': '#26352E',
       '--sf-accent': '#176B45',
       '--sf-warning': '#92400E',
       '--sf-success': '#166534',
