@@ -35,6 +35,7 @@ class SettingsControlCentreControllerTest {
   void setUp() {
     store = mock(SettingsConfigService.class);
     audit = mock(AuditClient.class);
+    when(store.peekModulePayload(any(), any(), any(), any())).thenReturn(Optional.empty());
     when(store.peekModulePayload(any(), any(), any())).thenReturn(Optional.empty());
     mvc =
         MockMvcBuilders.standaloneSetup(
@@ -68,9 +69,9 @@ class SettingsControlCentreControllerTest {
 
   @Test
   void statusReflectsStoredValuesWithoutWriting() throws Exception {
-    when(store.peekModulePayload(eq("fee"), any(), any()))
+    when(store.peekModulePayload(eq("fee"), any(), any(), any()))
         .thenReturn(Optional.of(Map.<String, Object>of("lateFeeEnabled", false)));
-    when(store.peekModulePayload(eq("admission"), any(), any()))
+    when(store.peekModulePayload(eq("admission"), any(), any(), any()))
         .thenReturn(Optional.of(Map.<String, Object>of("admissionNoWidth", 99)));
     mvc.perform(as(get("/api/config/settings/categories"), "ADMIN"))
         .andExpect(jsonPath("$.data.categories[?(@.key=='fee')].status").value("CONFIGURED"))

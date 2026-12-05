@@ -2,6 +2,7 @@ package com.sugamflow.school.settings.catalog;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sugamflow.school.settings.service.SettingsConfigService;
@@ -15,6 +16,36 @@ import org.junit.jupiter.api.Test;
 class SettingFieldCatalogTest {
 
   @Test
+  void everyModuleKeyHasCatalogEntry() {
+    for (String moduleKey : SettingsConfigService.MODULE_KEYS) {
+      assertTrue(SettingFieldCatalog.all().containsKey(moduleKey), "missing catalog for " + moduleKey);
+    }
+  }
+
+  @Test
+  void expandedModulesExposeExpectedKeys() {
+    assertFieldKey("attendance", "lateCutoffTime");
+    assertFieldKey("attendance", "absentAutoAlert");
+    assertFieldKey("exam", "defaultMaxMarks");
+    assertFieldKey("exam", "copyMarksheetFromPreviousSession");
+    assertFieldKey("admission", "generateEnquiryNo");
+    assertFieldKey("admission", "generateRegistrationNo");
+    assertFieldKey("printing", "marksheetShowWatermark");
+    assertFieldKey("masters", "feeFrequencies");
+    assertFieldKey("security", "gatePassOtpRequired");
+    assertFieldKey("offline", "enabled");
+    assertFieldKey("ai", "aiAttendance");
+    assertFieldKey("parent_portal", "enabled");
+    assertEquals(0, SettingFieldCatalog.fieldsFor("dashboard").size());
+  }
+
+  private static void assertFieldKey(String moduleKey, String key) {
+    boolean found =
+        SettingFieldCatalog.fieldsFor(moduleKey).stream().anyMatch(f -> key.equals(f.key()));
+    assertTrue(found, moduleKey + " should define " + key);
+  }
+
+  @Test
   void everyDefaultPassesItsOwnValidationAndKeysAreUniquePerModule() {
     for (Map.Entry<String, List<SettingField>> e : SettingFieldCatalog.all().entrySet()) {
       assertTrue(SettingsConfigService.MODULE_KEYS.contains(e.getKey()), "unknown module " + e.getKey());
@@ -23,6 +54,7 @@ class SettingFieldCatalogTest {
       for (SettingField f : e.getValue()) {
         assertTrue(seen.add(f.key()), "duplicate key " + e.getKey() + "." + f.key());
         assertEquals(e.getKey(), f.moduleKey());
+        assertNotNull(f.defaultValue(), e.getKey() + "." + f.key());
         defaults.put(f.key(), f.defaultValue());
       }
       assertEquals(List.of(), SettingFieldCatalog.validate(e.getKey(), defaults), e.getKey());

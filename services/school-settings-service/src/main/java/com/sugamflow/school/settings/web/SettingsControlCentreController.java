@@ -73,7 +73,8 @@ public class SettingsControlCentreController {
       anyFields = true;
       modules.add(new ModuleView(moduleKey, fields));
       Optional<Map<String, Object>> stored =
-          store.peekModulePayload(moduleKey, t.organizationId(), t.branchId());
+          store.peekModulePayload(
+              moduleKey, t.organizationId(), t.branchId(), t.academicSessionId());
       if (stored.isPresent()) {
         issues.addAll(SettingFieldCatalog.validate(moduleKey, stored.get()));
         configured |= !SettingFieldCatalog.isAtDefaults(moduleKey, stored.get());

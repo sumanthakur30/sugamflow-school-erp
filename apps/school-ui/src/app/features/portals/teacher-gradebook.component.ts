@@ -32,6 +32,15 @@ export class TeacherGradebookComponent implements OnInit {
   marksDraft: Record<string, { marksObtained: number | null; grade: string }> = {};
 
   ngOnInit(): void {
+    this.api.get<any>('/api/config/modules/exam').subscribe({
+      next: (doc) => {
+        const max = Number(doc?.settings?.defaultMaxMarks);
+        if (!Number.isNaN(max) && max > 0) {
+          this.createDraft.maxMarks = max;
+        }
+      },
+      error: () => undefined,
+    });
     let pending = 2;
     const done = () => {
       pending -= 1;

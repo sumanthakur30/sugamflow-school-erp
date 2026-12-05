@@ -16,6 +16,9 @@ public final class SettingFieldCatalog {
 
   private static final List<String> CHANNELS = List.of("EMAIL", "SMS", "IN_APP", "WHATSAPP");
   private static final List<String> APPROVE_CHANNELS_DEFAULT = List.of("EMAIL", "IN_APP");
+  private static final List<String> PRINTING_DOCUMENTS =
+      List.of("idCard", "admitCard", "marksheet", "transferCertificate", "receipt");
+  private static final String TIME_HH_MM = "([01][0-9]|2[0-3]):[0-5][0-9]";
   private static final Map<String, List<SettingField>> BY_MODULE = build();
 
   private SettingFieldCatalog() {}
@@ -157,7 +160,31 @@ public final class SettingFieldCatalog {
             SettingField.bool("admission", "notifyOnApprove", "Notify on approval", "Approval", true,
                 "Send a message to the family when an application is approved."),
             SettingField.list("admission", "approveNotificationChannels", "Approval message channels", "Approval",
-                APPROVE_CHANNELS_DEFAULT, CHANNELS, "Where the approval message goes.")));
+                APPROVE_CHANNELS_DEFAULT, CHANNELS, "Where the approval message goes."),
+            SettingField.bool("admission", "generateEnquiryNo", "Generate enquiry numbers", "Enquiry numbering", true,
+                "Create the next enquiry number automatically when an enquiry is saved."),
+            SettingField.text("admission", "enquiryNoPrefix", "Enquiry prefix", "Enquiry numbering", "ENQ", 12,
+                "[A-Za-z0-9]*", "Letters or digits at the start of every enquiry number."),
+            SettingField.text("admission", "enquiryNoSeparator", "Enquiry separator", "Enquiry numbering", "-", 3,
+                "[^\\s]{1,3}", "Between the parts of the enquiry number."),
+            SettingField.numberChoice("admission", "enquiryNoYearDigits", "Enquiry year digits", "Enquiry numbering", 4,
+                List.of(0, 2, 4), "0 leaves the year out, 2 gives 26, 4 gives 2026."),
+            SettingField.bool("admission", "enquiryNoIncludeBranch", "Enquiry includes campus code", "Enquiry numbering",
+                true, "Add the campus code so two campuses never share an enquiry number."),
+            SettingField.number("admission", "enquiryNoWidth", "Enquiry running number width", "Enquiry numbering", 4, 1,
+                8, "Zero-padded width, for example 4 gives 0042."),
+            SettingField.bool("admission", "generateRegistrationNo", "Generate registration numbers", "Registration numbering",
+                true, "Create the next registration number when a registration is confirmed."),
+            SettingField.text("admission", "registrationNoPrefix", "Registration prefix", "Registration numbering", "REG",
+                12, "[A-Za-z0-9]*", "Letters or digits at the start of every registration number."),
+            SettingField.text("admission", "registrationNoSeparator", "Registration separator", "Registration numbering",
+                "-", 3, "[^\\s]{1,3}", "Between the parts of the registration number."),
+            SettingField.numberChoice("admission", "registrationNoYearDigits", "Registration year digits",
+                "Registration numbering", 4, List.of(0, 2, 4), "0 leaves the year out, 2 gives 26, 4 gives 2026."),
+            SettingField.bool("admission", "registrationNoIncludeBranch", "Registration includes campus code",
+                "Registration numbering", true, "Add the campus code so two campuses never share a registration number."),
+            SettingField.number("admission", "registrationNoWidth", "Registration running number width",
+                "Registration numbering", 4, 1, 8, "Zero-padded width, for example 4 gives 0042.")));
 
     m.put(
         "student",
@@ -208,7 +235,17 @@ public final class SettingFieldCatalog {
                 "Message families when a class roster is submitted."),
             SettingField.list("attendance", "rosterAlertStatuses", "Statuses that trigger an alert", "Alerts",
                 List.of("ABSENT", "LATE"), List.of("ABSENT", "LATE", "HALF_DAY", "PRESENT"),
-                "Only these statuses send a message.")));
+                "Only these statuses send a message."),
+            SettingField.text("attendance", "lateCutoffTime", "Late cutoff time", "Roster rules", "09:15", 5,
+                TIME_HH_MM, "Students marked after this clock time count as late (24-hour HH:mm)."),
+            SettingField.number("attendance", "halfDayThresholdMinutes", "Half-day threshold (minutes)", "Roster rules",
+                240, 1, 720, "Minutes of presence required before a half-day becomes a full day."),
+            SettingField.number("attendance", "lockWindowMinutes", "Edit lock window (minutes)", "Roster rules", 120, 0,
+                1440, "How long after submit teachers may still change the roster."),
+            SettingField.number("attendance", "escalationMinutes", "Escalation delay (minutes)", "Roster rules", 30, 0,
+                480, "Wait this long before escalating unresolved absences."),
+            SettingField.bool("attendance", "absentAutoAlert", "Auto-alert on absent", "Alerts", true,
+                "Send alerts automatically when a student is marked absent.")));
 
     m.put(
         "fee",
@@ -247,7 +284,15 @@ public final class SettingFieldCatalog {
             SettingField.bool("exam", "notifyOnApprove", "Notify when results are approved", "Results", true,
                 "Message families when results are published."),
             SettingField.list("exam", "approveNotificationChannels", "Result message channels", "Results",
-                APPROVE_CHANNELS_DEFAULT, CHANNELS, "Where the result message goes.")));
+                APPROVE_CHANNELS_DEFAULT, CHANNELS, "Where the result message goes."),
+            SettingField.number("exam", "defaultMaxMarks", "Default maximum marks", "Marks", 100, 1, 1000,
+                "Pre-fill the max marks column in new exam structures."),
+            SettingField.number("exam", "defaultPassingMarks", "Default passing marks", "Marks", 33, 0, 1000,
+                "Pre-fill the pass marks column in new exam structures."),
+            SettingField.bool("exam", "deleteLockAfterMarksEntry", "Lock delete after marks entry", "Marks", true,
+                "Prevent deleting exam records once marks have been entered."),
+            SettingField.bool("exam", "copyMarksheetFromPreviousSession", "Copy marksheet layout from last session",
+                "Marks", true, "Carry forward the marksheet template from the previous academic session.")));
 
     m.put(
         "staff",
@@ -274,7 +319,149 @@ public final class SettingFieldCatalog {
             SettingField.list("lms", "assignmentNotifyChannels", "Assignment alert channels", "Learning",
                 List.of("IN_APP", "EMAIL"), CHANNELS, "Where new assignment alerts go.")));
 
+    m.put("printing", printingFields());
+    m.put("masters", mastersFields());
+    m.put("security", securityFields());
+    m.put("communication", messagingFields("communication"));
+    m.put("notification", messagingFields("notification"));
+    m.put("inventory", inventoryFields());
+    m.put("workflow", workflowFields());
+    m.put("parent_portal", List.of(portalEnabled("parent_portal")));
+    m.put("teacher_portal", List.of(portalEnabled("teacher_portal")));
+    m.put("student_portal", List.of(portalEnabled("student_portal")));
+    m.put("offline", offlineFields());
+    m.put("ai", aiFields());
+    m.put("dashboard", List.of());
+
     return java.util.Collections.unmodifiableMap(m);
+  }
+
+  private static SettingField portalEnabled(String module) {
+    return SettingField.bool(module, "enabled", "Portal enabled", "Access", true,
+        "Turn the portal on or off for this organisation.");
+  }
+
+  private static List<SettingField> messagingFields(String module) {
+    return List.of(
+        SettingField.list(module, "defaultChannels", "Default channels", "Delivery",
+            List.of("IN_APP", "EMAIL"), CHANNELS, "Channels used when a message does not specify one."),
+        SettingField.bool(module, "whatsappEnabled", "WhatsApp", "Providers", false,
+            "Allow sending messages through WhatsApp."),
+        SettingField.bool(module, "smsEnabled", "SMS", "Providers", true, "Allow sending text messages."));
+  }
+
+  private static List<SettingField> inventoryFields() {
+    return List.of(
+        SettingField.number("inventory", "lowStockThreshold", "Low stock threshold", "Stock", 5, 0, 1_000_000,
+            "Warn when on-hand quantity falls to this level or below."),
+        SettingField.bool("inventory", "requirePurchaseApproval", "Approve purchases", "Purchasing", true,
+            "A second person approves each purchase order before it is placed."));
+  }
+
+  private static List<SettingField> workflowFields() {
+    return List.of(
+        SettingField.number("workflow", "slaHours", "Default SLA (hours)", "Escalation", 48, 1, 8760,
+            "Target hours to complete a workflow step before it is overdue."),
+        SettingField.bool("workflow", "escalationEnabled", "Escalation enabled", "Escalation", true,
+            "Notify managers when a workflow step exceeds its SLA."));
+  }
+
+  private static List<SettingField> securityFields() {
+    return List.of(
+        SettingField.bool("security", "gatePassOtpRequired", "Gate pass OTP required", "Gate pass", true,
+            "Parents and visitors must verify an OTP to collect a student."),
+        SettingField.bool("security", "visitorPhotoRequired", "Visitor photo required", "Visitors", false,
+            "Require a photo when registering a campus visitor."),
+        SettingField.bool("security", "exitLogEnabled", "Exit log enabled", "Visitors", true,
+            "Record when visitors and students leave the campus."));
+  }
+
+  private static List<SettingField> offlineFields() {
+    return List.of(
+        SettingField.bool("offline", "enabled", "Offline mode", "Sync", true,
+            "Allow staff apps to queue work while disconnected."),
+        SettingField.number("offline", "maxQueueSize", "Maximum queue size", "Sync", 200, 10, 10_000,
+            "Most pending mutations kept on the device."),
+        SettingField.number("offline", "syncBatchSize", "Sync batch size", "Sync", 25, 1, 500,
+            "How many queued items are sent per sync request."),
+        SettingField.bool("offline", "autoSyncOnReconnect", "Auto-sync on reconnect", "Sync", true,
+            "Push queued changes as soon as the device is online again."),
+        SettingField.number("offline", "cacheTtlMinutes", "Cache lifetime (minutes)", "Cache", 1440, 5, 43_200,
+            "How long downloaded reference data stays valid offline."));
+  }
+
+  private static List<SettingField> aiFields() {
+    return List.of(
+        SettingField.bool("ai", "aiAttendance", "AI attendance", "Features", true,
+            "Use AI-assisted face and camera matching for attendance."),
+        SettingField.bool("ai", "aiDeviceAdapters", "AI device adapters", "Features", true,
+            "Allow AI camera adapters on attendance devices."),
+        SettingField.bool("ai", "aiReportCard", "AI report card drafts", "Features", false,
+            "Suggest report-card comments from marks and attendance."),
+        SettingField.bool("ai", "aiHomework", "AI homework hints", "Features", false,
+            "Offer AI hints on homework assignments."),
+        SettingField.bool("ai", "aiLessonPlan", "AI lesson plans", "Features", false,
+            "Draft lesson plans from syllabus topics."),
+        SettingField.bool("ai", "aiTimetable", "AI timetable suggestions", "Features", false,
+            "Propose timetable adjustments."),
+        SettingField.bool("ai", "aiParentSummary", "AI parent summaries", "Features", false,
+            "Summarise a child's week for parents."),
+        SettingField.bool("ai", "aiTeacherAssistant", "AI teacher assistant", "Features", false,
+            "In-app assistant for teachers on class work."),
+        SettingField.bool("ai", "aiFeePrediction", "AI fee predictions", "Features", false,
+            "Forecast fee collection and defaulters."),
+        SettingField.bool("ai", "aiChatbot", "AI chatbot", "Features", false, "Campus help chatbot for staff."));
+  }
+
+  private static List<SettingField> mastersFields() {
+    List<String> genders = List.of("Male", "Female", "Other");
+    List<String> bloodGroups = List.of("A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-");
+    List<String> categories = List.of("General", "OBC", "SC", "ST", "EWS", "Other");
+    List<String> houses = List.of("Red", "Blue", "Green", "Yellow");
+    List<String> paymentModes =
+        List.of("CASH", "UPI", "CARD", "CHEQUE", "BANK", "NEFT", "RTGS", "ONLINE");
+    List<String> feeFrequencies =
+        List.of("ONE_TIME", "MONTHLY", "QUARTERLY", "HALF_YEARLY", "YEARLY");
+    return List.of(
+        SettingField.list("masters", "genders", "Genders", "Student masters", genders, genders,
+            "Gender values offered on student forms."),
+        SettingField.list("masters", "bloodGroups", "Blood groups", "Student masters", bloodGroups, bloodGroups,
+            "Blood group values offered on student forms."),
+        SettingField.list("masters", "categories", "Categories", "Student masters", categories, categories,
+            "Reservation / category values offered on student forms."),
+        SettingField.list("masters", "houses", "Houses", "Student masters", houses, houses,
+            "House names used for sports and activities."),
+        SettingField.list("masters", "paymentModes", "Payment modes", "Finance masters", paymentModes, paymentModes,
+            "Modes staff may select when recording a payment."),
+        SettingField.list("masters", "feeFrequencies", "Fee frequencies", "Finance masters", feeFrequencies,
+            feeFrequencies, "Billing frequencies offered on fee structures."));
+  }
+
+  private static List<SettingField> printingFields() {
+    List<SettingField> fields = new ArrayList<>();
+    Map<String, String> labels =
+        Map.of(
+          "idCard", "ID card",
+          "admitCard", "Admit card",
+          "marksheet", "Marksheet",
+          "transferCertificate", "Transfer certificate",
+          "receipt", "Receipt");
+    for (String doc : PRINTING_DOCUMENTS) {
+      String group = labels.get(doc);
+      fields.add(
+          SettingField.bool("printing", doc + "ShowLogo", "Show logo", group, true,
+              "Print the school logo on the " + group.toLowerCase() + "."));
+      fields.add(
+          SettingField.bool("printing", doc + "ShowAddress", "Show address", group, true,
+              "Print the school address on the " + group.toLowerCase() + "."));
+      fields.add(
+          SettingField.bool("printing", doc + "ShowAffiliation", "Show affiliation", group, true,
+              "Print board affiliation on the " + group.toLowerCase() + "."));
+      fields.add(
+          SettingField.bool("printing", doc + "ShowWatermark", "Show watermark", group, false,
+              "Print a watermark on the " + group.toLowerCase() + "."));
+    }
+    return List.copyOf(fields);
   }
 
   private static List<SettingField> notifyAndMasters(String module, String noun) {
