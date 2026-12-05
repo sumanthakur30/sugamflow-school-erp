@@ -49,7 +49,10 @@
           <td>
             <button type="button" class="btn" (click)="reset(row)">Reset password</button>
             @if (row.roleCode === 'PARENT') {
-              <sf-parent-login-actions [username]="row.username" />
+              <sf-parent-login-actions
+                [username]="row.username"
+                [installed]="!!row.installed"
+              />
             }
           </td>
         </tr>

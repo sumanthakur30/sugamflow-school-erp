@@ -17,6 +17,16 @@ export interface ParentLoginBulkItem {
   error?: string | null;
 }
 
+/** Keys that must never appear on parent-accounts/generate (D11 — invite/reset only). */
+export const PARENT_GENERATE_SECRET_KEYS = [
+  'password',
+  'tempPassword',
+  'temporaryPassword',
+  'plainPassword',
+  'plaintextPassword',
+  'generatedPassword',
+] as const;
+
 /** Link a parent opens to choose a password. INVITE is the default, RESET adds kind=reset. */
 export function buildParentLinkUrl(origin: string, kind: ParentLinkKind | string, token: string): string {
   const base = `${origin.replace(/\/+$/, '')}/onboarding/set-password`;
@@ -34,6 +44,42 @@ export function formatParentLinks(items: ParentLoginBulkItem[], origin: string):
 
 export function failedParentLinks(items: ParentLoginBulkItem[]): ParentLoginBulkItem[] {
   return items.filter((item) => !item.token);
+}
+
+/** Button label: invite for directory-only parents, reset when they already signed in. */
+export function parentLinkActionLabel(installed: boolean | null | undefined): string {
+  return installed ? 'Copy reset link' : 'Copy invite link';
+}
+
+/** Human label for a link kind returned by /parent-logins/link. */
+export function parentLinkKindLabel(kind: ParentLinkKind | string | null | undefined): string {
+  return String(kind ?? 'INVITE').toUpperCase() === 'RESET' ? 'Password reset link' : 'Invite link';
+}
+
+/**
+ * D11 guard: generate responses must not carry plaintext passwords.
+ * Returns the first forbidden key path found, or null when clean.
+ */
+export function findParentGenerateSecretKey(payload: unknown, path = ''): string | null {
+  if (payload == null || typeof payload !== 'object') {
+    return null;
+  }
+  if (Array.isArray(payload)) {
+    for (let i = 0; i < payload.length; i++) {
+      const hit = findParentGenerateSecretKey(payload[i], `${path}[${i}]`);
+      if (hit) return hit;
+    }
+    return null;
+  }
+  for (const [key, value] of Object.entries(payload as Record<string, unknown>)) {
+    const next = path ? `${path}.${key}` : key;
+    if (PARENT_GENERATE_SECRET_KEYS.some((secret) => secret.toLowerCase() === key.toLowerCase())) {
+      return next;
+    }
+    const hit = findParentGenerateSecretKey(value, next);
+    if (hit) return hit;
+  }
+  return null;
 }
 
 /** Mirrors the auth-service parent password policy so the admin gets feedback before the request. */

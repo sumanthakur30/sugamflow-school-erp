@@ -1,8 +1,11 @@
 import {
   buildParentLinkUrl,
   failedParentLinks,
+  findParentGenerateSecretKey,
   formatParentLinks,
   linkableParentUsernames,
+  parentLinkActionLabel,
+  parentLinkKindLabel,
   validateParentPassword,
 } from './parent-login.util';
 
@@ -42,6 +45,33 @@ describe('parent login links', () => {
       ]),
     ).toEqual(['a', 'b']);
     expect(linkableParentUsernames(null)).toEqual([]);
+  });
+
+  it('labels invite vs reset actions', () => {
+    expect(parentLinkActionLabel(false)).toBe('Copy invite link');
+    expect(parentLinkActionLabel(true)).toBe('Copy reset link');
+    expect(parentLinkKindLabel('INVITE')).toBe('Invite link');
+    expect(parentLinkKindLabel('RESET')).toBe('Password reset link');
+  });
+});
+
+describe('parent generate D11 secrets', () => {
+  it('accepts a normal generate payload without password fields', () => {
+    expect(
+      findParentGenerateSecretKey({
+        dryRun: false,
+        created: 1,
+        accounts: [{ username: 'parent-1', status: 'CREATED', admissionNos: ['A-1'] }],
+      }),
+    ).toBe(null);
+  });
+
+  it('flags nested plaintext password keys', () => {
+    expect(
+      findParentGenerateSecretKey({
+        accounts: [{ username: 'parent-1', tempPassword: 'Secret1!' }],
+      }),
+    ).toBe('accounts[0].tempPassword');
   });
 });
 
