@@ -1,10 +1,15 @@
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { ApiService } from '../../core/api.service';
 import { TenantContextService } from '../../core/tenant-context.service';
+import {
+  classSectionOf,
+  formatDueDate,
+  formatOutstandingAmount,
+  humanizeFeeStatus,
+} from '../../shared/finance-ui/fee-outstanding.format';
 import { ClientPager, SfTablePagerComponent } from '../../shared/ui';
 
 type DeskTab = 'defaulters' | 'followups' | 'demand';
@@ -12,7 +17,7 @@ type DeskTab = 'defaulters' | 'followups' | 'demand';
 @Component({
   selector: 'sf-fee-desk',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, SfTablePagerComponent],
+  imports: [CommonModule, FormsModule, SfTablePagerComponent],
   templateUrl: './fee-desk.component.html',
   styleUrls: ['../../shared/admin-page.scss'],
 })
@@ -23,6 +28,12 @@ export class FeeDeskComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
   private readonly tenantContext = inject(TenantContextService);
   private campusReadySub?: Subscription;
+
+  /** Shared with Finance › Collections (D4). */
+  readonly classOf = classSectionOf;
+  readonly dueOf = formatDueDate;
+  readonly moneyOf = formatOutstandingAmount;
+  readonly statusOf = humanizeFeeStatus;
 
   tab: DeskTab = 'defaulters';
   loading = false;
@@ -246,8 +257,7 @@ export class FeeDeskComponent implements OnInit, OnDestroy {
 
   amountOf(row: any): string {
     const answers = row?.answers || {};
-    const value = row?.amount ?? answers.amount ?? row?.netAmount;
-    return value == null ? '—' : String(value);
+    return formatOutstandingAmount(row?.amount ?? answers.amount ?? row?.netAmount);
   }
 
   nameOf(row: any): string {

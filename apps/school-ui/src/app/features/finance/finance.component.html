@@ -285,7 +285,7 @@
                   <td>{{ row.mobile }}</td>
                   <td class="money">{{ formatMoney(row.dueAmount) }}</td>
                   <td>{{ row.pendingDays }}</td>
-                  <td><span [class]="statusClass(row.status)">{{ row.status }}</span></td>
+                  <td><span [class]="statusClass(row.status)">{{ humanizeStatus(row.status) }}</span></td>
                   <td class="col-actions" (click)="$event.stopPropagation()">
                     <button type="button" class="tiny" (click)="collectFor(row)">Collect</button>
                     <button type="button" class="tiny secondary" (click)="openCollection(row)">
