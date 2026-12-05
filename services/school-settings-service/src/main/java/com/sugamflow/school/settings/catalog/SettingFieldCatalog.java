@@ -291,6 +291,8 @@ public final class SettingFieldCatalog {
         List.of(
             SettingField.text("fee", "defaultCurrency", "Currency", "Basics", "INR", 3, "[A-Z]{3}",
                 "Three-letter code, for example INR."),
+            SettingField.number("fee", "sessionStartMonth", "Session start month", "Basics", 4, 1, 12,
+                "First month of the academic fee year (1=Jan … 12=Dec). Kept in sync with School Profile."),
             SettingField.bool("fee", "gstEnabled", "Charge GST", "Basics", true, "Add GST to fee heads that carry it."),
             SettingField.number("fee", "defaultGstRate", "Default GST rate (%)", "Basics", 0, 0, 28,
                 "Used when a fee head has no rate of its own."),

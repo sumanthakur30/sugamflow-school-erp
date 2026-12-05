@@ -1,0 +1,147 @@
+<section class="page school-profile">
+  <sf-page-header
+    title="School Profile"
+    subtitle="School identity, academic session months, and contact details for this organisation."
+    [breadcrumbs]="breadcrumbs"
+  >
+    <button type="button" class="btn ghost" (click)="reload()" [disabled]="loading() || saving()">
+      Refresh
+    </button>
+    <button type="button" class="btn primary" (click)="save()" [disabled]="loading() || saving()">
+      {{ saving() ? 'Saving…' : 'Save' }}
+    </button>
+  </sf-page-header>
+
+  @if (saveError()) {
+    <div class="notice error-notice" role="alert">{{ saveError() }}</div>
+  }
+  @if (saveMessage()) {
+    <div class="notice success-notice" role="status">{{ saveMessage() }}</div>
+  }
+
+  @if (loading()) {
+    <sf-skeleton [rows]="10" />
+  } @else {
+    <form class="sp-form" (ngSubmit)="save()">
+      <section class="sp-section" aria-labelledby="sp-basic-heading">
+        <h2 id="sp-basic-heading" class="sp-section-title">Basic details</h2>
+        <div class="grid two">
+          <sf-form-field label="Full Name" [required]="true">
+            <input type="text" name="schoolName" maxlength="255" [(ngModel)]="form.schoolName" required />
+          </sf-form-field>
+          <sf-form-field label="Tagline (Below name)">
+            <input type="text" name="schoolTagline" maxlength="255" [(ngModel)]="form.schoolTagline" />
+          </sf-form-field>
+        </div>
+        <sf-form-field label="Header Tagline (Top)" hint="Use comma to separate phrases.">
+          <input type="text" name="headerTagline" [(ngModel)]="form.headerTagline" />
+        </sf-form-field>
+        <div class="grid two">
+          <sf-form-field label="Short Name for SMS (Max 20 char)">
+            <input type="text" name="shortSmsName" maxlength="20" [(ngModel)]="form.shortSmsName" />
+          </sf-form-field>
+          <sf-form-field label="School Code">
+            <input type="text" name="schoolCode" maxlength="80" [(ngModel)]="form.schoolCode" />
+          </sf-form-field>
+        </div>
+        <div class="grid two">
+          <sf-form-field label="Affiliated To">
+            <select name="boardCode" [(ngModel)]="form.boardCode">
+              <option value="CBSE">CBSE</option>
+              <option value="ICSE">ICSE</option>
+              <option value="STATE">State Board</option>
+            </select>
+          </sf-form-field>
+          <sf-form-field label="Affiliation Code">
+            <input
+              type="text"
+              name="affiliationNumber"
+              maxlength="80"
+              [(ngModel)]="form.affiliationNumber"
+            />
+          </sf-form-field>
+        </div>
+        <sf-form-field label="UDISE Code">
+          <input type="text" name="udisePlus" maxlength="80" [(ngModel)]="form.udisePlus" />
+        </sf-form-field>
+      </section>
+
+      <section class="sp-section" aria-labelledby="sp-session-heading">
+        <h2 id="sp-session-heading" class="sp-section-title">Session</h2>
+        <sf-form-field
+          label="Current Session"
+          [required]="true"
+          hint="Official session used across devices. Change the active year from the header session switcher."
+        >
+          <select name="sessionKey" [(ngModel)]="form.sessionKey" (ngModelChange)="onSessionChange()" required>
+            @if (!sessions.length) {
+              <option [value]="form.sessionKey">{{ form.sessionKey || 'No sessions yet' }}</option>
+            }
+            @for (row of sessions; track sessionKeyOf(row)) {
+              <option [value]="sessionKeyOf(row)">{{ sessionLabel(row) }}</option>
+            }
+          </select>
+        </sf-form-field>
+
+        <div class="sp-months" role="group" aria-label="School months">
+          <span class="sp-label">School Months</span>
+          <div class="sp-month-row">
+            @for (chip of monthChips; track chip.month) {
+              <button
+                type="button"
+                class="sp-month"
+                [class.on]="monthOn(chip.month)"
+                (click)="toggleMonth(chip.month, !monthOn(chip.month))"
+              >
+                {{ chip.label }}
+              </button>
+            }
+          </div>
+          @if (sessionRangeLabel) {
+            <p class="sp-range">{{ sessionRangeLabel }}</p>
+          }
+        </div>
+      </section>
+
+      <section class="sp-section" aria-labelledby="sp-contact-heading">
+        <h2 id="sp-contact-heading" class="sp-section-title">Contact details</h2>
+        <div class="grid two">
+          <sf-form-field label="Contact person name (School)">
+            <input type="text" name="principalName" maxlength="160" [(ngModel)]="form.principalName" />
+          </sf-form-field>
+          <sf-form-field label="Mobile Number (School)">
+            <input type="text" name="principalMobile" maxlength="30" [(ngModel)]="form.principalMobile" />
+          </sf-form-field>
+        </div>
+        <div class="grid two">
+          <sf-form-field label="Whatsapp Number (School)">
+            <input type="text" name="whatsappNumber" maxlength="30" [(ngModel)]="form.whatsappNumber" />
+          </sf-form-field>
+          <sf-form-field label="Phone Number (School)">
+            <input type="text" name="schoolPhone" maxlength="30" [(ngModel)]="form.schoolPhone" />
+          </sf-form-field>
+        </div>
+        <div class="grid two">
+          <sf-form-field label="Email ID (School)">
+            <input type="email" name="schoolEmail" maxlength="160" [(ngModel)]="form.schoolEmail" />
+          </sf-form-field>
+          <sf-form-field label="Website (if any)">
+            <input type="url" name="websiteUrl" maxlength="255" [(ngModel)]="form.websiteUrl" />
+          </sf-form-field>
+        </div>
+      </section>
+
+      <p class="sp-note">
+        Board packs, UDISE exports and campaigns stay under
+        <a routerLink="/admin/compliance">Compliance</a>. Fee structures still live under Fees settings —
+        only the shared session start month is synced from here.
+      </p>
+
+      <div class="actions">
+        <button type="submit" class="btn primary" [disabled]="saving()">
+          {{ saving() ? 'Saving…' : 'Save' }}
+        </button>
+      </div>
+    </form>
+  }
+</section>

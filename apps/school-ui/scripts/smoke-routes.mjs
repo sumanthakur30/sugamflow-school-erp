@@ -38,6 +38,7 @@ const adminRoutes = [
   '/admin/design-studio',
   '/admin/subscription',
   '/admin/settings',
+  '/admin/settings/school-profile',
   '/admin/settings/fee',
   '/admin/settings/attendance',
   '/admin/modules',

@@ -668,6 +668,15 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'admin/settings/school-profile',
+        canActivate: [featureGuard],
+        data: { roles: [...PLATFORM_ADMIN_ROLES, 'PRINCIPAL'] },
+        loadComponent: () =>
+          import('./features/settings-hub/school-profile.component').then(
+            (m) => m.SchoolProfileComponent,
+          ),
+      },
+      {
         path: 'admin/settings/:category',
         canActivate: [featureGuard],
         data: { roles: SETTINGS_VIEW_ROLES },

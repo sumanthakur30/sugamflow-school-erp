@@ -3,7 +3,9 @@ package com.sugamflow.school.compliance.service;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -152,10 +154,13 @@ public class ComplianceService {
         recent);
   }
 
+  /**
+   * School Profile (SS-1) is available without FEATURE_CBSE_COMPLIANCE so Institution settings can
+   * host identity/session fields for every plan. Board packs and campaigns stay feature-gated.
+   */
   @Transactional(readOnly = true)
   public ComplianceProfileResponse getProfile() {
     TenantScope scope = TenantContext.require();
-    requireFeature(scope);
     SchoolComplianceProfileEntity profile =
         profileRepository
             .findByOrganizationId(scope.organizationId())
@@ -166,7 +171,6 @@ public class ComplianceService {
   @Transactional
   public ComplianceProfileResponse upsertProfile(ComplianceProfileRequest request) {
     TenantScope scope = TenantContext.require();
-    requireFeature(scope);
     SchoolComplianceProfileEntity profile =
         profileRepository
             .findByOrganizationId(scope.organizationId())
@@ -212,6 +216,20 @@ public class ComplianceService {
     profile.setTrustSocietyName(trimToNull(request.trustSocietyName()));
     profile.setRecognitionDetails(trimToNull(request.recognitionDetails()));
     profile.setInfrastructureNotes(trimToNull(request.infrastructureNotes()));
+    profile.setSchoolTagline(trimToNull(request.schoolTagline()));
+    profile.setHeaderTagline(trimToNull(request.headerTagline()));
+    profile.setShortSmsName(trimToNull(request.shortSmsName()));
+    profile.setWhatsappNumber(trimToNull(request.whatsappNumber()));
+    profile.setWebsiteUrl(trimToNull(request.websiteUrl()));
+    List<Integer> months = normalizeSchoolMonths(request.schoolMonths());
+    profile.setSchoolMonths(months);
+    int startMonth =
+        request.sessionStartMonth() != null
+            ? clampMonth(request.sessionStartMonth())
+            : (months.isEmpty() ? 4 : months.get(0));
+    profile.setSessionStartMonth(startMonth);
+    profile.setSessionStartDate(request.sessionStartDate());
+    profile.setSessionEndDate(request.sessionEndDate());
   }
 
   private SchoolComplianceProfileEntity emptyProfile(String organizationId) {
@@ -291,5 +309,29 @@ public class ComplianceService {
       return null;
     }
     return value.trim();
+  }
+
+  static List<Integer> normalizeSchoolMonths(List<Integer> raw) {
+    if (raw == null || raw.isEmpty()) {
+      return SchoolComplianceProfileEntity.defaultSchoolMonths();
+    }
+    Set<Integer> seen = new LinkedHashSet<>();
+    for (Integer m : raw) {
+      if (m == null) {
+        continue;
+      }
+      int month = m;
+      if (month >= 1 && month <= 12) {
+        seen.add(month);
+      }
+    }
+    if (seen.isEmpty()) {
+      return SchoolComplianceProfileEntity.defaultSchoolMonths();
+    }
+    return new ArrayList<>(seen);
+  }
+
+  static int clampMonth(int month) {
+    return month < 1 || month > 12 ? 4 : month;
   }
 }

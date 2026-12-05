@@ -145,6 +145,15 @@ public final class LifecycleCatalog {
     s.put("name", name);
     s.put("nextSessionKey", nextKey);
     s.put("current", current);
+    // SS-1: Apr–Mar school year defaults (overridable from School Profile).
+    s.put("schoolMonths", List.of(4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3));
+    s.put("sessionStartMonth", 4);
+    String[] parts = key.split("-");
+    if (parts.length >= 1 && parts[0].matches("\\d{4}")) {
+      int startYear = Integer.parseInt(parts[0]);
+      s.put("startDate", startYear + "-04-01");
+      s.put("endDate", (startYear + 1) + "-03-31");
+    }
     return s;
   }
 }
