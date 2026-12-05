@@ -34,7 +34,6 @@ import {
   ExecutiveNumbers,
   executiveNumbers,
   feeHeadSlices,
-  formatInr,
   monthlyCollectionSeries,
   paymentModeCards,
   paymentModeSlices,
@@ -44,6 +43,10 @@ import {
   summaryTopPending,
   todayReceipts,
 } from '../../shared/finance-ui/finance-metrics';
+import {
+  formatOutstandingAmount,
+  humanizeFeeStatus,
+} from '../../shared/finance-ui/fee-outstanding.format';
 import { financeSummaryPath } from './finance-summary-query';
 
 export type FinanceTab =
@@ -1390,10 +1393,12 @@ export class FinanceComponent implements OnInit, OnDestroy {
   }
 
   formatMoney(raw: unknown): string {
-    if (raw == null || raw === '') return '—';
-    const n = Number(raw);
-    if (Number.isNaN(n)) return String(raw);
-    return formatInr(n).replace('₹ ', '₹ ');
+    return formatOutstandingAmount(raw);
+  }
+
+  /** Shared with Fee dues outstanding table (D4 / FF-3). */
+  humanizeStatus(raw: unknown): string {
+    return humanizeFeeStatus(raw);
   }
 
   formatWhen(raw: unknown): string {
