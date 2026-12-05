@@ -20,12 +20,20 @@ export const encodedQueryRedirectGuard: CanActivateFn = (route): UrlTree => {
   return router.parseUrl(target);
 };
 
+/** Send old finance URLs into the unified workspace tab (keep id/new/admissionNo). */
+export function financeWorkspaceRedirect(tab: string): CanActivateFn {
+  return (route) =>
+    inject(Router).createUrlTree(['/admin/finance-workspace'], {
+      queryParams: { ...route.queryParams, tab },
+    });
+}
+
 /**
  * Backward-compatible aliases. Only aliases whose target page exists today are listed;
  * Angular keeps the query string on `redirectTo`.
  */
 export const LEGACY_REDIRECTS: Route[] = [
-  { path: 'admin/fee-counter', redirectTo: 'admin/fee', pathMatch: 'full' },
+  { path: 'admin/fee-counter', redirectTo: 'admin/finance-workspace', pathMatch: 'full' },
   { path: 'admin/exam-bulk', redirectTo: 'admin/exam', pathMatch: 'full' },
   { path: 'admin/transport-desk', redirectTo: 'admin/transport', pathMatch: 'full' },
   {
