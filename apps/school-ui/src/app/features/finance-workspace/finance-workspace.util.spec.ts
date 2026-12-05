@@ -1,6 +1,15 @@
-import { FINANCE_TABS, resolveFinanceTab, visibleFinanceTabs } from './finance-workspace.util';
+import {
+  FINANCE_TABS,
+  FINANCE_WORKSPACE_HEADING,
+  resolveFinanceTab,
+  visibleFinanceTabs,
+} from './finance-workspace.util';
 
 describe('finance workspace tabs', () => {
+  it('names the shell Finance Workspace', () => {
+    expect(FINANCE_WORKSPACE_HEADING).toBe('Finance Workspace');
+  });
+
   it('covers every existing finance page and keeps its address', () => {
     expect(FINANCE_TABS.map((t) => t.legacyPath)).toEqual([
       '/admin/fee',
@@ -8,6 +17,16 @@ describe('finance workspace tabs', () => {
       '/admin/finance',
       '/admin/income-expense',
       '/admin/settings/fees',
+    ]);
+  });
+
+  it('keeps five queryParam tab keys', () => {
+    expect(FINANCE_TABS.map((t) => t.key)).toEqual([
+      'collection',
+      'dues',
+      'payments',
+      'income-expense',
+      'structure',
     ]);
   });
 
@@ -22,9 +41,11 @@ describe('finance workspace tabs', () => {
     expect(visibleFinanceTabs(() => false, () => true)).toEqual([]);
   });
 
-  it('falls back to the first visible tab for unknown or hidden names', () => {
+  it('resolves each tab key from the queryParam and falls back for unknown names', () => {
     const tabs = visibleFinanceTabs(() => true, () => true);
-    expect(resolveFinanceTab('payments', tabs)?.key).toBe('payments');
+    for (const key of ['collection', 'dues', 'payments', 'income-expense', 'structure'] as const) {
+      expect(resolveFinanceTab(key, tabs)?.key).toBe(key);
+    }
     expect(resolveFinanceTab('nope', tabs)?.key).toBe('collection');
     expect(resolveFinanceTab(null, tabs)?.key).toBe('collection');
     expect(resolveFinanceTab('payments', [])).toBe(null);
