@@ -113,6 +113,7 @@ export const SETTINGS_CATEGORIES: SettingsCategoryDef[] = [
     ['Attendance marking', 'Devices', 'Family alerts'],
     [
       { label: 'Attendance', route: '/admin/attendance', feature: 'FEATURE_ATTENDANCE' },
+      { label: 'Attendance settings', route: '/admin/attendance/settings', feature: 'FEATURE_ATTENDANCE' },
       { label: 'Devices', route: '/admin/devices' },
       { label: 'Offline sync', route: '/admin/offline' },
     ],

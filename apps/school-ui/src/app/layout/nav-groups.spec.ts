@@ -38,6 +38,7 @@ describe('15-group navigation', () => {
       'Add student',
       'Fee dues',
       'Attendance devices',
+      'Attendance settings',
       'Biometric attendance',
       'Enquiries',
       'Applications',
