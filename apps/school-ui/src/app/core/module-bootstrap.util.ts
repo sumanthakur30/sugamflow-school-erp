@@ -1,5 +1,12 @@
 /** Pure helpers for module bootstrap error mapping (no Angular DI). */
 
+import {
+  isTransportUnavailable,
+  mapHttpError,
+  mapHttpErrorMessage,
+  type SfHttpErrorView,
+} from '../shared/ui/http-error.util';
+
 export function bootstrapErrorCode(err: any): string {
   const body = err?.error;
   return String(body?.data?.code ?? body?.code ?? '').toUpperCase();
@@ -23,27 +30,16 @@ export function isBootstrapFeatureDisabled(err: any): boolean {
 
 /** True when the gateway/runtime cannot reach the module (down / no instances). */
 export function isBootstrapServiceUnavailable(err: any): boolean {
-  const status = Number(err?.status);
-  return status === 503 || status === 0 || status === 502 || status === 504;
+  return isTransportUnavailable(err);
 }
 
+/** User-safe bootstrap message — delegates to shared sf-error mapping (FP-0c). */
 export function bootstrapErrorMessage(err: any, fallback: string): string {
-  const status = err?.status;
   const code = bootstrapErrorCode(err);
-  const apiDetail =
-    typeof err?.error?.message === 'string' && err.error.message.trim()
-      ? String(err.error.message).trim()
-      : '';
-  // Never surface Angular's raw "Http failure response for … 503 OK" string.
-  if (isBootstrapServiceUnavailable(err)) {
-    return apiDetail && !/http failure response/i.test(apiDetail)
-      ? apiDetail
-      : 'This module is temporarily unavailable. Try again in a moment.';
+  if (isBootstrapServiceUnavailable(err) || Number(err?.status) === 500) {
+    return mapHttpErrorMessage(err, fallback);
   }
-  const detail = apiDetail || fallback;
-  if (status === 500) {
-    return `Temporary server error. Retry in a moment.`;
-  }
+  const detail = mapHttpError(err, fallback).message;
   if (code === 'WORKFLOW_MISSING') {
     return `${detail} Ensure workflow-service is running and system workflows are seeded, then refresh.`;
   }
@@ -51,4 +47,13 @@ export function bootstrapErrorMessage(err: any, fallback: string): string {
     return `${detail} Ensure form-builder-service is running and forms are seeded, then refresh.`;
   }
   return detail;
+}
+
+/** Banner view for bootstrap failures (message + optional correlation id). */
+export function bootstrapErrorView(err: any, fallback: string): SfHttpErrorView {
+  const mapped = mapHttpError(err, fallback);
+  return {
+    message: bootstrapErrorMessage(err, fallback),
+    correlationId: mapped.correlationId,
+  };
 }

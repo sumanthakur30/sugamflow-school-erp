@@ -12,3 +12,5 @@ export {
 export * from './command-palette.component';
 export * from './table-pager.component';
 export * from './paging.util';
+export * from './http-error.util';
+export * from './error-banner.component';

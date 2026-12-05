@@ -8,6 +8,11 @@ import { roleKey, roleLabel } from '../../core/role-label';
 import { EntitlementsService } from '../../core/entitlements.service';
 import { TenantContextService } from '../../core/tenant-context.service';
 import { DashboardCacheService } from './dashboard-cache.service';
+import { SfErrorBannerComponent } from '../../shared/ui/error-banner.component';
+import {
+  SF_SERVICE_UNAVAILABLE_MESSAGE,
+  type SfHttpErrorView,
+} from '../../shared/ui/http-error.util';
 import {
   ExceptionGroupId,
   QuickAction,
@@ -75,7 +80,7 @@ type SummaryPayload = {
 @Component({
   selector: 'sf-role-dashboard',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule, RouterLink, SfErrorBannerComponent],
   templateUrl: './role-dashboard.component.html',
   styleUrl: './role-dashboard.component.scss',
 })
@@ -92,7 +97,7 @@ export class RoleDashboardComponent implements OnInit, OnDestroy {
 
   loading = true;
   refreshing = false;
-  error = '';
+  error: SfHttpErrorView | null = null;
   role = 'STAFF';
   title = 'Staff dashboard';
   subtitle = 'Your campus overview and priority actions.';
@@ -123,7 +128,7 @@ export class RoleDashboardComponent implements OnInit, OnDestroy {
 
     const generation = ++this.loadGeneration;
     const orgAtStart = this.auth.getOrganizationId();
-    this.error = '';
+    this.error = null;
     this.role = roleKey(this.auth.getRole() || 'STAFF');
     this.refreshing = true;
     this.lastRequestCount = 0;
@@ -185,7 +190,7 @@ export class RoleDashboardComponent implements OnInit, OnDestroy {
     }
     this.refreshing = false;
     if (!payload) {
-      this.error = 'Dashboard summary is temporarily unavailable.';
+      this.error = { message: SF_SERVICE_UNAVAILABLE_MESSAGE };
       this.unavailable = 1;
       this.unavailableLabels = ['summary'];
       this.cdr.markForCheck();
