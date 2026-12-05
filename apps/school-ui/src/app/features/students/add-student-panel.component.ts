@@ -88,9 +88,9 @@ export class AddStudentPanelComponent implements OnInit {
   @Output() readonly closed = new EventEmitter<void>();
   @Output() readonly created = new EventEmitter<StudentCreated>();
 
-  readonly genders = ['Male', 'Female', 'Other'];
-  readonly bloodGroups = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
-  readonly categories = ['General', 'OBC', 'SC', 'ST', 'EWS', 'Other'];
+  genders = ['Male', 'Female', 'Other'];
+  bloodGroups = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+  categories = ['General', 'OBC', 'SC', 'ST', 'EWS', 'Other'];
   readonly nationalities = ['Indian', 'Other'];
   readonly religions = ['Hindu', 'Muslim', 'Christian', 'Sikh', 'Other'];
   readonly motherTongues = ['Hindi', 'English', 'Urdu', 'Sanskrit', 'Other'];
@@ -231,6 +231,25 @@ export class AddStudentPanelComponent implements OnInit {
     this.savedDraft = this.readDraft();
     this.loadChoices();
     this.loadCustomFields();
+    this.loadMasterDropdowns();
+  }
+
+  private loadMasterDropdowns(): void {
+    this.api.get<any>('/api/config/modules/masters').subscribe({
+      next: (doc) => {
+        const s = doc?.settings || {};
+        if (Array.isArray(s.genders) && s.genders.length) {
+          this.genders = s.genders.map(String);
+        }
+        if (Array.isArray(s.bloodGroups) && s.bloodGroups.length) {
+          this.bloodGroups = s.bloodGroups.map(String);
+        }
+        if (Array.isArray(s.categories) && s.categories.length) {
+          this.categories = s.categories.map(String);
+        }
+      },
+      error: () => undefined,
+    });
   }
 
   show(section: AdmitSection): boolean {

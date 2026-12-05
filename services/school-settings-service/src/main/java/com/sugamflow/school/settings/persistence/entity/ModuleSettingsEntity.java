@@ -36,6 +36,12 @@ public class ModuleSettingsEntity {
   @Column(nullable = false, columnDefinition = "jsonb")
   private Map<String, Object> payload = new LinkedHashMap<>();
 
+  @Column(name = "disable_mode", nullable = false, length = 32)
+  private String disableMode = "HIDE_NAV_READ_HISTORY";
+
+  @Column(name = "schema_version", nullable = false)
+  private int schemaVersion = 1;
+
   @Column(name = "updated_at", nullable = false)
   private Instant updatedAt = Instant.now();
 
@@ -51,6 +57,10 @@ public class ModuleSettingsEntity {
   public void setModuleKey(String moduleKey) { this.moduleKey = moduleKey; }
   public Map<String, Object> getPayload() { return payload; }
   public void setPayload(Map<String, Object> payload) { this.payload = payload; }
+  public String getDisableMode() { return disableMode; }
+  public void setDisableMode(String disableMode) { this.disableMode = disableMode; }
+  public int getSchemaVersion() { return schemaVersion; }
+  public void setSchemaVersion(int schemaVersion) { this.schemaVersion = schemaVersion; }
   public Instant getUpdatedAt() { return updatedAt; }
   public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
 }

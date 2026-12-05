@@ -194,6 +194,18 @@ export class ExamBulkComponent implements OnInit {
     this.route.queryParamMap.subscribe((params) => {
       this.gridMode = params.get('grid') === '1';
     });
+    this.api.get<any>('/api/config/modules/exam').subscribe({
+      next: (doc) => {
+        const s = doc?.settings || {};
+        if (s.defaultMaxMarks != null) {
+          this.createDraft.maxMarks = Number(s.defaultMaxMarks) || 100;
+        }
+        if (s.defaultPassingMarks != null) {
+          this.createDraft.passingMarks = Number(s.defaultPassingMarks) || 33;
+        }
+      },
+      error: () => undefined,
+    });
     if (this.view === 'home') {
       this.loadBoard();
       return;

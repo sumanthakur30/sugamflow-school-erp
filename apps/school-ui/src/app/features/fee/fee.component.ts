@@ -86,7 +86,7 @@ export class FeeComponent implements OnInit, OnDestroy {
   studentDetail: any = null;
   feeSummary: any = null;
   feeHeads: Array<{ key: string; label: string }> = [];
-  readonly paymentModes: Array<{ key: string; label: string }> = [
+  paymentModes: Array<{ key: string; label: string }> = [
     { key: 'CASH', label: 'Cash' },
     { key: 'UPI', label: 'UPI' },
     { key: 'CARD', label: 'Card' },
@@ -183,6 +183,18 @@ export class FeeComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.routeSub = this.route.queryParamMap.subscribe((params) => this.syncFromRoute(params));
     this.campusReadySub = this.tenantContext.whenCampusReady().subscribe(() => this.reload());
+    this.api.get<any>('/api/config/modules/masters').subscribe({
+      next: (doc) => {
+        const modes = doc?.settings?.paymentModes;
+        if (Array.isArray(modes) && modes.length) {
+          this.paymentModes = modes.map((m: string) => ({
+            key: String(m),
+            label: String(m).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+          }));
+        }
+      },
+      error: () => undefined,
+    });
   }
 
   ngOnDestroy(): void {
