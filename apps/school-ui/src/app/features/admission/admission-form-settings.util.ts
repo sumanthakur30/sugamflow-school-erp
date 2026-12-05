@@ -1,4 +1,5 @@
 import { DynamicFormDefinition, DynamicFormField, DynamicFormSection } from '../../shared/dynamic-form';
+import { normalizeVisibilityValues } from '../../shared/dynamic-form/dynamic-form-visibility';
 
 export const ADMISSION_FORM_KEY = 'admission_form';
 
@@ -10,6 +11,9 @@ export interface FormSettingsFieldRow {
   enabled: boolean;
   showInListing: boolean;
   showOnPrint: boolean;
+  /** AM-3 simple show-when (aligns with custom-field visibleWhen*). */
+  visibleWhenKey: string;
+  visibleWhenValuesText: string;
 }
 
 export interface PrintHeaderShell {
@@ -39,6 +43,7 @@ export function rowsFromForm(form: DynamicFormDefinition | null | undefined): Fo
     for (const field of fields) {
       const key = String(field?.key || '').trim();
       if (!key) continue;
+      const whenValues = normalizeVisibilityValues(field?.visibleWhenValues);
       rows.push({
         key,
         label: String(field?.label || key).trim() || key,
@@ -47,6 +52,8 @@ export function rowsFromForm(form: DynamicFormDefinition | null | undefined): Fo
         enabled: field?.enabled !== false,
         showInListing: field?.showInListing === true,
         showOnPrint: field?.showOnPrint !== false,
+        visibleWhenKey: String(field?.visibleWhenKey || '').trim(),
+        visibleWhenValuesText: whenValues.join(', '),
       });
     }
   }
@@ -78,7 +85,13 @@ export function setAllEnabled(rows: FormSettingsFieldRow[], enabled: boolean): F
   return rows.map((r) => ({ ...r, enabled }));
 }
 
-/** Stamp D7 flags (+ derived listColumns) onto a form payload copy. */
+/** Sibling keys for the show-when select (exclude self). */
+export function showWhenCandidateKeys(rows: FormSettingsFieldRow[], selfKey: string): string[] {
+  const self = String(selfKey || '').trim();
+  return rows.map((r) => r.key).filter((k) => k && k !== self);
+}
+
+/** Stamp D7 flags + AM-3 show-when (+ derived listColumns) onto a form payload copy. */
 export function applyFieldFlags(
   form: DynamicFormDefinition,
   rows: FormSettingsFieldRow[],
@@ -96,11 +109,15 @@ export function applyFieldFlags(
           showOnPrint: field.showOnPrint !== false,
         };
       }
+      const whenKey = String(row.visibleWhenKey || '').trim();
+      const whenValues = normalizeVisibilityValues(row.visibleWhenValuesText);
       return {
         ...field,
         enabled: row.enabled,
         showInListing: row.showInListing,
         showOnPrint: row.showOnPrint,
+        visibleWhenKey: whenKey && whenValues.length ? whenKey : null,
+        visibleWhenValues: whenKey && whenValues.length ? whenValues : [],
       };
     });
     return { ...section, fields };

@@ -24,6 +24,7 @@ import {
   groupRowsBySection,
   rowsFromForm,
   setAllEnabled,
+  showWhenCandidateKeys,
 } from './admission-form-settings.util';
 
 @Component({
@@ -125,6 +126,29 @@ export class AdmissionFormSettingsComponent implements OnInit {
 
   toggleEnabled(row: FormSettingsFieldRow, on: boolean): void {
     this.rows = this.rows.map((r) => (r.key === row.key ? { ...r, enabled: on } : r));
+  }
+
+  showWhenKeys(selfKey: string): string[] {
+    return showWhenCandidateKeys(this.rows, selfKey);
+  }
+
+  setShowWhenKey(row: FormSettingsFieldRow, key: string): void {
+    const visibleWhenKey = String(key || '').trim();
+    this.rows = this.rows.map((r) =>
+      r.key === row.key
+        ? {
+            ...r,
+            visibleWhenKey,
+            visibleWhenValuesText: visibleWhenKey ? r.visibleWhenValuesText : '',
+          }
+        : r,
+    );
+  }
+
+  setShowWhenValues(row: FormSettingsFieldRow, text: string): void {
+    this.rows = this.rows.map((r) =>
+      r.key === row.key ? { ...r, visibleWhenValuesText: String(text ?? '') } : r,
+    );
   }
 
   save(): void {

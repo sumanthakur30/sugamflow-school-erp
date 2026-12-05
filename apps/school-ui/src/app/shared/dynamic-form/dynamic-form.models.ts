@@ -75,6 +75,12 @@ export interface DynamicFormField {
   pattern?: string | null;
   /** Optional renderer override; defaults to registry mapping for `type`. */
   rendererId?: string | null;
+  /**
+   * Show-when predicate (AM-3), same semantics as custom-field visibleWhen*.
+   * Empty / missing → always visible (when enabled).
+   */
+  visibleWhenKey?: string | null;
+  visibleWhenValues?: string[] | null;
 }
 
 export interface DynamicFormSection {
@@ -84,13 +90,23 @@ export interface DynamicFormSection {
   fields?: DynamicFormField[];
 }
 
+/** Form-level show-when rule; applied when the target field has no per-field visibleWhen*. */
+export interface ConditionalVisibilityRule {
+  fieldKey: string;
+  visibleWhenKey: string;
+  visibleWhenValues: string[];
+}
+
+export type FormLayoutMode = 'SINGLE' | 'TABS' | 'WIZARD_STEPS';
+
 export interface DynamicFormDefinition {
   formKey?: string;
   title?: string;
-  layoutMode?: 'SINGLE' | 'TABS' | 'WIZARD_STEPS' | string;
+  layoutMode?: FormLayoutMode | string;
   sections?: DynamicFormSection[];
   validationRules?: unknown[];
-  conditionalVisibility?: unknown[];
+  /** Form-level show-when rules evaluated client-side (AM-3). */
+  conditionalVisibility?: ConditionalVisibilityRule[] | unknown[];
   listColumns?: string[];
   formVersion?: number | string | null;
 }
