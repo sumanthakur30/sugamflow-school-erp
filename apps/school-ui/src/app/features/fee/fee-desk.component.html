@@ -62,29 +62,39 @@
     </section>
   } @else if (tab === 'followups') {
     <section class="panel">
-      <button type="button" (click)="sendReminders()" [disabled]="busy">
-        {{ busy ? 'Sending…' : 'Send due reminders' }}
+      <button type="button" class="secondary" (click)="sendReminders()" [disabled]="busy">
+        {{ busy ? 'Sending…' : 'Send due reminders (legacy)' }}
       </button>
       <table>
         <thead>
           <tr>
+            <th>Student</th>
             <th>Admission no</th>
-            <th>Channel</th>
+            <th>Class</th>
+            <th>Amount</th>
+            <th>Due</th>
             <th>Status</th>
-            <th>When</th>
+            <th>Actions</th>
           </tr>
         </thead>
         <tbody>
-          @for (row of followUpPager.rows(followUps); track row.id || $index) {
+          @for (row of followUpPager.rows(followUps); track row.id) {
             <tr>
-              <td>{{ row.admissionNo || row.studentKey }}</td>
-              <td>{{ row.channel }}</td>
+              <td>{{ row.studentName || '—' }}</td>
+              <td>{{ row.admissionNo || row.studentRef }}</td>
+              <td>{{ row.classSection || '—' }}</td>
+              <td>{{ row.amount ?? '—' }}</td>
+              <td>{{ row.dueAt || '—' }}</td>
               <td>{{ row.status }}</td>
-              <td>{{ row.createdAt || row.sentAt }}</td>
+              <td>
+                <button type="button" class="secondary tiny" [disabled]="busy" (click)="followUpAction(row, 'CONTACT')">Contact</button>
+                <button type="button" class="secondary tiny" [disabled]="busy" (click)="followUpAction(row, 'SNOOZE')">Snooze</button>
+                <button type="button" class="secondary tiny" [disabled]="busy" (click)="followUpAction(row, 'CLOSE')">Close</button>
+              </td>
             </tr>
           } @empty {
             <tr>
-              <td colspan="4">No follow-up history yet.</td>
+              <td colspan="7">No open follow-ups.</td>
             </tr>
           }
         </tbody>
@@ -134,6 +144,82 @@
           · Payable <strong>{{ demand.netAmount ?? demand.amount ?? '—' }}</strong>
         </p>
       }
+
+      <h3>Bulk demand batch</h3>
+      <p class="muted">Generate demand bills for a class/section and period, render PDFs, and enqueue follow-ups.</p>
+      <form class="grid three" (ngSubmit)="generateBatch()">
+        <label>
+          Class / section
+          <input [(ngModel)]="batchClassSection" name="batchClassSection" placeholder="e.g. 10-A" />
+        </label>
+        <label>
+          Period key
+          <input [(ngModel)]="batchPeriodKey" name="batchPeriodKey" placeholder="2026-04" />
+        </label>
+        <label>
+          Fee structure
+          <select [(ngModel)]="structureKey" name="batchStructureKey">
+            <option value="">Default</option>
+            @for (structure of structures; track structure.definitionKey || structure.key || $index) {
+              <option [value]="structure.definitionKey || structure.key">
+                {{ structure.payload?.label || structure.label || structure.definitionKey || structure.key }}
+              </option>
+            }
+          </select>
+        </label>
+        <label class="check">
+          <input type="checkbox" [(ngModel)]="batchGeneratePdf" name="batchGeneratePdf" />
+          Generate PDFs
+        </label>
+        <label class="check">
+          <input type="checkbox" [(ngModel)]="batchEnqueueFollowUps" name="batchEnqueueFollowUps" />
+          Enqueue follow-ups
+        </label>
+        <div class="filter-apply">
+          <button type="submit" [disabled]="busy">{{ busy ? 'Working…' : 'Generate batch' }}</button>
+        </div>
+      </form>
+
+      <h3>Recent batches</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Created</th>
+            <th>Class</th>
+            <th>Period</th>
+            <th>Bills</th>
+            <th>Amount</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (batch of batchPager.rows(demandBatches); track batch.id) {
+            <tr>
+              <td>{{ batch.createdAt }}</td>
+              <td>{{ batch.classSection || '—' }}</td>
+              <td>{{ batch.periodKey || '—' }}</td>
+              <td>{{ batch.totalBills ?? 0 }}</td>
+              <td>{{ batch.totalAmount ?? '—' }}</td>
+              <td>{{ batch.status }}</td>
+              <td>
+                @if (!batch.dispatchedWhatsapp) {
+                  <button type="button" class="secondary tiny" [disabled]="busy" (click)="dispatchBatch(batch)">
+                    Dispatch WhatsApp
+                  </button>
+                } @else {
+                  <span class="muted">Dispatched</span>
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="7">No batches yet.</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      <sf-table-pager [page]="batchPager.page" [size]="batchPager.size" [total]="demandBatches.length" (pageChange)="batchPager.page = $event" (sizeChange)="batchPager.setSize($event)" />
     </section>
   }
 </section>

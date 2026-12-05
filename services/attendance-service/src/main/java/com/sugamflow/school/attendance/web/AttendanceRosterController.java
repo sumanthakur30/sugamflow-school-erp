@@ -57,6 +57,16 @@ public class AttendanceRosterController {
     return ApiResponse.ok(service.sectionSummary(sectionId));
   }
 
+  /** Class × date red/green pending attendance matrix. */
+  @GetMapping("/roster/pending-grid")
+  public ApiResponse<Map<String, Object>> pendingGrid(
+      @RequestParam(name = "from", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+          LocalDate from,
+      @RequestParam(name = "to", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+          LocalDate to) {
+    return ApiResponse.ok(service.pendingGrid(from, to));
+  }
+
   @GetMapping("/roster/register")
   public ApiResponse<Map<String, Object>> register(
       @RequestParam("sectionId") UUID sectionId,

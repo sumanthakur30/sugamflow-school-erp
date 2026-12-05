@@ -276,7 +276,19 @@ public final class SettingFieldCatalog {
             SettingField.number("fee", "defaultTransportFare", "Default transport fare (monthly)", "Demand bills",
                 1200, 0, 10_000_000, "Used when a student has no fare set."),
             SettingField.number("fee", "bulkDemandBatchSize", "Bulk demand batch size", "Demand bills", 200, 10, 1000,
-                "How many students are billed per batch.")));
+                "How many students are billed per batch."),
+            SettingField.text("fee", "receiptPreset", "Default receipt preset", "Receipts", "A4", 20, null,
+                "A4, THERMAL_2, THERMAL_3, or THERMAL_4."),
+            SettingField.bool("fee", "receiptQrEnabled", "Show QR on receipts", "Receipts", true,
+                "Print a payment / verification QR on fee receipts."),
+            SettingField.bool("fee", "gatewaySurchargeEnabled", "Gateway surcharge", "Payments", false,
+                "Allow payment providers to add a surcharge."),
+            SettingField.bool("fee", "passSurchargeToPayer", "Pass surcharge to payer", "Payments", false,
+                "Add the gateway surcharge on top of the fee amount."),
+            SettingField.number("fee", "gatewaySurchargePercent", "Surcharge percent", "Payments", 0, 0, 10,
+                "Percent fee charged by the gateway when pass-through is on."),
+            SettingField.number("fee", "gatewaySurchargeFlat", "Surcharge flat (₹)", "Payments", 0, 0, 500,
+                "Flat fee charged by the gateway when pass-through is on.")));
 
     m.put(
         "exam",
