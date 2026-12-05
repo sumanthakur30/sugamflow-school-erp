@@ -21,4 +21,10 @@ public class AdmissionExceptionHandler {
     return ResponseEntity.status(HttpStatus.BAD_REQUEST)
         .body(new ApiResponse<>(false, null, ex.getMessage()));
   }
+
+  @ExceptionHandler(SecurityException.class)
+  public ResponseEntity<ApiResponse<Map<String, String>>> handleSecurity(SecurityException ex) {
+    return ResponseEntity.status(HttpStatus.FORBIDDEN)
+        .body(new ApiResponse<>(false, Map.of("code", "FORBIDDEN"), ex.getMessage()));
+  }
 }

@@ -33,7 +33,7 @@ export const TOP_NAV: NavGroup[] = [
         { path: '/admin/admission', label: 'Admission', feature: 'FEATURE_ADMISSION' },
         {
           path: '/admin/admission/form-settings',
-          label: 'Admission Form Settings',
+          label: 'Form Settings',
           feature: 'FEATURE_ADMISSION',
           roles: ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN', 'PRINCIPAL'],
         },

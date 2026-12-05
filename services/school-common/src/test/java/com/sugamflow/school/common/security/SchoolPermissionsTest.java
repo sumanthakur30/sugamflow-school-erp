@@ -98,6 +98,25 @@ class SchoolPermissionsTest {
   }
 
   @Test
+  void admissionsNeedAdminRoleOrExplicitPermissionAndNeverPortalRoles() {
+    assertTrue(SchoolPermissions.canManageAdmissions(scope("PRINCIPAL", Set.of())));
+    assertTrue(
+        SchoolPermissions.canManageAdmissions(
+            scope("RECEPTION", Set.of(SchoolPermissions.MANAGE_ADMISSIONS))));
+    assertFalse(SchoolPermissions.canManageAdmissions(scope("TEACHER", Set.of())));
+    assertFalse(
+        SchoolPermissions.canManageAdmissions(scope("TEACHER", Set.of("MANAGE_STUDENTS"))));
+    assertFalse(
+        SchoolPermissions.canManageAdmissions(
+            scope("PARENT", Set.of(SchoolPermissions.MANAGE_ADMISSIONS))));
+    assertFalse(SchoolPermissions.canManageAdmissions(null));
+    assertThrows(
+        SecurityException.class,
+        () -> SchoolPermissions.requireManageAdmissions(scope("ACCOUNTANT", Set.of())));
+    SchoolPermissions.requireManageAdmissions(scope("ADMIN", Set.of()));
+  }
+
+  @Test
   void attendanceOperatorNeedsAdminRoleOrAttendancePermissionAndNeverPortalRoles() {
     assertTrue(SchoolPermissions.canOperateAttendance(scope("PRINCIPAL", Set.of())));
     assertTrue(SchoolPermissions.canOperateAttendance(scope("TEACHER", Set.of("MARK_ATTENDANCE"))));
