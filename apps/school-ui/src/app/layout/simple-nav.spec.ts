@@ -18,8 +18,7 @@ const groups: NavGroup[] = [
     label: 'Finance',
     icon: 'wallet',
     items: [
-      { path: '/admin/finance-workspace', label: 'Fee Collection', queryParams: { tab: 'collection' }, feature: 'FEATURE_FEE' },
-      { path: '/admin/finance-workspace', label: 'Fee desk', queryParams: { tab: 'dues' }, feature: 'FEATURE_FEE' },
+      { path: '/admin/finance-workspace', label: 'Finance Workspace', feature: 'FEATURE_FEE' },
     ],
   },
   {
@@ -31,7 +30,7 @@ const groups: NavGroup[] = [
       { path: '/admin/forms', label: 'Form Builder' },
       { path: '/admin/workflows', label: 'Workflows' },
       { path: '/admin/ops', label: 'Ops Depth' },
-      { path: '/admin/compliance/campaigns', label: 'Campaign Workspace' },
+      { path: '/admin/compliance', label: 'Board Compliance', feature: 'FEATURE_CBSE_COMPLIANCE' },
     ],
   },
 ];
@@ -46,11 +45,10 @@ describe('simple navigation', () => {
     expect(nav.primary.map((item) => item.label)).toEqual(['Students', 'Fees', 'Settings']);
     const moreLabels = nav.more.map((item) => item.label);
     expect(moreLabels).toContain('Board export');
-    expect(moreLabels).toContain('Fee dues');
+    expect(moreLabels).toContain('Board Compliance');
     expect(moreLabels).not.toContain('Form Builder');
     expect(moreLabels).not.toContain('Workflows');
     expect(moreLabels).not.toContain('Ops Depth');
-    expect(moreLabels).not.toContain('Campaign Workspace');
     expect(moreLabels).not.toContain('Import Workbench');
   });
 

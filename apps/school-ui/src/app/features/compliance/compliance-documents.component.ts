@@ -12,11 +12,12 @@ import {
   DocumentVaultSummary,
   DocumentVersion,
 } from './compliance-api.service';
+import { ComplianceSubnavComponent } from './compliance-subnav.component';
 
 @Component({
   selector: 'sf-compliance-documents',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, RouterLink],
+  imports: [CommonModule, ReactiveFormsModule, RouterLink, ComplianceSubnavComponent],
   styleUrls: ['../../shared/admin-page.scss'],
   template: `
     <section class="page">
@@ -26,11 +27,11 @@ import {
           <p>Manage school documents, certificates, policies and compliance records.</p>
         </div>
         <div style="display: flex; gap: 0.5rem; flex-wrap: wrap">
-          <a routerLink="/admin/compliance" class="btn">Board Compliance</a>
           <button class="btn" type="button" (click)="showFolder = !showFolder">Create Folder</button>
           <button class="btn primary" type="button" (click)="openUpload()">+ Upload Document</button>
         </div>
       </div>
+      <sf-compliance-subnav />
 
       @if (error) {
         <div class="panel" style="border-color: #c45c5c"><p>{{ error }}</p></div>
