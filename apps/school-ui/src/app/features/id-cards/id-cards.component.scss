@@ -1,0 +1,210 @@
+.id-cards-page {
+  .refresh-banner {
+    border-color: color-mix(in srgb, #b7791f 35%, var(--sf-border, #dce4df));
+    background: color-mix(in srgb, #b7791f 8%, #fff);
+    color: #5c4310;
+    font-size: 0.92rem;
+    line-height: 1.45;
+  }
+
+  .add-panel h3,
+  .issued-head h3 {
+    margin-top: 0;
+    font-size: 1.05rem;
+  }
+
+  .issued-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .add-actions {
+    display: flex;
+    gap: 0.6rem;
+    margin-top: 1rem;
+  }
+
+  .table-wrap {
+    overflow-x: auto;
+  }
+
+  .id-cards-table,
+  .issued-table {
+    width: 100%;
+    border-collapse: collapse;
+
+    th,
+    td {
+      padding: 0.65rem 0.55rem;
+      border-bottom: 1px solid color-mix(in srgb, var(--sf-border, #dce4df) 80%, transparent);
+      text-align: left;
+      vertical-align: middle;
+    }
+
+    th {
+      font-size: 0.82rem;
+      text-transform: uppercase;
+      letter-spacing: 0.02em;
+      color: color-mix(in srgb, var(--sf-text) 65%, #405549);
+    }
+  }
+
+  .col-num {
+    width: 3rem;
+    white-space: nowrap;
+  }
+
+  .col-design {
+    width: 5.5rem;
+  }
+
+  .col-actions,
+  .col-students {
+    white-space: nowrap;
+  }
+
+  .col-actions {
+    width: 9rem;
+  }
+
+  .meta {
+    font-size: 0.82rem;
+    margin-top: 0.15rem;
+  }
+
+  .thumb {
+    width: 48px;
+    height: 64px;
+    object-fit: cover;
+    border-radius: 4px;
+    border: 1px solid var(--sf-border, #dce4df);
+    background: #f7faf8;
+  }
+
+  .thumb.placeholder {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    color: color-mix(in srgb, var(--sf-text) 55%, #405549);
+    background:
+      linear-gradient(135deg, #eef5f0, #f8faf9),
+      repeating-linear-gradient(
+        -12deg,
+        transparent,
+        transparent 6px,
+        color-mix(in srgb, var(--sf-border, #dce4df) 35%, transparent) 6px,
+        color-mix(in srgb, var(--sf-border, #dce4df) 35%, transparent) 7px
+      );
+  }
+
+  .status-pill {
+    display: inline-block;
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 0.15rem 0.45rem;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--sf-border, #dce4df) 55%, #fff);
+  }
+
+  .status-pill[data-status='ISSUED'],
+  .status-pill[data-status='PUBLISHED'] {
+    background: color-mix(in srgb, #1f7a4d 18%, #fff);
+    color: #145c38;
+  }
+
+  .status-pill[data-status='REVOKED'],
+  .status-pill[data-status='ARCHIVED'] {
+    background: color-mix(in srgb, #6b7280 16%, #fff);
+    color: #4b5563;
+  }
+
+  .tiny {
+    display: inline-flex;
+    align-items: center;
+    margin-right: 0.35rem;
+    padding: 0.25rem 0.5rem;
+    border-radius: var(--sf-radius, 6px);
+    border: 1px solid var(--sf-border, #dce4df);
+    background: #fff;
+    font-size: 0.82rem;
+    text-decoration: none;
+    color: inherit;
+    cursor: pointer;
+  }
+
+  .tiny.danger {
+    color: #9b1c1c;
+    border-color: color-mix(in srgb, #9b1c1c 35%, var(--sf-border, #dce4df));
+  }
+
+  .menu-wrap {
+    position: relative;
+    display: inline-block;
+  }
+
+  .menu-trigger {
+    background: color-mix(in srgb, #2563eb 12%, #fff);
+    border-color: color-mix(in srgb, #2563eb 35%, var(--sf-border, #dce4df));
+    color: #1d4ed8;
+  }
+
+  .menu {
+    position: absolute;
+    z-index: 5;
+    top: calc(100% + 0.25rem);
+    left: 0;
+    min-width: 12rem;
+    padding: 0.35rem;
+    border-radius: var(--sf-radius, 6px);
+    border: 1px solid var(--sf-border, #dce4df);
+    background: #fff;
+    box-shadow: 0 8px 24px color-mix(in srgb, #0f172a 12%, transparent);
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+
+  .menu a,
+  .menu button {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 0.45rem 0.55rem;
+    border: 0;
+    background: transparent;
+    border-radius: 4px;
+    font-size: 0.86rem;
+    color: inherit;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .menu a:hover,
+  .menu button:hover {
+    background: color-mix(in srgb, var(--sf-border, #dce4df) 45%, #fff);
+  }
+
+  .error {
+    border-color: #c45c5c;
+  }
+
+  .status {
+    border-color: color-mix(in srgb, #1f7a4d 35%, var(--sf-border, #dce4df));
+  }
+}
+
+@media (max-width: 900px) {
+  .id-cards-page {
+    .id-cards-table th:nth-child(6),
+    .id-cards-table td:nth-child(6),
+    .id-cards-table th:nth-child(7),
+    .id-cards-table td:nth-child(7) {
+      display: none;
+    }
+  }
+}

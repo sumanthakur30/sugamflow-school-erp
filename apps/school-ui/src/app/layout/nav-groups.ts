@@ -68,7 +68,7 @@ const SLOTS: Array<[href: string, section: NavSectionId, label?: Label]> = [
   ['/admin/students', 'students', 'Add student'],
   ['/admin/lifecycle', 'students', 'Promotions'],
   ['/admin/gate-pass', 'students', 'Gate pass'],
-  ['/admin/reports?template=id_card', 'students', 'ID Cards'],
+  ['/admin/id-cards', 'students', 'ID Cards'],
   ['/admin/reports?template=transfer_certificate', 'students', 'Transfer Certificate'],
   ['/admin/privacy', 'students', 'Student privacy'],
   ['/admin/import', 'students', 'Import Workbench'],

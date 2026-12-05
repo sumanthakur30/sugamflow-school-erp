@@ -129,7 +129,7 @@ describe('active navigation lookup', () => {
   const sections = buildNavSections('small', catalog, catalog, all);
 
   it('matches query-param links and nested paths', () => {
-    expect(findActiveNav(sections, '/admin/reports?template=id_card')?.item.label).toBe('ID Cards');
+    expect(findActiveNav(sections, '/admin/id-cards')?.item.label).toBe('ID Cards');
     expect(findActiveNav(sections, '/admin/reports')?.item.label).toBe('Report designer');
     expect(findActiveNav(sections, '/admin/staff-directory/add')?.item.label).toBe('Add Staff');
     expect(findActiveNav(sections, '/admin/students/abc/360')?.section.id).toBe('students');
