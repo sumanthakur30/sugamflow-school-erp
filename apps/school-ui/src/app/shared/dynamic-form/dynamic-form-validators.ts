@@ -1,10 +1,12 @@
 import {
+  ConditionalVisibilityRule,
   DynamicFormField,
   DynamicFormValue,
   fieldIsEnabled,
   fieldIsMandatory,
 } from './dynamic-form.models';
 import { getFieldTypeMeta } from './field-type-registry';
+import { isFieldVisible } from './dynamic-form-visibility';
 
 /** Mirrors school-common CustomFieldValidator phone / email patterns. */
 const PHONE = /^[0-9+()\-\s]{7,20}$/;
@@ -147,13 +149,28 @@ export function validateFieldValue(field: DynamicFormField, value: DynamicFormVa
   }
 }
 
+export interface ValidateAnswersOptions {
+  /** Form-level conditionalVisibility rules (AM-3). */
+  formRules?: ConditionalVisibilityRule[] | null;
+  /** When true (default), skip fields hidden by show-when / enabled flags. */
+  respectVisibility?: boolean;
+}
+
 export function validateAnswers(
   fields: DynamicFormField[],
   answers: Record<string, DynamicFormValue>,
+  options: ValidateAnswersOptions = {},
 ): Record<string, string> {
+  const respectVisibility = options.respectVisibility !== false;
+  const formRules = options.formRules ?? [];
   const errors: Record<string, string> = {};
   for (const field of fields) {
-    if (!field?.key || !fieldIsEnabled(field)) continue;
+    if (!field?.key) continue;
+    if (respectVisibility) {
+      if (!isFieldVisible(field, answers, formRules)) continue;
+    } else if (!fieldIsEnabled(field)) {
+      continue;
+    }
     const message = validateFieldValue(field, answers[field.key]);
     if (message) errors[field.key] = message;
   }
@@ -163,8 +180,9 @@ export function validateAnswers(
 export function answersAreValid(
   fields: DynamicFormField[],
   answers: Record<string, DynamicFormValue>,
+  options?: ValidateAnswersOptions,
 ): boolean {
-  return Object.keys(validateAnswers(fields, answers)).length === 0;
+  return Object.keys(validateAnswers(fields, answers, options)).length === 0;
 }
 
 export function looksLikeMobileKey(key: string | null | undefined): boolean {

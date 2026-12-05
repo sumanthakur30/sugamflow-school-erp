@@ -234,7 +234,46 @@ export class FormBuilderComponent implements OnInit {
       mandatory: false,
       showInReports: true,
       showOnIdCard: false,
+      visibleWhenKey: null,
+      visibleWhenValues: [],
     });
+  }
+
+  /** Sibling field keys for show-when editors (AM-3). */
+  otherFieldKeys(selfKey?: string | null): string[] {
+    const self = String(selfKey || '').trim();
+    const keys: string[] = [];
+    const seen = new Set<string>();
+    for (const section of this.draft?.sections ?? []) {
+      for (const field of section?.fields ?? []) {
+        const key = String(field?.key || '').trim();
+        if (!key || key === self || seen.has(key)) continue;
+        seen.add(key);
+        keys.push(key);
+      }
+    }
+    return keys;
+  }
+
+  visibleWhenValuesText(field: { visibleWhenValues?: string[] | null }): string {
+    return (field?.visibleWhenValues ?? []).join(', ');
+  }
+
+  setVisibleWhenKey(field: Record<string, unknown>, raw: string): void {
+    const key = String(raw || '').trim();
+    field['visibleWhenKey'] = key || null;
+    if (!key) {
+      field['visibleWhenValues'] = [];
+    } else if (!Array.isArray(field['visibleWhenValues'])) {
+      field['visibleWhenValues'] = [];
+    }
+  }
+
+  setVisibleWhenValuesText(field: Record<string, unknown>, text: string): void {
+    field['visibleWhenValues'] = String(text || '')
+      .split(',')
+      .map((v) => v.trim())
+      .filter((v) => v.length > 0);
   }
 
   removeField(si: number, fi: number): void {

@@ -107,8 +107,15 @@
 
 .afs-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 0.55rem 1rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.85rem 1rem;
+}
+
+.afs-field-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-width: 0;
 }
 
 .afs-field {
@@ -123,6 +130,42 @@
 
 .afs-field span {
   min-width: 0;
+}
+
+.afs-show-when {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding-left: 1.5rem;
+}
+
+.afs-show-when.disabled {
+  opacity: 0.55;
+}
+
+.afs-show-when-label {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  gap: 0.35rem 0.5rem;
+  align-items: center;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: color-mix(in srgb, var(--sf-text, #26352e) 78%, #405549);
+}
+
+.afs-show-when-caption {
+  white-space: nowrap;
+}
+
+.afs-show-when select,
+.afs-show-when input[type='text'] {
+  width: 100%;
+  min-height: 1.85rem;
+  padding: 0.2rem 0.4rem;
+  border: 1px solid var(--sf-border, #dce4df);
+  border-radius: 6px;
+  font-size: 0.8rem;
+  background: var(--sf-panel, #fff);
 }
 
 .afs-print-hint {
@@ -149,7 +192,7 @@
 
 @media (max-width: 1100px) {
   .afs-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .afs-print-grid {
@@ -158,13 +201,6 @@
 }
 
 @media (max-width: 720px) {
-  .afs-grid,
-  .afs-print-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 480px) {
   .afs-grid,
   .afs-print-grid {
     grid-template-columns: 1fr;
