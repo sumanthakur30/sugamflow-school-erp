@@ -7,20 +7,18 @@
         <span class="crumb-current">Learning Management</span>
       </nav>
       <h2>Assignments &amp; Homework</h2>
-      <p>Create, publish, and track homework across classes and subjects.</p>
+      <p>Create, publish, review submissions, and grade homework across classes and subjects.</p>
     </div>
-    @if (!loading && homeworkEnabled) {
-      <button type="button" (click)="selectView('publish')">+ Publish homework</button>
-    }
+    <div class="head-actions">
+      <a class="button-link secondary" routerLink="/admin/classroom">Open Classroom</a>
+      @if (!loading && homeworkEnabled) {
+        <button type="button" (click)="selectView('publish')">+ Publish homework</button>
+      }
+    </div>
   </header>
 
   @if (error) {
-    <div class="notice error-notice" role="alert">
-      <span>{{ error }}</span>
-      @if (loading || !items.length) {
-        <button type="button" class="secondary" (click)="reload()">Try again</button>
-      }
-    </div>
+    <sf-error-banner [view]="error" (dismissed)="error = null" />
   }
   @if (message) {
     <div class="notice success-notice" role="status" aria-live="polite">
@@ -190,12 +188,49 @@
             </thead>
             <tbody>
               @for (item of filteredAssignments; track item.id) {
-                <tr>
+                <tr [class.selected-row]="selectedId === item.id">
                   <td>
-                    <strong class="assignment-title">{{ item.title || 'Untitled assignment' }}</strong>
+                    <button type="button" class="linkish assignment-open" (click)="openAssignment(item)">
+                      <strong class="assignment-title">{{ item.title || 'Untitled assignment' }}</strong>
+                    </button>
                     @if (item.description) {
                       <span class="assignment-description">{{ item.description }}</span>
                     }
+                    <div class="row-actions">
+                      <button type="button" class="secondary tiny" (click)="openAssignment(item)">
+                        Submissions
+                      </button>
+                      @if (assignmentStatus(item) !== 'CLOSED') {
+                        <button
+                          type="button"
+                          class="secondary tiny"
+                          [disabled]="saving"
+                          (click)="setStatus(item, 'CLOSED')"
+                        >
+                          Close
+                        </button>
+                      }
+                      @if (assignmentStatus(item) === 'DRAFT') {
+                        <button
+                          type="button"
+                          class="secondary tiny"
+                          [disabled]="saving"
+                          (click)="setStatus(item, 'PUBLISHED')"
+                        >
+                          Publish
+                        </button>
+                      }
+                      @if (assignmentStatus(item) === 'CLOSED') {
+                        <button
+                          type="button"
+                          class="secondary tiny"
+                          [disabled]="saving"
+                          (click)="setStatus(item, 'PUBLISHED')"
+                        >
+                          Reopen
+                        </button>
+                      }
+                    </div>
                   </td>
                   <td>{{ subjectLabel(item.subjectKey) }}</td>
                   <td>{{ assignmentSection(item) }}</td>
@@ -251,6 +286,64 @@
             >
               Next
             </button>
+          </div>
+        }
+
+        @if (selectedId) {
+          <div class="submissions-panel">
+            <div class="section-heading">
+              <div>
+                <h3>Submissions · {{ selectedTitle }}</h3>
+                <p>Review student work and grade from the same homework APIs used by teacher portals.</p>
+              </div>
+              <button type="button" class="secondary" (click)="clearSelection()">Close</button>
+            </div>
+            @if (submissionsLoading) {
+              <p class="muted">Loading submissions…</p>
+            } @else if (!submissions.length) {
+              <div class="empty-cell inline-empty">
+                <strong>No submissions yet</strong>
+                <span>Students and parents submit from their portals once the assignment is published.</span>
+              </div>
+            } @else {
+              <ul class="submission-list">
+                @for (sub of submissions; track sub.id) {
+                  <li>
+                    <div class="submission-head">
+                      <strong>{{ sub.studentName || sub.admissionNo || 'Student' }}</strong>
+                      <span class="status-chip published">{{ submissionStatusLabel(sub.status) }}</span>
+                    </div>
+                    <p class="muted">
+                      {{ sub.admissionNo || '—' }}
+                      @if (sub.submittedAt) {
+                        · {{ fmtDate(sub.submittedAt) }}
+                      }
+                    </p>
+                    @if (sub.body) {
+                      <p class="submission-body">{{ sub.body }}</p>
+                    }
+                    <div class="grade-row">
+                      <input
+                        type="number"
+                        [(ngModel)]="sub._marks"
+                        [ngModelOptions]="{ standalone: true }"
+                        placeholder="Marks"
+                        [disabled]="grading"
+                      />
+                      <input
+                        [(ngModel)]="sub._feedback"
+                        [ngModelOptions]="{ standalone: true }"
+                        placeholder="Feedback"
+                        [disabled]="grading"
+                      />
+                      <button type="button" (click)="grade(sub)" [disabled]="grading">
+                        {{ grading ? 'Saving…' : 'Grade' }}
+                      </button>
+                    </div>
+                  </li>
+                }
+              </ul>
+            }
           </div>
         }
       </section>
@@ -353,6 +446,13 @@
                 <span class="field-error">Due date cannot be in the past.</span>
               }
             </label>
+            <label>
+              <span class="field-title">Save as</span>
+              <select [(ngModel)]="publishAs" name="publishAs" [disabled]="saving || !homeworkEnabled">
+                <option value="PUBLISHED">Published (visible to students)</option>
+                <option value="DRAFT">Draft (staff only)</option>
+              </select>
+            </label>
             <label class="full">
               Description / instructions
               <textarea
@@ -371,7 +471,15 @@
               type="submit"
               [disabled]="saving || !homeworkEnabled || !sections.length || !subjects.length"
             >
-              {{ saving ? 'Publishing…' : 'Publish assignment' }}
+              {{
+                saving
+                  ? publishAs === 'DRAFT'
+                    ? 'Saving…'
+                    : 'Publishing…'
+                  : publishAs === 'DRAFT'
+                    ? 'Save draft'
+                    : 'Publish assignment'
+              }}
             </button>
             <button type="button" class="secondary" [disabled]="saving" (click)="selectView('assignments')">
               Cancel
