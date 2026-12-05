@@ -59,6 +59,11 @@ export const TOP_NAV: NavGroup[] = [
           feature: 'FEATURE_STUDENT_MASTER',
         },
         {
+          path: '/admin/students/wellness',
+          label: 'Health & discipline',
+          feature: 'FEATURE_STUDENT_MASTER',
+        },
+        {
           path: '/admin/udise-export',
           label: 'UDISE+ export',
           feature: 'FEATURE_STUDENT_MASTER',

@@ -532,6 +532,13 @@ export const routes: Routes = [
           import('./features/directory/udise-export.component').then((m) => m.UdiseExportComponent),
       },
       {
+        path: 'admin/students/wellness',
+        canActivate: [featureGuard],
+        data: { feature: 'FEATURE_STUDENT_MASTER' },
+        loadComponent: () =>
+          import('./features/students/wellness.component').then((m) => m.WellnessComponent),
+      },
+      {
         path: 'admin/students/:id/360',
         canActivate: [featureGuard],
         data: { feature: 'FEATURE_STUDENT_MASTER' },
