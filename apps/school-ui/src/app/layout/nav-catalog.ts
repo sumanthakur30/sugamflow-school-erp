@@ -39,13 +39,18 @@ export const TOP_NAV: NavGroup[] = [
         },
         {
           path: '/admin/student-directory',
-          label: 'Student Directory',
+          label: 'Directory',
           feature: 'FEATURE_STUDENT_MASTER',
         },
         {
           path: '/admin/students',
           label: 'Add student',
           queryParams: { add: '1' },
+          feature: 'FEATURE_STUDENT_MASTER',
+        },
+        {
+          path: '/admin/students',
+          label: 'Student master',
           feature: 'FEATURE_STUDENT_MASTER',
         },
         {
@@ -64,7 +69,7 @@ export const TOP_NAV: NavGroup[] = [
         },
         {
           path: '/admin/lifecycle',
-          label: 'Promotions & Transfers',
+          label: 'Promotion',
           feature: 'FEATURE_ACADEMIC_LIFECYCLE',
         },
         {

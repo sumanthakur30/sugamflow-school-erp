@@ -1,4 +1,15 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  Directive,
+  TemplateRef,
+  computed,
+  contentChildren,
+  input,
+  output,
+  signal,
+} from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { SfEmptyStateComponent, SfSkeletonComponent } from './layout-primitives.component';
 import { SfTablePagerComponent } from './table-pager.component';
 import { slicePage } from './paging.util';
@@ -12,16 +23,37 @@ export interface SfColumn<T = any> {
   format?: (row: T) => string | number | null | undefined;
 }
 
+/** Project a custom cell for a column key: `<ng-template sfCell="status" let-row>…`. */
+@Directive({
+  selector: 'ng-template[sfCell]',
+  standalone: true,
+})
+export class SfCellTemplateDirective {
+  readonly sfCell = input.required<string>();
+  constructor(readonly template: TemplateRef<unknown>) {}
+}
+
 @Component({
   selector: 'sf-data-table',
   standalone: true,
-  imports: [SfEmptyStateComponent, SfSkeletonComponent, SfTablePagerComponent],
+  imports: [NgTemplateOutlet, SfEmptyStateComponent, SfSkeletonComponent, SfTablePagerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="sf-table-wrap">
       <table class="sf-table">
         <thead>
           <tr>
+            @if (selectable()) {
+              <th class="sf-table-check">
+                <input
+                  type="checkbox"
+                  [checked]="allVisibleSelected()"
+                  [indeterminate]="someVisibleSelected() && !allVisibleSelected()"
+                  (change)="selectAllChange.emit($any($event.target).checked)"
+                  [attr.aria-label]="'Select all on page'"
+                />
+              </th>
+            }
             @for (col of columns(); track col.key) {
               <th [style.text-align]="col.align || 'left'" [attr.aria-sort]="ariaSort(col)">
                 @if (col.sortable) {
@@ -41,18 +73,44 @@ export interface SfColumn<T = any> {
         <tbody>
           @if (loading()) {
             <tr>
-              <td [attr.colspan]="columns().length"><sf-skeleton [rows]="4" /></td>
+              <td [attr.colspan]="colSpan()"><sf-skeleton [rows]="4" /></td>
             </tr>
           } @else {
             @for (row of visibleRows(); track trackKey() ? row[trackKey()] : $index) {
-              <tr [class.clickable]="rowClickable()" (click)="rowClickable() && rowClick.emit(row)">
+              <tr
+                [class.clickable]="rowClickable()"
+                [class.selected]="isSelected(row)"
+                (click)="rowClickable() && rowClick.emit(row)"
+              >
+                @if (selectable()) {
+                  <td class="sf-table-check" (click)="$event.stopPropagation()">
+                    <input
+                      type="checkbox"
+                      [checked]="isSelected(row)"
+                      (change)="onRowSelect(row, $any($event.target).checked)"
+                      [attr.aria-label]="'Select row'"
+                    />
+                  </td>
+                }
                 @for (col of columns(); track col.key) {
-                  <td [style.text-align]="col.align || 'left'" [attr.data-label]="col.label">{{ cell(row, col) }}</td>
+                  <td
+                    [style.text-align]="col.align || 'left'"
+                    [attr.data-label]="col.label"
+                    (click)="cellTemplate(col.key) ? $event.stopPropagation() : null"
+                  >
+                    @if (cellTemplate(col.key); as tpl) {
+                      <ng-container
+                        *ngTemplateOutlet="tpl; context: { $implicit: row, row: row, column: col }"
+                      />
+                    } @else {
+                      {{ cell(row, col) }}
+                    }
+                  </td>
                 }
               </tr>
             } @empty {
               <tr>
-                <td [attr.colspan]="columns().length">
+                <td [attr.colspan]="colSpan()">
                   <sf-empty-state [title]="emptyTitle()" [message]="emptyMessage()" />
                 </td>
               </tr>
@@ -100,6 +158,11 @@ export interface SfColumn<T = any> {
     td {
       padding: 0.55rem 0.75rem;
       border-top: 1px solid var(--sf-border, #dce4df);
+      vertical-align: middle;
+    }
+    .sf-table-check {
+      width: 2.2rem;
+      text-align: center;
     }
     @media (max-width: 640px) {
       .sf-table thead {
@@ -124,11 +187,19 @@ export interface SfColumn<T = any> {
         font-weight: 700;
         text-align: left;
       }
+      .sf-table-check {
+        display: block;
+        text-align: left;
+      }
+      .sf-table-check::before {
+        content: none;
+      }
     }
     tr.clickable {
       cursor: pointer;
     }
-    tr.clickable:hover td {
+    tr.clickable:hover td,
+    tr.selected td {
       background: color-mix(in srgb, var(--sf-primary, #176b45) 6%, #fff);
     }
   `,
@@ -143,12 +214,26 @@ export class SfDataTableComponent<T extends Record<string, any> = Record<string,
   readonly emptyMessage = input<string>('');
   /** 0 shows every row. A positive value pages the rows in memory. */
   readonly pageSize = input<number>(0);
+  readonly selectable = input<boolean>(false);
+  readonly selectedIds = input<ReadonlySet<string>>(new Set());
   readonly rowClick = output<T>();
+  readonly selectionChange = output<{ id: string; checked: boolean }>();
+  readonly selectAllChange = output<boolean>();
+
+  private readonly cellTemplates = contentChildren(SfCellTemplateDirective);
 
   readonly page = signal(0);
   private readonly sizeOverride = signal(0);
   readonly sortKey = signal<string>('');
   readonly sortDir = signal<'asc' | 'desc'>('asc');
+
+  readonly templateMap = computed(() => {
+    const map = new Map<string, TemplateRef<unknown>>();
+    for (const directive of this.cellTemplates()) {
+      map.set(directive.sfCell(), directive.template);
+    }
+    return map;
+  });
 
   readonly sorted = computed(() => {
     const key = this.sortKey();
@@ -172,6 +257,39 @@ export class SfDataTableComponent<T extends Record<string, any> = Record<string,
     const size = this.effectiveSize();
     return size > 0 ? slicePage(this.sorted(), this.page(), size) : this.sorted();
   });
+
+  readonly colSpan = computed(() => this.columns().length + (this.selectable() ? 1 : 0));
+
+  readonly allVisibleSelected = computed(() => {
+    const rows = this.visibleRows();
+    if (!rows.length) return false;
+    const selected = this.selectedIds();
+    const key = this.trackKey();
+    return rows.every((row) => selected.has(String(row[key])));
+  });
+
+  readonly someVisibleSelected = computed(() => {
+    const rows = this.visibleRows();
+    const selected = this.selectedIds();
+    const key = this.trackKey();
+    return rows.some((row) => selected.has(String(row[key])));
+  });
+
+  cellTemplate(key: string): TemplateRef<unknown> | undefined {
+    return this.templateMap().get(key);
+  }
+
+  isSelected(row: T): boolean {
+    return this.selectedIds().has(this.rowId(row));
+  }
+
+  onRowSelect(row: T, checked: boolean): void {
+    this.selectionChange.emit({ id: this.rowId(row), checked });
+  }
+
+  private rowId(row: T): string {
+    return String(row[this.trackKey()] ?? '');
+  }
 
   changeSize(size: number): void {
     this.sizeOverride.set(size);

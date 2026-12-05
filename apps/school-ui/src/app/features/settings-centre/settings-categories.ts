@@ -109,7 +109,7 @@ export const SETTINGS_CATEGORIES: SettingsCategoryDef[] = [
     'Organisation / campus / session', 'student aadhaar pen apaar samagra photo document guardian promotion transfer tc mask gender blood house category',
     ['Student Master', 'Student 360', 'Guardians', 'Certificates'],
     [
-      { label: 'Student Directory', route: '/admin/student-directory', feature: 'FEATURE_STUDENT_MASTER' },
+      { label: 'Directory', route: '/admin/student-directory', feature: 'FEATURE_STUDENT_MASTER' },
       { label: 'Promotions and transfers', route: '/admin/lifecycle' },
       { label: 'Privacy and consent', route: '/admin/privacy' },
     ],
