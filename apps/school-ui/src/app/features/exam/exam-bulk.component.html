@@ -432,6 +432,9 @@
             <button type="button" class="secondary" (click)="saveDraft()" [disabled]="busy">Save draft</button>
             <button type="button" (click)="askSubmit()" [disabled]="busy">Submit marks</button>
           } @else {
+            @if (canPublish) {
+              <button type="button" (click)="askPublish()" [disabled]="busy">Publish to parents</button>
+            }
             @if (canRequestCorrection) {
               <button type="button" class="secondary" (click)="dialog = 'correction'" [disabled]="busy">Request correction</button>
             }
@@ -509,6 +512,21 @@
               } @else if (allowIncomplete) {
                 <button type="button" (click)="confirmSubmit(true)">Submit anyway</button>
               }
+            </div>
+          }
+          @if (dialog === 'publish') {
+            <h3>Publish to parents?</h3>
+            <p>
+              Class section {{ gradebook?.sectionLabel }} · {{ gradebook?.exam?.name }} ·
+              {{ gradebook?.exam?.termKey }}
+            </p>
+            <p>
+              This releases published marks to the parent and student portals. There is no dry-run —
+              cancel if you are not ready to share results.
+            </p>
+            <div class="actions">
+              <button type="button" class="secondary" (click)="dialog = ''">Cancel</button>
+              <button type="button" (click)="confirmPublish()" [disabled]="busy">Publish results</button>
             </div>
           }
           @if (dialog === 'correction') {

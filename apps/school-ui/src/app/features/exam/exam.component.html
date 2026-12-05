@@ -232,10 +232,22 @@
           @if (listTab === 'sheets') {
             <h2>Date sheets</h2>
             <p>Exam schedules by class, with student and subject counts.</p>
+          } @else if (listTab === 'student') {
+            <h2>Result approvals</h2>
+            <p>
+              Approve or reject individual exam records. Publish class results from
+              <a routerLink="/admin/exam" [queryParams]="{ tab: 'class' }">Class marks</a>,
+              then print cards under
+              <a routerLink="/admin/exam/report-cards">Report cards</a>.
+            </p>
           } @else {
             <h2>Exam Marks</h2>
             <p>Enter marks for a whole class, or look up one student.</p>
-            <p><a routerLink="/teacher/report-cards">Publish report card</a></p>
+            <p>
+              <a routerLink="/admin/exam/report-cards">View report cards</a>
+              ·
+              <a routerLink="/admin/exam" [queryParams]="{ tab: 'student' }">Result approvals</a>
+            </p>
           }
         </div>
         @if (featureEnabled && !loading && listTab !== 'sheets') {
@@ -266,7 +278,7 @@
           class="mode-tab"
           [class.active]="listTab === 'sheets'"
           [attr.aria-selected]="listTab === 'sheets'"
-          (click)="listTab = 'sheets'"
+          (click)="setListTab('sheets')"
         >
           Date sheets
         </button>
@@ -276,7 +288,7 @@
           class="mode-tab"
           [class.active]="listTab === 'class'"
           [attr.aria-selected]="listTab === 'class'"
-          (click)="listTab = 'class'"
+          (click)="setListTab('class')"
         >
           Class marks
         </button>
@@ -286,7 +298,7 @@
           class="mode-tab"
           [class.active]="listTab === 'student'"
           [attr.aria-selected]="listTab === 'student'"
-          (click)="listTab = 'student'"
+          (click)="setListTab('student')"
         >
           Individual students
         </button>
@@ -365,10 +377,14 @@
               @if (!records.length) {
                 <tr>
                   <td colspan="7" class="muted empty-row">
-                    No records yet.
+                    No individual exam records waiting for approval.
+                    Use
+                    <a routerLink="/admin/exam" [queryParams]="{ tab: 'class' }">Class marks</a>
+                    to enter and publish section results, or
                     <button type="button" class="linkish" (click)="openForm()">
-                      Create the first entry
+                      create a single-student entry
                     </button>
+                    .
                   </td>
                 </tr>
               }
