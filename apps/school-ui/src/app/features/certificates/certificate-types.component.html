@@ -1,0 +1,158 @@
+<section class="page certificate-types-page">
+  <sf-page-header
+    title="Certificate Types"
+    subtitle="Manage certificate templates. Edit opens the shared Report & Certificate Designer — layouts stay in report templates."
+    [breadcrumbs]="breadcrumbs"
+  >
+    <button type="button" class="btn primary" (click)="openAdd()" [disabled]="busy()">+</button>
+  </sf-page-header>
+
+  @if (error()) {
+    <p class="error panel" role="alert">{{ error() }}</p>
+  }
+  @if (info()) {
+    <p class="status panel">{{ info() }}</p>
+  }
+
+  @if (showAdd) {
+    <div class="panel add-panel">
+      <h3>Add certificate type</h3>
+      <div class="grid two">
+        <label>
+          <span class="field-title">Title</span>
+          <input [(ngModel)]="draft.title" placeholder="Bonafide Certificate" />
+        </label>
+        <label>
+          <span class="field-title">Key</span>
+          <input [(ngModel)]="draft.typeKey" placeholder="bonafide" />
+        </label>
+        <label>
+          <span class="field-title">Category</span>
+          <select [(ngModel)]="draft.category">
+            <option value="Academic">Academic</option>
+            <option value="Exit">Exit</option>
+            <option value="Identity">Identity</option>
+            <option value="Other">Other</option>
+          </select>
+        </label>
+        <label>
+          <span class="field-title">Status</span>
+          <select [(ngModel)]="draft.status">
+            <option value="DRAFT">Draft</option>
+            <option value="PUBLISHED">Published</option>
+          </select>
+        </label>
+        <label>
+          <span class="field-title">Template key</span>
+          <input
+            [(ngModel)]="draft.templateKey"
+            placeholder="Defaults to key — links report_template"
+          />
+        </label>
+      </div>
+      <div class="add-actions">
+        <button type="button" class="btn primary" (click)="create()" [disabled]="busy()">Save</button>
+        <button type="button" class="btn secondary" (click)="cancelAdd()" [disabled]="busy()">Cancel</button>
+      </div>
+    </div>
+  }
+
+  <div class="panel">
+    <sf-list-toolbar
+      searchPlaceholder="Search title, key, category…"
+      [q]="q"
+      (qChange)="q = $event"
+      [status]="status"
+      (statusChange)="status = $event"
+      [statusOptions]="statusOptions"
+      [pageSize]="pageSize"
+      (pageSizeChange)="onPageSize($event)"
+      [showSort]="false"
+      [live]="true"
+      [clearEnabled]="!!q || !!status"
+      (search)="onSearch()"
+      (clear)="onClear()"
+    />
+
+    @if (loading()) {
+      <p class="muted">Loading certificate types…</p>
+    } @else if (!rows.length) {
+      <p class="muted">No certificate types match. Use + to add one.</p>
+    } @else {
+      <div class="table-wrap">
+        <table class="data cert-types-table">
+          <thead>
+            <tr>
+              <th class="col-num">#</th>
+              <th>Title</th>
+              <th class="col-design">Design</th>
+              <th>Category</th>
+              <th>Status</th>
+              <th>Created At</th>
+              <th class="col-actions">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of rows; track row.id; let i = $index) {
+              <tr>
+                <td class="col-num muted">{{ totalElements - pageIndex * pageSize - i }}</td>
+                <td>
+                  <strong>{{ row.title }}</strong>
+                  <div class="muted meta">{{ row.typeKey }} · {{ row.templateKey }}</div>
+                </td>
+                <td class="col-design">
+                  @if (row.thumbnailBase64) {
+                    <img
+                      class="thumb"
+                      [src]="'data:image/png;base64,' + row.thumbnailBase64"
+                      alt=""
+                    />
+                  } @else {
+                    <div class="thumb placeholder" aria-hidden="true">
+                      <span>{{ row.title.slice(0, 1) }}</span>
+                    </div>
+                  }
+                </td>
+                <td>{{ row.category }}</td>
+                <td>
+                  <span class="status-pill" [attr.data-status]="row.status">{{ row.status }}</span>
+                </td>
+                <td class="muted">{{ formatWhen(row.createdAt) }}</td>
+                <td class="col-actions">
+                  <a
+                    class="tiny"
+                    [routerLink]="designerLink(row)"
+                    [queryParams]="designerQuery(row)"
+                    title="Edit design"
+                  >
+                    Edit
+                  </a>
+                  @if (row.status !== 'ARCHIVED') {
+                    <button
+                      type="button"
+                      class="tiny danger"
+                      (click)="archive(row)"
+                      [disabled]="busy()"
+                      title="Archive"
+                    >
+                      Archive
+                    </button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <sf-list-pager
+        [pageIndex]="pageIndex"
+        [pageSize]="pageSize"
+        [totalElements]="totalElements"
+        [hasNext]="hasNext"
+        itemLabel="types"
+        (pageChange)="onPage($event)"
+      />
+    }
+  </div>
+</section>

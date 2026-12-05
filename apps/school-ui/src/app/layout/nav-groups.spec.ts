@@ -48,6 +48,7 @@ describe('15-group navigation', () => {
       'Promotions',
       'Notices',
       'Report designer',
+      'Certificate Types',
       'Offline attendance',
       'Student privacy',
       'Parent app',

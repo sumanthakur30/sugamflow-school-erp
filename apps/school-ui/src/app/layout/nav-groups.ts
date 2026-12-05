@@ -126,6 +126,7 @@ const SLOTS: Array<[href: string, section: NavSectionId, label?: Label]> = [
 
   ['/admin/reports-hub', 'reports', 'Reports'],
   ['/admin/reports', 'reports', 'Report designer'],
+  ['/admin/certificate-types', 'reports', 'Certificate Types'],
   ['/admin/udise-export', 'reports', 'Board export'],
   ['/admin/compliance', 'reports', 'Board Compliance'],
   ['/admin/compliance/readiness', 'reports', 'Data Readiness'],
