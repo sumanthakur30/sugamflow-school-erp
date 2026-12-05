@@ -359,15 +359,109 @@ public class AdmissionApplicationService {
     }
 
     AdmissionApplicationEntity saved = repository.save(entity);
-    engines.startWorkflowRuntime(
-        scope,
-        saved.getWorkflowKey(),
-        "ADMISSION_APPLICATION",
-        saved.getId().toString(),
-        "Admission · " + saved.getId(),
-        null,
-        Map.of("formKey", saved.getFormKey()));
+    startAdmissionRuntime(scope, saved);
     return toDto(saved);
+  }
+
+  /**
+   * AM-6 — create an application from a lead desk convert. Copies answers, fills missing mandatory
+   * placeholders (staff completes later), starts the same workflow runtime as staff submit (D4).
+   * Does not re-run strict EMAIL/PHONE validation on placeholders.
+   */
+  @Transactional
+  public Map<String, Object> submitFromLead(Map<String, Object> body) {
+    TenantScope scope = TenantContext.require();
+    requireFeature(scope);
+    SchoolPermissions.requireManageAdmissions(scope);
+    requireModuleEnabled(scope);
+
+    Map<String, Object> module = engines.getModuleSettings(scope, MODULE_ADMISSION);
+    String formKey = stringOr(body.get("formKey"), resolveFormKey(module));
+    String workflowKey = stringOr(body.get("workflowKey"), resolveWorkflowKey(module));
+    String sourceLeadId = stringOr(body.get("sourceLeadId"), "");
+
+    @SuppressWarnings("unchecked")
+    Map<String, Object> answers =
+        body.get("answers") instanceof Map<?, ?> m
+            ? new LinkedHashMap<>((Map<String, Object>) m)
+            : new LinkedHashMap<>();
+    if (!sourceLeadId.isBlank()) {
+      answers.put("sourceLeadId", sourceLeadId);
+    }
+    answers.putIfAbsent("source", "LEAD_CONVERT");
+
+    Map<String, Object> form = engines.getForm(scope, formKey);
+    if (form == null) {
+      throw new AdmissionException("FORM_MISSING", "Form definition not found: " + formKey);
+    }
+    fillMissingMandatoryPlaceholders(form, answers);
+    refuseOpenDuplicate(scope, stringOr(answers.get("mobile"), ""));
+
+    Map<String, Object> workflow = engines.getWorkflow(scope, workflowKey);
+    if (workflow == null) {
+      throw new AdmissionException("WORKFLOW_MISSING", "Workflow definition not found: " + workflowKey);
+    }
+
+    Map<String, Object> ruleContext = new LinkedHashMap<>();
+    ruleContext.put("application", answers);
+    ruleContext.put(
+        "admission",
+        Map.of("formKey", formKey, "workflowKey", workflowKey, "source", "LEAD_CONVERT"));
+    List<String> matched = engines.evaluateRules(scope, ruleContext);
+    if (matched.contains(ACTION_BLOCK)) {
+      throw new AdmissionException(
+          ACTION_BLOCK, "Admission blocked by rule engine (BLOCK_ADMISSION).");
+    }
+
+    WorkflowStep first = firstStep(workflow);
+    AdmissionApplicationEntity entity = new AdmissionApplicationEntity();
+    entity.setId(UUID.randomUUID());
+    entity.setOrganizationId(scope.organizationId());
+    entity.setBranchId(scope.branchId());
+    entity.setAcademicSessionId(scope.academicSessionId());
+    entity.setFormKey(formKey);
+    entity.setFormVersion(FormAnswerValidator.resolveFormVersion(body, form));
+    entity.setWorkflowKey(workflowKey);
+    entity.setStatus("IN_PROGRESS");
+    entity.setCurrentStepSequence(first.sequence());
+    entity.setCurrentStepName(first.name());
+    entity.setAssigneeRole(first.assignRole());
+    entity.setAnswers(answers);
+    entity.setMatchedActions(matched);
+    entity.setCreatedBy(scope.userId());
+    entity.setCreatedAt(Instant.now());
+    entity.setUpdatedAt(Instant.now());
+
+    String historyMsg =
+        sourceLeadId.isBlank()
+            ? "Application converted from lead"
+            : "Application converted from lead " + sourceLeadId;
+    List<Map<String, Object>> history = new ArrayList<>();
+    history.add(
+        event(
+            "LEAD_CONVERTED",
+            scope.userId(),
+            scope.roleCode(),
+            historyMsg,
+            first.sequence(),
+            first.name()));
+    entity.setHistory(history);
+
+    List<Map<String, Object>> intents = new ArrayList<>();
+    intents.add(recordNotification(scope, entity, "ADMISSION_SUBMITTED"));
+    if (matched.contains(ACTION_NOTIFY)) {
+      intents.add(recordNotification(scope, entity, "ADMISSION_RULE_NOTIFY"));
+    }
+    entity.setNotificationIntents(intents);
+
+    AdmissionApplicationEntity saved = repository.save(entity);
+    startAdmissionRuntime(scope, saved);
+    Map<String, Object> dto = toDto(saved);
+    dto.put("convertedFromLead", true);
+    if (!sourceLeadId.isBlank()) {
+      dto.put("sourceLeadId", sourceLeadId);
+    }
+    return dto;
   }
 
   /** Suggested fields from an uploaded paper. This does not create an application or a student. */
@@ -539,7 +633,10 @@ public class AdmissionApplicationService {
       intents.add(recordNotification(scope, entity, "ADMISSION_SUBMITTED"));
       entity.setNotificationIntents(intents);
 
-      Map<String, Object> dto = toDto(repository.save(entity));
+      AdmissionApplicationEntity saved = repository.save(entity);
+      // AM-6 hardening: mirror public website applications into the approval inbox (D4).
+      startAdmissionRuntime(scope, saved);
+      Map<String, Object> dto = toDto(saved);
       dto.put("source", "WEBSITE");
       return dto;
     } finally {
@@ -593,8 +690,28 @@ public class AdmissionApplicationService {
           entity.getId().toString(),
           runtimeAction,
           comment);
+    } else if ("RESUME".equals(action)) {
+      // AM-6 hardening: REQUEST_INFO may have closed the runtime instance (esp. step 1 RETURN).
+      // Re-open so the unified Approval Inbox picks the application up again (fail-open).
+      startAdmissionRuntime(scope, entity);
     }
     return result;
+  }
+
+  private void startAdmissionRuntime(TenantScope scope, AdmissionApplicationEntity saved) {
+    Map<String, Object> context = new LinkedHashMap<>();
+    context.put("formKey", saved.getFormKey());
+    if (saved.getAnswers() != null && saved.getAnswers().get("sourceLeadId") != null) {
+      context.put("sourceLeadId", saved.getAnswers().get("sourceLeadId"));
+    }
+    engines.startWorkflowRuntime(
+        scope,
+        saved.getWorkflowKey(),
+        "ADMISSION_APPLICATION",
+        saved.getId().toString(),
+        "Admission · " + saved.getId(),
+        null,
+        context);
   }
 
   private Map<String, Object> reject(

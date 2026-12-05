@@ -213,6 +213,11 @@ public class PublicCustomFormService {
                 lead -> {
                   lead.setStatus(LeadStatus.ADMISSION_CREATED.name());
                   lead.setRemark("Public form + application " + application.get("id"));
+                  try {
+                    lead.setApplicationId(UUID.fromString(String.valueOf(application.get("id"))));
+                  } catch (Exception ignored) {
+                    // best-effort link for AM-6 idempotent convert
+                  }
                   lead.setUpdatedAt(Instant.now());
                   leads.save(lead);
                   result.put("lead", toLeadDto(lead));
@@ -347,6 +352,9 @@ public class PublicCustomFormService {
     dto.put("paymentStatus", lead.getPaymentStatus());
     dto.put("paymentRef", lead.getPaymentRef());
     dto.put("paymentGateway", lead.getPaymentGateway());
+    dto.put(
+        "applicationId",
+        lead.getApplicationId() == null ? null : lead.getApplicationId().toString());
     return dto;
   }
 

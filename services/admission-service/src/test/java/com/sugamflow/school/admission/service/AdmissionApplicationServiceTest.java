@@ -259,6 +259,113 @@ class AdmissionApplicationServiceTest {
     assertFalse((Boolean) dto.get("terminal"));
   }
 
+  @Test
+  void submitFromLeadCopiesAnswersStartsWorkflowAndSkipsStrictValidation() {
+    TenantContext.set(new TenantScope("demo-school", "main", "2025-26", "owner", "ADMIN"));
+    when(engines.isFeatureEnabled(any(), eq("FEATURE_ADMISSION"))).thenReturn(true);
+    when(engines.getModuleSettings(any(), eq("admission")))
+        .thenReturn(
+            Map.of(
+                "settings",
+                Map.of("enabled", true, "formKey", "admission_form", "workflowKey", "admission")));
+    when(engines.getForm(any(), eq("admission_form"))).thenReturn(admissionForm());
+    when(engines.getWorkflow(any(), eq("admission"))).thenReturn(simpleWorkflow());
+    when(engines.evaluateRules(any(), any())).thenReturn(List.of());
+    when(engines.previewNotification(any(), any(), any(), any())).thenReturn(Map.of());
+    when(engines.startWorkflowRuntime(any(), any(), any(), any(), any(), any(), any()))
+        .thenReturn(Map.of("status", "RUNNING"));
+    when(repository.findOpenByMobile(any(), any(), any(Boolean.class), any(), any(Boolean.class), any()))
+        .thenReturn(List.of());
+    when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+    UUID leadId = UUID.randomUUID();
+    Map<String, Object> dto =
+        service.submitFromLead(
+            Map.of(
+                "sourceLeadId",
+                leadId.toString(),
+                "answers",
+                Map.of(
+                    "fullName", "Asha",
+                    "mobile", "9999900001",
+                    "classApplied", "III")));
+
+    assertEquals(true, dto.get("convertedFromLead"));
+    assertEquals(leadId.toString(), dto.get("sourceLeadId"));
+    assertEquals("IN_PROGRESS", dto.get("status"));
+    @SuppressWarnings("unchecked")
+    Map<String, Object> answers = (Map<String, Object>) dto.get("answers");
+    assertEquals("LEAD_CONVERT", answers.get("source"));
+    assertEquals(leadId.toString(), answers.get("sourceLeadId"));
+    // placeholders for remaining mandatory fields (age / documentsComplete)
+    assertTrue(answers.containsKey("age") || answers.containsKey("documentsComplete"));
+    verify(engines).startWorkflowRuntime(any(), eq("admission"), eq("ADMISSION_APPLICATION"), any(), any(), any(), any());
+  }
+
+  @Test
+  void resumeRestartsWorkflowRuntimeForInbox() {
+    TenantContext.set(new TenantScope("demo-school", "main", "2025-26", "owner", "ADMIN"));
+    AdmissionApplicationEntity entity = openApplication("PRINCIPAL");
+    entity.setStatus("INFO_REQUESTED");
+    when(repository.findByIdAndOrganizationId(appId, "demo-school")).thenReturn(Optional.of(entity));
+    when(engines.isFeatureEnabled(any(), eq("FEATURE_ADMISSION"))).thenReturn(true);
+    when(engines.getWorkflow(any(), eq("admission"))).thenReturn(simpleWorkflow());
+    when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+    when(engines.startWorkflowRuntime(any(), any(), any(), any(), any(), any(), any()))
+        .thenReturn(Map.of("status", "RUNNING"));
+
+    Map<String, Object> dto = service.act(appId, Map.of("action", "RESUME"));
+    assertEquals("IN_PROGRESS", dto.get("status"));
+    verify(engines)
+        .startWorkflowRuntime(
+            any(), eq("admission"), eq("ADMISSION_APPLICATION"), eq(appId.toString()), any(), any(), any());
+  }
+
+  @Test
+  void finalApproveEnrollIsIdempotentAcrossRepeatedEnrollmentCalls() {
+    TenantContext.set(new TenantScope("demo-school", "main", "2025-26", "owner", "ADMIN"));
+    AdmissionApplicationEntity entity = openApplication("RECEPTION");
+    entity.setAnswers(
+        new LinkedHashMap<>(
+            Map.of(
+                "fullName", "Asha Verma",
+                "mobile", "9999900001",
+                "classApplied", "III")));
+    when(repository.findByIdAndOrganizationId(appId, "demo-school")).thenReturn(Optional.of(entity));
+    when(engines.isFeatureEnabled(any(), eq("FEATURE_ADMISSION"))).thenReturn(true);
+    when(engines.getWorkflow(any(), eq("admission"))).thenReturn(simpleWorkflow());
+    when(engines.getModuleSettings(any(), eq("admission")))
+        .thenReturn(
+            Map.of(
+                "settings",
+                Map.of("enabled", true, "enrollOnApprove", true, "notifyOnApprove", false)));
+    AdmissionProperties.Defaults defaults = new AdmissionProperties.Defaults();
+    defaults.setOfferLetterTemplateKey("");
+    when(properties.getDefaults()).thenReturn(defaults);
+    AdmissionProperties.Integrations integrations = new AdmissionProperties.Integrations();
+    integrations.setPublicApiBaseUrl("http://localhost");
+    when(properties.getIntegrations()).thenReturn(integrations);
+    when(engines.previewNotification(any(), any(), any(), any())).thenReturn(Map.of());
+    when(engines.syncWorkflowRuntime(any(), any(), any(), any(), any(), any())).thenReturn(Map.of());
+    when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+    UUID studentId = UUID.randomUUID();
+    when(studentEnrollment.enrollFromAdmission(any(), any()))
+        .thenReturn(Map.of("id", studentId.toString(), "admissionNo", "ADM-1"));
+
+    Map<String, Object> first = service.act(appId, Map.of("action", "APPROVE"));
+    assertEquals("APPROVED", first.get("status"));
+    assertEquals(studentId.toString(), first.get("enrolledStudentId"));
+
+    // Second enroll call for the same application id is handled by student-service idempotency;
+    // domain re-approve is terminal — assert the enrollment client was invoked once on first approve.
+    verify(studentEnrollment).enrollFromAdmission(any(), any());
+    AdmissionException terminal =
+        assertThrows(
+            AdmissionException.class, () -> service.act(appId, Map.of("action", "APPROVE")));
+    assertEquals("TERMINAL", terminal.getCode());
+  }
+
   private AdmissionApplicationEntity openApplication(String assigneeRole) {
     AdmissionApplicationEntity entity = new AdmissionApplicationEntity();
     entity.setId(appId);

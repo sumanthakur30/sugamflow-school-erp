@@ -65,6 +65,13 @@ public class LeadController {
     return ApiResponse.ok(service.patchStatus(id, body));
   }
 
+  /** AM-6 — convert lead into an admission application (copies answers + starts workflow). */
+  @PostMapping("/{id}/convert")
+  public ApiResponse<Map<String, Object>> convert(
+      @PathVariable("id") UUID id, @RequestBody(required = false) Map<String, Object> body) {
+    return ApiResponse.ok(service.convert(id, body == null ? Map.of() : body));
+  }
+
   @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   public ApiResponse<Map<String, Object>> importFile(@RequestParam("file") MultipartFile file) {
     return ApiResponse.ok(service.importFile(file));
