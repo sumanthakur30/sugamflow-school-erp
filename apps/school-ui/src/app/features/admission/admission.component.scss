@@ -494,8 +494,8 @@ label.invalid select {
 .col-actions {
   position: sticky;
   right: 0;
-  min-width: 9.5rem;
-  width: 9.5rem;
+  min-width: 14.5rem;
+  width: 14.5rem;
   z-index: 2;
   box-shadow: -8px 0 10px -10px rgb(15 23 42 / 18%);
 }
@@ -599,6 +599,15 @@ label.invalid select {
 .row-action:hover:not(:disabled) {
   background: #f1f5f9;
   color: #0f5132;
+}
+
+.row-action:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.row-action-icon {
+  color: #2563eb;
 }
 
 .detail-panel {

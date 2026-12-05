@@ -397,20 +397,10 @@
           <table class="inbox-table">
             <thead>
               <tr>
-                @for (
-                  col of [
-                    { key: 'fullName', label: 'Applicant' },
-                    { key: 'mobile', label: 'Mobile' },
-                    { key: 'classApplied', label: 'Class' },
-                    { key: 'status', label: 'Status' },
-                    { key: 'step', label: 'Step' },
-                    { key: 'updatedAt', label: 'Updated' }
-                  ];
-                  track col.key
-                ) {
+                @for (col of listColumns; track col.key) {
                   <th
                     class="list-th"
-                    [class.sortable-heading]="isSortableColumn(col.key)"
+                    [class.sortable-heading]="col.sortable && isSortableColumn(col.key)"
                     [class.active-sort]="sortBy === col.key"
                     [attr.aria-sort]="
                       sortBy === col.key
@@ -418,7 +408,7 @@
                         : null
                     "
                   >
-                    @if (isSortableColumn(col.key)) {
+                    @if (col.sortable && isSortableColumn(col.key)) {
                       <button
                         type="button"
                         class="heading-sort"
@@ -441,7 +431,7 @@
             <tbody>
               @if (!applications.length) {
                 <tr>
-                  <td colspan="7" class="muted empty-row">
+                  <td [attr.colspan]="listColSpan()" class="muted empty-row">
                     @if (hasActiveFilters) {
                       No applications match these filters.
                       <button type="button" class="linkish" (click)="clearListFilters()">
@@ -464,27 +454,55 @@
                   tabindex="0"
                   (keyup.enter)="select(app)"
                 >
-                  <td class="col-applicant">
-                    <div class="cell-primary">{{ applicantName(app) }}</div>
-                    <div class="cell-sub">{{ answer(app, 'email') }}</div>
-                  </td>
-                  <td class="mono col-mobile">{{ formatMobile(app) }}</td>
-                  <td class="col-class">{{ formatClass(app) }}</td>
-                  <td>
-                    <span [class]="statusClass(app.status)">{{
-                      statusLabel(app.status, app.statusLabel)
-                    }}</span>
-                  </td>
-                  <td>
-                    <span class="step-chip">{{ app.currentStepName || '—' }}</span>
-                  </td>
-                  <td class="muted-cell col-updated">{{ formatListDate(app.updatedAt || app.createdAt) }}</td>
+                  @for (col of listColumns; track col.key) {
+                    <td
+                      [class.col-applicant]="col.kind === 'meta' && col.key === 'fullName'"
+                      [class.mono]="col.kind === 'meta' && (col.key === 'mobile' || col.key === 'admissionNo' || col.key === 'rollNo')"
+                      [class.col-mobile]="col.key === 'mobile'"
+                      [class.col-class]="col.key === 'classApplied' || col.key === 'classGrade'"
+                      [class.muted-cell]="col.kind === 'updatedAt'"
+                      [class.col-updated]="col.kind === 'updatedAt'"
+                    >
+                      @if (col.kind === 'status') {
+                        <span [class]="statusClass(app.status)">{{ listCellValue(app, col) }}</span>
+                      } @else if (col.kind === 'step') {
+                        <span class="step-chip">{{ listCellValue(app, col) }}</span>
+                      } @else if (col.kind === 'meta' && col.key === 'fullName') {
+                        <div class="cell-primary">{{ listCellValue(app, col) }}</div>
+                        @if (answer(app, 'email') !== '—') {
+                          <div class="cell-sub">{{ answer(app, 'email') }}</div>
+                        }
+                      } @else {
+                        {{ listCellValue(app, col) }}
+                      }
+                    </td>
+                  }
                   <td class="col-actions" (click)="$event.stopPropagation()">
                     <div class="action-btns">
                       <button type="button" class="row-action" (click)="openView(app)">Open</button>
                       @if (canEditApp(app)) {
                         <button type="button" class="row-action" (click)="openEdit(app, $event)">Edit</button>
                       }
+                      <button
+                        type="button"
+                        class="row-action row-action-icon"
+                        title="Print admission form (coming in AM-8)"
+                        aria-label="Print admission form (coming soon)"
+                        disabled
+                        (click)="printRowPlaceholder(app, $event)"
+                      >
+                        Print
+                      </button>
+                      <button
+                        type="button"
+                        class="row-action row-action-icon"
+                        title="Download admission form (coming in AM-8)"
+                        aria-label="Download admission form (coming soon)"
+                        disabled
+                        (click)="downloadRowPlaceholder(app, $event)"
+                      >
+                        Download
+                      </button>
                     </div>
                   </td>
                 </tr>
@@ -530,6 +548,24 @@
                 @if (canEditApp(app)) {
                   <button type="button" class="row-action" (click)="openEdit(app, $event)">Edit</button>
                 }
+                <button
+                  type="button"
+                  class="row-action"
+                  title="Print admission form (coming in AM-8)"
+                  disabled
+                  (click)="printRowPlaceholder(app, $event)"
+                >
+                  Print
+                </button>
+                <button
+                  type="button"
+                  class="row-action"
+                  title="Download admission form (coming in AM-8)"
+                  disabled
+                  (click)="downloadRowPlaceholder(app, $event)"
+                >
+                  Download
+                </button>
               </div>
             </div>
           }
