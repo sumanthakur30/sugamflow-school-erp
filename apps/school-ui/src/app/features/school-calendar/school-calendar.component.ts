@@ -58,6 +58,9 @@ export class SchoolCalendarComponent implements OnInit {
   private readonly dialog = inject(DialogService);
   private readonly auth = inject(AuthSessionService);
   private readonly storageKey = 'sf-school-calendar-events';
+  private readonly migrateKey = 'sf-school-calendar-events-migrated';
+  private calendarApiReady = false;
+  private calendarPersistBusy = false;
 
   readonly calendars = CALENDARS;
   readonly types = EVENT_TYPES;
@@ -90,8 +93,12 @@ export class SchoolCalendarComponent implements OnInit {
     if (window.innerWidth < 720) this.view = 'agenda';
     this.events = this.readStored();
     this.api.get<any>('/api/academic/calendar').subscribe({
-      next: (calendar) => this.mergeCampus(calendar),
+      next: (calendar) => {
+        this.calendarApiReady = true;
+        this.mergeCampus(calendar);
+      },
       error: () => {
+        this.calendarApiReady = false;
         this.notice = 'Campus holiday list is unavailable. This calendar is using the events saved in this browser.';
       },
     });
@@ -341,24 +348,10 @@ export class SchoolCalendarComponent implements OnInit {
 
   publishHolidays(): void {
     if (!this.canManage) return;
-    const holidays = this.events
-      .filter((event) => event.type === 'Holiday' && event.academicYear === this.year && event.recurrence === 'none')
-      .flatMap((event) =>
-        event.start === event.end
-          ? [{ date: event.start, name: event.title }]
-          : [],
-      );
-    this.api
-      .put('/api/academic/calendar', { workingDays: this.workingDays, holidays })
-      .subscribe({
-        next: () => {
-          this.notice = 'Holiday dates were saved on the campus calendar. Attendance and timetable keep using that list.';
-          this.log('Published holiday dates to the campus calendar.');
-        },
-        error: () => {
-          this.notice = 'The campus calendar could not be updated. Working days were left unchanged.';
-        },
-      });
+    this.saveCalendarApi(
+      'Holiday dates were saved on the campus calendar. Attendance and timetable keep using that list.',
+      'Published holiday dates to the campus calendar.',
+    );
   }
 
   exportCsv(): void {
@@ -394,6 +387,22 @@ export class SchoolCalendarComponent implements OnInit {
   private mergeCampus(calendar: any): void {
     const days = Array.isArray(calendar?.workingDays) ? calendar.workingDays : this.workingDays;
     this.workingDays = days.map((day: string) => String(day).toUpperCase());
+    const apiEvents = Array.isArray(calendar?.events) ? calendar.events : [];
+    if (apiEvents.length) {
+      this.events = this.parseApiEvents(apiEvents);
+    } else if (this.canManage && !apiEvents.length) {
+      const local = this.readStoredOnly();
+      const custom = local.filter((event) => !event.campusHoliday);
+      if (custom.length && !localStorage.getItem(this.migrateKey)) {
+        this.events = local;
+        this.saveCalendarApi(
+          'Saved browser calendar events to the campus calendar.',
+          'Migrated local calendar events to the campus calendar.',
+          true,
+        );
+        localStorage.setItem(this.migrateKey, new Date().toISOString());
+      }
+    }
     const holidays = Array.isArray(calendar?.holidays) ? calendar.holidays : [];
     for (const holiday of holidays) {
       const date = String(holiday.date || '');
@@ -404,7 +413,7 @@ export class SchoolCalendarComponent implements OnInit {
         ...this.fromHoliday(date, name),
       });
     }
-    this.persist();
+    this.persistLocal();
   }
 
   private fromHoliday(date: string, name: string): CalEvent {
@@ -586,18 +595,142 @@ export class SchoolCalendarComponent implements OnInit {
   }
 
   private readStored(): CalEvent[] {
+    const stored = this.readStoredOnly();
+    return stored.length ? stored : seedEvents();
+  }
+
+  private readStoredOnly(): CalEvent[] {
     try {
       const raw = localStorage.getItem(this.storageKey);
-      if (!raw) return seedEvents();
+      if (!raw) return [];
       const parsed = JSON.parse(raw) as CalEvent[];
-      return Array.isArray(parsed) && parsed.length ? parsed : seedEvents();
+      return Array.isArray(parsed) ? parsed : [];
     } catch {
-      return seedEvents();
+      return [];
     }
   }
 
   private persist(): void {
+    this.persistLocal();
+    if (this.canManage && this.calendarApiReady) {
+      this.saveCalendarApi();
+    }
+  }
+
+  private persistLocal(): void {
     localStorage.setItem(this.storageKey, JSON.stringify(this.events));
+  }
+
+  private saveCalendarApi(notice?: string, audit?: string, silentError = false): void {
+    if (!this.canManage || this.calendarPersistBusy) {
+      return;
+    }
+    const holidays = this.events
+      .filter(
+        (event) =>
+          event.type === 'Holiday' && event.academicYear === this.year && event.recurrence === 'none',
+      )
+      .flatMap((event) => (event.start === event.end ? [{ date: event.start, name: event.title }] : []));
+    const events = this.events
+      .filter((event) => !event.campusHoliday)
+      .map((event) => this.serializeApiEvent(event));
+    this.calendarPersistBusy = true;
+    this.api.put('/api/academic/calendar', { workingDays: this.workingDays, holidays, events }).subscribe({
+      next: () => {
+        this.calendarPersistBusy = false;
+        this.calendarApiReady = true;
+        if (notice) {
+          this.notice = notice;
+        }
+        if (audit) {
+          this.log(audit);
+        }
+      },
+      error: () => {
+        this.calendarPersistBusy = false;
+        if (!silentError) {
+          this.notice = 'The campus calendar could not be updated. Your changes are saved in this browser.';
+        }
+      },
+    });
+  }
+
+  private parseApiEvents(rows: any[]): CalEvent[] {
+    const out: CalEvent[] = [];
+    for (const raw of rows) {
+      if (!raw || typeof raw !== 'object') {
+        continue;
+      }
+      const title = String(raw.title || '').trim();
+      const start = String(raw.start || '').trim();
+      if (!title || !start) {
+        continue;
+      }
+      const notify = Array.isArray(raw.notify)
+        ? raw.notify.map((item: unknown) => String(item))
+        : [];
+      out.push({
+        id: String(raw.id || `ev-${Date.now()}`),
+        title,
+        type: (raw.type || 'Academic') as CalEvent['type'],
+        description: String(raw.description || ''),
+        start,
+        end: String(raw.end || start),
+        startTime: String(raw.startTime || ''),
+        endTime: String(raw.endTime || ''),
+        allDay: !!raw.allDay,
+        location: String(raw.location || ''),
+        meetingUrl: String(raw.meetingUrl || ''),
+        audience: String(raw.audience || 'Entire school'),
+        className: String(raw.className || ''),
+        section: String(raw.section || ''),
+        subject: String(raw.subject || ''),
+        academicYear: String(raw.academicYear || this.year),
+        attendanceApplies: raw.attendanceApplies !== false,
+        recurrence: (raw.recurrence || 'none') as CalEvent['recurrence'],
+        reminder: String(raw.reminder || 'None'),
+        notify,
+        status: (raw.status || 'Approved') as CalEvent['status'],
+        organizer: String(raw.organizer || 'School office'),
+        createdAt: String(raw.createdAt || new Date().toISOString()),
+        updatedAt: String(raw.updatedAt || new Date().toISOString()),
+        campusHoliday: !!raw.campusHoliday,
+        exceptions: Array.isArray(raw.exceptions)
+          ? raw.exceptions.map((value: unknown) => String(value))
+          : [],
+      });
+    }
+    return out;
+  }
+
+  private serializeApiEvent(event: CalEvent): Record<string, unknown> {
+    return {
+      id: event.id,
+      title: event.title,
+      type: event.type,
+      description: event.description,
+      start: event.start,
+      end: event.end,
+      startTime: event.startTime,
+      endTime: event.endTime,
+      allDay: event.allDay,
+      location: event.location,
+      meetingUrl: event.meetingUrl,
+      audience: event.audience,
+      className: event.className,
+      section: event.section,
+      subject: event.subject,
+      academicYear: event.academicYear,
+      attendanceApplies: event.attendanceApplies,
+      recurrence: event.recurrence,
+      reminder: event.reminder,
+      notify: event.notify,
+      status: event.status,
+      organizer: event.organizer,
+      createdAt: event.createdAt,
+      updatedAt: event.updatedAt,
+      exceptions: event.exceptions || [],
+    };
   }
 
   private log(message: string): void {

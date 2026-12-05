@@ -32,6 +32,9 @@ export class AttendanceRosterComponent implements OnInit {
   @Input() title = 'Class attendance';
   @Input() subtitle =
     'Pick a class/section once, then mark Present / Absent for the whole roster.';
+  /** Deep link from pending attendance grid (/admin/attendance?sectionId=&date=). */
+  @Input() presetSectionId = '';
+  @Input() presetDate = '';
 
   readonly markOptions = ATTENDANCE_MARKS;
   readonly statusFilters: Array<{ value: AttendanceFilter; label: string }> = [
@@ -66,11 +69,16 @@ export class AttendanceRosterComponent implements OnInit {
   parentAlerts: ParentAlertSummary | null = null;
 
   ngOnInit(): void {
+    if (this.presetDate && /^\d{4}-\d{2}-\d{2}$/.test(this.presetDate)) {
+      this.date = this.presetDate;
+    }
     this.loadPeriods();
     this.api.get<AttendanceSection[]>('/api/academic/sections').subscribe({
       next: (items) => {
         this.sections = items ?? [];
-        if (this.sections.length && !this.sectionId) {
+        if (this.presetSectionId && this.sections.some((row) => row.id === this.presetSectionId)) {
+          this.sectionId = this.presetSectionId;
+        } else if (this.sections.length && !this.sectionId) {
           this.sectionId = this.sections[0].id;
         }
         this.loading = false;

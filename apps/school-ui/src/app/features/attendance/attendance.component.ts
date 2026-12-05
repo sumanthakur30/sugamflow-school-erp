@@ -67,6 +67,8 @@ export class AttendanceComponent implements OnInit, OnDestroy {
   workflowKey = 'attendance';
   /** Admin primary mode: class roster (bulk) vs workflow records. */
   viewMode: 'roster' | 'staff' | 'records' = 'roster';
+  rosterSectionId = '';
+  rosterDate = '';
   readonly staffTabVisible = this.auth.canViewStaffAttendance();
   fields: Array<{ key: string; label: string; type: string; mandatory: boolean }> = [];
   answers: Record<string, unknown> = {};
@@ -147,6 +149,13 @@ export class AttendanceComponent implements OnInit, OnDestroy {
   }
 
   private syncFromRoute(params: import('@angular/router').ParamMap): void {
+    const sectionId = params.get('sectionId')?.trim() || '';
+    const date = params.get('date')?.trim() || '';
+    if (sectionId || date) {
+      this.viewMode = 'roster';
+      this.rosterSectionId = sectionId;
+      this.rosterDate = date;
+    }
     const { mode, id } = parseListViewParams(params);
     if (mode === 'new') {
       this.formOpen = true;

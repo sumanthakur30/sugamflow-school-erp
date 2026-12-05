@@ -271,6 +271,8 @@
         <sf-attendance-roster
           title="Class roster"
           subtitle="Choose a class and date, mark present, absent, late, leave, or half day, then save or submit."
+          [presetSectionId]="rosterSectionId"
+          [presetDate]="rosterDate"
         />
       } @else if (viewMode === 'staff' && staffTabVisible) {
         <sf-staff-attendance />
