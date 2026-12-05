@@ -317,6 +317,7 @@ public class AttendanceRosterService {
     Map<String, double[]> tally = new LinkedHashMap<>();
     Map<String, String> studentIds = new LinkedHashMap<>();
     Map<String, String> admissions = new LinkedHashMap<>();
+    Map<String, String> studentNames = new LinkedHashMap<>();
     for (AttendanceSessionEntity session : use) {
       for (AttendanceMarkEntity mark : marks.findBySessionIdOrderByStudentNameAsc(session.getId())) {
         String key =
@@ -340,6 +341,9 @@ public class AttendanceRosterService {
         if (mark.getAdmissionNo() != null) {
           admissions.put(key, mark.getAdmissionNo());
         }
+        if (mark.getStudentName() != null && !mark.getStudentName().isBlank()) {
+          studentNames.put(key, mark.getStudentName().trim());
+        }
       }
     }
 
@@ -350,6 +354,7 @@ public class AttendanceRosterService {
       Map<String, Object> row = new LinkedHashMap<>();
       row.put("studentId", studentIds.get(entry.getKey()));
       row.put("admissionNo", admissions.get(entry.getKey()));
+      row.put("studentName", studentNames.get(entry.getKey()));
       row.put("presentDays", present);
       row.put("workingDays", (int) working);
       row.put(
