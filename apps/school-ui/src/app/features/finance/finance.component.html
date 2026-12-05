@@ -865,7 +865,11 @@
             </label>
             <label>
               Period key
-              <input [(ngModel)]="periodKey" name="periodKey" placeholder="2025-26-APR or leave blank" />
+              <input
+                [(ngModel)]="periodKey"
+                name="periodKey"
+                placeholder="YYYY-MM (defaults to current month)"
+              />
             </label>
             <label>
               Pending days (late fee)

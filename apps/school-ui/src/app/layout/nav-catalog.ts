@@ -324,7 +324,7 @@ export const SIDE_NAV: NavGroup[] = [
         },
         {
           path: '/admin/modules',
-          label: 'Module Settings',
+          label: 'Module Settings (Advanced)',
           feature: 'FEATURE_ADMIN_CONFIG',
           roles: ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN'],
         },

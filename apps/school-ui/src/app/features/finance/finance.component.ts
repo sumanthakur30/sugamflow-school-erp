@@ -49,6 +49,7 @@ import {
   humanizeFeeStatus,
 } from '../../shared/finance-ui/fee-outstanding.format';
 import { financeSummaryPath } from './finance-summary-query';
+import { defaultDemandPeriodKey } from '../fee/demand-period';
 
 export type FinanceTab =
   | 'overview'
@@ -268,11 +269,32 @@ export class FinanceComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.currentSessionId = this.auth.getSessionId();
     this.summarySessionId = this.currentSessionId;
+    this.applyDemandPeriodDefault();
     this.campusReadySub = this.tenantContext.whenCampusReady().subscribe(() => this.reload());
     // Standard fees deep-link: ?tab=payments&fin=structures opens the Structures editor (FF-4).
     this.finTabSub = this.route.queryParamMap.subscribe((params) => {
       const inner = resolveFinanceInnerTab(params.get('fin'));
       if (inner) this.setTab(inner);
+    });
+  }
+
+  /** FF-6 / D6 — default demand period from session start month + now. */
+  private applyDemandPeriodDefault(): void {
+    const sessionId = this.currentSessionId || this.auth.getSessionId();
+    const apply = (sessionStartMonth?: number | null) => {
+      if (!this.periodKey) {
+        this.periodKey = defaultDemandPeriodKey({
+          sessionStartMonth,
+          academicSessionId: sessionId,
+        });
+      }
+    };
+    this.api.get<any>('/api/config/modules/fee').subscribe({
+      next: (doc) => {
+        const start = Number(doc?.settings?.sessionStartMonth);
+        apply(Number.isFinite(start) ? start : 4);
+      },
+      error: () => apply(4),
     });
   }
 
