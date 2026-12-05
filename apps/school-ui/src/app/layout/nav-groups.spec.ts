@@ -45,6 +45,7 @@ describe('15-group navigation', () => {
       'Promotions',
       'Notices',
       'Report designer',
+      'All Certificates',
       'Certificate Types',
       'Offline attendance',
       'Student privacy',

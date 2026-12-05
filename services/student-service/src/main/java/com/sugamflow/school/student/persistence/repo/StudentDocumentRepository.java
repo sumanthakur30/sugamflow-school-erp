@@ -11,6 +11,8 @@ public interface StudentDocumentRepository extends JpaRepository<StudentDocument
   List<StudentDocumentEntity> findByOrganizationIdAndStudentIdOrderByIssuedAtDesc(
       String organizationId, UUID studentId);
 
+  List<StudentDocumentEntity> findByOrganizationIdOrderByIssuedAtDesc(String organizationId);
+
   Optional<StudentDocumentEntity> findByIdAndOrganizationId(UUID id, String organizationId);
 
   Optional<StudentDocumentEntity> findByVerificationToken(String verificationToken);
