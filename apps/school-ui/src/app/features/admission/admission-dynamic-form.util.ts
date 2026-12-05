@@ -124,11 +124,24 @@ export function toAdmissionRuntimeDefinition(
 ): DynamicFormDefinition {
   const houseOptions = opts?.houseOptions ?? ['Red', 'Blue', 'Green', 'Yellow'];
   const hideClass = opts?.hideClassPickerFields !== false;
+  const hasChecklist = (definition.sections ?? []).some((section) =>
+    (section.fields ?? []).some((field) => {
+      if (field?.enabled === false) return false;
+      const t = String(field?.type || '')
+        .toUpperCase()
+        .replace(/-/g, '_');
+      return t === 'ATTACHMENT' || t === 'IMAGE' || t === 'SIGNATURE';
+    }),
+  );
   const sections = (definition.sections ?? []).map((section) => ({
     ...section,
     fields: (section.fields ?? []).map((field) => {
       let next: DynamicFormField = { ...field };
       if (hideClass && (isClassAppliedKey(field.key) || isClassPartKey(field.key))) {
+        next = { ...next, enabled: false };
+      }
+      // AM-7 — documentsComplete is derived from required uploads when checklist fields exist.
+      if (hasChecklist && field.key === 'documentsComplete') {
         next = { ...next, enabled: false };
       }
       if (field.key === 'house' && !(next.options?.length)) {
