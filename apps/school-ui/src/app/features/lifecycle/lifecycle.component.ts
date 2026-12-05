@@ -10,12 +10,48 @@ import { TenantContextService } from '../../core/tenant-context.service';
 import { ModuleBootstrapService } from '../../core/module-bootstrap.service';
 import { StudentLookupComponent } from '../../shared/student-lookup/student-lookup.component';
 import { StudentLookupRow } from '../../shared/student-lookup/student-lookup.models';
-import { SfCrumb, SfPageHeaderComponent } from '../../shared/ui';
+import {
+  SfCellTemplateDirective,
+  SfColumn,
+  SfCrumb,
+  SfDataTableComponent,
+  SfPageHeaderComponent,
+} from '../../shared/ui';
+import { formatMigrationDate, migrationActorLabel } from './migration-history.util';
 import { PromotionWizardComponent } from './promotion-wizard.component';
 
 interface MapRow {
   from: string;
   to: string;
+}
+
+export interface MigrationRunRow {
+  id: string;
+  derived?: boolean;
+  runType?: string;
+  fromSession?: string;
+  toSession?: string;
+  fromClasses?: string;
+  fromSections?: string;
+  toClasses?: string;
+  toSections?: string;
+  totalStudents?: number;
+  actorLabel?: string;
+  createdAt?: string;
+  reason?: string;
+}
+
+export interface MigrationStudentRow {
+  eventId?: string;
+  studentId?: string;
+  admissionNo?: string;
+  fullName?: string;
+  fromClass?: string;
+  toClass?: string;
+  fromSession?: string;
+  toSession?: string;
+  referenceNo?: string;
+  status?: string;
 }
 
 @Component({
@@ -27,6 +63,8 @@ interface MapRow {
     RouterLink,
     StudentLookupComponent,
     SfPageHeaderComponent,
+    SfDataTableComponent,
+    SfCellTemplateDirective,
     PromotionWizardComponent,
   ],
   templateUrl: './lifecycle.component.html',
@@ -58,6 +96,26 @@ export class LifecycleComponent implements OnInit, OnDestroy {
   tcPolicies: any[] = [];
   students: any[] = [];
   events: any[] = [];
+  migrations: MigrationRunRow[] = [];
+  migrationsLoading = false;
+  migrationSessionFilter = '';
+  selectedMigration: MigrationRunRow | null = null;
+  migrationDetailStudents: MigrationStudentRow[] = [];
+  migrationDetailLoading = false;
+
+  readonly migrationColumns: SfColumn<MigrationRunRow>[] = [
+    { key: 'fromSession', label: 'From Session' },
+    { key: 'toSession', label: 'To Session' },
+    { key: 'fromClasses', label: 'From Classes' },
+    { key: 'fromSections', label: 'From Sections' },
+    { key: 'toClasses', label: 'To Classes' },
+    { key: 'toSections', label: 'To Sections' },
+    { key: 'totalStudents', label: 'Total Students', align: 'right' },
+    { key: 'createdAt', label: 'Migration Date' },
+    { key: 'actorLabel', label: 'Migrated by' },
+    { key: 'actions', label: 'Action' },
+  ];
+
   /** Combined class list (academic sections + classes students are in). */
   classOptions: string[] = [];
   academicClasses: { id: string; name: string }[] = [];
@@ -110,6 +168,7 @@ export class LifecycleComponent implements OnInit, OnDestroy {
     this.error = '';
     this.loadStudents();
     this.loadEvents();
+    this.loadMigrations();
   }
 
   onWizardFailed(message: string): void {
@@ -142,6 +201,7 @@ export class LifecycleComponent implements OnInit, OnDestroy {
       this.loading = false;
       this.loadStudents();
       this.loadEvents();
+      this.loadMigrations();
       this.loadClassOptions();
     };
     const peeked = force ? null : this.modules.peek(path);
@@ -183,6 +243,58 @@ export class LifecycleComponent implements OnInit, OnDestroy {
       next: (e) => (this.events = e ?? []),
       error: () => (this.events = []),
     });
+  }
+
+  loadMigrations(): void {
+    this.migrationsLoading = true;
+    const q = this.migrationSessionFilter?.trim()
+      ? `?session=${encodeURIComponent(this.migrationSessionFilter.trim())}`
+      : '';
+    this.api.get<MigrationRunRow[]>(`/api/student/lifecycle/migrations${q}`).subscribe({
+      next: (rows) => {
+        this.migrations = rows ?? [];
+        this.migrationsLoading = false;
+      },
+      error: () => {
+        this.migrations = [];
+        this.migrationsLoading = false;
+      },
+    });
+  }
+
+  onMigrationSessionFilter(): void {
+    this.loadMigrations();
+  }
+
+  viewMigration(row: MigrationRunRow, event?: Event): void {
+    event?.stopPropagation();
+    this.selectedMigration = row;
+    this.migrationDetailStudents = [];
+    this.migrationDetailLoading = true;
+    this.api.get<any>(`/api/student/lifecycle/migrations/${encodeURIComponent(row.id)}`).subscribe({
+      next: (detail) => {
+        this.migrationDetailStudents = detail?.students ?? [];
+        this.migrationDetailLoading = false;
+      },
+      error: () => {
+        this.migrationDetailStudents = [];
+        this.migrationDetailLoading = false;
+        this.error = 'Could not load migration detail';
+      },
+    });
+  }
+
+  closeMigrationDetail(): void {
+    this.selectedMigration = null;
+    this.migrationDetailStudents = [];
+  }
+
+  formatMigrationDate(value?: string): string {
+    return formatMigrationDate(value);
+  }
+
+  migrationActor(row: MigrationRunRow): string {
+    return migrationActorLabel(row);
   }
 
   loadClassOptions(): void {

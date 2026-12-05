@@ -41,6 +41,10 @@ public class LifecycleEventEntity {
   @Column(name = "idempotency_key", length = 128)
   private String idempotencyKey;
 
+  /** Optional batch header linking this per-student event to a migration_run (SPM-7). */
+  @Column(name = "migration_run_id")
+  private UUID migrationRunId;
+
   @JdbcTypeCode(SqlTypes.JSON)
   @Column(nullable = false, columnDefinition = "jsonb")
   private Map<String, Object> payload = new LinkedHashMap<>();
@@ -121,6 +125,14 @@ public class LifecycleEventEntity {
 
   public void setIdempotencyKey(String idempotencyKey) {
     this.idempotencyKey = idempotencyKey;
+  }
+
+  public UUID getMigrationRunId() {
+    return migrationRunId;
+  }
+
+  public void setMigrationRunId(UUID migrationRunId) {
+    this.migrationRunId = migrationRunId;
   }
 
   public Map<String, Object> getPayload() {
