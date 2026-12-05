@@ -19,7 +19,6 @@ import com.sugamflow.school.student.web.StudentException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -48,6 +47,7 @@ public class StudentDocumentService {
   private final ConfigEngineClient engines;
   private final StudentProperties properties;
   private final StudentVaultAccess vaultAccess;
+  private final CertificateNumberSeriesService numberSeries;
 
   public StudentDocumentService(
       StudentDocumentRepository documents,
@@ -55,13 +55,15 @@ public class StudentDocumentService {
       StudentAttachmentRepository attachments,
       ConfigEngineClient engines,
       StudentProperties properties,
-      StudentVaultAccess vaultAccess) {
+      StudentVaultAccess vaultAccess,
+      CertificateNumberSeriesService numberSeries) {
     this.documents = documents;
     this.students = students;
     this.attachments = attachments;
     this.engines = engines;
     this.properties = properties;
     this.vaultAccess = vaultAccess;
+    this.numberSeries = numberSeries;
   }
 
   @Transactional(readOnly = true)
@@ -177,14 +179,8 @@ public class StudentDocumentService {
     String token = UUID.randomUUID().toString().replace("-", "");
     String verifyUrl = publicVerifyUrl(token);
     Instant now = Instant.now();
-    String referenceNo =
-        type.replace('_', '-')
-            + "-"
-            + DateTimeFormatter.ofPattern("yyyyMMddHHmmss")
-                .withZone(ZoneOffset.UTC)
-                .format(now)
-            + "-"
-            + token.substring(0, 6).toUpperCase(Locale.ROOT);
+    // CM-3: PREFIX[-SESSION]-SEQ for new issues only; historical rows keep timestamp refs.
+    String referenceNo = numberSeries.allocateForDocumentType(type);
 
     Map<String, Object> studentDto = StudentRecordService.toIdentitySummary(studentAnswersDto(student));
     StudentPhoto photo = resolveStudentPhoto(scope.organizationId(), studentId, student);
