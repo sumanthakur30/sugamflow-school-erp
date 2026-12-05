@@ -2,7 +2,9 @@ import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../../core/api.service';
+import { AuthSessionService } from '../../core/auth-session.service';
 import { ListStatusOption } from '../../shared/list-toolbar/list-controls';
 import { ListPagerComponent } from '../../shared/list-toolbar/list-pager.component';
 import { ListToolbarComponent } from '../../shared/list-toolbar/list-toolbar.component';
@@ -35,6 +37,50 @@ interface CertificateRegisterPage {
   hasNext?: boolean;
 }
 
+interface BulkStudentRow {
+  id: string;
+  name: string;
+  admissionNo: string;
+  classSection: string;
+  selected: boolean;
+}
+
+interface BulkIssueFailure {
+  studentId?: string;
+  admissionNo?: string;
+  studentName?: string;
+  code?: string;
+  message?: string;
+}
+
+interface BulkIssueResult {
+  issuedCount?: number;
+  failureCount?: number;
+  requested?: number;
+  maxBatch?: number;
+  failures?: BulkIssueFailure[];
+}
+
+interface ClassOption {
+  id: string;
+  name: string;
+  matchLike: string;
+}
+
+interface SectionOption {
+  id: string;
+  classId: string;
+  name: string;
+  matchLike: string;
+}
+
+interface StudentClassGroup {
+  name: string;
+  sections?: Array<{ name?: string; label?: string }>;
+}
+
+const MAX_BULK_ISSUE = 80;
+
 @Component({
   selector: 'sf-all-certificates',
   standalone: true,
@@ -51,6 +97,7 @@ interface CertificateRegisterPage {
 })
 export class AllCertificatesComponent implements OnInit {
   private readonly api = inject(ApiService);
+  private readonly auth = inject(AuthSessionService);
   private readonly route = inject(ActivatedRoute);
 
   readonly breadcrumbs = [
@@ -73,6 +120,12 @@ export class AllCertificatesComponent implements OnInit {
     { value: 'TRANSFER_CERTIFICATE', label: 'Transfer certificate' },
   ];
 
+  readonly issueTypeOptions: ListStatusOption[] = [
+    { value: 'BONAFIDE', label: 'Bonafide' },
+    { value: 'ID_CARD', label: 'ID card' },
+    { value: 'CHARACTER_CERTIFICATE', label: 'Character' },
+  ];
+
   rows: CertificateRegisterRow[] = [];
   totalElements = 0;
   pageIndex = 0;
@@ -90,12 +143,38 @@ export class AllCertificatesComponent implements OnInit {
   error = signal('');
   info = signal('');
 
+  bulkOpen = false;
+  bulkType = 'BONAFIDE';
+  bulkClassId = '';
+  bulkSectionId = '';
+  bulkClasses: ClassOption[] = [];
+  bulkSections: SectionOption[] = [];
+  bulkStudents: BulkStudentRow[] = [];
+  bulkLoading = false;
+  bulkNote = '';
+  bulkFailures: BulkIssueFailure[] = [];
+
   ngOnInit(): void {
     const status = this.route.snapshot.queryParamMap.get('status');
     if (status && (status === 'ISSUED' || status === 'REVOKED')) {
       this.status = status;
     }
     this.reload();
+  }
+
+  get canBulkIssue(): boolean {
+    return this.auth.hasPermission('MANAGE_CERTIFICATES');
+  }
+
+  get bulkSectionChoices(): SectionOption[] {
+    if (!this.bulkClassId) {
+      return this.bulkSections;
+    }
+    return this.bulkSections.filter((section) => section.classId === this.bulkClassId);
+  }
+
+  get bulkSelectedCount(): number {
+    return this.bulkStudents.filter((student) => student.selected).length;
   }
 
   reload(): void {
@@ -211,6 +290,127 @@ export class AllCertificatesComponent implements OnInit {
       });
   }
 
+  async openBulkIssue(): Promise<void> {
+    if (!this.canBulkIssue) {
+      this.error.set('Bulk issue needs MANAGE_CERTIFICATES (or campus admin).');
+      return;
+    }
+    this.bulkOpen = true;
+    this.bulkNote = '';
+    this.bulkFailures = [];
+    this.bulkStudents = [];
+    this.bulkClassId = '';
+    this.bulkSectionId = '';
+    if (!this.bulkClasses.length) {
+      await this.loadBulkCatalogs();
+    }
+  }
+
+  closeBulkIssue(): void {
+    this.bulkOpen = false;
+  }
+
+  onBulkClassChange(): void {
+    if (
+      this.bulkSectionId &&
+      !this.bulkSectionChoices.some((section) => section.id === this.bulkSectionId)
+    ) {
+      this.bulkSectionId = '';
+    }
+    void this.loadBulkStudents();
+  }
+
+  selectAllBulk(selected: boolean): void {
+    for (const student of this.bulkStudents) {
+      student.selected = selected;
+    }
+  }
+
+  async loadBulkStudents(): Promise<void> {
+    const classLike = this.classLikeFor(this.bulkClassId, this.bulkSectionId);
+    if (!classLike) {
+      this.bulkStudents = [];
+      this.bulkNote = 'Select a class before issuing. Whole-school async jobs are deferred.';
+      return;
+    }
+    this.bulkLoading = true;
+    this.bulkNote = 'Loading students…';
+    this.bulkFailures = [];
+    try {
+      const items = await this.fetchStudents(classLike);
+      this.bulkStudents = items.map((item) => ({
+        id: String(item.id),
+        name: String(item.fullName || item.name || 'Student'),
+        admissionNo: String(item.admissionNo || ''),
+        classSection: String(item.classSection || ''),
+        selected: true,
+      }));
+      if (!this.bulkStudents.length) {
+        this.bulkNote = 'No active students in this class or section.';
+      } else if (this.bulkStudents.length > MAX_BULK_ISSUE) {
+        this.bulkNote = `${this.bulkStudents.length} students loaded — select at most ${MAX_BULK_ISSUE} to issue.`;
+        for (const student of this.bulkStudents) {
+          student.selected = false;
+        }
+      } else {
+        this.bulkNote = `${this.bulkStudents.length} student${
+          this.bulkStudents.length === 1 ? '' : 's'
+        } ready. Issue creates register rows with QR.`;
+      }
+    } catch (err: any) {
+      this.bulkStudents = [];
+      this.bulkNote = err?.error?.message ?? 'Could not load students.';
+    } finally {
+      this.bulkLoading = false;
+    }
+  }
+
+  async runBulkIssue(): Promise<void> {
+    if (!this.canBulkIssue || this.busy()) {
+      return;
+    }
+    const chosen = this.bulkStudents.filter((student) => student.selected);
+    if (!chosen.length) {
+      this.bulkNote = 'Select at least one student.';
+      return;
+    }
+    if (chosen.length > MAX_BULK_ISSUE) {
+      this.bulkNote = `Issue at most ${MAX_BULK_ISSUE} students at a time (${chosen.length} selected).`;
+      return;
+    }
+    this.busy.set(true);
+    this.bulkNote = `Issuing ${chosen.length} ${this.documentLabel(this.bulkType)} certificates…`;
+    this.bulkFailures = [];
+    this.error.set('');
+    try {
+      const result = await firstValueFrom(
+        this.api.post<BulkIssueResult>('/api/student/documents/bulk-issue', {
+          type: this.bulkType,
+          studentIds: chosen.map((student) => student.id),
+        }),
+      );
+      const issuedCount = result?.issuedCount ?? 0;
+      const failureCount = result?.failureCount ?? 0;
+      this.bulkFailures = result?.failures ?? [];
+      const summary = `Issued ${issuedCount} of ${result?.requested ?? chosen.length}. ${
+        failureCount ? `${failureCount} failed — see list below.` : 'All succeeded.'
+      }`;
+      this.bulkNote = summary;
+      this.info.set(summary);
+      if (issuedCount > 0) {
+        this.reload();
+      }
+      if (!failureCount) {
+        this.bulkOpen = false;
+      }
+    } catch (err: any) {
+      this.bulkNote = err?.error?.message ?? 'Bulk issue failed';
+      this.bulkFailures = [];
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
   formatWhen(raw: string | null | undefined): string {
     if (!raw) {
       return '—';
@@ -242,5 +442,105 @@ export class AllCertificatesComponent implements OnInit {
       this.issuedFrom ||
       this.issuedTo
     );
+  }
+
+  private async loadBulkCatalogs(): Promise<void> {
+    try {
+      const groups =
+        (await firstValueFrom(
+          this.api.get<{ classes?: StudentClassGroup[] }>('/api/student/directory/class-options'),
+        ))?.classes ?? [];
+      const classes: ClassOption[] = [];
+      const sections: SectionOption[] = [];
+      groups.forEach((group, classIdx) => {
+        const name = String(group?.name || '').trim();
+        if (!name) {
+          return;
+        }
+        const classId = `c-${classIdx}-${this.compact(name)}`;
+        classes.push({ id: classId, name, matchLike: this.likeLiteral(name) });
+        (group.sections ?? []).forEach((section, sectionIdx) => {
+          const sectionName = String(section?.name || '').trim();
+          const label = String(section?.label || '').trim();
+          if (!sectionName && !label) {
+            return;
+          }
+          sections.push({
+            id: `s-${classIdx}-${sectionIdx}-${this.compact(sectionName || label)}`,
+            classId,
+            name: sectionName || label,
+            matchLike: this.likeLiteral(label || `${name} - ${sectionName}`),
+          });
+        });
+      });
+      this.bulkClasses = classes;
+      this.bulkSections = sections;
+      if (!classes.length) {
+        this.bulkNote = 'No class options available.';
+      }
+    } catch (err: any) {
+      this.bulkClasses = [];
+      this.bulkSections = [];
+      this.bulkNote = err?.error?.message ?? 'Could not load class options.';
+    }
+  }
+
+  private async fetchStudents(
+    classLike: string,
+  ): Promise<Array<{ id: string; fullName?: string; name?: string; admissionNo?: string; classSection?: string }>> {
+    const merged = new Map<
+      string,
+      { id: string; fullName?: string; name?: string; admissionNo?: string; classSection?: string }
+    >();
+    for (let page = 0; page < 8; page++) {
+      const result = await firstValueFrom(
+        this.api.getPage<{
+          id: string;
+          fullName?: string;
+          name?: string;
+          admissionNo?: string;
+          classSection?: string;
+        }>('/api/student/directory/students', page, 200, {
+          classLike,
+          status: 'ACTIVE',
+          includeDeleted: 'false',
+        }),
+      );
+      for (const item of result.items ?? []) {
+        if (item.id && !merged.has(item.id)) {
+          merged.set(item.id, item);
+        }
+      }
+      if (!result.hasNext) {
+        break;
+      }
+    }
+    return [...merged.values()];
+  }
+
+  private classLikeFor(classId: string, sectionId: string): string {
+    if (sectionId) {
+      const section = this.bulkSections.find((item) => item.id === sectionId);
+      if (section?.matchLike) {
+        return section.matchLike;
+      }
+    }
+    if (!classId) {
+      return '';
+    }
+    return this.bulkClasses.find((item) => item.id === classId)?.matchLike || '';
+  }
+
+  private likeLiteral(value: string): string {
+    return String(value || '')
+      .trim()
+      .replace(/[%_]/g, '');
+  }
+
+  private compact(value: string): string {
+    return String(value || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-');
   }
 }

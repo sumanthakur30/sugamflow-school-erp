@@ -4,6 +4,11 @@
     subtitle="School-wide register of issued student certificates. Download, revoke, or open the public verify link without opening a student first."
     [breadcrumbs]="breadcrumbs"
   >
+    @if (canBulkIssue) {
+      <button type="button" class="btn" (click)="openBulkIssue()" [disabled]="busy()">
+        Bulk issue
+      </button>
+    }
     <a class="btn secondary" routerLink="/admin/certificates/dashboard">Dashboard</a>
     <a class="btn secondary" routerLink="/admin/certificate-types">Certificate Types</a>
   </sf-page-header>
@@ -168,4 +173,109 @@
       />
     }
   </div>
+
+  @if (bulkOpen) {
+    <div class="bulk-backdrop" (click)="closeBulkIssue()">
+      <div
+        class="bulk-dialog panel"
+        (click)="$event.stopPropagation()"
+        role="dialog"
+        aria-label="Bulk issue certificates"
+      >
+        <h3>Bulk issue certificates</h3>
+        <p class="muted">
+          Issues up to 80 selected students into the register with QR verification. Needs
+          MANAGE_CERTIFICATES. School-wide async jobs stay deferred.
+        </p>
+        <div class="bulk-filters">
+          <label>
+            <span class="field-title">Type</span>
+            <select name="bulkType" [(ngModel)]="bulkType">
+              @for (opt of issueTypeOptions; track opt.value) {
+                <option [value]="opt.value">{{ opt.label }}</option>
+              }
+            </select>
+          </label>
+          <label>
+            <span class="field-title">Class</span>
+            <select
+              name="bulkClass"
+              [(ngModel)]="bulkClassId"
+              (ngModelChange)="onBulkClassChange()"
+            >
+              <option value="">Select a class</option>
+              @for (klass of bulkClasses; track klass.id) {
+                <option [value]="klass.id">{{ klass.name }}</option>
+              }
+            </select>
+          </label>
+          <label>
+            <span class="field-title">Section</span>
+            <select
+              name="bulkSection"
+              [(ngModel)]="bulkSectionId"
+              (ngModelChange)="loadBulkStudents()"
+            >
+              <option value="">All sections</option>
+              @for (section of bulkSectionChoices; track section.id) {
+                <option [value]="section.id">{{ section.name }}</option>
+              }
+            </select>
+          </label>
+        </div>
+        <p>Selected: {{ bulkSelectedCount }}</p>
+        <div class="bulk-actions">
+          <button type="button" class="btn secondary" (click)="selectAllBulk(true)">
+            Select all
+          </button>
+          <button type="button" class="btn secondary" (click)="selectAllBulk(false)">
+            Clear all
+          </button>
+        </div>
+        <div class="bulk-list">
+          @if (bulkLoading) {
+            <p class="muted">Loading students…</p>
+          } @else {
+            @for (student of bulkStudents; track student.id) {
+              <label>
+                <input
+                  type="checkbox"
+                  [(ngModel)]="student.selected"
+                  [name]="'bulk-' + student.id"
+                />
+                <span>
+                  {{ student.name }} · {{ student.admissionNo || 'No admission no.' }} ·
+                  {{ student.classSection || '—' }}
+                </span>
+              </label>
+            }
+          }
+        </div>
+        @if (bulkNote) {
+          <p class="muted">{{ bulkNote }}</p>
+        }
+        @if (bulkFailures.length) {
+          <div class="bulk-failures" role="status">
+            @for (row of bulkFailures; track row.studentId || row.admissionNo || $index) {
+              <div>
+                {{ row.studentName || row.admissionNo || row.studentId || 'Student' }} ·
+                {{ row.code || 'ERROR' }} · {{ row.message || 'Issue failed' }}
+              </div>
+            }
+          </div>
+        }
+        <div class="bulk-actions">
+          <button
+            type="button"
+            class="btn"
+            (click)="runBulkIssue()"
+            [disabled]="busy() || bulkLoading || !bulkSelectedCount"
+          >
+            Issue &amp; register ({{ bulkSelectedCount }})
+          </button>
+          <button type="button" class="btn secondary" (click)="closeBulkIssue()">Close</button>
+        </div>
+      </div>
+    </div>
+  }
 </section>

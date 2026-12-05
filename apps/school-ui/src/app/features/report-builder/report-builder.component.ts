@@ -206,6 +206,10 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
   bulkMissingOnly = false;
   bulkAllowIncomplete = false;
   bulkNote = '';
+  /** CM-7: last bulk issue result summary (issued + per-student failures). */
+  bulkIssueSummary = '';
+  bulkIssueFailures: Array<{ studentId?: string; admissionNo?: string; studentName?: string; code?: string; message?: string }> =
+    [];
 
   private dragPaletteType: string | null = null;
   private moveState: {
@@ -1395,6 +1399,8 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
   openBulk(): void {
     this.bulkOpen = true;
     this.bulkNote = '';
+    this.bulkIssueSummary = '';
+    this.bulkIssueFailures = [];
     this.bulkAllowIncomplete = false;
     this.bulkMissingOnly = false;
     this.bulkClassId = this.filterClassId;
@@ -1404,6 +1410,19 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
 
   closeBulk(): void {
     this.bulkOpen = false;
+  }
+
+  /** Maps designer template keys that can create student_document rows. */
+  get bulkIssueDocumentType(): 'ID_CARD' | 'BONAFIDE' | 'CHARACTER_CERTIFICATE' | null {
+    const key = (this.selectedKey || '').trim().toLowerCase();
+    if (key === 'id_card') return 'ID_CARD';
+    if (key === 'bonafide') return 'BONAFIDE';
+    if (key === 'character_certificate') return 'CHARACTER_CERTIFICATE';
+    return null;
+  }
+
+  get canBulkIssue(): boolean {
+    return this.documentSubject === 'student' && !!this.bulkIssueDocumentType;
   }
 
   onBulkClassChange(): void {
@@ -1441,6 +1460,8 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
     }
     this.busy = true;
     this.bulkNote = `Preparing ${chosen.length} pages…`;
+    this.bulkIssueSummary = '';
+    this.bulkIssueFailures = [];
     this.error = '';
     try {
       const records: Record<string, unknown>[] = [];
@@ -1460,6 +1481,74 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
       this.bulkOpen = false;
     } catch (err: any) {
       this.bulkNote = err?.error?.message ?? 'Bulk generation failed';
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /**
+   * CM-7: issue selected students into student_document + QR (≤80). Preview Generate PDF stays
+   * separate and does not register rows.
+   */
+  async issueBulk(): Promise<void> {
+    const type = this.bulkIssueDocumentType;
+    const chosen = this.bulkStudents.filter((student) => student.selected);
+    if (!type) {
+      this.bulkNote =
+        'Issue & register is available for ID card, Bonafide, and Character templates. Transfer uses Lifecycle.';
+      return;
+    }
+    if (!chosen.length) {
+      this.bulkNote = 'Select at least one student.';
+      return;
+    }
+    if (this.bulkWarnings.length && !this.bulkAllowIncomplete) {
+      this.bulkNote = 'Review the missing data, then confirm to continue.';
+      return;
+    }
+    if (chosen.length > 80) {
+      this.bulkNote = `Issue at most 80 students at a time. ${chosen.length} are selected. Narrow the section or clear some students.`;
+      return;
+    }
+    this.busy = true;
+    this.bulkNote = `Issuing ${chosen.length} certificates…`;
+    this.bulkIssueSummary = '';
+    this.bulkIssueFailures = [];
+    this.error = '';
+    try {
+      const result = await firstValueFrom(
+        this.api.post<{
+          issuedCount?: number;
+          failureCount?: number;
+          requested?: number;
+          failures?: Array<{
+            studentId?: string;
+            admissionNo?: string;
+            studentName?: string;
+            code?: string;
+            message?: string;
+          }>;
+        }>('/api/student/documents/bulk-issue', {
+          type,
+          templateKey: this.selectedKey,
+          studentIds: chosen.map((student) => student.id),
+        }),
+      );
+      const issuedCount = result?.issuedCount ?? 0;
+      const failureCount = result?.failureCount ?? 0;
+      this.bulkIssueFailures = result?.failures ?? [];
+      this.bulkIssueSummary = `Issued ${issuedCount} of ${result?.requested ?? chosen.length}. ${
+        failureCount ? `${failureCount} failed — see list below.` : 'All succeeded.'
+      }`;
+      this.bulkNote = this.bulkIssueSummary;
+      this.status = this.bulkIssueSummary;
+      if (!failureCount) {
+        this.bulkOpen = false;
+      }
+    } catch (err: any) {
+      this.bulkNote = err?.error?.message ?? 'Bulk issue failed';
+      this.bulkIssueSummary = '';
+      this.bulkIssueFailures = [];
     } finally {
       this.busy = false;
     }
