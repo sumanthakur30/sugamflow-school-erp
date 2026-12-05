@@ -33,6 +33,11 @@ public class AdmissionController {
     return ApiResponse.ok(service.bootstrap());
   }
 
+  @GetMapping("/applications/summary")
+  public ApiResponse<Map<String, Object>> applicationsSummary() {
+    return ApiResponse.ok(service.summary());
+  }
+
   @GetMapping("/applications")
   public ApiResponse<PageResult<Map<String, Object>>> list(
       @RequestParam(required = false) Integer page,
