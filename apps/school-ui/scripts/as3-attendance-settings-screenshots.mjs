@@ -71,7 +71,12 @@ const attendanceDoc = {
     autoAbsentStudentAfter: '10:00',
     autoAbsentStaffAfter: '',
     minConfidence: 0.8,
+    notifyOnRosterSubmit: true,
+    absentAutoAlert: true,
     notifyParentEnabled: true,
+    notifyStudentEnabled: false,
+    notifyStaffEnabled: false,
+    rosterNotificationChannels: ['SMS', 'IN_APP'],
   },
 };
 

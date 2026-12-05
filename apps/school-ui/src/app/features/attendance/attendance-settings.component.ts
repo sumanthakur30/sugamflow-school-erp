@@ -3,7 +3,10 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
 import { SfFormFieldComponent, SfPageHeaderComponent, SfSkeletonComponent } from '../../shared/ui';
+import { RouterLink } from '@angular/router';
 import {
+  ATTENDANCE_CHANNEL_OPTIONS,
+  AttendanceChannel,
   AttendanceSettingsErrors,
   AttendanceSettingsForm,
   attendanceHourOptions,
@@ -16,7 +19,14 @@ import {
 @Component({
   selector: 'sf-attendance-settings',
   standalone: true,
-  imports: [CommonModule, FormsModule, SfPageHeaderComponent, SfFormFieldComponent, SfSkeletonComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    RouterLink,
+    SfPageHeaderComponent,
+    SfFormFieldComponent,
+    SfSkeletonComponent,
+  ],
   templateUrl: './attendance-settings.component.html',
   styleUrls: ['../../shared/admin-page.scss', './attendance-settings.component.scss'],
 })
@@ -30,6 +40,7 @@ export class AttendanceSettingsComponent implements OnInit {
   ];
 
   readonly hourOptions = attendanceHourOptions();
+  readonly channelOptions = ATTENDANCE_CHANNEL_OPTIONS;
 
   form: AttendanceSettingsForm = blankAttendanceSettings();
   errors: AttendanceSettingsErrors = {};
@@ -41,6 +52,31 @@ export class AttendanceSettingsComponent implements OnInit {
 
   ngOnInit(): void {
     this.reload();
+  }
+
+  channelOn(channel: AttendanceChannel): boolean {
+    return this.form.rosterNotificationChannels.includes(channel);
+  }
+
+  toggleChannel(channel: AttendanceChannel, on: boolean): void {
+    const current = new Set(this.form.rosterNotificationChannels);
+    if (on) {
+      current.add(channel);
+    } else {
+      current.delete(channel);
+    }
+    this.form.rosterNotificationChannels = this.channelOptions.filter((c) => current.has(c));
+  }
+
+  channelLabel(channel: AttendanceChannel): string {
+    switch (channel) {
+      case 'IN_APP':
+        return 'In-app';
+      case 'WHATSAPP':
+        return 'WhatsApp';
+      default:
+        return channel;
+    }
   }
 
   reload(): void {

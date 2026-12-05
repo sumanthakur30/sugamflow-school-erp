@@ -66,6 +66,51 @@
   line-height: 1.45;
 }
 
+.as-note a {
+  color: var(--sf-primary, #176b45);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.as-check-block {
+  display: flex;
+  margin-bottom: 0.35rem;
+}
+
+.as-audience,
+.as-channels {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  padding: 0.65rem 0;
+}
+
+.as-label {
+  flex: 0 0 100%;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.as-hint {
+  flex: 0 0 100%;
+  font-size: 0.75rem;
+  color: var(--sf-text-muted, #64736a);
+}
+
+.as-field-error {
+  flex: 0 0 100%;
+  font-size: 0.75rem;
+  color: var(--sf-error, #991b1b);
+}
+
+.as-channels.invalid {
+  outline: 1px solid color-mix(in srgb, var(--sf-error, #991b1b) 35%, transparent);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+
 .as-form sf-form-field input,
 .as-form sf-form-field select {
   width: 100%;
