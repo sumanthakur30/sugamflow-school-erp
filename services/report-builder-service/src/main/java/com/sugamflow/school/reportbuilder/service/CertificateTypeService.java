@@ -242,7 +242,7 @@ public class CertificateTypeService {
       row.setCategory(seed.category());
       row.setStatus(STATUS_PUBLISHED);
       row.setTemplateKey(seed.templateKey());
-      row.setNumberingSeriesId(seed.prefix()); // stub until CM-3 series table
+      row.setNumberingSeriesId(seed.prefix()); // CM-3 series_key (BNF/CHR/TC/ID)
       row.setCreatedAt(now);
       row.setUpdatedAt(now);
       repo.save(row);
