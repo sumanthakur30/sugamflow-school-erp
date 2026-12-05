@@ -8,7 +8,9 @@ import com.sugamflow.school.settings.model.DesignTheme;
 import com.sugamflow.school.settings.model.LocalizationSettings;
 import com.sugamflow.school.settings.model.MenuNode;
 import com.sugamflow.school.settings.model.ModuleSettings;
+import com.sugamflow.school.settings.model.AcademicSessionOption;
 import com.sugamflow.school.settings.model.UiScreenConfig;
+import com.sugamflow.school.settings.model.UserNavPrefs;
 import com.sugamflow.school.settings.portal.PortalCatalog;
 import com.sugamflow.school.settings.offline.OfflineCatalog;
 import com.sugamflow.school.settings.persistence.entity.AiSettingsEntity;
@@ -892,6 +894,120 @@ public class SettingsConfigService {
     entity.setPayload(body == null ? new LinkedHashMap<>() : body);
     entity.setUpdatedAt(Instant.now());
     return roleDashboardRepository.save(entity).getPayload();
+  }
+
+  /** Per-user shell favorites / recent links. Stored under {@code ui_screen_config} keys. */
+  @Transactional(readOnly = true)
+  public UserNavPrefs getUserNavPrefs(String org, String userId) {
+    String key = userNavPrefsKey(userId);
+    return uiScreenConfigRepository
+        .findByOrganizationIdAndScreenKey(org, key)
+        .map(entity -> objectMapper.convertValue(entity.getPayload(), UserNavPrefs.class))
+        .orElseGet(UserNavPrefs::new);
+  }
+
+  @Transactional
+  public UserNavPrefs saveUserNavPrefs(String org, String userId, UserNavPrefs body) {
+    UserNavPrefs prefs = body == null ? new UserNavPrefs() : body;
+    prefs.setFavorites(trimHrefList(prefs.getFavorites(), 8));
+    prefs.setRecent(trimHrefList(prefs.getRecent(), 6));
+    String key = userNavPrefsKey(userId);
+    UiScreenConfigEntity entity =
+        uiScreenConfigRepository
+            .findByOrganizationIdAndScreenKey(org, key)
+            .orElseGet(UiScreenConfigEntity::new);
+    entity.setOrganizationId(org);
+    entity.setScreenKey(key);
+    entity.setPayload(objectMapper.convertValue(prefs, new TypeReference<Map<String, Object>>() {}));
+    entity.setUpdatedAt(Instant.now());
+    uiScreenConfigRepository.save(entity);
+    return prefs;
+  }
+
+  /**
+   * Academic years for the session switcher. Optional curated list lives on localization payload
+   * key {@code academicSessions}; otherwise the request's {@code X-Academic-Session-Id} is returned
+   * so the switcher still has a stable current value. The UI may also merge student lifecycle rows.
+   */
+  @Transactional(readOnly = true)
+  public List<AcademicSessionOption> listAcademicSessions(TenantScope scope) {
+    List<AcademicSessionOption> out = new ArrayList<>();
+    String current = scope == null ? null : blankToNull(scope.academicSessionId());
+    Map<String, Object> payload =
+        scope == null
+            ? Map.of()
+            : localizationSettingsRepository
+                .findByOrganizationIdAndBranchId(scope.organizationId(), scope.branchId())
+                .or(
+                    () ->
+                        localizationSettingsRepository.findByOrganizationIdAndBranchId(
+                            scope.organizationId(), null))
+                .map(LocalizationSettingsEntity::getPayload)
+                .orElse(Map.of());
+    Object raw = payload.get("academicSessions");
+    if (raw instanceof List<?> rows) {
+      for (Object row : rows) {
+        if (!(row instanceof Map<?, ?> map)) {
+          continue;
+        }
+        String key = stringVal(map.get("key"));
+        if (key == null) {
+          key = stringVal(map.get("definitionKey"));
+        }
+        if (key == null) {
+          continue;
+        }
+        String label = stringVal(map.get("label"));
+        if (label == null) {
+          label = stringVal(map.get("name"));
+        }
+        boolean isCurrent =
+            Boolean.TRUE.equals(map.get("current")) || (current != null && current.equals(key));
+        out.add(new AcademicSessionOption(key, label == null ? key : label, isCurrent));
+      }
+    }
+    if (current != null && out.stream().noneMatch(option -> current.equals(option.getKey()))) {
+      out.add(0, new AcademicSessionOption(current, current, true));
+    }
+    return out;
+  }
+
+  private static String userNavPrefsKey(String userId) {
+    String id = blankToNull(userId);
+    return "user-nav:" + (id == null ? "anonymous" : id);
+  }
+
+  private static List<String> trimHrefList(List<String> raw, int max) {
+    LinkedHashSet<String> unique = new LinkedHashSet<>();
+    if (raw != null) {
+      for (String item : raw) {
+        String href = blankToNull(item);
+        if (href != null) {
+          unique.add(href);
+        }
+      }
+    }
+    List<String> list = new ArrayList<>(unique);
+    if (list.size() <= max) {
+      return list;
+    }
+    return new ArrayList<>(list.subList(list.size() - max, list.size()));
+  }
+
+  private static String blankToNull(String value) {
+    if (value == null) {
+      return null;
+    }
+    String trimmed = value.trim();
+    return trimmed.isEmpty() ? null : trimmed;
+  }
+
+  private static String stringVal(Object value) {
+    if (value == null) {
+      return null;
+    }
+    String text = String.valueOf(value).trim();
+    return text.isEmpty() ? null : text;
   }
 
   private DesignTheme toTheme(DesignThemeEntity entity) {

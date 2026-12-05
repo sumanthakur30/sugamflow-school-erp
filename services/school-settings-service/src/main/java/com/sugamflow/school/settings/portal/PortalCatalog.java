@@ -135,6 +135,7 @@ public final class PortalCatalog {
     nav.add(navItem("study", "Study", "/parent/study", "FEATURE_LMS"));
     nav.add(navItem("quiz", "Quiz", "/parent/quiz", "FEATURE_LMS"));
     nav.add(navItem("calendar", "Calendar", "/parent/calendar", "FEATURE_LMS"));
+    nav.add(navItem("gallery", "Gallery", "/parent/gallery", "FEATURE_LMS"));
     nav.add(navItem("timetable", "Timetable", "/parent/timetable", null));
     nav.add(navItem("notices", "Notices", "/parent/notices", null));
     nav.add(navItem("documents", "Documents", "/parent/documents", "FEATURE_EXAM"));
@@ -155,6 +156,7 @@ public final class PortalCatalog {
     nav.add(navItem("quiz", "Quiz", "/teacher/quiz", "FEATURE_LMS"));
     nav.add(navItem("lessons", "Lesson plans", "/teacher/lessons", "FEATURE_LMS"));
     nav.add(navItem("calendar", "Calendar", "/teacher/calendar", "FEATURE_LMS"));
+    nav.add(navItem("gallery", "Gallery", "/teacher/gallery", "FEATURE_LMS"));
     nav.add(navItem("timetable", "Timetable", "/teacher/timetable", null));
     nav.add(navItem("notices", "Notices", "/teacher/notices", null));
     return nav;
@@ -167,6 +169,10 @@ public final class PortalCatalog {
     nav.add(navItem("exams", "Results", "/student/exams", "FEATURE_EXAM"));
     nav.add(navItem("report-cards", "Report cards", "/student/report-cards", "FEATURE_EXAM"));
     nav.add(navItem("homework", "Homework", "/student/homework", "FEATURE_LMS"));
+    nav.add(navItem("study", "Study", "/student/study", "FEATURE_LMS"));
+    nav.add(navItem("quiz", "Quiz", "/student/quiz", "FEATURE_LMS"));
+    nav.add(navItem("calendar", "Calendar", "/student/calendar", "FEATURE_LMS"));
+    nav.add(navItem("gallery", "Gallery", "/student/gallery", "FEATURE_LMS"));
     nav.add(navItem("timetable", "Timetable", "/student/timetable", null));
     nav.add(navItem("notices", "Notices", "/student/notices", null));
     return nav;
