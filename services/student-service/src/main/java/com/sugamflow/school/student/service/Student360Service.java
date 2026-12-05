@@ -80,6 +80,15 @@ public class Student360Service {
     }
     out.put("lifecycleEvents", events);
 
+    List<Map<String, Object>> enrollments = List.of();
+    try {
+      // SPM-8: prior class/session placements preserved before promote/rollover.
+      enrollments = lifecycle.listEnrollments(id);
+    } catch (Exception ignored) {
+      // Soft-fail when lifecycle feature is off or table not yet migrated.
+    }
+    out.put("enrollments", enrollments);
+
     Map<String, Object> fee =
         admissionNo == null ? Map.of() : nullToEmpty(engines.getFeeClearance(scope, admissionNo));
     Map<String, Object> library =

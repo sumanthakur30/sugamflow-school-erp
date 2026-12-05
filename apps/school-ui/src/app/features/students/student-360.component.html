@@ -824,6 +824,31 @@
                 Open Lifecycle / Promotion
               </a>
             </div>
+
+            <h3 class="lifecycle-section-title">Prior placements</h3>
+            <ul class="record-list">
+              @for (en of data.enrollments || []; track en.id) {
+                <li class="panel enrollment-row">
+                  <strong>{{ enrollmentPlacementLabel(en) }}</strong>
+                  <p class="muted">
+                    {{ en.triggerEvent }} · {{ en.fromClass || '—' }} → {{ en.toClass || '—' }}
+                    @if (en.fromSession || en.toSession) {
+                      · {{ en.fromSession || '—' }} → {{ en.toSession || '—' }}
+                    }
+                  </p>
+                  <p class="muted">{{ en.createdAt }}@if (en.reason) { · {{ en.reason }} }</p>
+                </li>
+              } @empty {
+                <li class="panel soft-empty">
+                  <p class="muted empty-inline">
+                    No prior placements yet. Promote or rollover will preserve class and session
+                    history here.
+                  </p>
+                </li>
+              }
+            </ul>
+
+            <h3 class="lifecycle-section-title">Lifecycle events</h3>
             <ul class="record-list">
               @for (e of data.lifecycleEvents || []; track e.id) {
                 <li class="panel">

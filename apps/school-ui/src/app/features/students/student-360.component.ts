@@ -29,6 +29,10 @@ import {
   SfTab,
   SfTabsComponent,
 } from '../../shared/ui';
+import {
+  EnrollmentPlacement,
+  enrollmentPlacementLabel as formatEnrollmentPlacement,
+} from './enrollment-history.util';
 
 /** Link ids kept in the answers; the profile shows the route name and stop instead. */
 const TRANSPORT_INTERNAL_KEYS = ['transportRouteId', 'transportRouteName'];
@@ -318,8 +322,18 @@ export class Student360Component implements OnInit {
     if (id === 'guardians') return this.guardianCount() || undefined;
     if (id === 'documents') return (this.data?.documents || []).length || undefined;
     if (id === 'remarks') return (this.data?.remarks || []).length || undefined;
-    if (id === 'lifecycle') return (this.data?.lifecycleEvents || []).length || undefined;
+    if (id === 'lifecycle') {
+      const events = (this.data?.lifecycleEvents || []).length;
+      const enrollments = (this.data?.enrollments || []).length;
+      const total = events + enrollments;
+      return total || undefined;
+    }
     return undefined;
+  }
+
+  /** SPM-8: label for a preserved prior placement on the Lifecycle tab. */
+  enrollmentPlacementLabel(en: EnrollmentPlacement): string {
+    return formatEnrollmentPlacement(en);
   }
 
   private resolvePhotoFromAnswers(answers: Record<string, unknown>): string {

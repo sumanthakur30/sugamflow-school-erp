@@ -219,6 +219,21 @@ sf-tabs {
   margin-bottom: 0.65rem;
 }
 
+.lifecycle-section-title {
+  margin: 1rem 0 0.5rem;
+  font-size: 0.92rem;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+}
+
+.lifecycle-section-title:first-of-type {
+  margin-top: 0;
+}
+
+.enrollment-row strong {
+  font-weight: 650;
+}
+
 .house-chip {
   display: inline-flex;
   align-items: center;

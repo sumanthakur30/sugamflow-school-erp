@@ -3,16 +3,19 @@ package com.sugamflow.school.student.service;
 import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.common.tenant.TenantScope;
 import com.sugamflow.school.student.integration.ConfigEngineClient;
+import com.sugamflow.school.student.lifecycle.EnrollmentSnapshotSupport;
 import com.sugamflow.school.student.lifecycle.LifecycleCatalog;
 import com.sugamflow.school.student.lifecycle.MigrationRunSupport;
 import com.sugamflow.school.student.lifecycle.TcClearanceService;
 import com.sugamflow.school.student.persistence.entity.LifecycleDefinitionEntity;
 import com.sugamflow.school.student.persistence.entity.LifecycleEventEntity;
 import com.sugamflow.school.student.persistence.entity.MigrationRunEntity;
+import com.sugamflow.school.student.persistence.entity.StudentEnrollmentEntity;
 import com.sugamflow.school.student.persistence.entity.StudentRecordEntity;
 import com.sugamflow.school.student.persistence.repo.LifecycleDefinitionRepository;
 import com.sugamflow.school.student.persistence.repo.LifecycleEventRepository;
 import com.sugamflow.school.student.persistence.repo.MigrationRunRepository;
+import com.sugamflow.school.student.persistence.repo.StudentEnrollmentRepository;
 import com.sugamflow.school.student.persistence.repo.StudentRecordRepository;
 import com.sugamflow.school.student.web.StudentException;
 import java.time.Instant;
@@ -31,6 +34,7 @@ public class LifecycleService {
   private final LifecycleDefinitionRepository definitionRepo;
   private final LifecycleEventRepository eventRepo;
   private final MigrationRunRepository migrationRunRepo;
+  private final StudentEnrollmentRepository enrollmentRepo;
   private final StudentRecordRepository studentRepo;
   private final ConfigEngineClient engines;
   private final StudentDocumentService documents;
@@ -39,12 +43,14 @@ public class LifecycleService {
       LifecycleDefinitionRepository definitionRepo,
       LifecycleEventRepository eventRepo,
       MigrationRunRepository migrationRunRepo,
+      StudentEnrollmentRepository enrollmentRepo,
       StudentRecordRepository studentRepo,
       ConfigEngineClient engines,
       StudentDocumentService documents) {
     this.definitionRepo = definitionRepo;
     this.eventRepo = eventRepo;
     this.migrationRunRepo = migrationRunRepo;
+    this.enrollmentRepo = enrollmentRepo;
     this.studentRepo = studentRepo;
     this.engines = engines;
     this.documents = documents;
@@ -196,6 +202,7 @@ public class LifecycleService {
 
     List<Map<String, Object>> results = new ArrayList<>();
     List<LifecycleEventEntity> batchEvents = new ArrayList<>();
+    List<StudentEnrollmentEntity> batchEnrollments = new ArrayList<>();
     String sessionKey =
         stringOr(scope.academicSessionId(), stringOr(settings.get("currentSessionKey"), ""));
     for (UUID studentId : studentIds) {
@@ -212,6 +219,22 @@ public class LifecycleService {
             "No promotion mapping for class '" + fromClass + "' (student " + studentId + ")");
       }
       String fromStatus = student.getStatus();
+      String fromSession = stringOr(student.getAcademicSessionId(), sessionKey);
+      // SPM-8: snapshot prior placement before mutating class/session (D8).
+      StudentEnrollmentEntity enrollment =
+          captureEnrollmentSnapshot(
+              scope,
+              student,
+              classField,
+              fromClass,
+              toClass,
+              fromSession,
+              fromSession,
+              LifecycleCatalog.EVENT_PROMOTE,
+              reason,
+              null);
+      batchEnrollments.add(enrollment);
+
       student.getAnswers().put(classField, toClass);
       String promotedStatus = stringOr(statusPolicy.get("promotedStatus"), "ACTIVE");
       student.setStatus(promotedStatus);
@@ -235,8 +258,11 @@ public class LifecycleService {
                   "classFieldKey", classField,
                   "promotionMapKey", mapKey,
                   "reason", reason,
-                  "fromSession", stringOr(student.getAcademicSessionId(), sessionKey),
-                  "toSession", stringOr(student.getAcademicSessionId(), sessionKey)));
+                  "fromSession", fromSession,
+                  "toSession", fromSession,
+                  "enrollmentId", enrollment.getId().toString()));
+      enrollment.setLifecycleEventId(event.getId());
+      enrollmentRepo.save(enrollment);
       batchEvents.add(event);
       studentRepo.save(student);
       boolean override =
@@ -279,6 +305,7 @@ public class LifecycleService {
             reason,
             results,
             batchEvents,
+            batchEnrollments,
             body);
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("count", results.size());
@@ -324,6 +351,7 @@ public class LifecycleService {
 
     List<Map<String, Object>> results = new ArrayList<>();
     List<LifecycleEventEntity> batchEvents = new ArrayList<>();
+    List<StudentEnrollmentEntity> batchEnrollments = new ArrayList<>();
     String batchFromSession = null;
     for (UUID studentId : studentIds) {
       StudentRecordEntity student = requireStudent(studentId, scope.organizationId());
@@ -338,8 +366,25 @@ public class LifecycleService {
         String mapped = mappings.get(fromClass);
         if (mapped != null && !mapped.isBlank()) {
           toClass = mapped;
-          student.getAnswers().put(classField, toClass);
         }
+      }
+      // SPM-8: snapshot prior placement before mutating class/session (D8).
+      StudentEnrollmentEntity enrollment =
+          captureEnrollmentSnapshot(
+              scope,
+              student,
+              classField,
+              fromClass,
+              toClass,
+              stringOr(fromSession, ""),
+              targetSession,
+              LifecycleCatalog.EVENT_ROLLOVER,
+              reason,
+              Map.of("alsoPromote", alsoPromote));
+      batchEnrollments.add(enrollment);
+
+      if (alsoPromote && !toClass.equals(fromClass)) {
+        student.getAnswers().put(classField, toClass);
       }
       student.setAcademicSessionId(targetSession);
       student.setUpdatedAt(Instant.now());
@@ -366,7 +411,10 @@ public class LifecycleService {
                   "fromClass", fromClass,
                   "toClass", toClass,
                   "alsoPromote", alsoPromote,
-                  "reason", reason));
+                  "reason", reason,
+                  "enrollmentId", enrollment.getId().toString()));
+      enrollment.setLifecycleEventId(event.getId());
+      enrollmentRepo.save(enrollment);
       batchEvents.add(event);
       studentRepo.save(student);
       Map<String, Object> row = new LinkedHashMap<>();
@@ -388,6 +436,7 @@ public class LifecycleService {
             reason,
             results,
             batchEvents,
+            batchEnrollments,
             body);
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("count", results.size());
@@ -653,6 +702,23 @@ public class LifecycleService {
     return events.stream().limit(100).map(this::toEventDto).toList();
   }
 
+  /** SPM-8: Prior academic placements preserved before promote/rollover. */
+  @Transactional(readOnly = true)
+  public List<Map<String, Object>> listEnrollments(UUID studentId) {
+    TenantScope scope = TenantContext.require();
+    requireLifecycle(scope);
+    if (studentId == null) {
+      throw new StudentException("VALIDATION", "studentId is required");
+    }
+    requireStudent(studentId, scope.organizationId());
+    return enrollmentRepo
+        .findByOrganizationIdAndStudentIdOrderByCreatedAtDesc(scope.organizationId(), studentId)
+        .stream()
+        .limit(100)
+        .map(this::toEnrollmentDto)
+        .toList();
+  }
+
   /** SPM-7: Batch Migrations register — stored runs plus derived orphan promote/rollover groups. */
   @Transactional(readOnly = true)
   public List<Map<String, Object>> listMigrationRuns(String sessionFilter) {
@@ -759,6 +825,7 @@ public class LifecycleService {
       String reason,
       List<Map<String, Object>> results,
       List<LifecycleEventEntity> events,
+      List<StudentEnrollmentEntity> enrollments,
       Map<String, Object> body) {
     Map<String, String> agg = MigrationRunSupport.aggregateClassSections(results);
     Instant now = Instant.now();
@@ -797,7 +864,92 @@ public class LifecycleService {
       event.setMigrationRunId(runId);
       eventRepo.save(event);
     }
+    if (enrollments != null) {
+      for (StudentEnrollmentEntity enrollment : enrollments) {
+        enrollment.setMigrationRunId(runId);
+        enrollmentRepo.save(enrollment);
+      }
+    }
     return run;
+  }
+
+  /**
+   * Persist an immutable prior-placement snapshot <em>before</em> mutate. Caller links
+   * {@code lifecycleEventId} after the event is created.
+   */
+  private StudentEnrollmentEntity captureEnrollmentSnapshot(
+      TenantScope scope,
+      StudentRecordEntity student,
+      String classField,
+      String fromClass,
+      String toClass,
+      String fromSession,
+      String toSession,
+      String triggerEvent,
+      String reason,
+      Map<String, Object> extraPayload) {
+    String classSectionRaw = stringOr(student.getAnswers().get(classField), fromClass);
+    Map<String, Object> fields =
+        EnrollmentSnapshotSupport.buildSnapshotFields(
+            classSectionRaw,
+            fromSession,
+            toSession,
+            fromClass,
+            toClass,
+            student.getStatus(),
+            triggerEvent,
+            classField,
+            reason);
+    StudentEnrollmentEntity row = new StudentEnrollmentEntity();
+    row.setId(UUID.randomUUID());
+    row.setOrganizationId(scope.organizationId());
+    row.setBranchId(stringOr(student.getBranchId(), scope.branchId()));
+    row.setStudentId(student.getId());
+    row.setAcademicSessionId(stringOr(fields.get("academicSessionId"), fromSession));
+    row.setClassValue(stringOr(fields.get("classValue"), ""));
+    row.setSectionValue(stringOr(fields.get("sectionValue"), ""));
+    row.setClassSection(stringOr(fields.get("classSection"), classSectionRaw));
+    row.setStudentStatus(stringOr(fields.get("studentStatus"), student.getStatus()));
+    row.setTriggerEvent(triggerEvent);
+    row.setFromSession(stringOr(fields.get("fromSession"), fromSession));
+    row.setToSession(stringOr(fields.get("toSession"), toSession));
+    row.setFromClass(stringOr(fields.get("fromClass"), fromClass));
+    row.setToClass(stringOr(fields.get("toClass"), toClass));
+    row.setActorUserId(stringOr(scope.userId(), null));
+    row.setReason(reason);
+    Map<String, Object> payload = new LinkedHashMap<>(fields);
+    if (extraPayload != null && !extraPayload.isEmpty()) {
+      payload.putAll(extraPayload);
+    }
+    row.setPayload(payload);
+    row.setCreatedAt(Instant.now());
+    return enrollmentRepo.save(row);
+  }
+
+  private Map<String, Object> toEnrollmentDto(StudentEnrollmentEntity e) {
+    Map<String, Object> dto = new LinkedHashMap<>();
+    dto.put("id", e.getId().toString());
+    dto.put("studentId", e.getStudentId().toString());
+    dto.put("academicSessionId", stringOr(e.getAcademicSessionId(), ""));
+    dto.put("classValue", stringOr(e.getClassValue(), ""));
+    dto.put("sectionValue", stringOr(e.getSectionValue(), ""));
+    dto.put("classSection", stringOr(e.getClassSection(), ""));
+    dto.put("studentStatus", stringOr(e.getStudentStatus(), ""));
+    dto.put("triggerEvent", e.getTriggerEvent());
+    dto.put("fromSession", stringOr(e.getFromSession(), ""));
+    dto.put("toSession", stringOr(e.getToSession(), ""));
+    dto.put("fromClass", stringOr(e.getFromClass(), ""));
+    dto.put("toClass", stringOr(e.getToClass(), ""));
+    dto.put(
+        "lifecycleEventId",
+        e.getLifecycleEventId() != null ? e.getLifecycleEventId().toString() : null);
+    dto.put(
+        "migrationRunId", e.getMigrationRunId() != null ? e.getMigrationRunId().toString() : null);
+    dto.put("actorUserId", stringOr(e.getActorUserId(), ""));
+    dto.put("reason", stringOr(e.getReason(), ""));
+    dto.put("payload", e.getPayload() != null ? e.getPayload() : Map.of());
+    dto.put("createdAt", e.getCreatedAt() != null ? e.getCreatedAt().toString() : null);
+    return dto;
   }
 
   private Map<String, Object> toMigrationRunDto(MigrationRunEntity run) {
