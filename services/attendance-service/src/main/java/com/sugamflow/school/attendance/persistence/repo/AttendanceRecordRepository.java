@@ -10,6 +10,11 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface AttendanceRecordRepository extends JpaRepository<AttendanceRecordEntity, UUID> {
 
+  long countByOrganizationId(String organizationId);
+
+  long countByOrganizationIdAndBranchIdAndAcademicSessionId(
+      String organizationId, String branchId, String academicSessionId);
+
   List<AttendanceRecordEntity> findByOrganizationIdOrderByUpdatedAtDesc(String organizationId);
 
   Page<AttendanceRecordEntity> findByOrganizationIdOrderByUpdatedAtDesc(String organizationId, Pageable pageable);

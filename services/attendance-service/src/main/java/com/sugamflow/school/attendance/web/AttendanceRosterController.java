@@ -40,6 +40,12 @@ public class AttendanceRosterController {
     return ApiResponse.ok(service.exceptions());
   }
 
+  /** Campus today summary used by school-settings-service dashboard aggregator. */
+  @GetMapping("/summary")
+  public ApiResponse<Map<String, Object>> campusSummary() {
+    return ApiResponse.ok(service.campusSummary());
+  }
+
   /** Named Ask query. Same rows as the low-attendance list, without any other figure. */
   @GetMapping("/ask/low-attendance")
   public ApiResponse<List<Map<String, Object>>> lowAttendance() {

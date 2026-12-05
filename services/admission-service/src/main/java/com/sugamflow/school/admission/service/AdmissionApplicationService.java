@@ -90,6 +90,40 @@ public class AdmissionApplicationService {
     return out;
   }
 
+  /** Lightweight counts for the role dashboard aggregator. */
+  @Transactional(readOnly = true)
+  public Map<String, Object> summary() {
+    TenantScope scope = TenantContext.require();
+    requireFeature(scope);
+    String branch = blankToEmpty(scope.branchId());
+    String session = blankToEmpty(scope.academicSessionId());
+    Map<String, Long> counts = new LinkedHashMap<>();
+    long total = 0;
+    long inProgress = 0;
+    for (Object[] row :
+        repository.countByStatus(
+            scope.organizationId(),
+            branch,
+            branch.isBlank(),
+            session,
+            session.isBlank())) {
+      String key = String.valueOf(row[0] == null ? "UNKNOWN" : row[0]).toUpperCase();
+      long count = ((Number) row[1]).longValue();
+      counts.put(key, count);
+      total += count;
+      if ("IN_PROGRESS".equals(key) || "UNDER_REVIEW".equals(key)) {
+        inProgress += count;
+      }
+    }
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("total", total);
+    body.put("inProgress", inProgress);
+    body.put("totalElements", inProgress > 0 ? inProgress : total);
+    body.put("counts", counts);
+    body.put("items", List.of());
+    return body;
+  }
+
   @Transactional(readOnly = true)
   public PageResult<Map<String, Object>> list(
       Integer page, Integer size, String q, String status, String sortBy, String sortDir) {

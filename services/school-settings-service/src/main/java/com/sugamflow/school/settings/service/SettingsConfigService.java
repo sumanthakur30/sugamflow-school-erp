@@ -870,17 +870,13 @@ public class SettingsConfigService {
         .findByOrganizationIdAndRoleCode(org, role)
         .map(RoleDashboardEntity::getPayload)
         .orElseGet(
-            () ->
-                saveRoleDashboard(
-                    org,
-                    role,
-                    Map.of(
-                        "role",
-                        role,
-                        "widgets",
-                        List.of("summary", "notices", "quickActions"),
-                        "reports",
-                        List.of())));
+            () -> {
+              Map<String, Object> defaults =
+                  new LinkedHashMap<>(
+                      com.sugamflow.school.settings.dashboard.RoleDashboardDefaults.forRole(role));
+              defaults.put("role", role);
+              return saveRoleDashboard(org, role, defaults);
+            });
   }
 
   @Transactional

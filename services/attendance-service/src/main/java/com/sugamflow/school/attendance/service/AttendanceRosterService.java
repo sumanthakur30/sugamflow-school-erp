@@ -120,6 +120,59 @@ public class AttendanceRosterService {
     return result;
   }
 
+  /** Campus-level today summary for the role dashboard aggregator. */
+  @Transactional(readOnly = true)
+  public Map<String, Object> campusSummary() {
+    TenantScope scope = TenantContext.require();
+    LocalDate today = LocalDate.now();
+    String branch = scope.branchId() == null ? "" : scope.branchId().trim();
+    String session = scope.academicSessionId() == null ? "" : scope.academicSessionId().trim();
+    long markedSections =
+        sessions.countMarkedSections(
+            scope.organizationId(),
+            branch,
+            branch.isBlank(),
+            session,
+            session.isBlank(),
+            today);
+    long sessionCount =
+        sessions.countSessionsForDay(
+            scope.organizationId(),
+            branch,
+            branch.isBlank(),
+            session,
+            session.isBlank(),
+            today);
+    Instant since = today.atStartOfDay().toInstant(java.time.ZoneOffset.UTC);
+    List<AttendanceMarkEntity> todayMarks =
+        marks.findTop2000ByOrganizationIdAndMarkedAtAfterOrderByMarkedAtDesc(
+            scope.organizationId(), since);
+    long present = 0;
+    long absent = 0;
+    for (AttendanceMarkEntity mark : todayMarks) {
+      String status = mark.getStatus() == null ? "" : mark.getStatus().trim().toUpperCase(Locale.ROOT);
+      if ("PRESENT".equals(status) || "LATE".equals(status) || "HALF_DAY".equals(status)) {
+        present += 1;
+      } else if ("ABSENT".equals(status)) {
+        absent += 1;
+      }
+    }
+    long marked = present + absent;
+    Integer presentPercent = marked > 0 ? (int) Math.round(present * 100.0 / marked) : null;
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("date", today.toString());
+    out.put("markedSections", markedSections);
+    out.put("totalSections", markedSections);
+    out.put("sessionCount", sessionCount);
+    out.put("recordCount", todayMarks.size());
+    out.put("totalElements", todayMarks.size());
+    out.put("presentCount", present);
+    out.put("absentCount", absent);
+    out.put("presentPercent", presentPercent);
+    out.put("items", List.of());
+    return out;
+  }
+
   /** Present-day share for a section over the last 180 daily rosters, for report cards. */
   @Transactional(readOnly = true)
   public Map<String, Object> sectionSummary(UUID sectionId) {
