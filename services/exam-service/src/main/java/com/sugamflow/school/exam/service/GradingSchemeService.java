@@ -100,6 +100,7 @@ public class GradingSchemeService {
     copy.setAcademicSessionId(targetSession);
     copy.setClassId(source.getClassId());
     copy.setName(source.getName());
+    copy.setScaleType(source.getScaleType() == null ? "PERCENTAGE_BANDS" : source.getScaleType());
     copy.setBands(copyBands(source.getBands()));
     Object active = body.get("active");
     copy.setActive(active == null || Boolean.TRUE.equals(active) || "true".equalsIgnoreCase(String.valueOf(active)));
@@ -124,6 +125,7 @@ public class GradingSchemeService {
     row.setAcademicSessionId(trim(asString(body.get("academicSessionId"))));
     row.setClassId(parseUuid(body.get("classId")));
     row.setName(name);
+    row.setScaleType(trim(asString(body.get("scaleType"))) == null ? "PERCENTAGE_BANDS" : trim(asString(body.get("scaleType"))));
     row.setBands(bands);
     Object active = body.get("active");
     row.setActive(active == null ? true : Boolean.TRUE.equals(active) || "true".equalsIgnoreCase(String.valueOf(active)));
@@ -143,6 +145,10 @@ public class GradingSchemeService {
     }
     if (body.containsKey("classId")) {
       row.setClassId(parseUuid(body.get("classId")));
+    }
+    if (body.containsKey("scaleType")) {
+      String scale = trim(asString(body.get("scaleType")));
+      row.setScaleType(scale == null ? "PERCENTAGE_BANDS" : scale);
     }
     if (body.containsKey("bands")) {
       List<Map<String, Object>> bands = readBands(body.get("bands"));
@@ -167,6 +173,7 @@ public class GradingSchemeService {
     Map<String, Object> m = new LinkedHashMap<>();
     m.put("id", e.getId().toString());
     m.put("name", e.getName());
+    m.put("scaleType", e.getScaleType() == null ? "PERCENTAGE_BANDS" : e.getScaleType());
     m.put("academicSessionId", e.getAcademicSessionId());
     m.put("classId", e.getClassId() == null ? null : e.getClassId().toString());
     m.put("bands", e.getBands() == null ? List.of() : e.getBands());

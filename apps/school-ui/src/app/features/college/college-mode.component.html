@@ -1,29 +1,282 @@
-<section class="page">
+<section class="page college-page">
   <header class="page-head">
-    <h2>College</h2>
-    <p>
-      Programs and semesters use the same class and section records as a school.
-      A primary school does not see this page in its menu.
-    </p>
-  </header>
-  @if (!college) {
-    <p class="panel">
-      This campus is not set as a college.
-      <a routerLink="/admin/settings">Choose College in Settings</a>
-      when this institution needs semesters. Credit hours are not a separate record yet.
-    </p>
-  } @else {
-    <div class="panel">
-      <h3>How to run the term</h3>
-      <ul>
-        <li><a routerLink="/admin/academic">Programs and semesters</a> — a program is a class, a semester is a section.</li>
-        <li><a routerLink="/admin/students">Students</a> — registration is the student record for this session.</li>
-        <li><a routerLink="/admin/exam">Results</a> — enter marks, then publish the report card.</li>
-        <li><a routerLink="/admin/staff-directory">Faculty</a> — the staff list.</li>
-      </ul>
-      <p class="muted">
-        Transcripts use the report card for this session. A separate credit ledger is not stored yet, so this screen does not invent one.
+    <div>
+      <h2>College / Higher Education</h2>
+      <p>
+        Shared admin stack with a separate academic model: Departments → Programs → Semesters → CBCS Courses,
+        plus SGPA/CGPA transcripts. K-12 Class/Section tables stay untouched.
       </p>
     </div>
+    @if (college) {
+      <span class="mode-pill">COLLEGE_HIGHER_ED</span>
+    }
+  </header>
+
+  @if (!college) {
+    <div class="panel">
+      <h3>This campus is in School (K-12) mode</h3>
+      <p class="muted">
+        Academic Structure keeps Class / Section / Subject wording. Enable College mode to unlock Higher-Ed
+        departments, CBCS registration, and migration/degree templates.
+      </p>
+      <div class="compare-grid">
+        <div>
+          <h4>SCHOOL_K12</h4>
+          <ul>
+            <li>{{ k12Compare.class }} / {{ k12Compare.section }}</li>
+            <li>{{ k12Compare.subject }}</li>
+            <li>{{ k12Compare.rollNo }}</li>
+            <li>{{ k12Compare.reportCard }}</li>
+            <li>{{ k12Compare.transferCertificate }}</li>
+          </ul>
+        </div>
+        <div>
+          <h4>COLLEGE_HIGHER_ED</h4>
+          <ul>
+            <li>Program / Semester</li>
+            <li>Course (CBCS + L-T-P)</li>
+            <li>PRN</li>
+            <li>Grade Sheet / Transcript</li>
+            <li>Migration Certificate</li>
+          </ul>
+        </div>
+      </div>
+      <button type="button" class="btn primary" (click)="enableCollegeMode()">Enable College mode</button>
+      <a class="muted link" routerLink="/admin/settings">Or open Settings</a>
+    </div>
+  } @else {
+    @if (status) {
+      <p class="status-line">{{ status }}</p>
+    }
+
+    <div class="kpi-row">
+      <div class="kpi"><span>Departments</span><strong>{{ bootstrap?.departmentCount ?? departments.length }}</strong></div>
+      <div class="kpi"><span>Programs</span><strong>{{ bootstrap?.programCount ?? programs.length }}</strong></div>
+      <div class="kpi"><span>Courses</span><strong>{{ bootstrap?.courseCount ?? courses.length }}</strong></div>
+      <div class="kpi"><span>{{ label('rollNo', 'PRN') }} focus</span><strong>CBCS</strong></div>
+    </div>
+
+    <nav class="tabs" aria-label="College workspace tabs">
+      <button type="button" [class.active]="tab === 'structure'" (click)="setTab('structure')">Structure</button>
+      <button type="button" [class.active]="tab === 'courses'" (click)="setTab('courses')">CBCS Courses</button>
+      <button type="button" [class.active]="tab === 'registration'" (click)="setTab('registration')">Registration</button>
+      <button type="button" [class.active]="tab === 'transcript'" (click)="setTab('transcript')">SGPA / CGPA</button>
+      <button type="button" [class.active]="tab === 'faculty'" (click)="setTab('faculty')">Faculty Workload</button>
+      <button type="button" [class.active]="tab === 'placement'" (click)="setTab('placement')">Placement</button>
+    </nav>
+
+    @if (tab === 'structure') {
+      <div class="panel-grid">
+        <div class="panel">
+          <h3>Departments</h3>
+          <div class="form-row">
+            <input [(ngModel)]="deptForm.code" placeholder="Code (CSE)" />
+            <input [(ngModel)]="deptForm.name" placeholder="Name" />
+            <input [(ngModel)]="deptForm.headUsername" placeholder="Head username" />
+            <button type="button" class="btn" (click)="saveDepartment()">Add</button>
+          </div>
+          <ul class="plain-list">
+            @for (d of departments; track d.id) {
+              <li><strong>{{ d.code }}</strong> — {{ d.name }}</li>
+            } @empty {
+              <li class="muted">No departments yet.</li>
+            }
+          </ul>
+        </div>
+        <div class="panel">
+          <h3>Programs</h3>
+          <div class="form-row">
+            <select [(ngModel)]="programForm.departmentId">
+              <option value="">Department</option>
+              @for (d of departments; track d.id) {
+                <option [value]="d.id">{{ d.code }} — {{ d.name }}</option>
+              }
+            </select>
+            <input [(ngModel)]="programForm.code" placeholder="Code (BTECH-CSE)" />
+            <input [(ngModel)]="programForm.name" placeholder="Program name" />
+            <button type="button" class="btn" (click)="saveProgram()">Add</button>
+          </div>
+          <ul class="plain-list">
+            @for (p of programs; track p.id) {
+              <li><strong>{{ p.code }}</strong> — {{ p.name }} ({{ p.degreeLevel }})</li>
+            } @empty {
+              <li class="muted">No programs yet.</li>
+            }
+          </ul>
+        </div>
+        <div class="panel">
+          <h3>Semesters</h3>
+          <div class="form-row">
+            <select [(ngModel)]="termForm.programId">
+              <option value="">Program (optional)</option>
+              @for (p of programs; track p.id) {
+                <option [value]="p.id">{{ p.code }}</option>
+              }
+            </select>
+            <input type="number" [(ngModel)]="termForm.termNo" min="1" max="12" />
+            <input [(ngModel)]="termForm.name" placeholder="Semester name" />
+            <button type="button" class="btn" (click)="saveTerm()">Add</button>
+          </div>
+          <ul class="plain-list">
+            @for (t of terms; track t.id) {
+              <li>{{ t.name }} <span class="muted">({{ t.termType }} {{ t.termNo }})</span></li>
+            } @empty {
+              <li class="muted">No semesters yet.</li>
+            }
+          </ul>
+        </div>
+      </div>
+    }
+
+    @if (tab === 'courses') {
+      <div class="panel">
+        <h3>CBCS Course Catalog</h3>
+        <p class="muted">CORE / ELECTIVE / OPEN_ELECTIVE / LAB with L-T-P hours and credits.</p>
+        <div class="form-row wrap">
+          <select [(ngModel)]="courseForm.programId">
+            <option value="">Program</option>
+            @for (p of programs; track p.id) {
+              <option [value]="p.id">{{ p.code }}</option>
+            }
+          </select>
+          <input [(ngModel)]="courseForm.code" placeholder="Course code" />
+          <input [(ngModel)]="courseForm.name" placeholder="Course name" />
+          <select [(ngModel)]="courseForm.courseType">
+            <option value="CORE">CORE</option>
+            <option value="ELECTIVE">ELECTIVE</option>
+            <option value="OPEN_ELECTIVE">OPEN_ELECTIVE</option>
+            <option value="LAB">LAB</option>
+          </select>
+          <input type="number" [(ngModel)]="courseForm.lectureHours" title="L" />
+          <input type="number" [(ngModel)]="courseForm.tutorialHours" title="T" />
+          <input type="number" [(ngModel)]="courseForm.practicalHours" title="P" />
+          <input type="number" [(ngModel)]="courseForm.credits" title="Credits" />
+          <button type="button" class="btn primary" (click)="saveCourse()">Save course</button>
+        </div>
+        <table class="data-table">
+          <thead>
+            <tr><th>Code</th><th>Name</th><th>Type</th><th>L-T-P</th><th>Credits</th></tr>
+          </thead>
+          <tbody>
+            @for (c of courses; track c.id) {
+              <tr>
+                <td>{{ c.code }}</td>
+                <td>{{ c.name }}</td>
+                <td>{{ c.courseType }}</td>
+                <td>{{ c.ltp || (c.lectureHours + '-' + c.tutorialHours + '-' + c.practicalHours) }}</td>
+                <td>{{ c.credits }}</td>
+              </tr>
+            } @empty {
+              <tr><td colspan="5" class="muted">No courses yet.</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+
+    @if (tab === 'registration') {
+      <div class="panel">
+        <h3>Course Registration</h3>
+        <div class="form-row wrap">
+          <input [(ngModel)]="regForm.studentId" placeholder="Student UUID" />
+          <select [(ngModel)]="regForm.courseId">
+            <option value="">Course</option>
+            @for (c of courses; track c.id) {
+              <option [value]="c.id">{{ c.code }} — {{ c.name }}</option>
+            }
+          </select>
+          <select [(ngModel)]="regForm.termId">
+            <option value="">Semester</option>
+            @for (t of terms; track t.id) {
+              <option [value]="t.id">{{ t.name }}</option>
+            }
+          </select>
+          <button type="button" class="btn primary" (click)="registerCourse()">Register</button>
+        </div>
+        <ul class="plain-list">
+          @for (r of registrations; track r.id) {
+            <li>{{ r.studentId }} → {{ r.courseId }} <span class="muted">{{ r.registrationStatus }}</span></li>
+          } @empty {
+            <li class="muted">No registrations yet.</li>
+          }
+        </ul>
+      </div>
+    }
+
+    @if (tab === 'transcript') {
+      <div class="panel">
+        <h3>SGPA / CGPA Transcript</h3>
+        <p class="muted">
+          Templates: Semester Grade Sheet, Consolidated Transcript, Provisional Degree, Migration Certificate.
+        </p>
+        <div class="form-row">
+          <input [(ngModel)]="gpaStudentId" placeholder="Student UUID" />
+          <button type="button" class="btn primary" (click)="loadTranscript()">Preview transcript</button>
+          <a routerLink="/admin/report-builder" class="btn">Open Report Designer</a>
+        </div>
+        @if (transcript) {
+          <div class="transcript-card">
+            <div><strong>CGPA</strong> {{ transcript.cgpa ?? '—' }}</div>
+            <div><strong>Credits</strong> {{ transcript.cumulativeCredits ?? '—' }}</div>
+            <div><strong>Scale</strong> {{ transcript.scaleType }}</div>
+            <div><strong>Template</strong> {{ transcript.templateKey }}</div>
+            <h4>Terms</h4>
+            <ul class="plain-list">
+              @for (t of transcript.terms || []; track $index) {
+                <li>{{ t.termKey || t.termId }} — SGPA {{ t.sgpa }} / CGPA {{ t.cgpa }}</li>
+              } @empty {
+                <li class="muted">No term GPA rows yet.</li>
+              }
+            </ul>
+          </div>
+        }
+      </div>
+    }
+
+    @if (tab === 'faculty') {
+      <div class="panel">
+        <h3>Faculty Workload (L-T-P)</h3>
+        <div class="form-row wrap">
+          <input [(ngModel)]="workloadForm.facultyUsername" placeholder="Faculty username" />
+          <select [(ngModel)]="workloadForm.courseId">
+            <option value="">Course</option>
+            @for (c of courses; track c.id) {
+              <option [value]="c.id">{{ c.code }}</option>
+            }
+          </select>
+          <input type="number" [(ngModel)]="workloadForm.lectureHours" title="L" />
+          <input type="number" [(ngModel)]="workloadForm.tutorialHours" title="T" />
+          <input type="number" [(ngModel)]="workloadForm.practicalHours" title="P" />
+          <button type="button" class="btn" (click)="saveWorkload()">Save</button>
+        </div>
+        <ul class="plain-list">
+          @for (w of workloads; track w.id) {
+            <li>{{ w.facultyUsername }} — {{ w.ltp || (w.lectureHours + '-' + w.tutorialHours + '-' + w.practicalHours) }}</li>
+          } @empty {
+            <li class="muted">No workload rows yet.</li>
+          }
+        </ul>
+      </div>
+    }
+
+    @if (tab === 'placement') {
+      <div class="panel">
+        <h3>Training &amp; Placement</h3>
+        <div class="form-row wrap">
+          <input [(ngModel)]="placementForm.companyName" placeholder="Company" />
+          <input [(ngModel)]="placementForm.roleTitle" placeholder="Role" />
+          <input type="date" [(ngModel)]="placementForm.driveDate" />
+          <button type="button" class="btn" (click)="savePlacement()">Add drive</button>
+        </div>
+        <ul class="plain-list">
+          @for (p of placements; track p.id) {
+            <li><strong>{{ p.companyName }}</strong> — {{ p.roleTitle || 'Role TBD' }} <span class="muted">{{ p.status }}</span></li>
+          } @empty {
+            <li class="muted">No placement drives yet. NAAC/NBA/NIRF export hooks are available via API.</li>
+          }
+        </ul>
+        <p class="muted">Also keep using shared Fees, Hostel, Library, and Staff modules — wording switches automatically.</p>
+      </div>
+    }
   }
 </section>

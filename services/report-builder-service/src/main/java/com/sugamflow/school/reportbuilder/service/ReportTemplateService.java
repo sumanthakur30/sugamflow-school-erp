@@ -240,7 +240,11 @@ public class ReportTemplateService {
               "library_card",
               "transport_pass",
               "hostel_id",
-              "offer_letter")) {
+              "offer_letter",
+              "semester_grade_sheet",
+              "consolidated_transcript",
+              "provisional_degree",
+              "migration_certificate")) {
         ReportTemplateEntity e = new ReportTemplateEntity();
         e.setOrganizationId(null);
         e.setTemplateKey(key);
@@ -258,6 +262,7 @@ public class ReportTemplateService {
     ensureFeeReceiptEnriched();
     ensureTransferCertificateEnriched();
     ensureStudentDocumentTemplates();
+    ensureCollegeDocumentTemplates();
   }
 
   private void ensureTemplate(String key) {
@@ -317,6 +322,30 @@ public class ReportTemplateService {
     }
     if ("transfer_certificate".equals(key)) {
       return transferCertificateTemplate();
+    }
+    if ("semester_grade_sheet".equals(key)) {
+      return collegeCertificateTemplate(
+          "semester_grade_sheet",
+          "SEMESTER GRADE SHEET",
+          "This grade sheet certifies that {{student.name}} (PRN: {{student.prn}}) earned SGPA {{result.sgpa}} in {{result.termName}}.");
+    }
+    if ("consolidated_transcript".equals(key)) {
+      return collegeCertificateTemplate(
+          "consolidated_transcript",
+          "CONSOLIDATED TRANSCRIPT",
+          "This transcript certifies that {{student.name}} (PRN: {{student.prn}}) has cumulative CGPA {{result.cgpa}} across {{result.cumulativeCredits}} credits.");
+    }
+    if ("provisional_degree".equals(key)) {
+      return collegeCertificateTemplate(
+          "provisional_degree",
+          "PROVISIONAL DEGREE CERTIFICATE",
+          "This is to certify that {{student.name}} (PRN: {{student.prn}}) has completed the requirements of {{student.program}} and is awarded a provisional degree.");
+    }
+    if ("migration_certificate".equals(key)) {
+      return collegeCertificateTemplate(
+          "migration_certificate",
+          "MIGRATION CERTIFICATE",
+          "This is to certify that {{student.name}} (PRN: {{student.prn}}) is permitted to migrate from {{student.program}}. No dues are pending as on the date of issue.");
     }
     if ("id_card".equals(key)) {
       return idCardTemplate();
@@ -566,6 +595,42 @@ public class ReportTemplateService {
             "CHARACTER CERTIFICATE",
             "This is to certify that {{student.name}} (Admission No: {{student.admissionNo}}) of class {{student.classSection}} bears a good moral character."),
         "context.verifyUrl");
+  }
+
+  /** Slice 7 Higher-Ed templates. Additive; K-12 templates unchanged. */
+  private void ensureCollegeDocumentTemplates() {
+    upsertCanonicalTemplate(
+        "semester_grade_sheet",
+        collegeCertificateTemplate(
+            "semester_grade_sheet",
+            "SEMESTER GRADE SHEET",
+            "This grade sheet certifies that {{student.name}} (PRN: {{student.prn}}) earned SGPA {{result.sgpa}} in {{result.termName}}."),
+        "result.sgpa");
+    upsertCanonicalTemplate(
+        "consolidated_transcript",
+        collegeCertificateTemplate(
+            "consolidated_transcript",
+            "CONSOLIDATED TRANSCRIPT",
+            "This transcript certifies that {{student.name}} (PRN: {{student.prn}}) has cumulative CGPA {{result.cgpa}} across {{result.cumulativeCredits}} credits."),
+        "result.cgpa");
+    upsertCanonicalTemplate(
+        "provisional_degree",
+        collegeCertificateTemplate(
+            "provisional_degree",
+            "PROVISIONAL DEGREE CERTIFICATE",
+            "This is to certify that {{student.name}} (PRN: {{student.prn}}) has completed the requirements of {{student.program}} and is awarded a provisional degree."),
+        "student.program");
+    upsertCanonicalTemplate(
+        "migration_certificate",
+        collegeCertificateTemplate(
+            "migration_certificate",
+            "MIGRATION CERTIFICATE",
+            "This is to certify that {{student.name}} (PRN: {{student.prn}}) is permitted to migrate from {{student.program}}. No dues are pending as on the date of issue."),
+        "student.prn");
+  }
+
+  private Map<String, Object> collegeCertificateTemplate(String key, String title, String body) {
+    return certificateTemplate(key, title, body);
   }
 
   /** Replace seeded ID cards that are still the old A4 block. Leave a saved CR80 design alone. */
