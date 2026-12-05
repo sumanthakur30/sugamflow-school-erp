@@ -1,0 +1,143 @@
+.college-page {
+  .mode-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.35rem 0.75rem;
+    border-radius: 999px;
+    background: #e8f2ee;
+    color: #1f5c45;
+    font-size: 0.8rem;
+    font-weight: 600;
+  }
+
+  .compare-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+    margin: 1rem 0 1.25rem;
+  }
+
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+  }
+
+  .kpi {
+    background: #fff;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    padding: 0.75rem 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+
+    span {
+      font-size: 0.75rem;
+      color: #6b7280;
+    }
+
+    strong {
+      font-size: 1.25rem;
+    }
+  }
+
+  .tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-bottom: 1rem;
+
+    button {
+      border: 1px solid #d1d5db;
+      background: #fff;
+      border-radius: 6px;
+      padding: 0.4rem 0.75rem;
+      cursor: pointer;
+
+      &.active {
+        background: #1f5c45;
+        border-color: #1f5c45;
+        color: #fff;
+      }
+    }
+  }
+
+  .panel-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 1rem;
+  }
+
+  .form-row {
+    display: flex;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+    align-items: center;
+
+    &.wrap {
+      flex-wrap: wrap;
+    }
+
+    input,
+    select {
+      min-width: 0;
+      flex: 1;
+      border: 1px solid #d1d5db;
+      border-radius: 6px;
+      padding: 0.4rem 0.55rem;
+    }
+  }
+
+  .plain-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+
+    li {
+      padding: 0.35rem 0;
+      border-bottom: 1px solid #f3f4f6;
+    }
+  }
+
+  .data-table {
+    width: 100%;
+    border-collapse: collapse;
+
+    th,
+    td {
+      text-align: left;
+      padding: 0.45rem 0.5rem;
+      border-bottom: 1px solid #e5e7eb;
+      font-size: 0.9rem;
+    }
+  }
+
+  .transcript-card {
+    margin-top: 1rem;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem 1rem;
+    background: #f8faf9;
+    border-radius: 8px;
+    padding: 1rem;
+  }
+
+  .status-line {
+    color: #1f5c45;
+    margin-bottom: 0.75rem;
+  }
+
+  .link {
+    margin-left: 0.75rem;
+  }
+
+  @media (max-width: 768px) {
+    .compare-grid,
+    .kpi-row,
+    .transcript-card {
+      grid-template-columns: 1fr;
+    }
+  }
+}

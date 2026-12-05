@@ -4,6 +4,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -36,6 +37,12 @@ public class SubjectEntity {
   @Column(name = "subject_type", length = 32)
   private String subjectType = "CORE";
 
+  @Column(name = "department_id")
+  private UUID departmentId;
+
+  @Column(precision = 6, scale = 2)
+  private BigDecimal credits;
+
   @Column(nullable = false, length = 32)
   private String status = "ACTIVE";
 
@@ -63,6 +70,10 @@ public class SubjectEntity {
   public void setCode(String code) { this.code = code; }
   public String getSubjectType() { return subjectType; }
   public void setSubjectType(String subjectType) { this.subjectType = subjectType; }
+  public UUID getDepartmentId() { return departmentId; }
+  public void setDepartmentId(UUID departmentId) { this.departmentId = departmentId; }
+  public BigDecimal getCredits() { return credits; }
+  public void setCredits(BigDecimal credits) { this.credits = credits; }
   public String getStatus() { return status; }
   public void setStatus(String status) { this.status = status; }
   public Map<String, Object> getAttributes() { return attributes; }

@@ -6,9 +6,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Standard class ladder shared by admission and academic settings.
- * A school's own class row wins when its name means the same step
- * ("Grade 7" and "Class 7" are one class).
+ * Mode-aware academic ladder. K-12 class steps remain the default.
+ * College mode uses semester progression suggestions without touching class tables.
  */
 public final class AcademicLadder {
 
@@ -17,25 +16,46 @@ public final class AcademicLadder {
   private static final Pattern NUMBERED =
       Pattern.compile("^(?:grade|class|std|standard)\\s+(\\d{1,2})$");
 
-  public static final List<Step> STEPS =
-      List.of(
-          step("nursery", "Nursery", 10),
-          step("lkg", "LKG", 20),
-          step("ukg", "UKG", 30),
-          numbered(1),
-          numbered(2),
-          numbered(3),
-          numbered(4),
-          numbered(5),
-          numbered(6),
-          numbered(7),
-          numbered(8),
-          numbered(9),
-          numbered(10),
-          numbered(11),
-          numbered(12));
+  public static final List<Step> STEPS = k12Steps();
+
+  public static final List<Step> COLLEGE_SEMESTER_STEPS = collegeSemesterSteps(8);
 
   private AcademicLadder() {}
+
+  /** Steps for the active institution mode. Defaults to K-12. */
+  public static List<Step> stepsFor(String institutionMode) {
+    if (InstitutionMode.isCollege(institutionMode)) {
+      return COLLEGE_SEMESTER_STEPS;
+    }
+    return STEPS;
+  }
+
+  private static List<Step> k12Steps() {
+    return List.of(
+        step("nursery", "Nursery", 10),
+        step("lkg", "LKG", 20),
+        step("ukg", "UKG", 30),
+        numbered(1),
+        numbered(2),
+        numbered(3),
+        numbered(4),
+        numbered(5),
+        numbered(6),
+        numbered(7),
+        numbered(8),
+        numbered(9),
+        numbered(10),
+        numbered(11),
+        numbered(12));
+  }
+
+  private static List<Step> collegeSemesterSteps(int max) {
+    java.util.ArrayList<Step> list = new java.util.ArrayList<>();
+    for (int i = 1; i <= max; i++) {
+      list.add(step("sem:" + i, "Semester " + i, i * 10));
+    }
+    return List.copyOf(list);
+  }
 
   /** Stable identity for a class name. Custom names stay distinct from the ladder. */
   public static String key(String raw) {

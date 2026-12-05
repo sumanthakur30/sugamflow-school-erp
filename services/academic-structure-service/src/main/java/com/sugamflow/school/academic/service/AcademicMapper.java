@@ -50,6 +50,8 @@ final class AcademicMapper {
     m.put("name", e.getName());
     m.put("code", e.getCode());
     m.put("subjectType", e.getSubjectType());
+    m.put("departmentId", str(e.getDepartmentId()));
+    m.put("credits", e.getCredits());
     m.put("status", e.getStatus());
     m.put("attributes", e.getAttributes());
     m.put("createdAt", str(e.getCreatedAt()));
