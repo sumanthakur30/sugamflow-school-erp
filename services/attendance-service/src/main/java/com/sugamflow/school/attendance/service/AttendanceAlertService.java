@@ -39,9 +39,13 @@ public class AttendanceAlertService {
 
   private static final Logger log = LoggerFactory.getLogger(AttendanceAlertService.class);
   private static final Set<String> DEFAULT_ALERT_STATUSES = Set.of("ABSENT", "LATE");
-  private static final List<String> DEFAULT_CHANNELS = List.of("SMS", "EMAIL", "IN_APP");
+  /** AS-1/AS-4 default: SMS + IN_APP; WhatsApp stays off until Meta/config is ready. */
+  private static final List<String> DEFAULT_CHANNELS = List.of("SMS", "IN_APP");
+  private static final Set<String> ALLOWED_CHANNELS = Set.of("SMS", "EMAIL", "IN_APP", "WHATSAPP");
   private static final String MODULE_ATTENDANCE = "attendance";
   private static final String EVENT = "ATTENDANCE";
+  private static final String AUDIENCE_PARENT = "PARENT";
+  private static final String AUDIENCE_STUDENT = "STUDENT";
   private static final int MAX_ATTEMPTS = 5;
   private static final Duration RETRY_WINDOW = Duration.ofDays(7);
   private static final int RETRY_BATCH = 100;
@@ -80,8 +84,26 @@ public class AttendanceAlertService {
         summary.put("disabled", true);
         return summary;
       }
+      boolean notifyParent = flag(settings, "notifyParentEnabled", true);
+      boolean notifyStudent = flag(settings, "notifyStudentEnabled", false);
+      boolean notifyStaff = flag(settings, "notifyStaffEnabled", false);
+      // Roster family alerts use parent/student audiences. Staff toggles gate staff-attendance
+      // / escalation paths separately — do not invent staff recipients on student marks.
+      if (!notifyParent && !notifyStudent) {
+        summary.put("disabled", true);
+        summary.put("reason", "NO_AUDIENCE_ENABLED");
+        if (notifyStaff) {
+          summary.put("staffToggleIgnoredForRoster", true);
+        }
+        return summary;
+      }
       Set<String> alertStatuses = alertStatuses(settings);
       List<String> channels = channels(settings);
+      if (channels.isEmpty()) {
+        summary.put("disabled", true);
+        summary.put("reason", "NO_CHANNELS");
+        return summary;
+      }
 
       int notified = 0;
       int skipped = 0;
@@ -91,7 +113,9 @@ public class AttendanceAlertService {
         if (!alertStatuses.contains(status)) {
           continue;
         }
-        Map<String, Object> result = processMark(scope, session, sectionLabel, mark, settings, channels);
+        Map<String, Object> result =
+            processMark(
+                scope, session, sectionLabel, mark, settings, channels, notifyParent, notifyStudent);
         if (Boolean.TRUE.equals(result.get("alreadyNotified"))) {
           skipped++;
           continue;
@@ -118,8 +142,8 @@ public class AttendanceAlertService {
   }
 
   /**
-   * Ensure outbox rows exist for every reachable channel of the mark's guardian, then dispatch the
-   * rows that are not yet SENT. Returns the per-mark alert result for the submit summary.
+   * Ensure outbox rows exist for every enabled audience × reachable channel, then dispatch rows that
+   * are not yet SENT. Biometric {@code notifyOnCheckIn} is intentionally separate.
    */
   private Map<String, Object> processMark(
       TenantScope scope,
@@ -127,7 +151,9 @@ public class AttendanceAlertService {
       String sectionLabel,
       AttendanceMarkEntity mark,
       Map<String, Object> settings,
-      List<String> channels) {
+      List<String> channels,
+      boolean notifyParent,
+      boolean notifyStudent) {
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("studentName", mark.getStudentName());
     out.put("admissionNo", mark.getAdmissionNo());
@@ -143,18 +169,21 @@ public class AttendanceAlertService {
             ? Map.of()
             : studentRecords.getStudent(scope, mark.getStudentId().toString());
     Map<String, Object> student = loadedStudent == null ? Map.of() : loadedStudent;
-    Map<String, Object> guardian = primaryGuardian(student);
-    Set<String> linkedParents = linkedParentRecipients(student);
-    if (fullyDelivered(existing, channels, guardian, linkedParents)) {
+    Map<String, Object> guardian = notifyParent ? primaryGuardian(student) : Map.of();
+    Set<String> linkedParents = notifyParent ? linkedParentRecipients(student) : Set.of();
+    Set<String> expectedKeys = expectedDeliveryKeys(channels, notifyParent, notifyStudent, guardian, linkedParents, student);
+    if (fullyDelivered(existing, expectedKeys)) {
       out.put("alreadyNotified", true);
       return out;
     }
-    if (guardian.isEmpty() && linkedParents.isEmpty()) {
+    boolean hasParentTarget = notifyParent && (!guardian.isEmpty() || !linkedParents.isEmpty());
+    boolean hasStudentTarget = notifyStudent && studentHasAnyChannelContact(student, channels);
+    if (!hasParentTarget && !hasStudentTarget) {
       if (existing.isEmpty()) {
-        out.put("skippedReason", "NO_GUARDIAN_CONTACT");
+        out.put("skippedReason", notifyParent ? "NO_GUARDIAN_CONTACT" : "NO_STUDENT_CONTACT");
         return out;
       }
-      // Guardian lookup failed now, but durable rows exist from an earlier submit: retry those.
+      // Lookup failed now, but durable rows exist from an earlier submit: retry those.
       List<Map<String, Object>> deliveries = new ArrayList<>();
       boolean anyDelivered = false;
       for (AttendanceAlertOutboxEntity entry : existing) {
@@ -180,41 +209,43 @@ public class AttendanceAlertService {
     boolean anyDelivered = false;
     for (String channel : channels) {
       String upper = channel.toUpperCase(Locale.ROOT);
-      List<String> recipients =
-          "IN_APP".equals(upper)
-              ? new ArrayList<>(linkedParents)
-              : List.of(recipientFor(guardian, upper) == null ? "" : recipientFor(guardian, upper));
-      if (recipients.isEmpty() || recipients.stream().allMatch(String::isBlank)) {
-        Map<String, Object> row = new LinkedHashMap<>();
-        row.put("channel", upper);
-        row.put("status", "SKIPPED");
-        row.put(
-            "error",
-            "IN_APP".equals(upper)
-                ? "No linked guardian account"
-                : "No guardian contact for channel " + upper);
-        deliveries.add(row);
-        continue;
+      if (notifyParent) {
+        anyDelivered |=
+            dispatchAudience(
+                scope,
+                session,
+                mark,
+                status,
+                intent,
+                upper,
+                AUDIENCE_PARENT,
+                parentRecipients(upper, guardian, linkedParents),
+                str(guardian.get("fullName")),
+                subject,
+                body,
+                deliveries,
+                "IN_APP".equals(upper)
+                    ? "No linked guardian account"
+                    : "No guardian contact for channel " + upper);
       }
-      for (String recipient : recipients) {
-        if (recipient.isBlank()) {
-          continue;
-        }
-        AttendanceAlertOutboxEntity entry =
-            outbox
-                .findByMarkIdAndMarkStatusAndChannelAndRecipient(mark.getId(), status, upper, recipient)
-                .orElseGet(
-                    () ->
-                        newOutboxRow(
-                            scope, session, mark, status, intent, upper, recipient,
-                            str(guardian.get("fullName")), subject, body));
-        if (!AttendanceAlertOutboxEntity.STATUS_SENT.equals(entry.getStatus())) {
-          entry = dispatch(entry);
-        }
-        if (AttendanceAlertOutboxEntity.STATUS_SENT.equals(entry.getStatus())) {
-          anyDelivered = true;
-        }
-        deliveries.add(deliveryRow(entry));
+      if (notifyStudent) {
+        anyDelivered |=
+            dispatchAudience(
+                scope,
+                session,
+                mark,
+                status,
+                intent,
+                upper,
+                AUDIENCE_STUDENT,
+                studentRecipients(upper, student),
+                mark.getStudentName(),
+                subject,
+                body,
+                deliveries,
+                "IN_APP".equals(upper)
+                    ? "No linked student account"
+                    : "No student contact for channel " + upper);
       }
     }
     out.put("intent", intent);
@@ -224,27 +255,108 @@ public class AttendanceAlertService {
     return out;
   }
 
-  private boolean fullyDelivered(
-      List<AttendanceAlertOutboxEntity> existing,
-      List<String> channels,
-      Map<String, Object> guardian,
-      Set<String> linkedParents) {
-    if (existing.isEmpty()) {
+  private boolean dispatchAudience(
+      TenantScope scope,
+      AttendanceSessionEntity session,
+      AttendanceMarkEntity mark,
+      String status,
+      String intent,
+      String channel,
+      String audience,
+      List<String> recipients,
+      String displayName,
+      String subject,
+      String body,
+      List<Map<String, Object>> deliveries,
+      String emptyError) {
+    if (recipients.isEmpty() || recipients.stream().allMatch(String::isBlank)) {
+      Map<String, Object> row = new LinkedHashMap<>();
+      row.put("channel", channel);
+      row.put("audience", audience);
+      row.put("status", "SKIPPED");
+      row.put("error", emptyError);
+      deliveries.add(row);
       return false;
     }
+    boolean anyDelivered = false;
+    for (String recipient : recipients) {
+      if (recipient == null || recipient.isBlank()) {
+        continue;
+      }
+      AttendanceAlertOutboxEntity entry =
+          outbox
+              .findByMarkIdAndMarkStatusAndChannelAndRecipient(mark.getId(), status, channel, recipient)
+              .orElseGet(
+                  () ->
+                      newOutboxRow(
+                          scope, session, mark, status, intent, channel, recipient, displayName, subject, body));
+      if (!AttendanceAlertOutboxEntity.STATUS_SENT.equals(entry.getStatus())) {
+        entry = dispatch(entry);
+      }
+      if (AttendanceAlertOutboxEntity.STATUS_SENT.equals(entry.getStatus())) {
+        anyDelivered = true;
+      }
+      Map<String, Object> row = deliveryRow(entry);
+      row.put("audience", audience);
+      deliveries.add(row);
+    }
+    return anyDelivered;
+  }
+
+  private static List<String> parentRecipients(
+      String channel, Map<String, Object> guardian, Set<String> linkedParents) {
+    if ("IN_APP".equals(channel)) {
+      return new ArrayList<>(linkedParents);
+    }
+    String recipient = recipientFor(guardian, channel);
+    return recipient == null || recipient.isBlank() ? List.of() : List.of(recipient);
+  }
+
+  private static List<String> studentRecipients(String channel, Map<String, Object> student) {
+    String recipient = studentRecipientFor(student, channel);
+    return recipient == null || recipient.isBlank() ? List.of() : List.of(recipient);
+  }
+
+  private static boolean studentHasAnyChannelContact(Map<String, Object> student, List<String> channels) {
+    for (String channel : channels) {
+      if (studentRecipientFor(student, channel.toUpperCase(Locale.ROOT)) != null) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static Set<String> expectedDeliveryKeys(
+      List<String> channels,
+      boolean notifyParent,
+      boolean notifyStudent,
+      Map<String, Object> guardian,
+      Set<String> linkedParents,
+      Map<String, Object> student) {
     Set<String> expected = new LinkedHashSet<>();
     for (String channel : channels) {
       String upper = channel.toUpperCase(Locale.ROOT);
-      if ("IN_APP".equals(upper)) {
-        for (String recipient : linkedParents) {
-          expected.add(upper + "|" + recipient);
-        }
-      } else {
-        String recipient = recipientFor(guardian, upper);
-        if (recipient != null && !recipient.isBlank()) {
-          expected.add(upper + "|" + recipient);
+      if (notifyParent) {
+        for (String recipient : parentRecipients(upper, guardian, linkedParents)) {
+          if (recipient != null && !recipient.isBlank()) {
+            expected.add(upper + "|" + recipient);
+          }
         }
       }
+      if (notifyStudent) {
+        for (String recipient : studentRecipients(upper, student)) {
+          if (recipient != null && !recipient.isBlank()) {
+            expected.add(upper + "|" + recipient);
+          }
+        }
+      }
+    }
+    return expected;
+  }
+
+  private boolean fullyDelivered(List<AttendanceAlertOutboxEntity> existing, Set<String> expected) {
+    if (existing.isEmpty()) {
+      return false;
     }
     if (expected.isEmpty()) {
       return existing.stream()
@@ -555,24 +667,70 @@ public class AttendanceAlertService {
     return null;
   }
 
+  private static String studentRecipientFor(Map<String, Object> student, String channel) {
+    if (student == null || student.isEmpty()) {
+      return null;
+    }
+    if ("EMAIL".equals(channel)) {
+      return str(student.get("email"));
+    }
+    if ("SMS".equals(channel) || "WHATSAPP".equals(channel)) {
+      return firstNonBlank(str(student.get("mobile")), str(student.get("phone")));
+    }
+    if ("IN_APP".equals(channel)) {
+      return firstNonBlank(
+          str(student.get("authUsername")), str(student.get("username")), str(student.get("userId")));
+    }
+    return null;
+  }
+
   private static Set<String> alertStatuses(Map<String, Object> settings) {
+    Set<String> out = new LinkedHashSet<>();
     Object configured = settings.get("rosterAlertStatuses");
     if (configured instanceof List<?> list && !list.isEmpty()) {
-      Set<String> out = new java.util.LinkedHashSet<>();
       for (Object item : list) {
         out.add(String.valueOf(item).toUpperCase(Locale.ROOT));
       }
-      return out;
+    } else {
+      out.addAll(DEFAULT_ALERT_STATUSES);
     }
-    return DEFAULT_ALERT_STATUSES;
+    // absentAutoAlert gates automatic ABSENT family alerts without removing LATE etc.
+    if (!flag(settings, "absentAutoAlert", true)) {
+      out.remove("ABSENT");
+    }
+    return out;
   }
 
   private static List<String> channels(Map<String, Object> settings) {
     Object configured = settings.get("rosterNotificationChannels");
     if (configured instanceof List<?> list && !list.isEmpty()) {
-      return list.stream().map(String::valueOf).toList();
+      LinkedHashSet<String> out = new LinkedHashSet<>();
+      for (Object item : list) {
+        String upper = String.valueOf(item).trim().toUpperCase(Locale.ROOT);
+        if (ALLOWED_CHANNELS.contains(upper)) {
+          out.add(upper);
+        }
+      }
+      if (!out.isEmpty()) {
+        return List.copyOf(out);
+      }
     }
     return DEFAULT_CHANNELS;
+  }
+
+  private static boolean flag(Map<String, Object> settings, String key, boolean defaultValue) {
+    Object raw = settings.get(key);
+    if (raw == null) {
+      return defaultValue;
+    }
+    if (raw instanceof Boolean b) {
+      return b;
+    }
+    String text = String.valueOf(raw).trim();
+    if (text.isEmpty()) {
+      return defaultValue;
+    }
+    return Boolean.parseBoolean(text);
   }
 
   @SuppressWarnings("unchecked")
