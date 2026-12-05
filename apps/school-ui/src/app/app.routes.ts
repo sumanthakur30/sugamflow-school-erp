@@ -4,8 +4,15 @@ import { authGuard } from './core/auth.guard';
 import { featureGuard } from './core/feature.guard';
 import { UnknownRouteComponent } from './core/unknown-route.component';
 import { unknownRouteGuard } from './core/unknown-route.guard';
-import { LEGACY_REDIRECTS } from './core/legacy-redirects';
+import { LEGACY_REDIRECTS, financeWorkspaceRedirect } from './core/legacy-redirects';
 import { LoginComponent } from './features/login/login.component';
+
+/** Guard-only finance aliases; the redirect runs before this shell is shown. */
+const financeAlias = (tab: string) => ({
+  canActivate: [featureGuard, financeWorkspaceRedirect(tab)],
+  data: { feature: 'FEATURE_FEE' },
+  component: UnknownRouteComponent,
+});
 
 function portalPage(path: string, title: string, mode: string, feature?: string) {
   return {
@@ -282,19 +289,8 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/privacy/school-privacy.component').then((m) => m.SchoolPrivacyComponent),
       },
-      {
-        path: 'admin/fee',
-        canActivate: [featureGuard],
-        data: { feature: 'FEATURE_FEE' },
-        loadComponent: () => import('./features/fee/fee.component').then((m) => m.FeeComponent),
-      },
-      {
-        path: 'admin/fee-desk',
-        canActivate: [featureGuard],
-        data: { feature: 'FEATURE_FEE' },
-        loadComponent: () =>
-          import('./features/fee/fee-desk.component').then((m) => m.FeeDeskComponent),
-      },
+      { path: 'admin/fee', ...financeAlias('collection') },
+      { path: 'admin/fee-desk', ...financeAlias('dues') },
       {
         path: 'admin/leave',
         canActivate: [featureGuard],
@@ -309,13 +305,7 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/gate-pass/gate-pass.component').then((m) => m.GatePassComponent),
       },
-      {
-        path: 'admin/finance',
-        canActivate: [featureGuard],
-        data: { feature: 'FEATURE_FEE' },
-        loadComponent: () =>
-          import('./features/finance/finance.component').then((m) => m.FinanceComponent),
-      },
+      { path: 'admin/finance', ...financeAlias('payments') },
       {
         path: 'admin/finance-workspace',
         canActivate: [featureGuard],
@@ -325,15 +315,7 @@ export const routes: Routes = [
             (m) => m.FinanceWorkspaceComponent,
           ),
       },
-      {
-        path: 'admin/income-expense',
-        canActivate: [featureGuard],
-        data: { feature: 'FEATURE_FEE' },
-        loadComponent: () =>
-          import('./features/income-expense/income-expense.component').then(
-            (m) => m.IncomeExpenseComponent,
-          ),
-      },
+      { path: 'admin/income-expense', ...financeAlias('income-expense') },
       {
         path: 'admin/attendance',
         canActivate: [featureGuard],
@@ -609,15 +591,7 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/college/college-mode.component').then((m) => m.CollegeModeComponent),
       },
-      {
-        path: 'admin/settings/fees',
-        canActivate: [featureGuard],
-        data: { feature: 'FEATURE_FEE' },
-        loadComponent: () =>
-          import('./features/settings-hub/standard-fee.component').then(
-            (m) => m.StandardFeeComponent,
-          ),
-      },
+      { path: 'admin/settings/fees', ...financeAlias('structure') },
       {
         path: 'admin/settings/setup',
         canActivate: [featureGuard],

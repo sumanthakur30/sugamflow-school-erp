@@ -315,7 +315,8 @@ export class RoleDashboardComponent implements OnInit, OnDestroy {
         label: "Today's collection",
         value: this.money(kpis['collectedToday'] ?? financeKpis.collectedToday),
         hint: `Cash ${this.money(kpis['cashAmount'])} · Online ${this.money(kpis['onlineAmount'])}`,
-        route: '/admin/fee',
+        route: '/admin/finance-workspace',
+        queryParams: { tab: 'collection' },
         tone: 'green',
       },
       feeIncome: {
@@ -325,7 +326,8 @@ export class RoleDashboardComponent implements OnInit, OnDestroy {
           kpis['collectedThisMonth'] ?? financeKpis.feeIncome ?? financeKpis.totalIncome,
         ),
         hint: `Session total ${this.money(kpis['totalCollected'] ?? financeKpis.totalCollected)}`,
-        route: '/admin/income-expense',
+        route: '/admin/finance-workspace',
+        queryParams: { tab: 'income-expense' },
         tone: 'green',
       },
       pendingFees: {
@@ -333,7 +335,8 @@ export class RoleDashboardComponent implements OnInit, OnDestroy {
         label: 'Pending fees',
         value: this.money(kpis['pendingFees'] ?? financeKpis.pendingFees),
         hint: `Overdue ${this.money(kpis['overdueFees'] ?? financeKpis.overdueFees)}`,
-        route: '/admin/finance',
+        route: '/admin/finance-workspace',
+        queryParams: { tab: 'payments' },
         tone: 'amber',
       },
       overdueFees: {
@@ -341,7 +344,8 @@ export class RoleDashboardComponent implements OnInit, OnDestroy {
         label: 'Overdue defaulters',
         value: this.money(kpis['overdueFees'] ?? financeKpis.overdueFees),
         hint: `${kpis['pendingCount'] ?? 0} open balances`,
-        route: '/admin/finance',
+        route: '/admin/finance-workspace',
+        queryParams: { tab: 'dues' },
         tone: 'purple',
       },
       classes: {
@@ -497,20 +501,28 @@ export class RoleDashboardComponent implements OnInit, OnDestroy {
         {
           label: 'Income & expense',
           description: 'Campus finance overview',
-          route: '/admin/income-expense',
+          route: '/admin/finance-workspace',
+          queryParams: { tab: 'income-expense' },
         },
       ],
       ACCOUNTANT: [
-        { label: 'Collect fees', description: 'Record a student payment', route: '/admin/fee' },
+        {
+          label: 'Collect fees',
+          description: 'Record a student payment',
+          route: '/admin/finance-workspace',
+          queryParams: { tab: 'collection' },
+        },
         {
           label: 'Finance overview',
           description: 'Collections, dues, and payments',
-          route: '/admin/finance',
+          route: '/admin/finance-workspace',
+          queryParams: { tab: 'payments' },
         },
         {
           label: 'Income & expense',
           description: 'Review the campus ledger',
-          route: '/admin/income-expense',
+          route: '/admin/finance-workspace',
+          queryParams: { tab: 'income-expense' },
         },
         { label: 'Payroll', description: 'Salary summary and payouts', route: '/admin/payroll' },
       ],
@@ -548,13 +560,23 @@ export class RoleDashboardComponent implements OnInit, OnDestroy {
       ],
       SHOP_OWNER: [
         { label: 'Add student', description: 'Name, class, and parent', route: '/admin/students', queryParams: { add: '1' } },
-        { label: 'Collect fee', description: 'Take a payment and print a receipt', route: '/admin/fee' },
+        {
+          label: 'Collect fee',
+          description: 'Take a payment and print a receipt',
+          route: '/admin/finance-workspace',
+          queryParams: { tab: 'collection' },
+        },
         { label: 'Mark attendance', description: 'One class, one date', route: '/admin/attendance' },
         { label: 'Ask the school', description: 'Read fees and attendance. Nothing is changed.', route: '/admin/ask' },
       ],
       OWNER: [
         { label: 'Add student', description: 'Name, class, and parent', route: '/admin/students', queryParams: { add: '1' } },
-        { label: 'Collect fee', description: 'Take a payment and print a receipt', route: '/admin/fee' },
+        {
+          label: 'Collect fee',
+          description: 'Take a payment and print a receipt',
+          route: '/admin/finance-workspace',
+          queryParams: { tab: 'collection' },
+        },
         { label: 'Mark attendance', description: 'One class, one date', route: '/admin/attendance' },
       ],
       SUPER_ADMIN: [

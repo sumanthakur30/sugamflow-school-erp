@@ -8,7 +8,7 @@ const groups: NavGroup[] = [
     label: 'Students',
     icon: 'users',
     items: [
-      { path: '/admin/students', label: 'Student Master', feature: 'FEATURE_STUDENT_MASTER' },
+      { path: '/admin/student-directory', label: 'Student Directory', feature: 'FEATURE_STUDENT_MASTER' },
       { path: '/admin/import', label: 'Import Workbench', feature: 'FEATURE_STUDENT_MASTER' },
       { path: '/admin/udise-export', label: 'UDISE+ export', feature: 'FEATURE_STUDENT_MASTER' },
     ],
@@ -18,8 +18,8 @@ const groups: NavGroup[] = [
     label: 'Finance',
     icon: 'wallet',
     items: [
-      { path: '/admin/fee', label: 'Fee Collection', feature: 'FEATURE_FEE' },
-      { path: '/admin/fee-desk', label: 'Fee desk', feature: 'FEATURE_FEE' },
+      { path: '/admin/finance-workspace', label: 'Fee Collection', queryParams: { tab: 'collection' }, feature: 'FEATURE_FEE' },
+      { path: '/admin/finance-workspace', label: 'Fee desk', queryParams: { tab: 'dues' }, feature: 'FEATURE_FEE' },
     ],
   },
   {

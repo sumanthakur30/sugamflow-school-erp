@@ -37,7 +37,7 @@ const QUICK_ACTIONS: QuickAction[] = [
   { label: 'Add student', url: '/admin/students?add=1', needs: '/admin/students' },
   { label: 'New application', url: '/admin/admission?new=1', needs: '/admin/admission' },
   { label: 'New enquiry', url: '/admin/leads', needs: '/admin/leads' },
-  { label: 'Collect fee', url: '/admin/fee?new=1', needs: '/admin/fee' },
+  { label: 'Collect fee', url: '/admin/finance-workspace?tab=collection&new=1', needs: '/admin/finance-workspace' },
   { label: 'Mark attendance', url: '/admin/attendance?new=1', needs: '/admin/attendance' },
   { label: 'Send notice', url: '/admin/notifications', needs: '/admin/notifications' },
   { label: 'Add staff', url: '/admin/staff-directory/add', needs: '/admin/staff-directory/add' },

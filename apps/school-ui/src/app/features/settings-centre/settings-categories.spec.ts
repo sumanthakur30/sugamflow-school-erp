@@ -118,7 +118,7 @@ describe('searchSettings', () => {
 
   it('finds a linked screen and routes to the screen itself', () => {
     const hit = searchSettings('standard fee', all, {}).find((h) => h.kind === 'screen');
-    expect(hit?.route).toBe('/admin/settings/fees');
+    expect(hit?.route).toBe('/admin/finance-workspace?tab=structure');
   });
 
   it('only searches the categories it is given', () => {
