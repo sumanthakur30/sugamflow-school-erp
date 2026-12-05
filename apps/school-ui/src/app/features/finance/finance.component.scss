@@ -24,6 +24,36 @@
   background: #fef2f2;
 }
 
+.session-scope {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #475569;
+}
+
+.session-scope select {
+  min-width: 8.5rem;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.55);
+  padding: 0.35rem 0.5rem;
+  background: #fff;
+  font: inherit;
+  font-weight: 600;
+}
+
+.session-chip {
+  margin: 0 0 0.65rem;
+  font-size: 0.86rem;
+  color: #64748b;
+}
+
+.session-chip strong {
+  color: #0f172a;
+  font-weight: 700;
+}
+
 .fin-search-bar {
   display: flex;
   gap: 0.5rem;
