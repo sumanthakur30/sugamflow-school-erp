@@ -14,7 +14,8 @@ import { SfIconComponent } from './icon.component';
 
 /** Renders confirm / prompt / alert dialogs and toasts queued on DialogService. */
 @Component({
-  selector: 'sf-dialog-host',
+  // `sf-confirm-dialog` / `sf-toast` are Slice 1 plan aliases for the same host.
+  selector: 'sf-dialog-host, sf-confirm-dialog, sf-toast',
   standalone: true,
   imports: [FormsModule, SfIconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,

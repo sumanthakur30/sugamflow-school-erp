@@ -99,6 +99,7 @@ export class ShellComponent implements OnInit {
   readonly mobileNavOpen = signal(false);
   readonly paletteOpen = signal(false);
   readonly quickOpen = signal(false);
+  readonly workspaceOpen = signal(false);
   readonly isMobile = signal(this.mobileQuery());
 
   readonly active = computed(() => findActiveNav(this.sections(), this.currentUrl()));
@@ -143,6 +144,28 @@ export class ShellComponent implements OnInit {
       .map((href) => this.itemsByHref().get(href))
       .filter((row): row is { item: NavItem; section: NavSection } => !!row),
   );
+  readonly recentItems = computed(() =>
+    this.prefs
+      .recent()
+      .map((href) => this.itemsByHref().get(href))
+      .filter((row): row is { item: NavItem; section: NavSection } => !!row),
+  );
+  readonly workspaces = computed(() => {
+    const spaces: Array<{ label: string; url: string }> = [];
+    if (this.itemsByHref().has('/admin/dashboard')) {
+      spaces.push({ label: 'Admin desk', url: '/admin/dashboard' });
+    }
+    if (this.itemsByHref().has('/parent') || this.entitlements.isEnabled('FEATURE_PARENT_APP')) {
+      spaces.push({ label: 'Parent app', url: '/parent' });
+    }
+    if (this.itemsByHref().has('/student') || this.entitlements.isEnabled('FEATURE_PARENT_APP')) {
+      spaces.push({ label: 'Student app', url: '/student' });
+    }
+    if (this.itemsByHref().has('/teacher') || this.entitlements.isEnabled('FEATURE_TEACHER_APP')) {
+      spaces.push({ label: 'Teacher app', url: '/teacher' });
+    }
+    return spaces;
+  });
   readonly noticesVisible = computed(() => this.itemsByHref().has('/admin/notifications'));
   readonly quickActions = computed(() => QUICK_ACTIONS.filter((action) => this.itemsByHref().has(action.needs)));
   readonly paletteEntries = computed<PaletteEntry[]>(() => {
@@ -265,6 +288,7 @@ export class ShellComponent implements OnInit {
         return;
       }
       this.quickOpen.set(false);
+      this.workspaceOpen.set(false);
       this.mobileNavOpen.set(false);
     }
   }
@@ -317,6 +341,7 @@ export class ShellComponent implements OnInit {
     const current = this.router.url.split('?')[0];
     const hasQuery = this.router.url.includes('?') || target.includes('?');
     this.quickOpen.set(false);
+    this.workspaceOpen.set(false);
     if (current === clean && !hasQuery) {
       this.mobileNavOpen.set(false);
       // Same list URL with stuck in-memory form/detail — force remount.
@@ -370,11 +395,28 @@ export class ShellComponent implements OnInit {
   toggleQuick(event: MouseEvent): void {
     event.preventDefault();
     event.stopPropagation();
+    this.workspaceOpen.set(false);
     this.quickOpen.update((open) => !open);
+  }
+
+  toggleWorkspace(event: MouseEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.quickOpen.set(false);
+    this.workspaceOpen.update((open) => !open);
+  }
+
+  openCustomiseMenu(event: MouseEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.workspaceOpen.set(false);
+    this.openPalette();
+    this.dialogs.toast('Star any page in the sidebar, or pick Favourites / Recent in Search (Ctrl+K).', 'info', 5200);
   }
 
   openPalette(): void {
     this.quickOpen.set(false);
+    this.workspaceOpen.set(false);
     this.mobileNavOpen.set(false);
     this.paletteOpen.set(true);
   }

@@ -91,11 +91,33 @@
             <sf-icon name="bell" [size]="18" />
           </a>
         }
-        <div class="user-chip">
-          <span class="user-name">{{ sessionChip() }}</span>
-          <span class="user-role">{{ roleLabel() }}</span>
+        <div class="user-menu" data-sf-nav-keep>
+          <button
+            type="button"
+            class="user-chip"
+            [attr.aria-expanded]="workspaceOpen()"
+            aria-haspopup="menu"
+            aria-label="Account and workspaces"
+            (click)="toggleWorkspace($event)"
+          >
+            <span class="user-name">{{ sessionChip() }}</span>
+            <span class="user-role">{{ roleLabel() }}</span>
+          </button>
+          @if (workspaceOpen()) {
+            <div class="workspace-menu" role="menu">
+              <p class="workspace-heading">Workspaces</p>
+              @for (space of workspaces(); track space.url) {
+                <a role="menuitem" [href]="space.url" (click)="goNav(space.url, $event)">{{ space.label }}</a>
+              }
+              <button type="button" role="menuitem" class="workspace-customise" (click)="openCustomiseMenu($event)">
+                Customise menu
+              </button>
+              <button type="button" role="menuitem" class="workspace-signout" (click)="logout($event)">
+                Sign out
+              </button>
+            </div>
+          }
         </div>
-        <button type="button" class="logout-btn" data-sf-nav-keep (click)="logout($event)">Sign out</button>
       </div>
     </div>
   </header>
@@ -151,6 +173,26 @@
                 >
                   <sf-icon name="star" [filled]="true" [size]="16" />
                   <span class="nav-text">{{ fav.item.label }}</span>
+                </a>
+              }
+            </div>
+          }
+
+          @if (recentItems().length) {
+            <div class="nav-recent">
+              <p class="nav-heading">Recently visited</p>
+              @for (row of recentItems(); track navHref(row.item)) {
+                <a
+                  class="nav-row nav-row--recent"
+                  [class.active]="activeHref() === navHref(row.item)"
+                  [attr.aria-current]="activeHref() === navHref(row.item) ? 'page' : null"
+                  [routerLink]="row.item.path"
+                  [queryParams]="row.item.queryParams"
+                  [attr.title]="row.item.label"
+                  (click)="goNav(navHref(row.item), $event)"
+                >
+                  <sf-icon name="clock" [size]="16" />
+                  <span class="nav-text">{{ row.item.label }}</span>
                 </a>
               }
             </div>
