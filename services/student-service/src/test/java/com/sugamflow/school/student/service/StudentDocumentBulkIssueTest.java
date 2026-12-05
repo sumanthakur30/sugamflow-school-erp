@@ -69,7 +69,7 @@ class StudentDocumentBulkIssueTest {
     service =
         new StudentDocumentService(
             documents, students, attachments, engines, props, vault, numberSeries);
-    controller = new StudentDocumentController(service);
+    controller = new StudentDocumentController(service, null);
     when(documents.save(any(StudentDocumentEntity.class)))
         .thenAnswer(
             inv -> {

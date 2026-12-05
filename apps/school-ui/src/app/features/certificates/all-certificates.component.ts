@@ -12,8 +12,12 @@ import { SfPageHeaderComponent } from '../../shared/ui';
 
 export interface CertificateRegisterRow {
   id: string;
-  studentId: string;
+  studentId?: string | null;
+  subjectType?: string | null;
+  subjectId?: string | null;
+  staffId?: string | null;
   admissionNo?: string | null;
+  employeeNo?: string | null;
   documentType: string;
   templateKey?: string | null;
   referenceNo: string;
@@ -22,6 +26,9 @@ export interface CertificateRegisterRow {
   issuedAt?: string | null;
   revokedAt?: string | null;
   studentName?: string | null;
+  staffName?: string | null;
+  designation?: string | null;
+  department?: string | null;
   classSection?: string | null;
   verifyUrl?: string | null;
   downloadPath?: string | null;

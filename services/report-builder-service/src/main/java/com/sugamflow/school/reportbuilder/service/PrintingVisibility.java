@@ -32,7 +32,7 @@ public final class PrintingVisibility {
       return "";
     }
     String key = templateKey.trim().toLowerCase(Locale.ROOT);
-    if ("id_card".equals(key)) {
+    if ("id_card".equals(key) || "staff_id_card".equals(key) || "teacher_id_card".equals(key)) {
       return "idCard";
     }
     if ("admit_card".equals(key)) {

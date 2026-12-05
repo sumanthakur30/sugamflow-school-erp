@@ -105,6 +105,22 @@ public class StudentDocumentService {
       String q,
       Integer page,
       Integer size) {
+    return listRegister(
+        type, status, admission, classSection, issuedFrom, issuedTo, q, null, page, size);
+  }
+
+  /** IC-5: optional {@code subjectType} filter ({@code STUDENT}|{@code STAFF}). */
+  public PageResult<Map<String, Object>> listRegister(
+      String type,
+      String status,
+      String admission,
+      String classSection,
+      String issuedFrom,
+      String issuedTo,
+      String q,
+      String subjectType,
+      Integer page,
+      Integer size) {
     TenantScope scope = TenantContext.require();
     requireManageCertificates(scope);
     AccessScope access = vaultAccess.resolve(scope);
@@ -115,6 +131,7 @@ public class StudentDocumentService {
     String admissionFilter = trimLower(admission);
     String classFilter = trimLower(classSection);
     String query = trimLower(q);
+    String subjectFilter = normalizeSubjectTypeFilter(subjectType);
     Instant from = parseStartOfDay(issuedFrom);
     Instant to = parseEndOfDay(issuedTo);
 
@@ -124,10 +141,19 @@ public class StudentDocumentService {
       if (!branchAllowed(scope, entity.getBranchId())) {
         continue;
       }
-      if (!vaultAccess.allowsStudent(
-          access,
-          entity.getStudentId() == null ? null : entity.getStudentId().toString(),
-          entity.getAdmissionNo())) {
+      String entitySubject =
+          entity.getSubjectType() == null || entity.getSubjectType().isBlank()
+              ? "STUDENT"
+              : entity.getSubjectType();
+      if (subjectFilter != null && !subjectFilter.equalsIgnoreCase(entitySubject)) {
+        continue;
+      }
+      // Staff ID cards are not in the parent/student vault — MANAGE_CERTIFICATES already required.
+      if (!"STAFF".equalsIgnoreCase(entitySubject)
+          && !vaultAccess.allowsStudent(
+              access,
+              entity.getStudentId() == null ? null : entity.getStudentId().toString(),
+              entity.getAdmissionNo())) {
         continue;
       }
       if (typeFilter != null && !typeFilter.equalsIgnoreCase(entity.getDocumentType())) {
@@ -313,6 +339,8 @@ public class StudentDocumentService {
     entity.setBranchId(scope.branchId());
     entity.setAcademicSessionId(scope.academicSessionId());
     entity.setStudentId(studentId);
+    entity.setSubjectType("STUDENT");
+    entity.setSubjectId(studentId);
     entity.setAdmissionNo(student.getAdmissionNo());
     entity.setDocumentType(type);
     entity.setTemplateKey(templateKey);
@@ -328,6 +356,7 @@ public class StudentDocumentService {
     entity.setIssuedAt(now);
     Map<String, Object> meta = new LinkedHashMap<>();
     meta.put("verifyUrl", verifyUrl);
+    meta.put("subjectType", "STUDENT");
     meta.put("studentName", stringOr(studentDto.get("fullName"), ""));
     meta.put("classSection", stringOr(studentDto.get("classSection"), ""));
     if (!expiresAt.isBlank()) {
@@ -585,18 +614,27 @@ public class StudentDocumentService {
             .findByVerificationToken(token.trim())
             .orElseThrow(() -> new StudentException("NOT_FOUND", "Document not found"));
     Map<String, Object> out = new LinkedHashMap<>();
+    Map<String, Object> meta = entity.getMeta() == null ? Map.of() : entity.getMeta();
+    String subjectType =
+        entity.getSubjectType() == null || entity.getSubjectType().isBlank()
+            ? stringOr(meta.get("subjectType"), "STUDENT")
+            : entity.getSubjectType();
     out.put("valid", "ISSUED".equalsIgnoreCase(entity.getStatus()));
     out.put("status", entity.getStatus());
     out.put("documentType", entity.getDocumentType());
+    out.put("subjectType", subjectType);
     out.put("referenceNo", entity.getReferenceNo());
     out.put("admissionNo", entity.getAdmissionNo());
+    out.put("employeeNo", meta.getOrDefault("employeeNo", entity.getAdmissionNo()));
     out.put("organizationId", entity.getOrganizationId());
     out.put("branchId", entity.getBranchId());
     out.put("academicSessionId", entity.getAcademicSessionId());
     out.put("issuedAt", entity.getIssuedAt().toString());
     out.put("revokedAt", entity.getRevokedAt() != null ? entity.getRevokedAt().toString() : null);
-    out.put("studentName", entity.getMeta().get("studentName"));
-    out.put("classSection", entity.getMeta().get("classSection"));
+    out.put("studentName", meta.get("studentName"));
+    out.put("staffName", meta.getOrDefault("staffName", meta.get("studentName")));
+    out.put("classSection", meta.get("classSection"));
+    out.put("designation", meta.get("designation"));
     out.put(
         "message",
         "ISSUED".equalsIgnoreCase(entity.getStatus())
@@ -629,20 +667,27 @@ public class StudentDocumentService {
   }
 
   private static boolean matchesRegisterQuery(StudentDocumentEntity entity, String query) {
-    String studentName =
-        stringOr(entity.getMeta() == null ? null : entity.getMeta().get("studentName"), "");
-    String classSection =
-        stringOr(entity.getMeta() == null ? null : entity.getMeta().get("classSection"), "");
+    Map<String, Object> meta = entity.getMeta() == null ? Map.of() : entity.getMeta();
+    String studentName = stringOr(meta.get("studentName"), "");
+    String staffName = stringOr(meta.get("staffName"), "");
+    String classSection = stringOr(meta.get("classSection"), "");
+    String designation = stringOr(meta.get("designation"), "");
     String haystack =
         (studentName
                 + " "
+                + staffName
+                + " "
                 + classSection
+                + " "
+                + designation
                 + " "
                 + stringOr(entity.getAdmissionNo(), "")
                 + " "
                 + stringOr(entity.getReferenceNo(), "")
                 + " "
                 + stringOr(entity.getDocumentType(), "")
+                + " "
+                + stringOr(entity.getSubjectType(), "")
                 + " "
                 + stringOr(entity.getTemplateKey(), ""))
             .toLowerCase(Locale.ROOT);
@@ -793,9 +838,23 @@ public class StudentDocumentService {
   }
 
   private Map<String, Object> toDto(StudentDocumentEntity e) {
+    Map<String, Object> meta = e.getMeta() == null ? Map.of() : e.getMeta();
+    String subjectType =
+        e.getSubjectType() == null || e.getSubjectType().isBlank()
+            ? stringOr(meta.get("subjectType"), "STUDENT")
+            : e.getSubjectType();
     Map<String, Object> dto = new LinkedHashMap<>();
     dto.put("id", e.getId().toString());
-    dto.put("studentId", e.getStudentId().toString());
+    dto.put("studentId", e.getStudentId() == null ? null : e.getStudentId().toString());
+    dto.put("subjectType", subjectType);
+    dto.put("subjectId", e.getSubjectId() == null ? null : e.getSubjectId().toString());
+    if ("STAFF".equalsIgnoreCase(subjectType)) {
+      dto.put("staffId", e.getSubjectId() == null ? null : e.getSubjectId().toString());
+      dto.put("employeeNo", meta.getOrDefault("employeeNo", e.getAdmissionNo()));
+      dto.put("staffName", meta.getOrDefault("staffName", meta.get("studentName")));
+      dto.put("designation", meta.get("designation"));
+      dto.put("department", meta.get("department"));
+    }
     dto.put("admissionNo", e.getAdmissionNo());
     dto.put("documentType", e.getDocumentType());
     dto.put("templateKey", e.getTemplateKey());
@@ -808,12 +867,23 @@ public class StudentDocumentService {
     dto.put("issuedAt", e.getIssuedAt().toString());
     dto.put("revokedAt", e.getRevokedAt() != null ? e.getRevokedAt().toString() : null);
     dto.put("revokeReason", e.getRevokeReason());
-    dto.put("verifyUrl", e.getMeta().get("verifyUrl"));
+    dto.put("verifyUrl", meta.get("verifyUrl"));
     dto.put("verificationToken", e.getVerificationToken());
-    dto.put("studentName", e.getMeta().get("studentName"));
-    dto.put("classSection", e.getMeta().get("classSection"));
+    dto.put("studentName", meta.get("studentName"));
+    dto.put("classSection", meta.get("classSection"));
     dto.put("downloadPath", "/api/student/documents/" + e.getId() + "/pdf");
     return dto;
+  }
+
+  private static String normalizeSubjectTypeFilter(String raw) {
+    if (raw == null || raw.isBlank()) {
+      return null;
+    }
+    String upper = raw.trim().toUpperCase(Locale.ROOT);
+    if ("STUDENT".equals(upper) || "STAFF".equals(upper)) {
+      return upper;
+    }
+    return null;
   }
 
   /**
