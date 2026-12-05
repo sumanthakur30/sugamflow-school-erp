@@ -1,6 +1,7 @@
 package com.sugamflow.school.student.parent;
 
 import com.sugamflow.school.common.security.PersonaRoles;
+import com.sugamflow.school.common.security.SchoolPermissions;
 import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.common.tenant.TenantScope;
 import com.sugamflow.school.student.integration.ConfigEngineClient;
@@ -439,7 +440,8 @@ public class ParentAccountService {
   private TenantScope requireStaffWriteFeature() {
     TenantScope scope = TenantContext.require();
     try {
-      PersonaRoles.requireStaffWrite(scope);
+      // SPM-9 / D12 — parent generate / link / unlink / merge need MANAGE_STUDENTS.
+      SchoolPermissions.requireManageStudents(scope);
     } catch (SecurityException ex) {
       throw new StudentException("FORBIDDEN", ex.getMessage());
     }

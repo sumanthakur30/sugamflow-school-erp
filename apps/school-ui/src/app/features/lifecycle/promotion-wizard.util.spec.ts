@@ -1,5 +1,6 @@
 import {
   buildMappingRows,
+  buildPromoteBody,
   canUseByClassEndpoint,
   currentSessionKey,
   decideAction,
@@ -125,5 +126,22 @@ describe('promotion-wizard.util', () => {
       classSection: 'G1',
       status: 'ACTIVE',
     });
+  });
+
+  it('builds promote API body for wizard confirm (SPM-9)', () => {
+    expect(
+      buildPromoteBody({
+        studentIds: ['a', 'b'],
+        targetClass: 'Grade 9-A',
+        promotionMapKey: 'default_grade_map',
+        reason: 'Annual promotion',
+      }),
+    ).toEqual({
+      studentIds: ['a', 'b'],
+      targetClass: 'Grade 9-A',
+      promotionMapKey: 'default_grade_map',
+      reason: 'Annual promotion',
+    });
+    expect(buildPromoteBody({ studentIds: ['a'] })).toEqual({ studentIds: ['a'] });
   });
 });

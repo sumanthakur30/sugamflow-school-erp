@@ -198,14 +198,16 @@
                 @if (child.id) {
                   <a class="btn secondary" [routerLink]="['/admin/students', child.id, '360']">360</a>
                 }
-                <button
-                  type="button"
-                  class="btn secondary"
-                  (click)="unlinkChild(child.admissionNo)"
-                  [disabled]="busy || !child.admissionNo"
-                >
-                  Unlink
-                </button>
+                @if (canManageStudents) {
+                  <button
+                    type="button"
+                    class="btn secondary"
+                    (click)="unlinkChild(child.admissionNo)"
+                    [disabled]="busy || !child.admissionNo"
+                  >
+                    Unlink
+                  </button>
+                }
               </div>
             </li>
           }
@@ -214,19 +216,21 @@
         <p class="muted">No children linked yet. Link by admission number or re-run generate from Directory.</p>
       }
 
-      <form class="link-row" (ngSubmit)="linkChildren()">
-        <label>
-          Link students
-          <input
-            name="linkAdmissionNos"
-            [(ngModel)]="linkAdmissionNos"
-            placeholder="Admission numbers, comma-separated"
-          />
-        </label>
-        <button type="submit" class="btn primary" [disabled]="busy">Link</button>
-      </form>
+      @if (canManageStudents) {
+        <form class="link-row" (ngSubmit)="linkChildren()">
+          <label>
+            Link students
+            <input
+              name="linkAdmissionNos"
+              [(ngModel)]="linkAdmissionNos"
+              placeholder="Admission numbers, comma-separated"
+            />
+          </label>
+          <button type="submit" class="btn primary" [disabled]="busy">Link</button>
+        </form>
+      }
 
-      @if (selected.mergeConflict || conflicts.length) {
+      @if (canManageStudents && (selected.mergeConflict || conflicts.length)) {
         <div class="merge-box">
           <h4>Merge conflict</h4>
           <p class="muted">Keep one PARENT username and move child links from the other.</p>

@@ -2,6 +2,8 @@ import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
+import { AuthSessionService } from '../../core/auth-session.service';
+import { canManageStudents } from '../../core/student-access.util';
 import { DialogService } from '../../shared/ui/dialog.service';
 import { SfWizardComponent, type SfWizardStep } from '../../shared/ui';
 import { StudentLookupComponent } from '../../shared/student-lookup/student-lookup.component';
@@ -32,7 +34,13 @@ import {
 })
 export class PromotionWizardComponent implements OnChanges {
   private readonly api = inject(ApiService);
+  private readonly auth = inject(AuthSessionService);
   private readonly dialog = inject(DialogService);
+
+  /** SPM-9 / D12 — promote / rollover confirm. */
+  get canManageStudents(): boolean {
+    return canManageStudents(this.auth.getRole(), this.auth.getPermissions());
+  }
 
   @Input() sessions: unknown[] = [];
   @Input() promotionMaps: unknown[] = [];
@@ -193,7 +201,7 @@ export class PromotionWizardComponent implements OnChanges {
       case 3:
         return this.selectedIds.length > 0 && mappingComplete(this.mappingRows);
       case 4:
-        return !this.busy;
+        return !this.busy && this.canManageStudents;
       default:
         return false;
     }
@@ -319,6 +327,10 @@ export class PromotionWizardComponent implements OnChanges {
   }
 
   private async confirmAndRun(): Promise<void> {
+    if (!this.canManageStudents) {
+      this.error = 'Promoting or moving students requires MANAGE_STUDENTS or an admin role.';
+      return;
+    }
     const count = this.selectedIds.length;
     const actionLabel =
       this.action === 'rollover'

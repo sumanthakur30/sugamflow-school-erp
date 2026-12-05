@@ -1,5 +1,6 @@
 package com.sugamflow.school.student.service;
 
+import com.sugamflow.school.common.security.SchoolPermissions;
 import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.common.tenant.TenantScope;
 import com.sugamflow.school.student.integration.ConfigEngineClient;
@@ -132,7 +133,7 @@ public class LifecycleService {
   @Transactional
   public Map<String, Object> promoteByClass(Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
-    requireLifecycle(scope);
+    requireLifecycleWrite(scope);
     String classValue = stringOr(body.get("classValue"), null);
     if (classValue == null || classValue.isBlank()) {
       throw new StudentException("VALIDATION", "classValue is required");
@@ -158,7 +159,7 @@ public class LifecycleService {
   @Transactional
   public Map<String, Object> rolloverByClass(Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
-    requireLifecycle(scope);
+    requireLifecycleWrite(scope);
     String classValue = stringOr(body.get("classValue"), null);
     if (classValue == null || classValue.isBlank()) {
       throw new StudentException("VALIDATION", "classValue is required");
@@ -184,7 +185,7 @@ public class LifecycleService {
   @Transactional
   public Map<String, Object> promote(Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
-    requireLifecycle(scope);
+    requireLifecycleWrite(scope);
     ensureDefaults(scope);
     List<UUID> studentIds = parseStudentIds(body);
     if (studentIds.isEmpty()) {
@@ -317,7 +318,7 @@ public class LifecycleService {
   @Transactional
   public Map<String, Object> rollover(Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
-    requireLifecycle(scope);
+    requireLifecycleWrite(scope);
     ensureDefaults(scope);
     List<UUID> studentIds = parseStudentIds(body);
     if (studentIds.isEmpty()) {
@@ -1280,6 +1281,16 @@ public class LifecycleService {
     if (!engines.isFeatureEnabled(scope, LifecycleCatalog.FEATURE_ACADEMIC_LIFECYCLE)) {
       throw new StudentException(
           "FEATURE_OFF", "FEATURE_ACADEMIC_LIFECYCLE is off for this subscription plan.");
+    }
+  }
+
+  /** SPM-9 / D12 — promote / rollover mutations need MANAGE_STUDENTS (reads stay feature-gated). */
+  private void requireLifecycleWrite(TenantScope scope) {
+    requireLifecycle(scope);
+    try {
+      SchoolPermissions.requireManageStudents(scope);
+    } catch (SecurityException ex) {
+      throw new StudentException("FORBIDDEN", ex.getMessage());
     }
   }
 
