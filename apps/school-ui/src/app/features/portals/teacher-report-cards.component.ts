@@ -1,9 +1,9 @@
 import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { DailyLanguageService } from '../../core/daily-language.service';
-import { RouterLink } from '@angular/router';
 import { ReportCardInsightsComponent } from '../../shared/report-card-insights/report-card-insights.component';
 
 @Component({
@@ -15,7 +15,11 @@ import { ReportCardInsightsComponent } from '../../shared/report-card-insights/r
 })
 export class TeacherReportCardsComponent implements OnInit {
   private readonly api = inject(ApiService);
+  private readonly router = inject(Router);
   readonly language = inject(DailyLanguageService);
+
+  /** True when opened from Examinations › Report cards (not teacher portal). */
+  readonly adminDesk = this.router.url.includes('/admin/exam/report-cards');
 
   loading = true;
   busy = false;

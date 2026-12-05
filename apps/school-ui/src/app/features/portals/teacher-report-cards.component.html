@@ -2,6 +2,14 @@
   <div class="page-head">
     <h2>{{ language.t('reportCards') }}</h2>
     <p>{{ language.t('reportCardsNote') }}</p>
+    @if (adminDesk) {
+      <p class="muted">
+        List and download section report cards from published (or draft) marks.
+        Publish a submitted sheet from
+        <a routerLink="/admin/exam" [queryParams]="{ tab: 'class' }">Class marks</a>
+        before parents can see results.
+      </p>
+    }
     <div>
       <button type="button" class="secondary" (click)="language.set('en')">{{ language.t('english') }}</button>
       <button type="button" class="secondary" (click)="language.set('hi')">{{ language.t('hindi') }}</button>

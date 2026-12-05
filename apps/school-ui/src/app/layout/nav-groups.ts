@@ -93,6 +93,12 @@ const SLOTS: Array<[href: string, section: NavSectionId, label?: Label]> = [
   ['/admin/offline', 'attendance', 'Offline attendance'],
 
   ['/admin/exam', 'exams', (p) => (p === 'coaching' ? 'Tests' : p === 'college' ? 'Results' : 'Exams')],
+  [
+    '/admin/exam/report-cards',
+    'exams',
+    (p) => (p === 'college' ? 'Transcripts' : 'Report cards'),
+  ],
+  ['/admin/exam?tab=student', 'exams', 'Result approvals'],
   ['/admin/reports?template=admit_card', 'exams', 'Admit Cards'],
 
   // One sidebar item; tabs live in-page on Finance Workspace (D4).

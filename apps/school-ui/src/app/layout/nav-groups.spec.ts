@@ -30,6 +30,8 @@ describe('15-group navigation', () => {
       'Finance Workspace',
       'Attendance',
       'Exams',
+      'Report cards',
+      'Result approvals',
       'Staff',
       'Messages',
       'Reports',
@@ -65,6 +67,19 @@ describe('15-group navigation', () => {
     ]) {
       expect(shown).toContain(label);
     }
+  });
+
+  it('places report cards and result approvals under Examinations (FP-3)', () => {
+    const sections = buildNavSections('small', catalog, catalog, all);
+    const exams = sections.find((s) => s.id === 'exams');
+    const examLabels = exams?.items.map((item) => item.label) ?? [];
+    expect(examLabels).toContain('Exams');
+    expect(examLabels).toContain('Report cards');
+    expect(examLabels).toContain('Result approvals');
+    expect(examLabels).toContain('Admit Cards');
+    expect(findActiveNav(sections, '/admin/exam/report-cards')?.item.label).toBe('Report cards');
+    expect(findActiveNav(sections, '/admin/exam?tab=student')?.item.label).toBe('Result approvals');
+    expect(labels(buildNavSections('college', catalog, catalog, all))).toContain('Transcripts');
   });
 
   it('hides portal previews, Student master alias, and Finance tab deep-links from the sidebar (FP-2a)', () => {

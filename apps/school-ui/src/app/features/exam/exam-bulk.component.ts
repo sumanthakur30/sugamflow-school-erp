@@ -6,6 +6,7 @@ import { forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { ApiService } from '../../core/api.service';
 import { AuthSessionService } from '../../core/auth-session.service';
+import { canPublishSubmittedExam } from './exam-publish.util';
 
 interface AcademicClass {
   id: string;
@@ -134,7 +135,19 @@ export class ExamBulkComponent implements OnInit {
   page = 1;
   pageSize = 25;
   quickEntry = false;
-  dialog: '' | 'fill' | 'submit' | 'import' | 'correction' | 'status' | 'clear' | 'discard' | 'reset' | 'locked' | 'delete' = '';
+  dialog:
+    | ''
+    | 'fill'
+    | 'submit'
+    | 'publish'
+    | 'import'
+    | 'correction'
+    | 'status'
+    | 'clear'
+    | 'discard'
+    | 'reset'
+    | 'locked'
+    | 'delete' = '';
   fillValue = '';
   fillOverwrite = false;
   statusValue = 'PRESENT';
@@ -291,6 +304,11 @@ export class ExamBulkComponent implements OnInit {
     return this.readOnly && (status === 'SUBMITTED' || status === 'PUBLISHED');
   }
 
+  /** Publish releases marks to parent/student report cards — confirm before calling API (no dry-run). */
+  get canPublish(): boolean {
+    return this.readOnly && canPublishSubmittedExam(this.gradebook?.exam?.status, this.examDefinitionId);
+  }
+
   get allowIncomplete(): boolean {
     return !!this.gradebook?.policy?.allowIncompleteSubmit;
   }
@@ -438,7 +456,7 @@ export class ExamBulkComponent implements OnInit {
   }
 
   backToList(): void {
-    void this.router.navigate(['/admin/exam'], { queryParams: {} });
+    void this.router.navigate(['/admin/exam'], { queryParams: { tab: 'class' } });
   }
 
   onClassChange(): void {
@@ -744,6 +762,34 @@ export class ExamBulkComponent implements OnInit {
   confirmSubmit(anyway: boolean): void {
     this.dialog = '';
     this.persist(true, anyway);
+  }
+
+  askPublish(): void {
+    if (!this.canPublish) {
+      return;
+    }
+    this.dialog = 'publish';
+  }
+
+  confirmPublish(): void {
+    if (!this.canPublish || !this.examDefinitionId) {
+      return;
+    }
+    this.busy = true;
+    this.error = '';
+    this.dialog = '';
+    this.api.post(`/api/exam/definitions/${this.examDefinitionId}/publish`, {}).subscribe({
+      next: () => {
+        this.busy = false;
+        this.status = 'Published to parents and students. Open Report cards to print PDFs.';
+        this.loadGradebook();
+        this.loadBoard();
+      },
+      error: (err) => {
+        this.busy = false;
+        this.error = err?.error?.message ?? 'Publish failed';
+      },
+    });
   }
 
   reviewPending(): void {
