@@ -178,6 +178,7 @@ export class SfBadgeComponent {
       background: var(--sf-panel, #fff);
       border: 1px solid var(--sf-border, #dce4df);
       border-radius: var(--sf-radius, 8px);
+      color: var(--sf-text, #26352e);
     }
     .sf-kpi-top {
       display: flex;
@@ -190,6 +191,8 @@ export class SfBadgeComponent {
     }
     .sf-kpi-value {
       font-size: 1.4rem;
+      /* Explicit: KPI cards often wrap in <button> which sets --sf-on-button white. */
+      color: var(--sf-text, #26352e);
     }
     .sf-kpi-hint {
       font-size: 0.75rem;

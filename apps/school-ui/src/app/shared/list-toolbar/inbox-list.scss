@@ -221,6 +221,7 @@
   padding: 0.18rem 0.5rem;
   border-radius: calc(var(--sf-radius) - 2px);
   background: var(--sf-table-head, #e8efeb);
+  color: var(--sf-on-surface-pill, var(--sf-text, #26352e));
   font-size: 0.82rem;
   font-weight: 600;
 }
