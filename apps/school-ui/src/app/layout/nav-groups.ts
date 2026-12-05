@@ -67,6 +67,7 @@ const SLOTS: Array<[href: string, section: NavSectionId, label?: Label]> = [
   // Legacy alias kept for active-route highlight / redirects; not shown in default catalog (D3).
   ['/admin/students', 'students', 'Directory'],
   ['/admin/parents', 'students', 'Parents'],
+  ['/admin/students/wellness', 'students', 'Health & discipline'],
   ['/admin/lifecycle', 'students', 'Promotion'],
   ['/admin/gate-pass', 'students', 'Gate pass'],
   ['/admin/id-cards', 'students', 'ID Cards'],
