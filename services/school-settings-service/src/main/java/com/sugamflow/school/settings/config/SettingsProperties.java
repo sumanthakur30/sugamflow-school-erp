@@ -42,6 +42,12 @@ public class SettingsProperties {
     private String auditBaseUrl = "http://localhost:8188";
     private String subscriptionBaseUrl = "http://localhost:8182";
     private String publicApiBaseUrl = "http://localhost:9090";
+    private String studentBaseUrl = "http://localhost:8191";
+    private String feeBaseUrl = "http://localhost:8190";
+    private String attendanceBaseUrl = "http://localhost:8192";
+    private String admissionBaseUrl = "http://localhost:8189";
+    private String staffBaseUrl = "http://localhost:8198";
+    private String academicBaseUrl = "http://localhost:8199";
 
     public String getAuditBaseUrl() {
       return auditBaseUrl;
@@ -65,6 +71,54 @@ public class SettingsProperties {
 
     public void setPublicApiBaseUrl(String publicApiBaseUrl) {
       this.publicApiBaseUrl = publicApiBaseUrl;
+    }
+
+    public String getStudentBaseUrl() {
+      return studentBaseUrl;
+    }
+
+    public void setStudentBaseUrl(String studentBaseUrl) {
+      this.studentBaseUrl = studentBaseUrl;
+    }
+
+    public String getFeeBaseUrl() {
+      return feeBaseUrl;
+    }
+
+    public void setFeeBaseUrl(String feeBaseUrl) {
+      this.feeBaseUrl = feeBaseUrl;
+    }
+
+    public String getAttendanceBaseUrl() {
+      return attendanceBaseUrl;
+    }
+
+    public void setAttendanceBaseUrl(String attendanceBaseUrl) {
+      this.attendanceBaseUrl = attendanceBaseUrl;
+    }
+
+    public String getAdmissionBaseUrl() {
+      return admissionBaseUrl;
+    }
+
+    public void setAdmissionBaseUrl(String admissionBaseUrl) {
+      this.admissionBaseUrl = admissionBaseUrl;
+    }
+
+    public String getStaffBaseUrl() {
+      return staffBaseUrl;
+    }
+
+    public void setStaffBaseUrl(String staffBaseUrl) {
+      this.staffBaseUrl = staffBaseUrl;
+    }
+
+    public String getAcademicBaseUrl() {
+      return academicBaseUrl;
+    }
+
+    public void setAcademicBaseUrl(String academicBaseUrl) {
+      this.academicBaseUrl = academicBaseUrl;
     }
   }
 }

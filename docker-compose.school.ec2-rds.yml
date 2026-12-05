@@ -105,6 +105,13 @@ services:
       SETTINGS_PUBLIC_API_URL: http://gateway-service:9090
       # Optional - empty audit is fine if audit-service not deployed
       SETTINGS_AUDIT_URL: ${SETTINGS_AUDIT_URL:-http://audit-service:8188}
+      # Slice 2 dashboard aggregator (sibling /summary endpoints)
+      SETTINGS_STUDENT_URL: http://student-service:8191
+      SETTINGS_FEE_URL: http://fee-service:8190
+      SETTINGS_ATTENDANCE_URL: http://attendance-service:8192
+      SETTINGS_ADMISSION_URL: http://admission-service:8189
+      SETTINGS_STAFF_URL: http://staff-service:8198
+      SETTINGS_ACADEMIC_URL: http://academic-structure-service:8199
 
   subscription-service:
     <<: *jvm-service

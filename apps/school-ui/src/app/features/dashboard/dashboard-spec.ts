@@ -10,20 +10,6 @@ export type DashboardPersona =
   | 'STUDENT'
   | 'STAFF';
 
-export type DashboardSource =
-  | 'config'
-  | 'students'
-  | 'staff'
-  | 'admissions'
-  | 'attendance'
-  | 'fees'
-  | 'issues'
-  | 'finance'
-  | 'salary'
-  | 'teacherScope'
-  | 'accessScope'
-  | 'mySlots';
-
 export type ExceptionGroupId = 'attendance' | 'fees' | 'documents';
 
 export type WidgetId = 'kpis' | 'quickActions' | 'priority' | 'attention' | 'exceptions';
@@ -73,81 +59,30 @@ export function dashboardPersona(role: string | null | undefined): DashboardPers
   }
 }
 
-const FINANCE_KPIS = ['feeIncome', 'pendingFees', 'netProfit', 'salary', 'students', 'inactiveStudents'];
-
-const ROLE_KPIS: Record<string, string[]> = {
-  PRINCIPAL: [
-    'students',
-    'inactiveStudents',
-    'staff',
-    'inactiveStaff',
-    'admissions',
-    'feeIncome',
-    'pendingFees',
-    'attendance',
-  ],
-  ACCOUNTANT: FINANCE_KPIS,
-  ACCOUNTS: FINANCE_KPIS,
-  FINANCE: FINANCE_KPIS,
-  RECEPTION: ['admissions', 'students', 'inactiveStudents', 'attendance', 'staff', 'inactiveStaff'],
-  RECEPTIONIST: ['admissions', 'students', 'inactiveStudents', 'attendance', 'staff', 'inactiveStaff'],
-  LIBRARIAN: ['library', 'students', 'inactiveStudents', 'staff', 'inactiveStaff', 'attendance'],
-  TEACHER: ['classes', 'scopedStudents', 'slots', 'attendance'],
-};
-
-const DEFAULT_KPIS = ['students', 'pendingFees', 'attendance', 'admissions'];
-
-/** KPI cards each role has always seen. Unchanged by Slice 2. */
+/** KPI cards for the seven Slice 2 workspaces (plus staff fallback). */
 export function kpiIdsForRole(role: string | null | undefined): string[] {
   const key = roleKey(role);
   const persona = dashboardPersona(key);
-  if (persona === 'OWNER' && key !== 'PRINCIPAL') {
-    return DEFAULT_KPIS;
+  switch (persona) {
+    case 'SUPER_ADMIN':
+      return ['students', 'staff', 'pendingFees', 'admissions'];
+    case 'OWNER':
+      return key === 'PRINCIPAL'
+        ? ['students', 'attendance', 'pendingFees', 'admissions']
+        : ['students', 'attendance', 'pendingFees', 'admissions'];
+    case 'RECEPTION':
+      return ['admissions', 'leads', 'students', 'attendance'];
+    case 'ACCOUNTANT':
+      return ['collectedToday', 'feeIncome', 'pendingFees', 'overdueFees'];
+    case 'TEACHER':
+      return ['classes', 'scopedStudents', 'slots', 'attendance'];
+    case 'PARENT':
+      return ['attendance', 'pendingFees', 'admissions', 'students'];
+    case 'STUDENT':
+      return ['attendance', 'slots', 'admissions', 'students'];
+    default:
+      return ['students', 'pendingFees', 'attendance', 'admissions'];
   }
-  if (persona === 'SUPER_ADMIN') {
-    return DEFAULT_KPIS;
-  }
-  return ROLE_KPIS[key] ?? DEFAULT_KPIS;
-}
-
-const KPI_SOURCES: Record<string, DashboardSource[]> = {
-  students: ['students'],
-  inactiveStudents: ['students'],
-  staff: ['staff'],
-  inactiveStaff: ['staff'],
-  admissions: ['admissions'],
-  attendance: ['attendance'],
-  feeIncome: ['finance'],
-  pendingFees: ['finance'],
-  netProfit: ['finance'],
-  salary: ['salary', 'finance'],
-  fees: ['fees'],
-  library: ['issues'],
-  classes: ['teacherScope'],
-  scopedStudents: ['accessScope'],
-  slots: ['mySlots'],
-};
-
-/**
- * The data sources a role actually renders. Everything else is not requested,
- * which is how the dashboard cuts its request fan-out without a new backend call.
- */
-export function sourcesForRole(role: string | null | undefined): DashboardSource[] {
-  const key = roleKey(role);
-  const out = new Set<DashboardSource>(['config']);
-  for (const id of kpiIdsForRole(key)) {
-    for (const source of KPI_SOURCES[id] ?? []) {
-      out.add(source);
-    }
-  }
-  if (key === 'TEACHER') {
-    out.add('teacherScope');
-    out.add('mySlots');
-  } else {
-    out.add('admissions');
-    out.add('attendance');
-  }
-  return [...out];
 }
 
 /** Which exception lists a role sees. Leadership sees all three, finance only fee risk. */
@@ -164,21 +99,20 @@ export function exceptionGroupsForRole(role: string | null | undefined): Excepti
 
 const QUICK_ACTIONS: Record<DashboardPersona, QuickAction[]> = {
   SUPER_ADMIN: [
-    { label: 'Add student', route: '/admin/students', queryParams: { add: '1' }, feature: 'FEATURE_STUDENT_MASTER' },
-    { label: 'Collect fee', route: '/admin/fee', feature: 'FEATURE_FEE', permissions: ['MANAGE_FINANCE'] },
-    { label: 'Send notice', route: '/admin/notifications' },
     { label: 'Support tickets', route: '/admin/support/tickets' },
+    { label: 'Manage plans', route: '/admin/subscription' },
     { label: 'Ask the school', route: '/admin/ask', feature: 'FEATURE_AI' },
+    { label: 'Settings', route: '/admin/settings' },
   ],
   OWNER: [
-    { label: 'Mark attendance', route: '/admin/attendance', feature: 'FEATURE_ATTENDANCE' },
-    { label: 'Review admissions', route: '/admin/admission', feature: 'FEATURE_ADMISSION' },
+    { label: 'Pending attendance', route: '/admin/attendance', feature: 'FEATURE_ATTENDANCE' },
+    { label: 'Approve queue', route: '/admin/admission', feature: 'FEATURE_ADMISSION' },
     { label: 'Send notice', route: '/admin/notifications' },
     { label: 'Ask the school', route: '/admin/ask', feature: 'FEATURE_AI' },
   ],
   RECEPTION: [
     { label: 'New enquiry', route: '/admin/leads', feature: 'FEATURE_ADMISSION' },
-    { label: 'New application', route: '/admin/admission', queryParams: { new: '1' }, feature: 'FEATURE_ADMISSION' },
+    { label: 'Quick admit', route: '/admin/students', queryParams: { add: '1' }, feature: 'FEATURE_STUDENT_MASTER' },
     { label: 'Issue gate pass', route: '/admin/gate-pass', feature: 'FEATURE_STUDENT_MASTER' },
     { label: 'Find student', route: '/admin/students', feature: 'FEATURE_STUDENT_MASTER' },
   ],
@@ -186,7 +120,7 @@ const QUICK_ACTIONS: Record<DashboardPersona, QuickAction[]> = {
     { label: 'Collect fee', route: '/admin/fee', feature: 'FEATURE_FEE', permissions: ['MANAGE_FINANCE'] },
     { label: 'Finance overview', route: '/admin/finance', feature: 'FEATURE_FEE', permissions: ['MANAGE_FINANCE'] },
     { label: 'Income & expense', route: '/admin/income-expense', feature: 'FEATURE_FEE' },
-    { label: 'Reports', route: '/admin/reports-hub' },
+    { label: 'Daybook report', route: '/admin/reports-hub' },
   ],
   TEACHER: [
     { label: 'Mark attendance', route: '/teacher/attendance' },
@@ -195,17 +129,16 @@ const QUICK_ACTIONS: Record<DashboardPersona, QuickAction[]> = {
     { label: 'My students', route: '/teacher/students' },
   ],
   PARENT: [
-    { label: 'Attendance', route: '/parent/attendance' },
-    { label: 'Fees', route: '/parent/fees' },
-    { label: 'Exams', route: '/parent/exams' },
-    { label: 'Report cards', route: '/parent/report-cards' },
+    { label: 'Pay fees', route: '/parent/fees' },
+    { label: 'Apply leave', route: '/parent/leave' },
+    { label: 'Download receipt', route: '/parent/fees' },
     { label: 'Homework', route: '/parent/homework', feature: 'FEATURE_LMS' },
   ],
   STUDENT: [
-    { label: 'Attendance', route: '/student/attendance' },
-    { label: 'Exams', route: '/student/exams' },
-    { label: 'Report cards', route: '/student/report-cards' },
+    { label: 'Timetable', route: '/student/calendar' },
     { label: 'Homework', route: '/student/homework', feature: 'FEATURE_LMS' },
+    { label: 'Exams', route: '/student/exams' },
+    { label: 'Study material', route: '/student/study', feature: 'FEATURE_LMS' },
   ],
   STAFF: [
     { label: 'Student directory', route: '/admin/student-directory', feature: 'FEATURE_STUDENT_MASTER' },
@@ -261,6 +194,15 @@ export interface CacheScope {
   user: string;
 }
 
-export function cacheKey(scope: CacheScope, source: string): string {
+export function cacheKey(scope: CacheScope, source = 'summary'): string {
   return [scope.org, scope.branch, scope.session, scope.role, scope.user, source].join('|');
+}
+
+/** Single summary endpoint replaces the former multi-source fan-out. */
+export function summaryPath(role: string, fresh = false): string {
+  const q = new URLSearchParams({ role });
+  if (fresh) {
+    q.set('fresh', 'true');
+  }
+  return `/api/config/ui/dashboard/summary?${q.toString()}`;
 }

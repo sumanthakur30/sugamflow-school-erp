@@ -12,6 +12,19 @@ import org.springframework.data.repository.query.Param;
 
 public interface AdmissionApplicationRepository extends JpaRepository<AdmissionApplicationEntity, UUID> {
 
+  @Query(
+      "select a.status, count(a) from AdmissionApplicationEntity a"
+          + " where a.organizationId = :org"
+          + " and (:branchBlank = true or a.branchId = :branch)"
+          + " and (:sessionBlank = true or a.academicSessionId = :session)"
+          + " group by a.status")
+  List<Object[]> countByStatus(
+      @Param("org") String organizationId,
+      @Param("branch") String branch,
+      @Param("branchBlank") boolean branchBlank,
+      @Param("session") String session,
+      @Param("sessionBlank") boolean sessionBlank);
+
   List<AdmissionApplicationEntity> findByOrganizationIdOrderByUpdatedAtDesc(String organizationId);
 
   Page<AdmissionApplicationEntity> findByOrganizationIdOrderByUpdatedAtDesc(
