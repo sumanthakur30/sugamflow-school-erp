@@ -72,6 +72,18 @@ public class StudentRecordEntity {
   @Column(name = "restored_by", length = 128)
   private String restoredBy;
 
+  /** Higher-Ed program link (nullable; unused by K-12). */
+  @Column(name = "program_id")
+  private UUID programId;
+
+  /** Higher-Ed current term / semester link (nullable). */
+  @Column(name = "current_term_id")
+  private UUID currentTermId;
+
+  /** Higher-Ed batch / entry year (nullable). */
+  @Column(name = "batch_year")
+  private Integer batchYear;
+
   public UUID getId() {
     return id;
   }
@@ -214,6 +226,30 @@ public class StudentRecordEntity {
 
   public void setRestoredBy(String restoredBy) {
     this.restoredBy = restoredBy;
+  }
+
+  public UUID getProgramId() {
+    return programId;
+  }
+
+  public void setProgramId(UUID programId) {
+    this.programId = programId;
+  }
+
+  public UUID getCurrentTermId() {
+    return currentTermId;
+  }
+
+  public void setCurrentTermId(UUID currentTermId) {
+    this.currentTermId = currentTermId;
+  }
+
+  public Integer getBatchYear() {
+    return batchYear;
+  }
+
+  public void setBatchYear(Integer batchYear) {
+    this.batchYear = batchYear;
   }
 
   public boolean isDeleted() {

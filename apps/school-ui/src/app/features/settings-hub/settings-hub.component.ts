@@ -166,7 +166,7 @@ export class SettingsHubComponent implements OnInit {
             : preset === 'large'
               ? 'Large school. Those modules show when this subscription includes them.'
               : preset === 'college'
-                ? 'College. Programs and semesters use classes and sections. A school menu does not show them.'
+                ? 'College / Higher-Ed. Departments, programs, CBCS courses, and SGPA/CGPA transcripts are enabled.'
                 : 'Coaching. Exams are labeled Tests. Board tools stay out of the daily menu.';
       },
       error: () => {
