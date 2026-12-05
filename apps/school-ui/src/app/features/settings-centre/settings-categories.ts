@@ -96,6 +96,7 @@ export const SETTINGS_CATEGORIES: SettingsCategoryDef[] = [
     ['Admission desk', 'Student Master', 'Family messages'],
     [
       { label: 'Admission', route: '/admin/admission', feature: 'FEATURE_ADMISSION' },
+      { label: 'Merit & seats', route: '/admin/admission/merit-seats', feature: 'FEATURE_ADMISSION' },
       { label: 'Admission number set-up', route: '/admin/settings/setup' },
       {
         label: 'Admission Form Settings',

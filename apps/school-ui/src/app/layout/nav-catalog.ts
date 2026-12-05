@@ -38,6 +38,11 @@ export const TOP_NAV: NavGroup[] = [
           roles: ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN', 'PRINCIPAL'],
         },
         {
+          path: '/admin/admission/merit-seats',
+          label: 'Merit & seats',
+          feature: 'FEATURE_ADMISSION',
+        },
+        {
           path: '/admin/student-directory',
           label: 'Directory',
           feature: 'FEATURE_STUDENT_MASTER',
