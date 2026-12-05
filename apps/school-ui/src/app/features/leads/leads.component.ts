@@ -3,7 +3,9 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subject, debounceTime, distinctUntilChanged } from 'rxjs';
+import { canManageAdmissions } from '../../core/admission-access.util';
 import { ApiService, PageResult } from '../../core/api.service';
+import { AuthSessionService } from '../../core/auth-session.service';
 
 export type LeadStatus =
   | 'INTERESTED'
@@ -205,8 +207,14 @@ interface LeadSummary {
 })
 export class LeadsComponent implements OnInit {
   private readonly api = inject(ApiService);
+  private readonly auth = inject(AuthSessionService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly search$ = new Subject<string>();
+
+  /** AM-9 / D8 — lead writes/export need MANAGE_ADMISSIONS (or campus admin). */
+  get canManageAdmissions(): boolean {
+    return canManageAdmissions(this.auth.getRole(), this.auth.getPermissions());
+  }
 
   readonly statuses: { key: LeadStatus; label: string; tone: string }[] = [
     { key: 'INTERESTED', label: 'Interested', tone: 'interested' },
@@ -303,7 +311,12 @@ export class LeadsComponent implements OnInit {
             !this.scheduledFrom &&
             !this.scheduledTo &&
             this.page === 0;
-          if (!this.emptyFormPrompted && unfiltered && this.items.length === 0) {
+          if (
+            this.canManageAdmissions &&
+            !this.emptyFormPrompted &&
+            unfiltered &&
+            this.items.length === 0
+          ) {
             this.emptyFormPrompted = true;
             this.openCreate();
           }

@@ -14,6 +14,7 @@ import com.sugamflow.school.admission.persistence.repo.AdmissionLeadRepository;
 import com.sugamflow.school.admission.service.AdmissionApplicationService;
 import com.sugamflow.school.admission.web.AdmissionException;
 import com.sugamflow.school.common.api.PageResult;
+import com.sugamflow.school.common.security.SchoolPermissions;
 import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.common.tenant.TenantScope;
 import jakarta.persistence.criteria.Predicate;
@@ -100,7 +101,7 @@ public class LeadDeskService {
 
   @Transactional
   public Map<String, Object> create(Map<String, Object> body) {
-    TenantScope scope = requireScope();
+    TenantScope scope = requireManageScope();
     AdmissionLeadEntity entity = new AdmissionLeadEntity();
     entity.setId(UUID.randomUUID());
     entity.setOrganizationId(scope.organizationId());
@@ -113,7 +114,7 @@ public class LeadDeskService {
 
   @Transactional
   public Map<String, Object> update(UUID id, Map<String, Object> body) {
-    TenantScope scope = requireScope();
+    TenantScope scope = requireManageScope();
     AdmissionLeadEntity entity = requireLead(id, scope.organizationId());
     apply(entity, body, false);
     entity.setUpdatedAt(Instant.now());
@@ -122,7 +123,7 @@ public class LeadDeskService {
 
   @Transactional
   public Map<String, Object> patchStatus(UUID id, Map<String, Object> body) {
-    TenantScope scope = requireScope();
+    TenantScope scope = requireManageScope();
     AdmissionLeadEntity entity = requireLead(id, scope.organizationId());
     entity.setStatus(LeadStatus.parse(string(body.get("status"))).name());
     entity.setUpdatedAt(Instant.now());
@@ -131,7 +132,7 @@ public class LeadDeskService {
 
   @Transactional
   public Map<String, Object> importFile(MultipartFile file) {
-    TenantScope scope = requireScope();
+    TenantScope scope = requireManageScope();
     if (file == null || file.isEmpty()) {
       throw new AdmissionException("VALIDATION", "Choose a CSV or Excel file.");
     }
@@ -190,7 +191,7 @@ public class LeadDeskService {
 
   @Transactional
   public Map<String, Object> loadExample() {
-    TenantScope scope = requireScope();
+    TenantScope scope = requireManageScope();
     if (repository.existsByOrganizationIdAndExampleSeedTrue(scope.organizationId())) {
       Map<String, Object> already = new LinkedHashMap<>();
       already.put("created", 0);
@@ -290,7 +291,7 @@ public class LeadDeskService {
 
   private List<AdmissionLeadEntity> matching(
       String q, String status, String classAppliedFor, String assignedTo, String scheduledFrom, String scheduledTo) {
-    TenantScope scope = requireScope();
+    TenantScope scope = requireManageScope();
     return repository
         .findAll(
             spec(scope.organizationId(), q, status, classAppliedFor, assignedTo, scheduledFrom, scheduledTo),
@@ -447,6 +448,13 @@ public class LeadDeskService {
       throw new AdmissionException(
           "FEATURE_DISABLED", "FEATURE_ADMISSION is off for this subscription plan.");
     }
+    return scope;
+  }
+
+  /** Lead writes/export need MANAGE_ADMISSIONS (or campus admin), same as applications (AM-9 / D8). */
+  private TenantScope requireManageScope() {
+    TenantScope scope = requireScope();
+    SchoolPermissions.requireManageAdmissions(scope);
     return scope;
   }
 

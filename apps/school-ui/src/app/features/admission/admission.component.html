@@ -249,6 +249,10 @@
             This application is {{ statusLabel(selected.status, selected.statusLabel) | lowercase }}.
             Workflow actions are closed.
           </p>
+        } @else if (!canManageAdmissions) {
+          <p class="muted">
+            Workflow actions need <strong>MANAGE_ADMISSIONS</strong> (or a campus admin role).
+          </p>
         } @else if (!selected.canAct) {
           <p class="muted">
             Waiting on
@@ -348,7 +352,7 @@
         <h2>Applications</h2>
         <p>Search, review, and process admission applications.</p>
       </div>
-      @if (featureEnabled && !loading) {
+      @if (featureEnabled && !loading && canManageAdmissions) {
         <div class="head-actions">
           <button type="button" class="ghost" (click)="downloadRegister('PDF')">Print register</button>
           <button type="button" class="ghost" (click)="downloadRegister('EXCEL')">Export Excel</button>
@@ -517,9 +521,11 @@
                 <button type="button" class="linkish" (click)="clearListFilters()">Clear filters</button>
               } @else {
                 No applications yet.
-                <button type="button" class="linkish" (click)="openForm()">
-                  Create the first application
-                </button>
+                @if (canManageAdmissions) {
+                  <button type="button" class="linkish" (click)="openForm()">
+                    Create the first application
+                  </button>
+                }
               }
             </p>
           }

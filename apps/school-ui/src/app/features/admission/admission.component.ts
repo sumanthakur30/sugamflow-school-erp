@@ -11,6 +11,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subscription, timer } from 'rxjs';
+import { canManageAdmissions } from '../../core/admission-access.util';
 import { ApiService, PageResult } from '../../core/api.service';
 import { AuthSessionService } from '../../core/auth-session.service';
 import { TenantContextService } from '../../core/tenant-context.service';
@@ -871,12 +872,23 @@ export class AdmissionComponent implements OnInit, OnDestroy {
     this.openView(app);
   }
 
+  /** AM-9 / D8 — create, edit, act, register export need MANAGE_ADMISSIONS (or campus admin). */
+  get canManageAdmissions(): boolean {
+    return canManageAdmissions(this.auth.getRole(), this.auth.getPermissions());
+  }
+
   canEditApp(app: any): boolean {
-    // Applicant details can be corrected for any status (including Approved).
-    return !!app?.id;
+    // Applicant details can be corrected for any status when the staffer may manage admissions.
+    if (!app?.id || !this.canManageAdmissions) {
+      return false;
+    }
+    return app.editable !== false;
   }
 
   canRunAction(action: 'APPROVE' | 'REJECT' | 'REQUEST_INFO' | 'RESUME'): boolean {
+    if (!this.canManageAdmissions) {
+      return false;
+    }
     if (!this.selected || this.submitting || this.submitLocked) {
       return false;
     }
