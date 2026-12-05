@@ -11,6 +11,15 @@ import {
   humanizeFeeStatus,
 } from '../../shared/finance-ui/fee-outstanding.format';
 import { ClientPager, SfTablePagerComponent } from '../../shared/ui';
+import {
+  FOLLOW_UPS_OPEN_PATH,
+  FOLLOW_UP_EMPTY_COPY,
+  buildFollowUpActionBody,
+  followUpActionPath,
+  followUpActionStatusMessage,
+  normalizeFollowUpRows,
+  type FeeFollowUpRow,
+} from './fee-followups';
 
 type DeskTab = 'defaulters' | 'followups' | 'demand';
 
@@ -34,14 +43,16 @@ export class FeeDeskComponent implements OnInit, OnDestroy {
   readonly dueOf = formatDueDate;
   readonly moneyOf = formatOutstandingAmount;
   readonly statusOf = humanizeFeeStatus;
+  readonly followUpEmptyCopy = FOLLOW_UP_EMPTY_COPY;
 
   tab: DeskTab = 'defaulters';
   loading = false;
+  followUpsLoading = false;
   busy = false;
   error = '';
   status = '';
   defaulters: any[] = [];
-  followUps: any[] = [];
+  followUps: FeeFollowUpRow[] = [];
   structures: any[] = [];
   demand: any = null;
   demandBatches: any[] = [];
@@ -108,13 +119,18 @@ export class FeeDeskComponent implements OnInit, OnDestroy {
     });
   }
 
+  /** OPEN fee_followup_task rows (V12 FeeFollowUpService). */
   loadFollowUps(): void {
-    this.api.get<any[]>('/api/fee/finance/follow-ups?status=OPEN').subscribe({
+    this.followUpsLoading = true;
+    this.api.get<unknown[]>(FOLLOW_UPS_OPEN_PATH).subscribe({
       next: (rows) => {
-        this.followUps = rows || [];
+        this.followUps = normalizeFollowUpRows(rows);
+        this.followUpsLoading = false;
       },
-      error: () => {
+      error: (err) => {
         this.followUps = [];
+        this.followUpsLoading = false;
+        this.error = err?.error?.message ?? 'Could not load follow-up tasks';
       },
     });
   }
@@ -130,6 +146,7 @@ export class FeeDeskComponent implements OnInit, OnDestroy {
     });
   }
 
+  /** Legacy due-reminder outbox run — secondary to V12 follow-up queue. */
   sendReminders(): void {
     this.busy = true;
     this.error = '';
@@ -137,7 +154,7 @@ export class FeeDeskComponent implements OnInit, OnDestroy {
     this.api.post<any>('/api/fee/due-reminders/run', {}).subscribe({
       next: (result) => {
         this.busy = false;
-        this.status = `Reminders sent: ${result?.reminded ?? result?.sent ?? 0}`;
+        this.status = `Legacy reminders sent: ${result?.reminded ?? result?.sent ?? 0}`;
         this.reload();
       },
       error: (err) => {
@@ -147,20 +164,17 @@ export class FeeDeskComponent implements OnInit, OnDestroy {
     });
   }
 
-  followUpAction(row: any, action: string): void {
+  followUpAction(row: FeeFollowUpRow | any, action: string): void {
     if (!row?.id || this.busy) {
       return;
     }
     this.busy = true;
     this.error = '';
-    const body: Record<string, unknown> = { action };
-    if (action === 'SNOOZE') {
-      body['days'] = 2;
-    }
-    this.api.post<any>(`/api/fee/finance/follow-ups/${row.id}/actions`, body).subscribe({
+    const body = buildFollowUpActionBody(action);
+    this.api.post<any>(followUpActionPath(String(row.id)), body).subscribe({
       next: () => {
         this.busy = false;
-        this.status = `Follow-up ${action.toLowerCase()} recorded`;
+        this.status = followUpActionStatusMessage(action);
         this.loadFollowUps();
       },
       error: (err) => {
