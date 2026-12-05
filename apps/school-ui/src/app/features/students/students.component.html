@@ -167,119 +167,136 @@
             </label>
           </div>
 
-          @if (visibleEditSections().length > 1) {
-            <div class="form-tabs" role="tablist" aria-label="Student profile sections">
-              @for (section of visibleEditSections(); track section.id) {
-                <button
-                  type="button"
-                  class="form-tab"
-                  role="tab"
-                  [class.active]="activeEditSectionId === section.id"
-                  [attr.aria-selected]="activeEditSectionId === section.id"
-                  (click)="selectEditSection(section.id)"
-                  [disabled]="savingProfile"
-                >
-                  {{ section.title }}
-                </button>
-              }
+          @if (showEditClassPicker()) {
+            <div class="class-picker edit-class-picker">
+              <span class="field-title">Class / section</span>
+              <div class="class-picker-row">
+                <span class="class-picker-label">Grade</span>
+                <div class="class-picker-options">
+                  @for (g of defaultGrades; track g) {
+                    <button
+                      type="button"
+                      class="class-opt"
+                      [class.active]="editClassGrade === g"
+                      [disabled]="savingProfile"
+                      (click)="selectEditClassGrade(g)"
+                    >
+                      {{ g }}
+                    </button>
+                  }
+                </div>
+              </div>
+              <div class="class-picker-row">
+                <span class="class-picker-label">Section</span>
+                <div class="class-picker-options">
+                  @for (s of defaultSections; track s) {
+                    <button
+                      type="button"
+                      class="class-opt"
+                      [class.active]="editClassSection === s"
+                      [disabled]="savingProfile || !editClassGrade"
+                      (click)="selectEditClassSection(s)"
+                    >
+                      {{ s }}
+                    </button>
+                  }
+                </div>
+              </div>
+              <div
+                class="class-picker-preview"
+                [class.ready]="!!(editAnswers['classApplied'] || editAnswers['classSection'])"
+              >
+                {{ editAnswers['classApplied'] || editAnswers['classSection'] || 'Choose grade, then section' }}
+              </div>
             </div>
           }
-          @for (section of visibleEditSections(); track section.id) {
-            @if (!activeEditSectionId || activeEditSectionId === section.id) {
-              <div class="grid three" role="tabpanel">
-                @for (field of editFieldsForSection(section.id); track field.key) {
-                  @if (field.key !== 'house') {
-                    <label [class.invalid-field]="field.key === 'house' && houseInvalid">
-                      <span class="field-title">
-                        {{ field.label }}
-                        @if (field.mandatory) {
-                          <span class="req">*</span>
-                        }
-                      </span>
-                      @if (field.key === 'gender') {
-                        <select
-                          [(ngModel)]="editAnswers[field.key]"
-                          [attr.name]="'edit-' + field.key"
-                          [disabled]="savingProfile"
-                        >
-                          <option value="">Select gender</option>
-                          @for (g of genderOptions; track g) {
-                            <option [value]="g">{{ g }}</option>
-                          }
-                        </select>
-                      } @else if (field.key === 'classApplied' || field.key === 'classSection') {
-                        <div class="class-picker">
-                          <div class="class-picker-row">
-                            <span class="class-picker-label">Grade</span>
-                            <div class="class-picker-options">
-                              @for (g of defaultGrades; track g) {
-                                <button
-                                  type="button"
-                                  class="class-opt"
-                                  [class.active]="editClassGrade === g"
-                                  [disabled]="savingProfile"
-                                  (click)="selectEditClassGrade(g)"
-                                >
-                                  {{ g }}
-                                </button>
-                              }
-                            </div>
-                          </div>
-                          <div class="class-picker-row">
-                            <span class="class-picker-label">Section</span>
-                            <div class="class-picker-options">
-                              @for (s of defaultSections; track s) {
-                                <button
-                                  type="button"
-                                  class="class-opt"
-                                  [class.active]="editClassSection === s"
-                                  [disabled]="savingProfile || !editClassGrade"
-                                  (click)="selectEditClassSection(s)"
-                                >
-                                  {{ s }}
-                                </button>
-                              }
-                            </div>
-                          </div>
-                          <div class="class-picker-preview" [class.ready]="!!editAnswers[field.key]">
-                            {{ editAnswers[field.key] || 'Choose grade, then section' }}
-                          </div>
-                        </div>
-                      } @else if (field.type === 'CHECKBOX') {
-                        <input
-                          type="checkbox"
-                          [(ngModel)]="editAnswers[field.key]"
-                          [name]="'edit-' + field.key"
-                          [disabled]="savingProfile"
-                        />
-                      } @else if (field.type === 'NUMBER') {
-                        <input
-                          type="number"
-                          [(ngModel)]="editAnswers[field.key]"
-                          [name]="'edit-' + field.key"
-                          [disabled]="savingProfile"
-                          [placeholder]="'Enter ' + field.label.toLowerCase()"
-                        />
-                      } @else if (field.type === 'EMAIL') {
-                        <input
-                          type="email"
-                          [(ngModel)]="editAnswers[field.key]"
-                          [name]="'edit-' + field.key"
-                          [disabled]="savingProfile"
-                          placeholder="name@example.com"
-                        />
-                      } @else {
-                        <input
-                          [(ngModel)]="editAnswers[field.key]"
-                          [name]="'edit-' + field.key"
-                          [disabled]="savingProfile"
-                          [placeholder]="'Enter ' + field.label.toLowerCase()"
-                        />
-                      }
-                    </label>
-                  }
+
+          @if (useDynamicForms && editRuntimeDefinition) {
+            <div class="edit-dynamic-form" data-testid="student-edit-dynamic-form">
+              <sf-dynamic-form
+                [definition]="editRuntimeDefinition"
+                [answers]="editDynamicAnswers"
+                [disabled]="savingProfile"
+                (answersChange)="onEditDynamicAnswersChange($event)"
+              />
+            </div>
+          } @else {
+            @if (visibleEditSections().length > 1) {
+              <div class="form-tabs" role="tablist" aria-label="Student profile sections">
+                @for (section of visibleEditSections(); track section.id) {
+                  <button
+                    type="button"
+                    class="form-tab"
+                    role="tab"
+                    [class.active]="activeEditSectionId === section.id"
+                    [attr.aria-selected]="activeEditSectionId === section.id"
+                    (click)="selectEditSection(section.id)"
+                    [disabled]="savingProfile"
+                  >
+                    {{ section.title }}
+                  </button>
                 }
               </div>
+            }
+            @for (section of visibleEditSections(); track section.id) {
+              @if (!activeEditSectionId || activeEditSectionId === section.id) {
+                <div class="grid three" role="tabpanel">
+                  @for (field of editFieldsForSection(section.id); track field.key) {
+                    @if (field.key !== 'house' && field.key !== 'classApplied' && field.key !== 'classSection') {
+                      <label>
+                        <span class="field-title">
+                          {{ field.label }}
+                          @if (field.mandatory) {
+                            <span class="req">*</span>
+                          }
+                        </span>
+                        @if (field.key === 'gender') {
+                          <select
+                            [(ngModel)]="editAnswers[field.key]"
+                            [attr.name]="'edit-' + field.key"
+                            [disabled]="savingProfile"
+                          >
+                            <option value="">Select gender</option>
+                            @for (g of genderOptions; track g) {
+                              <option [value]="g">{{ g }}</option>
+                            }
+                          </select>
+                        } @else if (field.type === 'CHECKBOX') {
+                          <input
+                            type="checkbox"
+                            [(ngModel)]="editAnswers[field.key]"
+                            [name]="'edit-' + field.key"
+                            [disabled]="savingProfile"
+                          />
+                        } @else if (field.type === 'NUMBER') {
+                          <input
+                            type="number"
+                            [(ngModel)]="editAnswers[field.key]"
+                            [name]="'edit-' + field.key"
+                            [disabled]="savingProfile"
+                            [placeholder]="'Enter ' + field.label.toLowerCase()"
+                          />
+                        } @else if (field.type === 'EMAIL') {
+                          <input
+                            type="email"
+                            [(ngModel)]="editAnswers[field.key]"
+                            [name]="'edit-' + field.key"
+                            [disabled]="savingProfile"
+                            placeholder="name@example.com"
+                          />
+                        } @else {
+                          <input
+                            [(ngModel)]="editAnswers[field.key]"
+                            [name]="'edit-' + field.key"
+                            [disabled]="savingProfile"
+                            [placeholder]="'Enter ' + field.label.toLowerCase()"
+                          />
+                        }
+                      </label>
+                    }
+                  }
+                </div>
+              }
             }
           }
           <label>
