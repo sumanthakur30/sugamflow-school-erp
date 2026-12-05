@@ -2,7 +2,9 @@ import { Component, OnInit, inject } from '@angular/core';
 import { DialogService } from '../../shared/ui/dialog.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api.service';
+import { AuthSessionService } from '../../core/auth-session.service';
 
 type SettingKind = 'boolean' | 'number' | 'string' | 'string[]' | 'json';
 
@@ -16,12 +18,13 @@ interface SettingRow {
 @Component({
   selector: 'sf-module-settings',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './module-settings.component.html',
   styleUrls: ['../../shared/admin-page.scss'],
 })
 export class ModuleSettingsComponent implements OnInit {
   private readonly api = inject(ApiService);
+  private readonly auth = inject(AuthSessionService);
   private readonly dialog = inject(DialogService);
 
   modules: string[] = [];
@@ -31,6 +34,24 @@ export class ModuleSettingsComponent implements OnInit {
   status = '';
   error = '';
   busy = false;
+
+  /** FF-6 / D9 — prefer Settings Centre for labeled fee form. */
+  get feeAdvancedMode(): boolean {
+    return this.selected === 'fee';
+  }
+
+  /** Session label: sync from auth when the module doc omits academicSessionId. */
+  sessionLabel(): string {
+    const fromDoc = String(this.settingsDoc?.academicSessionId || '').trim();
+    if (fromDoc) {
+      return fromDoc;
+    }
+    return this.auth.getSessionId() || '—';
+  }
+
+  moduleChipLabel(key: string): string {
+    return key === 'fee' ? 'fee (Advanced)' : key;
+  }
 
   ngOnInit(): void {
     this.api.get<string[]>('/api/config/modules').subscribe({

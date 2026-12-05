@@ -6,29 +6,16 @@ import { forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { ApiService } from '../../core/api.service';
 import { AuthSessionService } from '../../core/auth-session.service';
-import { matchFeeStructure } from './fee-structure-match';
-
-interface FeeCategory {
-  headKey: string;
-  label: string;
-  frequency: string;
-}
-
-interface SchoolClass {
-  name: string;
-  sequenceNo: number;
-}
-
-interface AmountCell {
-  amount: string;
-  active: boolean;
-}
-
-interface KnownHead {
-  key: string;
-  label: string;
-  frequency: string;
-}
+import {
+  AmountCell,
+  FeeCategory,
+  KnownHead,
+  SchoolClass,
+  bindStandardFeeMatrix,
+  buildStandardFeesSaveBody,
+  getOrCreateCell,
+  validateStandardFeeMatrix,
+} from './standard-fee-matrix';
 
 const STANDARD_FEES: FeeCategory[] = [
   { headKey: 'ADMISSION', label: 'Admission Fee', frequency: 'OT' },
@@ -43,6 +30,10 @@ const STANDARD_FEES: FeeCategory[] = [
   { headKey: 'DEVELOPMENT', label: 'Development Fee', frequency: 'Y' },
   { headKey: 'MISC', label: 'Other Fees', frequency: 'OT' },
 ];
+
+/** Deep-link into Finance › Structures (canonical advanced editor). */
+export const STRUCTURES_ADVANCED_LINK = '/admin/finance-workspace';
+export const STRUCTURES_ADVANCED_QUERY = { tab: 'payments', fin: 'structures' };
 
 @Component({
   selector: 'sf-standard-fee',
@@ -60,12 +51,16 @@ const STANDARD_FEES: FeeCategory[] = [
       input[type='number'] { max-width: 8rem; }
       .add-line { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: end; }
       .add-line label { min-width: 12rem; }
+      .structure-meta { margin: 0.35rem 0 0.75rem; }
     `,
   ],
 })
 export class StandardFeeComponent implements OnInit {
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthSessionService);
+
+  readonly structuresLink = STRUCTURES_ADVANCED_LINK;
+  readonly structuresQuery = STRUCTURES_ADVANCED_QUERY;
 
   readonly frequencies = [
     { value: 'OT', label: 'One-time' },
@@ -90,7 +85,8 @@ export class StandardFeeComponent implements OnInit {
   error = '';
   status = '';
   private knownHeads: KnownHead[] = [];
-  private readonly cells = new Map<string, AmountCell>();
+  private cells = new Map<string, AmountCell>();
+  private structureKeyByClass = new Map<string, string>();
 
   ngOnInit(): void {
     this.sessionId = this.auth.getSessionId();
@@ -119,19 +115,29 @@ export class StandardFeeComponent implements OnInit {
         .filter((row) => row.name && row.status !== 'INACTIVE' && row.status !== 'SUGGESTED')
         .sort((a, b) => a.sequenceNo - b.sequenceNo || a.name.localeCompare(b.name))
         .map(({ name, sequenceNo }) => ({ name, sequenceNo }));
-      this.knownHeads = (heads || []).map((row) => {
-        const payload = row?.payload || {};
-        return {
-          key: String(row?.definitionKey || payload.code || '').trim().toUpperCase(),
-          label: String(payload.label || row?.definitionKey || '').trim(),
-          frequency: String(payload.frequency || '').trim().toUpperCase(),
-        };
-      }).filter((row) => row.key);
-      this.cells.clear();
-      this.categories = this.categoriesFrom(structures || []);
-      this.selectedClass = this.classes[0]?.name || '';
+      this.knownHeads = (heads || [])
+        .map((row) => {
+          const payload = row?.payload || {};
+          return {
+            key: String(row?.definitionKey || payload.code || '').trim().toUpperCase(),
+            label: String(payload.label || row?.definitionKey || '').trim(),
+            frequency: String(payload.frequency || '').trim().toUpperCase(),
+          };
+        })
+        .filter((row) => row.key);
+
+      const bound = bindStandardFeeMatrix({
+        classes: this.classes,
+        structures: structures || [],
+        sessionId: this.sessionId,
+        knownHeads: this.knownHeads,
+        standardFees: STANDARD_FEES,
+      });
+      this.cells = bound.cells;
+      this.structureKeyByClass = bound.structureKeyByClass;
+      this.categories = bound.categories;
+      this.selectedClass = bound.preferredClass;
       this.selectedFee = this.categories[0]?.headKey || '';
-      this.bindCells();
     });
   }
 
@@ -149,13 +155,11 @@ export class StandardFeeComponent implements OnInit {
   }
 
   cell(className: string, headKey: string): AmountCell {
-    const key = `${className}::${headKey}`;
-    let cell = this.cells.get(key);
-    if (!cell) {
-      cell = { amount: '', active: false };
-      this.cells.set(key, cell);
-    }
-    return cell;
+    return getOrCreateCell(this.cells, className, headKey);
+  }
+
+  structureKeyFor(className: string): string {
+    return this.structureKeyByClass.get(className) || '';
   }
 
   classTotal(className: string): number {
@@ -224,40 +228,25 @@ export class StandardFeeComponent implements OnInit {
   save(): void {
     this.error = '';
     this.status = '';
-    for (const cls of this.classes) {
-      for (const fee of this.categories) {
-        const cell = this.cell(cls.name, fee.headKey);
-        const amount = cell.amount.trim() === '' ? 0 : Number(cell.amount);
-        if (!Number.isFinite(amount) || amount < 0) {
-          this.error = `Amount for ${fee.label} in ${cls.name} must be a number.`;
-          return;
-        }
-        if (cell.active && amount <= 0) {
-          this.error = `${fee.label} for ${cls.name} needs an amount, or turn it off.`;
-          this.selectedClass = cls.name;
-          this.view = 'class';
-          return;
-        }
+    const problem = validateStandardFeeMatrix({
+      categories: this.categories,
+      classes: this.classes,
+      cells: this.cells,
+    });
+    if (problem) {
+      this.error = problem.error;
+      if (problem.className) {
+        this.selectedClass = problem.className;
+        this.view = 'class';
       }
+      return;
     }
-    const body = {
-      academicSessionId: this.sessionId,
-      categories: this.categories.map((fee) => ({
-        headKey: fee.headKey,
-        label: fee.label,
-        frequency: fee.frequency,
-      })),
-      classes: this.classes.map((cls) => ({
-        className: cls.name,
-        lines: this.categories
-          .map((fee) => {
-            const cell = this.cell(cls.name, fee.headKey);
-            const amount = cell.amount.trim() === '' ? 0 : Number(cell.amount);
-            return { headKey: fee.headKey, amount, active: cell.active };
-          })
-          .filter((line) => line.active || line.amount > 0),
-      })),
-    };
+    const body = buildStandardFeesSaveBody({
+      sessionId: this.sessionId,
+      categories: this.categories,
+      classes: this.classes,
+      cells: this.cells,
+    });
     this.busy = true;
     this.api.put<{ message?: string }>('/api/fee/finance/standard-fees', body).subscribe({
       next: (saved) => {
@@ -272,44 +261,10 @@ export class StandardFeeComponent implements OnInit {
     });
   }
 
-  private categoriesFrom(structures: any[]): FeeCategory[] {
-    const used = new Map<string, string>();
-    for (const cls of this.classes) {
-      const key = matchFeeStructure(structures, cls.name, this.sessionId);
-      const structure = (structures || []).find((row) => row?.definitionKey === key);
-      const lines = structure?.payload?.lines;
-      if (!Array.isArray(lines)) continue;
-      for (const line of lines) {
-        const headKey = String(line?.headKey || '').trim().toUpperCase();
-        if (!headKey) continue;
-        if (!used.has(headKey) && line?.frequency) {
-          used.set(headKey, String(line.frequency).trim().toUpperCase());
-        } else if (!used.has(headKey)) {
-          used.set(headKey, '');
-        }
-        const cell = this.cell(cls.name, headKey);
-        cell.amount = line?.amount === 0 || line?.amount ? String(line.amount) : '';
-        cell.active = line?.active !== false && String(line?.status || '').toUpperCase() !== 'INACTIVE';
-      }
-    }
-    const order = new Map(STANDARD_FEES.map((fee, index) => [fee.headKey, index]));
-    return [...used.keys()]
-      .sort((a, b) => (order.get(a) ?? 100) - (order.get(b) ?? 100) || a.localeCompare(b))
-      .map((headKey) => {
-        const standard = STANDARD_FEES.find((fee) => fee.headKey === headKey);
-        const known = this.knownHeads.find((head) => head.key === headKey);
-        return {
-          headKey,
-          label: known?.label || standard?.label || headKey,
-          frequency: used.get(headKey) || known?.frequency || standard?.frequency || 'Y',
-        };
-      });
-  }
-
   private bindCells(): void {
     for (const cls of this.classes) {
       for (const fee of this.categories) {
-        this.cell(cls.name, fee.headKey);
+        getOrCreateCell(this.cells, cls.name, fee.headKey);
       }
     }
   }

@@ -177,7 +177,10 @@ public class FeeCollectionService {
       dto.put(
           "studentName",
           firstText(answers.get("studentName"), answers.get("fullName"), answers.get("name")));
-      dto.put("classSection", answers.get("classSection"));
+      // Prefer classSection; fall back to classApplied (same as collection identity / Finance outstanding).
+      dto.put(
+          "classSection",
+          firstText(answers.get("classSection"), answers.get("classApplied")));
       dto.put("amount", amount);
       dto.put("dueDate", answers.get("dueDate"));
       dto.put("feeHead", answers.get("feeHead"));

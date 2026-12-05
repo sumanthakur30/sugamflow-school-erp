@@ -1,9 +1,10 @@
 <section class="page">
   <div class="page-head">
-    <h2>Universal Module Settings</h2>
+    <h2>Module Settings (Advanced)</h2>
     <p>
-      Edit every module setting key — booleans, numbers, strings, string lists, and advanced JSON —
-      without code changes.
+      Raw key editor for module settings — booleans, numbers, strings, string lists, and JSON.
+      Prefer <a routerLink="/admin/settings">Settings Centre</a> for day-to-day labeled forms
+      (especially Fees).
     </p>
   </div>
 
@@ -17,17 +18,25 @@
   <div class="chip-list" style="margin-bottom: 1rem">
     @for (m of modules; track m) {
       <button type="button" class="secondary" [class.active]="m === selected" (click)="load(m)">
-        {{ m }}
+        {{ moduleChipLabel(m) }}
       </button>
     }
   </div>
 
+  @if (feeAdvancedMode) {
+    <p class="panel muted" role="note">
+      Fee day-to-day settings live in
+      <a routerLink="/admin/settings/fee">Settings Centre › Fees</a>
+      (primary). This raw editor is advanced — same keys, unlabeled.
+    </p>
+  }
+
   @if (settingsDoc) {
     <div class="panel">
-      <h3>{{ selected }} settings</h3>
+      <h3>{{ selected }} settings{{ feeAdvancedMode ? ' (Advanced)' : '' }}</h3>
       <p class="muted">
         Branch {{ settingsDoc.branchId || '—' }} · session
-        {{ settingsDoc.academicSessionId || '—' }}
+        {{ sessionLabel() }}
       </p>
 
       @for (row of rows; track row.key; let i = $index) {

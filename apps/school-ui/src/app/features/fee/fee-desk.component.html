@@ -4,7 +4,6 @@
       <h2>Fee desk</h2>
       <p>Defaulters, follow-up reminders, and demand bills for the current campus.</p>
     </div>
-    <a routerLink="/admin/fee">Fee collection</a>
   </header>
 
   @if (error) {
@@ -39,21 +38,23 @@
             <th>Head</th>
             <th>Due</th>
             <th>Amount</th>
+            <th>Status</th>
           </tr>
         </thead>
         <tbody>
           @for (row of defaulterPager.rows(defaulters); track row.id) {
             <tr>
               <td>{{ nameOf(row) }}</td>
-              <td>{{ row.admissionNo || row.answers?.admissionNo }}</td>
-              <td>{{ row.classSection || row.answers?.classSection }}</td>
-              <td>{{ row.feeHead || row.answers?.feeHead }}</td>
-              <td>{{ row.dueDate || row.answers?.dueDate || '—' }}</td>
+              <td>{{ row.admissionNo || row.answers?.admissionNo || '—' }}</td>
+              <td>{{ classOf(row) }}</td>
+              <td>{{ row.feeHead || row.answers?.feeHead || '—' }}</td>
+              <td>{{ dueOf(row.dueDate || row.answers?.dueDate) }}</td>
               <td>{{ amountOf(row) }}</td>
+              <td>{{ statusOf(row.status) }}</td>
             </tr>
           } @empty {
             <tr>
-              <td colspan="6">No open dues for this campus.</td>
+              <td colspan="7">No open dues for this campus.</td>
             </tr>
           }
         </tbody>
@@ -62,44 +63,57 @@
     </section>
   } @else if (tab === 'followups') {
     <section class="panel">
-      <button type="button" class="secondary" (click)="sendReminders()" [disabled]="busy">
-        {{ busy ? 'Sending…' : 'Send due reminders (legacy)' }}
-      </button>
-      <table>
-        <thead>
-          <tr>
-            <th>Student</th>
-            <th>Admission no</th>
-            <th>Class</th>
-            <th>Amount</th>
-            <th>Due</th>
-            <th>Status</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (row of followUpPager.rows(followUps); track row.id) {
+      <header class="panel-head">
+        <div>
+          <h3>Open follow-ups</h3>
+          <p class="muted">OPEN fee follow-up queue. Contact marks progress without sending SMS or WhatsApp.</p>
+        </div>
+      </header>
+      @if (followUpsLoading) {
+        <p class="muted">Loading follow-up tasks…</p>
+      } @else {
+        <table>
+          <thead>
             <tr>
-              <td>{{ row.studentName || '—' }}</td>
-              <td>{{ row.admissionNo || row.studentRef }}</td>
-              <td>{{ row.classSection || '—' }}</td>
-              <td>{{ row.amount ?? '—' }}</td>
-              <td>{{ row.dueAt || '—' }}</td>
-              <td>{{ row.status }}</td>
-              <td>
-                <button type="button" class="secondary tiny" [disabled]="busy" (click)="followUpAction(row, 'CONTACT')">Contact</button>
-                <button type="button" class="secondary tiny" [disabled]="busy" (click)="followUpAction(row, 'SNOOZE')">Snooze</button>
-                <button type="button" class="secondary tiny" [disabled]="busy" (click)="followUpAction(row, 'CLOSE')">Close</button>
-              </td>
+              <th>Student</th>
+              <th>Admission no</th>
+              <th>Class</th>
+              <th>Amount</th>
+              <th>Due</th>
+              <th>Status</th>
+              <th>Actions</th>
             </tr>
-          } @empty {
-            <tr>
-              <td colspan="7">No open follow-ups.</td>
-            </tr>
-          }
-        </tbody>
-      </table>
-      <sf-table-pager [page]="followUpPager.page" [size]="followUpPager.size" [total]="followUps.length" (pageChange)="followUpPager.page = $event" (sizeChange)="followUpPager.setSize($event)" />
+          </thead>
+          <tbody>
+            @for (row of followUpPager.rows(followUps); track row.id) {
+              <tr>
+                <td>{{ row.studentName || '—' }}</td>
+                <td>{{ row.admissionNo || row.studentRef || '—' }}</td>
+                <td>{{ classOf(row) }}</td>
+                <td>{{ moneyOf(row.amount) }}</td>
+                <td>{{ dueOf(row.dueAt) }}</td>
+                <td>{{ statusOf(row.status) }}</td>
+                <td>
+                  <button type="button" class="secondary tiny" [disabled]="busy" (click)="followUpAction(row, 'CONTACT')">Contact</button>
+                  <button type="button" class="secondary tiny" [disabled]="busy" (click)="followUpAction(row, 'SNOOZE')">Snooze</button>
+                  <button type="button" class="secondary tiny" [disabled]="busy" (click)="followUpAction(row, 'CLOSE')">Close</button>
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="7">{{ followUpEmptyCopy }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <sf-table-pager [page]="followUpPager.page" [size]="followUpPager.size" [total]="followUps.length" (pageChange)="followUpPager.page = $event" (sizeChange)="followUpPager.setSize($event)" />
+      }
+      <p class="muted" style="margin-top: 1rem">
+        Legacy due-reminder outbox (optional):
+        <button type="button" class="secondary tiny" (click)="sendReminders()" [disabled]="busy">
+          {{ busy ? 'Sending…' : 'Send due reminders' }}
+        </button>
+      </p>
     </section>
   } @else {
     <section class="panel">
@@ -129,7 +143,7 @@
         </label>
         <label>
           Period
-          <input [(ngModel)]="periodKey" name="periodKey" placeholder="2026-04" />
+          <input [(ngModel)]="periodKey" name="periodKey" placeholder="YYYY-MM (defaults to current month)" />
         </label>
         <div class="filter-apply">
           <button type="submit" class="secondary" [disabled]="busy">Preview</button>
@@ -154,7 +168,11 @@
         </label>
         <label>
           Period key
-          <input [(ngModel)]="batchPeriodKey" name="batchPeriodKey" placeholder="2026-04" />
+          <input
+            [(ngModel)]="batchPeriodKey"
+            name="batchPeriodKey"
+            placeholder="YYYY-MM (defaults to current month)"
+          />
         </label>
         <label>
           Fee structure
@@ -200,8 +218,8 @@
               <td>{{ batch.classSection || '—' }}</td>
               <td>{{ batch.periodKey || '—' }}</td>
               <td>{{ batch.totalBills ?? 0 }}</td>
-              <td>{{ batch.totalAmount ?? '—' }}</td>
-              <td>{{ batch.status }}</td>
+              <td>{{ moneyOf(batch.totalAmount) }}</td>
+              <td>{{ statusOf(batch.status) }}</td>
               <td>
                 @if (!batch.dispatchedWhatsapp) {
                   <button type="button" class="secondary tiny" [disabled]="busy" (click)="dispatchBatch(batch)">

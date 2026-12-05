@@ -1,18 +1,34 @@
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { ApiService } from '../../core/api.service';
+import { AuthSessionService } from '../../core/auth-session.service';
 import { TenantContextService } from '../../core/tenant-context.service';
+import {
+  classSectionOf,
+  formatDueDate,
+  formatOutstandingAmount,
+  humanizeFeeStatus,
+} from '../../shared/finance-ui/fee-outstanding.format';
 import { ClientPager, SfTablePagerComponent } from '../../shared/ui';
+import { defaultDemandPeriodKey } from './demand-period';
+import {
+  FOLLOW_UPS_OPEN_PATH,
+  FOLLOW_UP_EMPTY_COPY,
+  buildFollowUpActionBody,
+  followUpActionPath,
+  followUpActionStatusMessage,
+  normalizeFollowUpRows,
+  type FeeFollowUpRow,
+} from './fee-followups';
 
 type DeskTab = 'defaulters' | 'followups' | 'demand';
 
 @Component({
   selector: 'sf-fee-desk',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, SfTablePagerComponent],
+  imports: [CommonModule, FormsModule, SfTablePagerComponent],
   templateUrl: './fee-desk.component.html',
   styleUrls: ['../../shared/admin-page.scss'],
 })
@@ -21,16 +37,25 @@ export class FeeDeskComponent implements OnInit, OnDestroy {
   readonly followUpPager = new ClientPager();
   readonly batchPager = new ClientPager();
   private readonly api = inject(ApiService);
+  private readonly auth = inject(AuthSessionService);
   private readonly tenantContext = inject(TenantContextService);
   private campusReadySub?: Subscription;
 
+  /** Shared with Finance › Collections (D4). */
+  readonly classOf = classSectionOf;
+  readonly dueOf = formatDueDate;
+  readonly moneyOf = formatOutstandingAmount;
+  readonly statusOf = humanizeFeeStatus;
+  readonly followUpEmptyCopy = FOLLOW_UP_EMPTY_COPY;
+
   tab: DeskTab = 'defaulters';
   loading = false;
+  followUpsLoading = false;
   busy = false;
   error = '';
   status = '';
   defaulters: any[] = [];
-  followUps: any[] = [];
+  followUps: FeeFollowUpRow[] = [];
   structures: any[] = [];
   demand: any = null;
   demandBatches: any[] = [];
@@ -39,6 +64,7 @@ export class FeeDeskComponent implements OnInit, OnDestroy {
   studentRef = '';
   studentName = '';
   classSection = '';
+  /** FF-6 / D6 — filled from session start month + now on init. */
   periodKey = '';
 
   batchClassSection = '';
@@ -47,7 +73,32 @@ export class FeeDeskComponent implements OnInit, OnDestroy {
   batchEnqueueFollowUps = true;
 
   ngOnInit(): void {
+    this.applyDemandPeriodDefaults();
     this.campusReadySub = this.tenantContext.whenCampusReady().subscribe(() => this.reload());
+  }
+
+  /** Sensible YYYY-MM from fee sessionStartMonth (default Apr) clamped to now. */
+  private applyDemandPeriodDefaults(): void {
+    const sessionId = this.auth.getSessionId();
+    const apply = (sessionStartMonth?: number | null) => {
+      const period = defaultDemandPeriodKey({
+        sessionStartMonth,
+        academicSessionId: sessionId,
+      });
+      if (!this.periodKey) {
+        this.periodKey = period;
+      }
+      if (!this.batchPeriodKey) {
+        this.batchPeriodKey = period;
+      }
+    };
+    this.api.get<any>('/api/config/modules/fee').subscribe({
+      next: (doc) => {
+        const start = Number(doc?.settings?.sessionStartMonth);
+        apply(Number.isFinite(start) ? start : 4);
+      },
+      error: () => apply(4),
+    });
   }
 
   ngOnDestroy(): void {
@@ -97,13 +148,18 @@ export class FeeDeskComponent implements OnInit, OnDestroy {
     });
   }
 
+  /** OPEN fee_followup_task rows (V12 FeeFollowUpService). */
   loadFollowUps(): void {
-    this.api.get<any[]>('/api/fee/finance/follow-ups?status=OPEN').subscribe({
+    this.followUpsLoading = true;
+    this.api.get<unknown[]>(FOLLOW_UPS_OPEN_PATH).subscribe({
       next: (rows) => {
-        this.followUps = rows || [];
+        this.followUps = normalizeFollowUpRows(rows);
+        this.followUpsLoading = false;
       },
-      error: () => {
+      error: (err) => {
         this.followUps = [];
+        this.followUpsLoading = false;
+        this.error = err?.error?.message ?? 'Could not load follow-up tasks';
       },
     });
   }
@@ -119,6 +175,7 @@ export class FeeDeskComponent implements OnInit, OnDestroy {
     });
   }
 
+  /** Legacy due-reminder outbox run — secondary to V12 follow-up queue. */
   sendReminders(): void {
     this.busy = true;
     this.error = '';
@@ -126,7 +183,7 @@ export class FeeDeskComponent implements OnInit, OnDestroy {
     this.api.post<any>('/api/fee/due-reminders/run', {}).subscribe({
       next: (result) => {
         this.busy = false;
-        this.status = `Reminders sent: ${result?.reminded ?? result?.sent ?? 0}`;
+        this.status = `Legacy reminders sent: ${result?.reminded ?? result?.sent ?? 0}`;
         this.reload();
       },
       error: (err) => {
@@ -136,20 +193,17 @@ export class FeeDeskComponent implements OnInit, OnDestroy {
     });
   }
 
-  followUpAction(row: any, action: string): void {
+  followUpAction(row: FeeFollowUpRow | any, action: string): void {
     if (!row?.id || this.busy) {
       return;
     }
     this.busy = true;
     this.error = '';
-    const body: Record<string, unknown> = { action };
-    if (action === 'SNOOZE') {
-      body['days'] = 2;
-    }
-    this.api.post<any>(`/api/fee/finance/follow-ups/${row.id}/actions`, body).subscribe({
+    const body = buildFollowUpActionBody(action);
+    this.api.post<any>(followUpActionPath(String(row.id)), body).subscribe({
       next: () => {
         this.busy = false;
-        this.status = `Follow-up ${action.toLowerCase()} recorded`;
+        this.status = followUpActionStatusMessage(action);
         this.loadFollowUps();
       },
       error: (err) => {
@@ -246,8 +300,7 @@ export class FeeDeskComponent implements OnInit, OnDestroy {
 
   amountOf(row: any): string {
     const answers = row?.answers || {};
-    const value = row?.amount ?? answers.amount ?? row?.netAmount;
-    return value == null ? '—' : String(value);
+    return formatOutstandingAmount(row?.amount ?? answers.amount ?? row?.netAmount);
   }
 
   nameOf(row: any): string {

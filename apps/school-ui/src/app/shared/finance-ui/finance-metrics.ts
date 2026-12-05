@@ -7,6 +7,7 @@ import {
   PaymentModeCard,
   TrendPoint,
 } from './finance-dashboard.models';
+import { classSectionOf } from './fee-outstanding.format';
 
 function num(v: unknown): number {
   const n = Number(v);
@@ -201,7 +202,7 @@ export function buildOutstanding(collections: any[]): OutstandingRow[] {
       id: String(c.id),
       studentName: String(c.answers?.studentName || '—'),
       admissionNo: String(c.answers?.admissionNo || '—'),
-      classSection: String(c.answers?.classSection || c.answers?.classApplied || '—'),
+      classSection: classSectionOf(c),
       parent: String(c.answers?.fatherName || c.answers?.parentName || '—'),
       mobile: String(c.answers?.mobile || '—'),
       dueAmount: num(c.answers?.amount),
@@ -309,8 +310,9 @@ export function pendingByClass(collections: any[]): ChartSlice[] {
   const map = new Map<string, number>();
   for (const c of collections) {
     if (String(c.status).toUpperCase() === 'APPROVED') continue;
-    const cls = String(c.answers?.classSection || c.answers?.classApplied || 'Unassigned');
-    map.set(cls, (map.get(cls) || 0) + num(c.answers?.amount));
+    const cls = classSectionOf(c);
+    const classKey = cls === '—' ? 'Unassigned' : cls;
+    map.set(classKey, (map.get(classKey) || 0) + num(c.answers?.amount));
   }
   return [...map.entries()]
     .sort((a, b) => b[1] - a[1])

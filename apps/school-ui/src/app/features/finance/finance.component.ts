@@ -1,7 +1,7 @@
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subscription, forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { ApiService } from '../../core/api.service';
@@ -10,6 +10,7 @@ import { DailyLanguageService } from '../../core/daily-language.service';
 import { TenantContextService } from '../../core/tenant-context.service';
 import { isDemoOrganization } from '../../core/tenant-context.util';
 import { ModuleBootstrapService } from '../../core/module-bootstrap.service';
+import { resolveFinanceInnerTab } from './finance-inner-tab';
 import { ListToolbarComponent } from '../../shared/list-toolbar/list-toolbar.component';
 import { ListPagerComponent } from '../../shared/list-toolbar/list-pager.component';
 import { ListSortOption, sortRows } from '../../shared/list-toolbar/list-controls';
@@ -34,7 +35,6 @@ import {
   ExecutiveNumbers,
   executiveNumbers,
   feeHeadSlices,
-  formatInr,
   monthlyCollectionSeries,
   paymentModeCards,
   paymentModeSlices,
@@ -44,6 +44,12 @@ import {
   summaryTopPending,
   todayReceipts,
 } from '../../shared/finance-ui/finance-metrics';
+import {
+  formatOutstandingAmount,
+  humanizeFeeStatus,
+} from '../../shared/finance-ui/fee-outstanding.format';
+import { financeSummaryPath } from './finance-summary-query';
+import { defaultDemandPeriodKey } from '../fee/demand-period';
 
 export type FinanceTab =
   | 'overview'
@@ -79,10 +85,12 @@ export class FinanceComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthSessionService);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   private readonly tenantContext = inject(TenantContextService);
   private readonly modules = inject(ModuleBootstrapService);
   readonly language = inject(DailyLanguageService);
   private campusReadySub?: Subscription;
+  private finTabSub?: Subscription;
 
   loading = true;
   error = '';
@@ -136,6 +144,13 @@ export class FinanceComponent implements OnInit, OnDestroy {
   feeSummary: any = null;
   otherModesAmount = 0;
   topPending: OutstandingRow[] = [];
+  /** Active campus session; Overview KPIs default to this. */
+  currentSessionId = '';
+  /**
+   * Summary scope for GET /api/fee/finance/summary.
+   * Current session by default; empty string = explicit All sessions.
+   */
+  summarySessionId = '';
 
   headsQ = '';
   structuresQ = '';
@@ -252,11 +267,48 @@ export class FinanceComponent implements OnInit, OnDestroy {
   ];
 
   ngOnInit(): void {
+    this.currentSessionId = this.auth.getSessionId();
+    this.summarySessionId = this.currentSessionId;
+    this.applyDemandPeriodDefault();
     this.campusReadySub = this.tenantContext.whenCampusReady().subscribe(() => this.reload());
+    // Standard fees deep-link: ?tab=payments&fin=structures opens the Structures editor (FF-4).
+    this.finTabSub = this.route.queryParamMap.subscribe((params) => {
+      const inner = resolveFinanceInnerTab(params.get('fin'));
+      if (inner) this.setTab(inner);
+    });
+  }
+
+  /** FF-6 / D6 — default demand period from session start month + now. */
+  private applyDemandPeriodDefault(): void {
+    const sessionId = this.currentSessionId || this.auth.getSessionId();
+    const apply = (sessionStartMonth?: number | null) => {
+      if (!this.periodKey) {
+        this.periodKey = defaultDemandPeriodKey({
+          sessionStartMonth,
+          academicSessionId: sessionId,
+        });
+      }
+    };
+    this.api.get<any>('/api/config/modules/fee').subscribe({
+      next: (doc) => {
+        const start = Number(doc?.settings?.sessionStartMonth);
+        apply(Number.isFinite(start) ? start : 4);
+      },
+      error: () => apply(4),
+    });
+  }
+
+  onSummarySessionChange(): void {
+    this.reload(true);
+  }
+
+  summarySessionLabel(): string {
+    return this.summarySessionId?.trim() ? this.summarySessionId.trim() : 'All sessions';
   }
 
   ngOnDestroy(): void {
     this.campusReadySub?.unsubscribe();
+    this.finTabSub?.unsubscribe();
   }
 
   setTab(id: FinanceTab): void {
@@ -370,7 +422,10 @@ export class FinanceComponent implements OnInit, OnDestroy {
         .pipe(catchError(() => of({ total: 0, active: 0 }))),
       summary: this.api
         .get<any>(
-          `/api/fee/finance/summary?branchIds=${encodeURIComponent(this.auth.getBranchId() || 'main')}`,
+          financeSummaryPath({
+            branchId: this.auth.getBranchId(),
+            academicSessionId: this.summarySessionId,
+          }),
         )
         .pipe(catchError(() => of(null))),
     }).subscribe(({ boot, transactions, collections, students, summary }) => {
@@ -1369,10 +1424,12 @@ export class FinanceComponent implements OnInit, OnDestroy {
   }
 
   formatMoney(raw: unknown): string {
-    if (raw == null || raw === '') return '—';
-    const n = Number(raw);
-    if (Number.isNaN(n)) return String(raw);
-    return formatInr(n).replace('₹ ', '₹ ');
+    return formatOutstandingAmount(raw);
+  }
+
+  /** Shared with Fee dues outstanding table (D4 / FF-3). */
+  humanizeStatus(raw: unknown): string {
+    return humanizeFeeStatus(raw);
   }
 
   formatWhen(raw: unknown): string {
