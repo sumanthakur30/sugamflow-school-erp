@@ -14,5 +14,8 @@ public interface CertificateTypeRepository extends JpaRepository<CertificateType
 
   List<CertificateTypeEntity> findByOrganizationIdOrderByUpdatedAtDesc(String organizationId);
 
+  List<CertificateTypeEntity> findByOrganizationIdAndTemplateKey(
+      String organizationId, String templateKey);
+
   long countByOrganizationId(String organizationId);
 }
