@@ -75,7 +75,8 @@ export const SETTINGS_CATEGORIES: SettingsCategoryDef[] = [
     'school college coaching board affiliation logo contact name preset', ['Menus', 'Reports', 'Documents'],
     [
       { label: 'Institution type and setup checklist', route: '/admin/settings' },
-      { label: 'School profile', route: '/admin/compliance/profile', feature: 'FEATURE_CBSE_COMPLIANCE' },
+      { label: 'School profile', route: '/admin/settings/school-profile' },
+      { label: 'Compliance profile', route: '/admin/compliance/profile', feature: 'FEATURE_CBSE_COMPLIANCE' },
       { label: 'Branding', route: '/admin/design-studio', feature: 'FEATURE_WHITE_LABEL' },
     ]),
   def('branches', 'Campuses', 'Campus registry, default campus and seat limits.', 'Organisation',

@@ -1,0 +1,103 @@
+.school-profile {
+  max-width: 52rem;
+}
+
+.sp-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.35rem;
+}
+
+.sp-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.sp-section-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.sp-label {
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 600;
+  margin-bottom: 0.35rem;
+}
+
+.sp-month-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.sp-month {
+  min-width: 3rem;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--sf-border, #dce4df);
+  border-radius: var(--sf-radius, 8px);
+  background: var(--sf-panel, #fff);
+  color: var(--sf-text, #26352e);
+  font-weight: 600;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.sp-month.on {
+  background: color-mix(in srgb, var(--sf-primary, #176b45) 88%, #0b3d28);
+  border-color: transparent;
+  color: #fff;
+}
+
+.sp-range {
+  margin: 0.35rem 0 0;
+  font-size: 0.88rem;
+  color: var(--sf-text-muted, #64736a);
+}
+
+.sp-note {
+  margin: 0;
+  padding: 0.65rem 0.85rem;
+  border-left: 3px solid color-mix(in srgb, var(--sf-info, #1d4ed8) 55%, #94a3b8);
+  background: color-mix(in srgb, var(--sf-info, #1d4ed8) 6%, var(--sf-panel, #fff));
+  color: color-mix(in srgb, var(--sf-text, #26352e) 82%, #405549);
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.sp-note a {
+  color: var(--sf-primary, #176b45);
+  font-weight: 600;
+}
+
+.notice {
+  margin-bottom: 0.85rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: var(--sf-radius, 8px);
+  font-size: 0.9rem;
+}
+
+.error-notice {
+  background: color-mix(in srgb, var(--sf-error, #991b1b) 10%, #fff);
+  color: var(--sf-error, #991b1b);
+  border: 1px solid color-mix(in srgb, var(--sf-error, #991b1b) 28%, transparent);
+}
+
+.success-notice {
+  background: color-mix(in srgb, var(--sf-success, #166534) 10%, #fff);
+  color: var(--sf-success, #166534);
+  border: 1px solid color-mix(in srgb, var(--sf-success, #166534) 28%, transparent);
+}
+
+.sp-form sf-form-field input,
+.sp-form sf-form-field select {
+  width: 100%;
+}
+
+@media (max-width: 720px) {
+  .grid.two {
+    grid-template-columns: 1fr;
+  }
+}

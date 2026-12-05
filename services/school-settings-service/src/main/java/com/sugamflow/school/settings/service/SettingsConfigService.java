@@ -667,6 +667,8 @@ public class SettingsConfigService {
     changed |= putIfAbsent(settings, "financeMastersEnabled", true);
     changed |= putIfAbsent(settings, "defaultStructureKey", "grade_8_annual");
     changed |= putIfAbsent(settings, "defaultCurrency", "INR");
+    // Shared with School Profile sessionStartMonth (SS-1).
+    changed |= putIfAbsent(settings, "sessionStartMonth", 4);
     changed |= putIfAbsent(settings, "gstEnabled", true);
     changed |= putIfAbsent(settings, "defaultGstRate", 0);
     changed |= putIfAbsent(settings, "lateFeeEnabled", true);

@@ -51,6 +51,15 @@ export interface ComplianceProfile {
   trustSocietyName?: string;
   recognitionDetails?: string;
   infrastructureNotes?: string;
+  schoolTagline?: string;
+  headerTagline?: string;
+  shortSmsName?: string;
+  whatsappNumber?: string;
+  websiteUrl?: string;
+  sessionStartMonth?: number;
+  schoolMonths?: number[];
+  sessionStartDate?: string;
+  sessionEndDate?: string;
   profileCompletenessPercent?: number;
 }
 
