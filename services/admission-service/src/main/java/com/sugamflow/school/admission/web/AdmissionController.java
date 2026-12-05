@@ -93,4 +93,15 @@ public class AdmissionController {
         .contentType(MediaType.APPLICATION_PDF)
         .body(pdf);
   }
+
+  @GetMapping("/applications/{id}/admission-form")
+  public ResponseEntity<byte[]> admissionFormPdf(@PathVariable("id") UUID id) {
+    byte[] pdf = service.getAdmissionFormPdf(id);
+    return ResponseEntity.ok()
+        .header(
+            HttpHeaders.CONTENT_DISPOSITION,
+            "attachment; filename=\"admission-form-" + id + ".pdf\"")
+        .contentType(MediaType.APPLICATION_PDF)
+        .body(pdf);
+  }
 }

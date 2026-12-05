@@ -278,6 +278,7 @@ public class ReportTemplateService {
     ensureTemplate("student_profile");
     ensureFeeReceiptEnriched();
     ensureTransferCertificateEnriched();
+    ensureAdmissionFormEnriched();
     ensureStudentDocumentTemplates();
     ensureTemplate("staff_id_card");
     ensureCollegeDocumentTemplates();
@@ -334,6 +335,9 @@ public class ReportTemplateService {
   private Map<String, Object> template(String key) {
     if ("offer_letter".equals(key)) {
       return offerLetterTemplate();
+    }
+    if ("admission_form".equals(key)) {
+      return admissionFormTemplate();
     }
     if ("fee_receipt".equals(key)) {
       return feeReceiptTemplate();
@@ -488,6 +492,110 @@ public class ReportTemplateService {
     t.put("calculatedFields", List.of());
     t.put("schedule", Map.of("enabled", false, "channels", List.of("EMAIL")));
     return normalizeTemplate(t);
+  }
+
+  /** AM-8 — printable admission application; chrome roles honor printing.admissionFormShow*. */
+  private Map<String, Object> admissionFormTemplate() {
+    Map<String, Object> t = new LinkedHashMap<>();
+    t.put("templateKey", "admission_form");
+    t.put("name", "Admission Form");
+    t.put("layout", Map.of("width", 794, "height", 1123, "units", "px", "paper", "A4"));
+    List<Map<String, Object>> elements = new ArrayList<>();
+    elements.add(
+        styled(
+            element("image", "", 40, 36, 11, 56, 56),
+            "role",
+            "logo",
+            "bind",
+            "context.logoUrl"));
+    elements.add(
+        styled(
+            element("text", "{{context.schoolName}}", 110, 40, 14, 420, 24),
+            "role",
+            "name",
+            "bold",
+            true));
+    elements.add(
+        styled(
+            element("text", "{{context.schoolAddress}}", 110, 66, 9, 420, 20),
+            "role",
+            "address"));
+    elements.add(element("heading", "ADMISSION FORM", 40, 110, 18, 500, 28));
+    elements.add(
+        element(
+            "text",
+            "Application ID: {{context.applicationId}} · Status: {{context.status}} · Session: {{context.academicSessionId}}",
+            40,
+            148,
+            10,
+            700,
+            20));
+    elements.add(element("line", "", 40, 176, 11, 700, 2));
+    elements.add(element("text", "Applicant name: {{application.fullName}}", 40, 200, 11, 340, 22));
+    elements.add(element("text", "Father name: {{application.fatherName}}", 400, 200, 11, 340, 22));
+    elements.add(element("text", "Mobile: {{application.mobile}}", 40, 230, 11, 340, 22));
+    elements.add(element("text", "Email: {{application.email}}", 400, 230, 11, 340, 22));
+    elements.add(element("text", "Date of birth: {{application.dateOfBirth}}", 40, 260, 11, 340, 22));
+    elements.add(element("text", "Class applied: {{application.classApplied}}", 400, 260, 11, 340, 22));
+    elements.add(element("text", "Section: {{application.sectionLetter}}", 40, 290, 11, 340, 22));
+    elements.add(element("text", "Roll no: {{application.rollNo}}", 400, 290, 11, 340, 22));
+    elements.add(element("text", "Admission no: {{application.admissionNo}}", 40, 320, 11, 340, 22));
+    elements.add(element("text", "Aadhaar: {{application.aadhaar}}", 400, 320, 11, 340, 22));
+    elements.add(element("text", "PEN: {{application.penNumber}}", 40, 350, 11, 340, 22));
+    elements.add(element("text", "APAAR: {{application.apaarId}}", 400, 350, 11, 340, 22));
+    elements.add(element("line", "", 40, 390, 11, 700, 2));
+    elements.add(
+        element(
+            "text",
+            "Printed at {{context.printedAt}}",
+            40,
+            410,
+            9,
+            400,
+            20));
+    // Dynamic rows from form showOnPrint metadata (admission-service stamps printFields).
+    elements.add(
+        styled(
+            element("table", "", 40, 450, 10, 700, 400),
+            "rowsBind",
+            "printFields",
+            "columns",
+            List.of(
+                Map.of("key", "label", "label", "Field", "width", 220),
+                Map.of("key", "value", "label", "Value", "width", 480))));
+    t.put("elements", elements);
+    t.put("charts", List.of());
+    t.put("filters", List.of());
+    t.put("calculatedFields", List.of());
+    t.put("schedule", Map.of("enabled", false, "channels", List.of("EMAIL")));
+    return normalizeTemplate(t);
+  }
+
+  private void ensureAdmissionFormEnriched() {
+    if (repo.findByOrganizationIdIsNullAndTemplateKey("admission_form").isEmpty()) {
+      ensureTemplate("admission_form");
+    }
+    Map<String, Object> canonical = admissionFormTemplate();
+    for (ReportTemplateEntity e : repo.findByTemplateKey("admission_form")) {
+      if (!needsAdmissionFormEnrichment(e.getPayload())) {
+        continue;
+      }
+      Map<String, Object> repaired = new LinkedHashMap<>(canonical);
+      if (e.getOrganizationId() != null) {
+        repaired.put("organizationId", e.getOrganizationId());
+      }
+      e.setPayload(repaired);
+      e.setUpdatedAt(Instant.now());
+      repo.save(e);
+    }
+  }
+
+  private boolean needsAdmissionFormEnrichment(Map<String, Object> payload) {
+    if (payload == null) {
+      return true;
+    }
+    String serialized = String.valueOf(payload);
+    return !serialized.contains("application.fullName") || !serialized.contains("ADMISSION FORM");
   }
 
   private void ensureTransferCertificateEnriched() {

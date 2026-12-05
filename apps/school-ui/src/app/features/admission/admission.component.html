@@ -486,20 +486,18 @@
                       <button
                         type="button"
                         class="row-action row-action-icon"
-                        title="Print admission form (coming in AM-8)"
-                        aria-label="Print admission form (coming soon)"
-                        disabled
-                        (click)="printRowPlaceholder(app, $event)"
+                        title="Print admission form"
+                        aria-label="Print admission form"
+                        (click)="printAdmissionForm(app, $event)"
                       >
                         Print
                       </button>
                       <button
                         type="button"
                         class="row-action row-action-icon"
-                        title="Download admission form (coming in AM-8)"
-                        aria-label="Download admission form (coming soon)"
-                        disabled
-                        (click)="downloadRowPlaceholder(app, $event)"
+                        title="Download admission form"
+                        aria-label="Download admission form"
+                        (click)="downloadAdmissionForm(app, $event)"
                       >
                         Download
                       </button>
@@ -551,18 +549,16 @@
                 <button
                   type="button"
                   class="row-action"
-                  title="Print admission form (coming in AM-8)"
-                  disabled
-                  (click)="printRowPlaceholder(app, $event)"
+                  title="Print admission form"
+                  (click)="printAdmissionForm(app, $event)"
                 >
                   Print
                 </button>
                 <button
                   type="button"
                   class="row-action"
-                  title="Download admission form (coming in AM-8)"
-                  disabled
-                  (click)="downloadRowPlaceholder(app, $event)"
+                  title="Download admission form"
+                  (click)="downloadAdmissionForm(app, $event)"
                 >
                   Download
                 </button>
