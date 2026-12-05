@@ -21,6 +21,7 @@ describe('module-bootstrap.util', () => {
     );
     expect(msg.toLowerCase()).not.toContain('http failure');
     expect(msg.toLowerCase()).toContain('temporarily unavailable');
+    expect(msg.toLowerCase()).toContain('contact support');
   });
 
   it('keeps API business messages for non-transport errors', () => {
