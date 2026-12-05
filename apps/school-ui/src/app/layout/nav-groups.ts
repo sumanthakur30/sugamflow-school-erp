@@ -118,6 +118,7 @@ const SLOTS: Array<[href: string, section: NavSectionId, label?: Label]> = [
   ['/admin/app-users', 'hr', 'App users'],
 
   ['/admin/comms', 'comms', 'Messages'],
+  ['/admin/whatsapp', 'comms', 'WhatsApp'],
   ['/admin/notifications', 'comms', 'Notices'],
   ['/admin/website-cms', 'comms', 'Website CMS'],
   ['/admin/support/new', 'comms', 'Report issue'],
