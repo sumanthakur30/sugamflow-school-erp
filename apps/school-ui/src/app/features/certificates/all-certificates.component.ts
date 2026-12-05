@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { ListStatusOption } from '../../shared/list-toolbar/list-controls';
 import { ListPagerComponent } from '../../shared/list-toolbar/list-pager.component';
@@ -51,10 +51,11 @@ interface CertificateRegisterPage {
 })
 export class AllCertificatesComponent implements OnInit {
   private readonly api = inject(ApiService);
+  private readonly route = inject(ActivatedRoute);
 
   readonly breadcrumbs = [
     { label: 'Home', link: '/admin/dashboard' },
-    { label: 'Certificates', link: '/admin/certificates' },
+    { label: 'Certificates', link: '/admin/certificates/dashboard' },
     { label: 'All Certificates' },
   ];
 
@@ -90,6 +91,10 @@ export class AllCertificatesComponent implements OnInit {
   info = signal('');
 
   ngOnInit(): void {
+    const status = this.route.snapshot.queryParamMap.get('status');
+    if (status && (status === 'ISSUED' || status === 'REVOKED')) {
+      this.status = status;
+    }
     this.reload();
   }
 

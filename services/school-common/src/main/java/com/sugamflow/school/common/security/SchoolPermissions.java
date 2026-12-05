@@ -28,6 +28,8 @@ public final class SchoolPermissions {
   public static final String MANAGE_STAFF = "MANAGE_STAFF";
   public static final String MANAGE_PAYROLL = "MANAGE_PAYROLL";
   public static final String MANAGE_INSTITUTION_SETTINGS = "MANAGE_INSTITUTION_SETTINGS";
+  /** Issue / revoke / school-wide certificate register (CM-6). Designer stays institution settings. */
+  public static final String MANAGE_CERTIFICATES = "MANAGE_CERTIFICATES";
   public static final String EXPORT_SENSITIVE_DATA = "EXPORT_SENSITIVE_DATA";
 
   /** {@link PersonaRoles#ELEVATED} plus school owner/admin template codes used by live logins. */
@@ -77,6 +79,29 @@ public final class SchoolPermissions {
           "Configuration changes require an admin role or "
               + MANAGE_INSTITUTION_SETTINGS
               + " (role: "
+              + role
+              + ")");
+    }
+  }
+
+  /**
+   * Certificate issue / revoke / register: config admins, or holders of {@link #MANAGE_CERTIFICATES}.
+   * Portal personas never qualify.
+   */
+  public static boolean canManageCertificates(TenantScope scope) {
+    if (!isStaffScope(scope)) {
+      return false;
+    }
+    return isConfigAdminRole(scope.roleCode()) || scope.hasPermission(MANAGE_CERTIFICATES);
+  }
+
+  public static void requireManageCertificates(TenantScope scope) {
+    if (!canManageCertificates(scope)) {
+      String role = scope == null || scope.roleCode() == null ? "" : scope.roleCode();
+      throw new SecurityException(
+          "Certificate issue/revoke requires "
+              + MANAGE_CERTIFICATES
+              + " or an admin role (role: "
               + role
               + ")");
     }

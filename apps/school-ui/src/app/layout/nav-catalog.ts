@@ -257,6 +257,12 @@ export const SIDE_NAV: NavGroup[] = [
       icon: 'chart',
       items: [
         {
+          path: '/admin/certificates/dashboard',
+          label: 'Dashboard',
+          feature: 'FEATURE_REPORT_BUILDER',
+          roles: ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN', 'PRINCIPAL'],
+        },
+        {
           path: '/admin/certificates',
           label: 'All Certificates',
           feature: 'FEATURE_REPORT_BUILDER',
@@ -265,6 +271,13 @@ export const SIDE_NAV: NavGroup[] = [
         {
           path: '/admin/certificate-types',
           label: 'Certificate Types',
+          feature: 'FEATURE_REPORT_BUILDER',
+          roles: ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN', 'PRINCIPAL'],
+        },
+        {
+          path: '/admin/reports',
+          queryParams: { from: 'certificates' },
+          label: 'Designer',
           feature: 'FEATURE_REPORT_BUILDER',
           roles: ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN', 'PRINCIPAL'],
         },
