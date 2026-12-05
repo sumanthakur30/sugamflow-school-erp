@@ -69,6 +69,7 @@ export class AllCertificatesComponent implements OnInit {
     { value: 'ID_CARD', label: 'ID card' },
     { value: 'BONAFIDE', label: 'Bonafide' },
     { value: 'CHARACTER_CERTIFICATE', label: 'Character' },
+    { value: 'TRANSFER_CERTIFICATE', label: 'Transfer certificate' },
   ];
 
   rows: CertificateRegisterRow[] = [];

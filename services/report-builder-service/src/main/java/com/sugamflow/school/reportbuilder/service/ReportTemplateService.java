@@ -534,7 +534,9 @@ public class ReportTemplateService {
                 10,
                 520,
                 24),
-            element("text", "Issued at {{tc.issuedAt}}", 40, 390, 10, 400, 24)));
+            element("qr", "{{context.verifyUrl}}", 40, 400, 11, 120, 120),
+            element("text", "Scan QR to verify authenticity", 180, 440, 10, 300, 24),
+            element("text", "Issued at {{tc.issuedAt}}", 40, 540, 10, 400, 24)));
     t.put("charts", List.of());
     t.put("filters", List.of());
     t.put("calculatedFields", List.of());
@@ -634,10 +636,16 @@ public class ReportTemplateService {
             "migration_certificate",
             "MIGRATION CERTIFICATE",
             "This is to certify that {{student.name}} (PRN: {{student.prn}}) is permitted to migrate from {{student.program}}. No dues are pending as on the date of issue."),
-        "student.prn");
+        "context.verifyUrl");
   }
 
   private Map<String, Object> collegeCertificateTemplate(String key, String title, String body) {
+    // Migration certificate shares QR + reference binds with transfer certificates (CM-4).
+    if ("migration_certificate".equals(key)) {
+      Map<String, Object> t = certificateTemplate(key, title, body);
+      t.put("name", "Migration Certificate");
+      return t;
+    }
     return certificateTemplate(key, title, body);
   }
 
@@ -677,24 +685,25 @@ public class ReportTemplateService {
             e -> {
               String payload = String.valueOf(e.getPayload());
               // Refresh when QR/verify marker missing, reference bind missing, or id_card photo slot.
-              boolean hasQr = payload.contains(marker) && payload.contains("\"type\":\"qr\"");
+              boolean hasQr =
+                  payload.contains("\"type\":\"qr\"") && payload.contains("context.verifyUrl");
               boolean needsReference =
                   ("bonafide".equals(key)
                           || "character_certificate".equals(key)
                           || "transfer_certificate".equals(key)
+                          || "migration_certificate".equals(key)
                           || "certificate".equals(key))
                       && !payload.contains("document.referenceNo");
+              boolean needsQr =
+                  ("transfer_certificate".equals(key) || "migration_certificate".equals(key))
+                      && !hasQr;
               boolean needsPhoto =
                   "id_card".equals(key)
                       && (!payload.contains("photoBase64") || !payload.contains("penNumber"));
-              if (hasQr && !needsPhoto && !needsReference) {
+              if (hasQr && !needsPhoto && !needsReference && !needsQr && payload.contains(marker)) {
                 if ("id_card".equals(key) && !payload.contains("photoDirectUrl")) {
                   rewriteIdCardPhotoBind(e);
                 }
-                return;
-              }
-              // Transfer certificate has no QR yet (CM-4); still refresh for reference bind.
-              if ("transfer_certificate".equals(key) && !needsReference && payload.contains(marker)) {
                 return;
               }
               e.setPayload(canonical);

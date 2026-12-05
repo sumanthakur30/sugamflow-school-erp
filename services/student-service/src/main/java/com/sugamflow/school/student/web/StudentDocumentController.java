@@ -49,6 +49,16 @@ public class StudentDocumentController {
     return ApiResponse.ok(service.expiring());
   }
 
+  /** CM-4 parent/student mine — latest issued PDF when present (null data if none). */
+  @GetMapping("/documents/mine")
+  public ApiResponse<Map<String, Object>> mine(
+      @RequestParam String admissionNo,
+      @RequestParam(required = false) String type,
+      @RequestParam(required = false) String templateKey) {
+    String documentType = type != null && !type.isBlank() ? type : templateKey;
+    return ApiResponse.ok(service.latestIssuedForAdmission(admissionNo, documentType));
+  }
+
   @GetMapping("/students/{id}/documents")
   public ApiResponse<List<Map<String, Object>>> list(@PathVariable("id") UUID id) {
     return ApiResponse.ok(service.listForStudent(id));
