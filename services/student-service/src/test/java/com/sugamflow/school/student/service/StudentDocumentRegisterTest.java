@@ -59,7 +59,13 @@ class StudentDocumentRegisterTest {
 
     service =
         new StudentDocumentService(
-            documents, students, attachments, engines, new StudentProperties(), vault);
+            documents,
+            students,
+            attachments,
+            engines,
+            new StudentProperties(),
+            vault,
+            org.mockito.Mockito.mock(CertificateNumberSeriesService.class));
 
     orgABonafide =
         doc(

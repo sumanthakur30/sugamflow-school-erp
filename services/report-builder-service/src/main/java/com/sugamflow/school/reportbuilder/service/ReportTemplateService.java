@@ -520,13 +520,21 @@ public class ReportTemplateService {
             element("text", "Remarks: {{tc.remarks}}", 40, 250, 10, 520, 48),
             element(
                 "text",
-                "Organization: {{context.organizationId}} · Branch: {{context.branchId}}",
+                "Certificate No: {{document.referenceNo}}",
                 40,
                 310,
+                11,
+                520,
+                24),
+            element(
+                "text",
+                "Organization: {{context.organizationId}} · Branch: {{context.branchId}}",
+                40,
+                350,
                 10,
                 520,
                 24),
-            element("text", "Issued at {{tc.issuedAt}}", 40, 350, 10, 400, 24)));
+            element("text", "Issued at {{tc.issuedAt}}", 40, 390, 10, 400, 24)));
     t.put("charts", List.of());
     t.put("filters", List.of());
     t.put("calculatedFields", List.of());
@@ -668,15 +676,25 @@ public class ReportTemplateService {
         .ifPresentOrElse(
             e -> {
               String payload = String.valueOf(e.getPayload());
-              // Refresh when QR/verify marker missing, or id_card still lacks photo slot.
+              // Refresh when QR/verify marker missing, reference bind missing, or id_card photo slot.
               boolean hasQr = payload.contains(marker) && payload.contains("\"type\":\"qr\"");
+              boolean needsReference =
+                  ("bonafide".equals(key)
+                          || "character_certificate".equals(key)
+                          || "transfer_certificate".equals(key)
+                          || "certificate".equals(key))
+                      && !payload.contains("document.referenceNo");
               boolean needsPhoto =
                   "id_card".equals(key)
                       && (!payload.contains("photoBase64") || !payload.contains("penNumber"));
-              if (hasQr && !needsPhoto) {
+              if (hasQr && !needsPhoto && !needsReference) {
                 if ("id_card".equals(key) && !payload.contains("photoDirectUrl")) {
                   rewriteIdCardPhotoBind(e);
                 }
+                return;
+              }
+              // Transfer certificate has no QR yet (CM-4); still refresh for reference bind.
+              if ("transfer_certificate".equals(key) && !needsReference && payload.contains(marker)) {
                 return;
               }
               e.setPayload(canonical);

@@ -245,7 +245,7 @@ public final class ReportElementCatalog {
     data.put("application", application);
     data.put("payment", payment);
     data.put("marks", marks);
-    data.put("document", Map.of("type", "ID_CARD", "referenceNo", "ID-1001"));
+    data.put("document", Map.of("type", "BONAFIDE", "referenceNo", "BNF-2025-26-0001"));
     data.put("context", context);
     return data;
   }
