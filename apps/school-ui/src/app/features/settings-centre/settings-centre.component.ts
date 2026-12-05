@@ -47,6 +47,9 @@ import {
   textToList,
   validateAll,
 } from './settings-form.util';
+import { AutoNumberingPanelComponent } from './auto-numbering-panel.component';
+import { GradingBandsPanelComponent } from './grading-bands-panel.component';
+import { DocumentVisibilityPanelComponent } from './document-visibility-panel.component';
 
 type CategoryStatus = 'DEFAULT' | 'CONFIGURED' | 'ATTENTION' | 'LINKED';
 
@@ -108,6 +111,9 @@ const STATUS_TONE: Record<CategoryStatus, SfBadgeTone> = {
     SfEmptyStateComponent,
     SfSkeletonComponent,
     SfIconComponent,
+    AutoNumberingPanelComponent,
+    GradingBandsPanelComponent,
+    DocumentVisibilityPanelComponent,
   ],
   templateUrl: './settings-centre.component.html',
   styleUrl: './settings-centre.component.scss',
@@ -194,9 +200,23 @@ export class SettingsCentreComponent implements OnInit, OnDestroy {
   });
 
   readonly dirtyModules = computed(() =>
-    this.modules().filter(
-      (m) => changedKeys(m.fields, this.docs()[m.moduleKey]?.settings, this.edited()[m.moduleKey] ?? {}).length > 0,
-    ),
+    this.modules().filter((m) => {
+      const edited = this.edited()[m.moduleKey] ?? {};
+      const stored = this.docs()[m.moduleKey];
+      if (changedKeys(m.fields, stored?.settings, edited).length > 0) {
+        return true;
+      }
+      if (edited['enabled'] !== undefined && edited['enabled'] !== (stored?.settings?.enabled ?? true)) {
+        return true;
+      }
+      if (
+        edited['disableMode'] !== undefined &&
+        edited['disableMode'] !== (stored?.disableMode ?? 'HIDE_NAV_READ_HISTORY')
+      ) {
+        return true;
+      }
+      return false;
+    }),
   );
   readonly dirty = computed(() => this.dirtyModules().length > 0);
   readonly hasErrors = computed(() => Object.keys(this.errors()).length > 0);
@@ -445,10 +465,19 @@ export class SettingsCentreComponent implements OnInit, OnDestroy {
     const todo = this.dirtyModules();
     const calls = todo.map((m) => {
       const stored = this.docs()[m.moduleKey];
+      const edited = this.edited()[m.moduleKey] ?? {};
+      const settings = buildSettingsPayload(m.fields, stored?.settings, edited);
+      if (edited['enabled'] !== undefined) {
+        settings['enabled'] = edited['enabled'];
+      }
+      if (edited['disableMode'] !== undefined) {
+        settings['disableMode'] = edited['disableMode'];
+      }
       const body = {
         ...stored,
         moduleKey: m.moduleKey,
-        settings: buildSettingsPayload(m.fields, stored?.settings, this.edited()[m.moduleKey] ?? {}),
+        disableMode: edited['disableMode'] ?? stored?.disableMode ?? 'HIDE_NAV_READ_HISTORY',
+        settings,
       };
       return this.api.put<any>(`/api/config/modules/${m.moduleKey}`, body);
     });
@@ -583,6 +612,43 @@ export class SettingsCentreComponent implements OnInit, OnDestroy {
   moduleLabel(moduleKey: string): string {
     return moduleKey.replace(/_/g, ' ');
   }
+
+  moduleEnabled(moduleKey: string): boolean {
+    const v = this.edited()[moduleKey]?.['enabled'];
+    return v !== false;
+  }
+
+  setModuleEnabled(moduleKey: string, on: boolean): void {
+    this.saveMessage.set('');
+    this.edited.update((all) => ({
+      ...all,
+      [moduleKey]: { ...(all[moduleKey] ?? {}), enabled: on },
+    }));
+  }
+
+  disableMode(moduleKey: string): string {
+    const fromDoc = this.docs()[moduleKey]?.disableMode;
+    const fromEdited = this.edited()[moduleKey]?.['disableMode'];
+    return String(fromEdited ?? fromDoc ?? 'HIDE_NAV_READ_HISTORY');
+  }
+
+  setDisableMode(moduleKey: string, mode: string): void {
+    this.saveMessage.set('');
+    this.edited.update((all) => ({
+      ...all,
+      [moduleKey]: { ...(all[moduleKey] ?? {}), disableMode: mode },
+    }));
+  }
+
+  dependencyWarnings(moduleKey: string): string[] {
+    const raw = this.docs()[moduleKey]?.dependencyWarnings;
+    return Array.isArray(raw) ? raw.map(String) : [];
+  }
+
+  readonly onPrintingFlag = (key: string, value: boolean): void => {
+    const field = this.fieldFor('printing', key) || ({ key, type: 'BOOLEAN', defaultValue: value } as SettingFieldDef);
+    this.setValue('printing', field, value);
+  };
 
   hitKindLabel(kind: SettingsSearchHit['kind']): string {
     return kind === 'category' ? 'Category' : kind === 'setting' ? 'Setting' : 'Screen';

@@ -92,6 +92,13 @@
         </div>
       }
 
+      @if (selectedKey() === 'admission' || selectedKey() === 'student') {
+        <sf-auto-numbering-panel />
+      }
+      @if (selectedKey() === 'exam') {
+        <sf-grading-bands-panel />
+      }
+
       @if (docsLoading()) {
         <sf-skeleton [rows]="6" />
       } @else {
@@ -99,6 +106,47 @@
           <div class="sc-card">
             @if (modules().length > 1) {
               <h3 class="sc-card-title">{{ moduleLabel(m.moduleKey) }}</h3>
+            }
+            <div class="sc-disable">
+              <label class="sc-check">
+                <input
+                  type="checkbox"
+                  [checked]="moduleEnabled(m.moduleKey)"
+                  [disabled]="!canEdit()"
+                  (change)="setModuleEnabled(m.moduleKey, $any($event.target).checked)"
+                />
+                <span>Module enabled</span>
+              </label>
+              @if (!moduleEnabled(m.moduleKey)) {
+                <label class="sc-label" [for]="'disable-' + m.moduleKey">When disabled</label>
+                <select
+                  [id]="'disable-' + m.moduleKey"
+                  [disabled]="!canEdit()"
+                  (change)="setDisableMode(m.moduleKey, $any($event.target).value)"
+                >
+                  <option value="HIDE_NAV_READ_HISTORY" [selected]="disableMode(m.moduleKey) === 'HIDE_NAV_READ_HISTORY'">
+                    Hide from nav, keep history readable
+                  </option>
+                  <option value="READ_ONLY" [selected]="disableMode(m.moduleKey) === 'READ_ONLY'">
+                    Read-only (archived session)
+                  </option>
+                  <option value="HARD_BLOCK" [selected]="disableMode(m.moduleKey) === 'HARD_BLOCK'">
+                    Hard block
+                  </option>
+                </select>
+                @if (dependencyWarnings(m.moduleKey).length) {
+                  <p class="sc-hint">
+                    Also used by: {{ dependencyWarnings(m.moduleKey).join(', ') }}. Confirm before disabling.
+                  </p>
+                }
+              }
+            </div>
+            @if (m.moduleKey === 'printing') {
+              <sf-document-visibility-panel
+                [values]="edited()['printing'] || {}"
+                [canEdit]="canEdit()"
+                [onChange]="onPrintingFlag"
+              />
             }
             @for (g of groups(m); track g.group) {
               <fieldset class="sc-group">

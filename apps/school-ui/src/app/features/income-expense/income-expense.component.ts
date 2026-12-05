@@ -119,7 +119,7 @@ export class IncomeExpenseComponent implements OnInit, OnDestroy {
     { value: 'CUSTOM', label: 'Custom Date' },
   ];
 
-  readonly paymentModes = ['CASH', 'UPI', 'CARD', 'CHEQUE', 'BANK', 'NEFT', 'RTGS', 'ONLINE'];
+  paymentModes = ['CASH', 'UPI', 'CARD', 'CHEQUE', 'BANK', 'NEFT', 'RTGS', 'ONLINE'];
 
   readonly chartColors = [
     '#15803d',
@@ -136,6 +136,15 @@ export class IncomeExpenseComponent implements OnInit, OnDestroy {
     this.academicSessionId = this.auth.getSessionId();
     this.loadBranches();
     this.reload();
+    this.api.get<any>('/api/config/modules/masters').subscribe({
+      next: (doc) => {
+        const modes = doc?.settings?.paymentModes;
+        if (Array.isArray(modes) && modes.length) {
+          this.paymentModes = modes.map(String);
+        }
+      },
+      error: () => undefined,
+    });
   }
 
   ngOnDestroy(): void {
