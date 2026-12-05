@@ -1,4 +1,4 @@
-import { Component, EventEmitter, OnInit, Output, inject } from '@angular/core';
+import { Component, EventEmitter, OnInit, Output, ViewChild, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { forkJoin, Observable, of } from 'rxjs';
@@ -6,6 +6,13 @@ import { catchError, map, switchMap, tap } from 'rxjs/operators';
 import { ApiService } from '../../core/api.service';
 import { AuthSessionService } from '../../core/auth-session.service';
 import { EntitlementsService } from '../../core/entitlements.service';
+import {
+  DynamicAnswers,
+  DynamicFormComponent,
+  DynamicFormDefinition,
+  flattenFields,
+  mergeAnswers,
+} from '../../shared/dynamic-form';
 import { TransportPickerComponent } from '../transport/transport-picker.component';
 import { TransportRouteChoicesService } from '../transport/transport-route-choices.service';
 import {
@@ -43,6 +50,13 @@ import {
   sectionVisible,
   serializeDraft,
 } from './student-wizard.util';
+import {
+  admitDefinitionFieldKeys,
+  applyAnswersToRecord,
+  buildStudentAdmitDefinition,
+  studentDynamicFormsEnabled,
+  syncSameAddressAnswers,
+} from './student-dynamic-form.util';
 
 const MODE_PREF_KEY = 'sf.admit-mode';
 
@@ -75,7 +89,13 @@ interface PendingFile {
 @Component({
   selector: 'sf-add-student-panel',
   standalone: true,
-  imports: [CommonModule, FormsModule, CustomFieldInputComponent, TransportPickerComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    CustomFieldInputComponent,
+    TransportPickerComponent,
+    DynamicFormComponent,
+  ],
   templateUrl: './add-student-panel.component.html',
   styleUrls: ['../../shared/admin-page.scss', './add-student-panel.component.scss'],
 })
@@ -85,8 +105,15 @@ export class AddStudentPanelComponent implements OnInit {
   private readonly entitlements = inject(EntitlementsService);
   private readonly transportChoices = inject(TransportRouteChoicesService);
 
+  @ViewChild(DynamicFormComponent) dynamicForm?: DynamicFormComponent;
+
   @Output() readonly closed = new EventEmitter<void>();
   @Output() readonly created = new EventEmitter<StudentCreated>();
+
+  /** SPM-3: shared Dynamic Form Engine (kill-switch `sf.student-dynamic-forms=0`). */
+  readonly useDynamicForms = studentDynamicFormsEnabled();
+  admitDefinition: DynamicFormDefinition | null = null;
+  admitAnswers: DynamicAnswers = {};
 
   genders = ['Male', 'Female', 'Other'];
   bloodGroups = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
@@ -232,6 +259,52 @@ export class AddStudentPanelComponent implements OnInit {
     this.loadChoices();
     this.loadCustomFields();
     this.loadMasterDropdowns();
+    this.rebuildAdmitDefinition();
+  }
+
+  /** Rebuild engine sections for current mode/step and master dropdown options. */
+  rebuildAdmitDefinition(): void {
+    if (!this.useDynamicForms) {
+      this.admitDefinition = null;
+      return;
+    }
+    this.admitDefinition = buildStudentAdmitDefinition(this.mode, {
+      step: this.step,
+      genders: this.genders,
+      bloodGroups: this.bloodGroups,
+      categories: this.categories,
+      nationalities: this.nationalities,
+      religions: this.religions,
+      motherTongues: this.motherTongues,
+      admissionTypes: this.admissionTypes,
+      contacts: this.contacts,
+    });
+    this.syncAdmitAnswersFromProps();
+  }
+
+  private syncAdmitAnswersFromProps(): void {
+    if (!this.admitDefinition) return;
+    const keys = admitDefinitionFieldKeys(this.admitDefinition);
+    const fromProps = this as unknown as Record<string, unknown>;
+    this.admitAnswers = mergeAnswers(
+      flattenFields(this.admitDefinition.sections),
+      Object.fromEntries(keys.map((key) => [key, fromProps[key]])),
+    );
+  }
+
+  onAdmitAnswersChange(next: DynamicAnswers): void {
+    const synced = syncSameAddressAnswers(next);
+    this.admitAnswers = synced;
+    applyAnswersToRecord(this as unknown as Record<string, unknown>, synced);
+    this.scheduleDraft();
+  }
+
+  onAdmitErrorsChange(errors: Record<string, string>): void {
+    const next = { ...this.fieldErrors };
+    for (const key of admitDefinitionFieldKeys(this.admitDefinition)) {
+      delete next[key];
+    }
+    this.fieldErrors = { ...next, ...errors };
   }
 
   private loadMasterDropdowns(): void {
@@ -247,6 +320,7 @@ export class AddStudentPanelComponent implements OnInit {
         if (Array.isArray(s.categories) && s.categories.length) {
           this.categories = s.categories.map(String);
         }
+        this.rebuildAdmitDefinition();
       },
       error: () => undefined,
     });
@@ -269,6 +343,7 @@ export class AddStudentPanelComponent implements OnInit {
     this.error = '';
     this.fieldErrors = {};
     localStorage.setItem(MODE_PREF_KEY, mode);
+    this.rebuildAdmitDefinition();
     this.scheduleDraft();
   }
 
@@ -276,11 +351,17 @@ export class AddStudentPanelComponent implements OnInit {
     if (step < this.step) {
       this.step = step;
       this.error = '';
+      this.rebuildAdmitDefinition();
       this.scheduleDraft();
     }
   }
 
   next(): void {
+    if (this.useDynamicForms && this.dynamicForm && !this.dynamicForm.runValidation()) {
+      this.fieldErrors = { ...this.fieldErrors, ...this.dynamicForm.errors };
+      this.error = 'Check the highlighted fields to continue.';
+      return;
+    }
     const errors = errorsForStep(this.validate(), this.step);
     this.fieldErrors = errors;
     if (Object.keys(errors).length) {
@@ -289,12 +370,14 @@ export class AddStudentPanelComponent implements OnInit {
     }
     this.error = '';
     this.step = Math.min(this.steps.length, this.step + 1);
+    this.rebuildAdmitDefinition();
     this.scheduleDraft();
   }
 
   back(): void {
     this.step = Math.max(1, this.step - 1);
     this.error = '';
+    this.rebuildAdmitDefinition();
     this.scheduleDraft();
   }
 
@@ -432,6 +515,7 @@ export class AddStudentPanelComponent implements OnInit {
     this.savedDraft = null;
     this.fieldErrors = {};
     this.error = '';
+    this.rebuildAdmitDefinition();
   }
 
   discardDraft(): void {
@@ -565,15 +649,28 @@ export class AddStudentPanelComponent implements OnInit {
 
   save(): void {
     this.error = '';
+    if (this.useDynamicForms && this.admitAnswers) {
+      this.admitAnswers = syncSameAddressAnswers(this.admitAnswers);
+      applyAnswersToRecord(this as unknown as Record<string, unknown>, this.admitAnswers);
+    }
+    if (this.useDynamicForms && this.dynamicForm) {
+      // Validate the visible step/section fields via the engine first.
+      this.dynamicForm.runValidation();
+    }
     const errors = this.validate();
+    if (this.useDynamicForms && this.dynamicForm) {
+      Object.assign(errors, this.dynamicForm.errors);
+    }
     this.fieldErrors = errors;
     if (Object.keys(errors).length) {
       this.error = 'Check the highlighted fields before saving.';
       if (this.mode === 'quick' && !quickCoversErrors(errors)) {
         this.mode = 'wizard';
+        this.rebuildAdmitDefinition();
       }
       if (this.mode === 'wizard') {
         this.step = firstStepWithErrors(errors) ?? this.step;
+        this.rebuildAdmitDefinition();
       }
       return;
     }

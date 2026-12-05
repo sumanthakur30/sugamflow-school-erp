@@ -1,4 +1,4 @@
-import { Component, HostListener, OnDestroy, OnInit, inject } from '@angular/core';
+import { Component, HostListener, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
 import { DialogService } from '../../shared/ui/dialog.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -9,7 +9,20 @@ import { TenantContextService } from '../../core/tenant-context.service';
 import { ModuleBootstrapService } from '../../core/module-bootstrap.service';
 import { ListToolbarComponent } from '../../shared/list-toolbar/list-toolbar.component';
 import { ListPagerComponent } from '../../shared/list-toolbar/list-pager.component';
+import {
+  DynamicAnswers,
+  DynamicFormComponent,
+  DynamicFormDefinition,
+  DynamicFormValue,
+  mergeAnswers,
+  flattenFields,
+} from '../../shared/dynamic-form';
+import { isClassAppliedKey } from '../admission/admission-dynamic-form.util';
 import { AddStudentPanelComponent, StudentCreated } from './add-student-panel.component';
+import {
+  studentDynamicFormsEnabled,
+  toStudentEditRuntimeDefinition,
+} from './student-dynamic-form.util';
 import {
   ListSortOption,
   ListStatusOption,
@@ -23,7 +36,15 @@ import { parseListViewParams } from '../../shared/list-toolbar/list-view-route';
 @Component({
   selector: 'sf-students',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, ListToolbarComponent, ListPagerComponent, AddStudentPanelComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    RouterLink,
+    ListToolbarComponent,
+    ListPagerComponent,
+    AddStudentPanelComponent,
+    DynamicFormComponent,
+  ],
   templateUrl: './students.component.html',
   styleUrls: [
     '../../shared/admin-page.scss',
@@ -41,6 +62,8 @@ export class StudentsComponent implements OnInit, OnDestroy {
   private readonly modules = inject(ModuleBootstrapService);
   private routeSub?: Subscription;
   private campusReadySub?: Subscription;
+
+  @ViewChild(DynamicFormComponent) editDynamicForm?: DynamicFormComponent;
 
   loading = true;
   error = '';
@@ -68,6 +91,11 @@ export class StudentsComponent implements OnInit, OnDestroy {
   editOpen = false;
   showAdd = false;
   editAnswers: Record<string, unknown> = {};
+  /** SPM-3 engine answers (subset of editAnswers as DynamicAnswers). */
+  editDynamicAnswers: DynamicAnswers = {};
+  editRuntimeDefinition: DynamicFormDefinition | null = null;
+  readonly useDynamicForms = studentDynamicFormsEnabled();
+  private bootstrapForm: unknown = null;
   editReason = '';
   savingProfile = false;
   readonly houseOptions = ['Red', 'Blue', 'Green', 'Yellow'];
@@ -302,10 +330,12 @@ export class StudentsComponent implements OnInit, OnDestroy {
       this.parentFormKey = boot.parentFormKey ?? 'parent_master';
       this.guardiansAnswerKey = boot.guardiansAnswerKey ?? 'guardians';
       this.parentFields = this.extractFields(boot.parentForm);
+      this.bootstrapForm = boot.form;
       this.formSections = this.extractSections(boot.form);
       this.masterFields = this.extractFields(boot.form).filter(
         (f) => f.key !== this.guardiansAnswerKey && f.key !== 'guardians',
       );
+      this.rebuildEditDefinition();
       const visible = this.visibleEditSections();
       this.activeEditSectionId = visible[0]?.id || '';
       if (boot.identity && typeof boot.identity === 'object') {
@@ -685,6 +715,7 @@ export class StudentsComponent implements OnInit, OnDestroy {
 
   startEdit(): void {
     if (!this.selected || this.selected.deleted) return;
+    this.rebuildEditDefinition();
     const draft: Record<string, unknown> = { ...(this.selected.answers || {}) };
     if (this.selected.admissionNo && draft['admissionNo'] == null) {
       draft['admissionNo'] = this.selected.admissionNo;
@@ -697,11 +728,59 @@ export class StudentsComponent implements OnInit, OnDestroy {
     this.hydrateProfileNamesFromGuardians(draft);
     this.hydrateClassPicker(draft);
     this.editAnswers = draft;
+    this.syncEditDynamicAnswers();
     this.editReason = '';
     this.editOpen = true;
     this.error = '';
     const visible = this.visibleEditSections();
     this.activeEditSectionId = visible[0]?.id || '';
+  }
+
+  private rebuildEditDefinition(): void {
+    if (!this.useDynamicForms) {
+      this.editRuntimeDefinition = null;
+      return;
+    }
+    this.editRuntimeDefinition = toStudentEditRuntimeDefinition(this.bootstrapForm, {
+      houseOptions: this.houseOptions,
+      genderOptions: this.genderOptions,
+      editableExtraKeys: this.editableExtraKeys,
+      guardiansAnswerKey: this.guardiansAnswerKey,
+    });
+  }
+
+  private syncEditDynamicAnswers(): void {
+    if (!this.editRuntimeDefinition) {
+      this.editDynamicAnswers = {};
+      return;
+    }
+    const fields = flattenFields(this.editRuntimeDefinition.sections);
+    const coerced: DynamicAnswers = {};
+    for (const field of fields) {
+      const raw = this.editAnswers[field.key];
+      if (typeof raw === 'boolean' || typeof raw === 'number') {
+        coerced[field.key] = raw;
+      } else if (Array.isArray(raw)) {
+        coerced[field.key] = raw.map(String);
+      } else if (raw == null) {
+        coerced[field.key] = field.type === 'CHECKBOX' ? false : '';
+      } else {
+        coerced[field.key] = String(raw) as DynamicFormValue;
+      }
+    }
+    this.editDynamicAnswers = mergeAnswers(fields, coerced);
+  }
+
+  onEditDynamicAnswersChange(next: DynamicAnswers): void {
+    this.editDynamicAnswers = next;
+    for (const [key, value] of Object.entries(next)) {
+      this.editAnswers[key] = value;
+    }
+  }
+
+  /** Host class picker when student_master includes classApplied / classSection. */
+  showEditClassPicker(): boolean {
+    return this.editFields().some((f) => isClassAppliedKey(f.key));
   }
 
   selectEditClassGrade(grade: string): void {
@@ -724,6 +803,13 @@ export class StudentsComponent implements OnInit, OnDestroy {
     this.editAnswers['classSection'] = label;
     this.editAnswers['classGrade'] = this.editClassGrade;
     this.editAnswers['sectionLetter'] = this.editClassSection;
+    this.editDynamicAnswers = {
+      ...this.editDynamicAnswers,
+      classApplied: label,
+      classSection: label,
+      classGrade: this.editClassGrade,
+      sectionLetter: this.editClassSection,
+    };
   }
 
   private hydrateClassPicker(draft: Record<string, unknown>): void {
