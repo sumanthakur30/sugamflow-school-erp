@@ -3,6 +3,8 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api.service';
+import { ModuleBootstrapService } from '../../core/module-bootstrap.service';
+import { ModuleRuntimeHealthService } from '../../core/module-runtime-health.service';
 
 type OpsTab = 'library' | 'hostel' | 'transport' | 'payroll';
 
@@ -15,6 +17,7 @@ type OpsTab = 'library' | 'hostel' | 'transport' | 'payroll';
 })
 export class OpsComponent implements OnInit {
   private readonly api = inject(ApiService);
+  private readonly runtimeHealth = inject(ModuleRuntimeHealthService);
 
   tab: OpsTab = 'library';
   loading = true;
@@ -26,6 +29,8 @@ export class OpsComponent implements OnInit {
   hostel: any = null;
   transport: any = null;
   payroll: any = null;
+  libraryUnavailable = false;
+  hostelUnavailable = false;
 
   overdueDays = 10;
   bedsRequested = 1;
@@ -48,6 +53,8 @@ export class OpsComponent implements OnInit {
   reload(): void {
     this.loading = true;
     this.error = '';
+    this.libraryUnavailable = false;
+    this.hostelUnavailable = false;
     const paths = [
       this.api.get<any>('/api/library/ops/bootstrap'),
       this.api.get<any>('/api/hostel/ops/bootstrap'),
@@ -59,26 +66,40 @@ export class OpsComponent implements OnInit {
       done++;
       if (done === 4) {
         this.loading = false;
+        this.preferHealthyTab();
       }
     };
     paths[0].subscribe({
       next: (d) => {
         this.library = d;
+        this.libraryUnavailable = false;
+        this.runtimeHealth.markHealthy('/api/library/bootstrap');
         finish();
       },
       error: (err) => {
         this.library = null;
-        this.error = err?.error?.message ?? 'Library ops bootstrap failed';
+        if (ModuleBootstrapService.isServiceUnavailable(err)) {
+          this.libraryUnavailable = true;
+          this.runtimeHealth.markUnhealthy('/api/library/bootstrap');
+        } else if (!this.error) {
+          this.error = ModuleBootstrapService.errorMessage(err, 'Library ops bootstrap failed');
+        }
         finish();
       },
     });
     paths[1].subscribe({
       next: (d) => {
         this.hostel = d;
+        this.hostelUnavailable = false;
+        this.runtimeHealth.markHealthy('/api/hostel/bootstrap');
         finish();
       },
-      error: () => {
+      error: (err) => {
         this.hostel = null;
+        if (ModuleBootstrapService.isServiceUnavailable(err)) {
+          this.hostelUnavailable = true;
+          this.runtimeHealth.markUnhealthy('/api/hostel/bootstrap');
+        }
         finish();
       },
     });
@@ -102,6 +123,14 @@ export class OpsComponent implements OnInit {
         finish();
       },
     });
+  }
+
+  private preferHealthyTab(): void {
+    if (this.tab === 'library' && this.libraryUnavailable) {
+      this.tab = this.hostelUnavailable ? 'transport' : 'hostel';
+    } else if (this.tab === 'hostel' && this.hostelUnavailable) {
+      this.tab = this.libraryUnavailable ? 'transport' : 'library';
+    }
   }
 
   payload(def: any): any {
