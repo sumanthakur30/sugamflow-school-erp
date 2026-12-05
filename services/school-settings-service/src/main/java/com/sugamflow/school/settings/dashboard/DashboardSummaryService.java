@@ -11,11 +11,20 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
+import java.util.function.Supplier;
 import org.springframework.stereotype.Service;
 
 /**
  * Aggregates sibling /summary payloads into one dashboard response and caches it briefly
- * (Default D5: in-process TTL cache keyed by org/branch/session/role/user).
+ * (Default D5 / D9: school-settings aggregator with in-process TTL cache keyed by
+ * org/branch/session/role/user).
+ *
+ * <p>FP-0a: sibling hops run in parallel so a slow source cannot starve the rest within the HTTP
+ * client timeouts. Null sources are listed honestly in {@code unavailableSources} — never invent
+ * KPI numbers.
  */
 @Service
 public class DashboardSummaryService {
@@ -26,6 +35,14 @@ public class DashboardSummaryService {
   private final SettingsConfigService configService;
   private final TtlCache<String, Map<String, Object>> cache =
       new TtlCache<>(Duration.ofSeconds(CACHE_TTL_SECONDS), 5_000);
+  private final Executor hopExecutor =
+      Executors.newFixedThreadPool(
+          8,
+          r -> {
+            Thread t = new Thread(r, "dashboard-summary-hop");
+            t.setDaemon(true);
+            return t;
+          });
 
   public DashboardSummaryService(
       DashboardSummaryClient client, SettingsConfigService configService) {
@@ -87,63 +104,107 @@ public class DashboardSummaryService {
     Map<String, Object> config = configService.getRoleDashboard(scope.organizationId(), role);
     Set<String> sources = sourcesFor(persona, role);
 
-    Map<String, Object> students = null;
-    Map<String, Object> staff = null;
-    Map<String, Object> fees = null;
-    Map<String, Object> admissions = null;
-    Map<String, Object> leads = null;
-    Map<String, Object> attendance = null;
-    Map<String, Object> teacherScope = null;
-    Map<String, Object> accessScope = null;
-    List<Map<String, Object>> mySlots = List.of();
-    List<String> unavailable = new ArrayList<>();
+    CompletableFuture<Map<String, Object>> studentsF = completedNull();
+    CompletableFuture<Map<String, Object>> staffF = completedNull();
+    CompletableFuture<Map<String, Object>> feesF = completedNull();
+    CompletableFuture<Map<String, Object>> admissionsF = completedNull();
+    CompletableFuture<Map<String, Object>> leadsF = completedNull();
+    CompletableFuture<Map<String, Object>> attendanceF = completedNull();
+    CompletableFuture<Map<String, Object>> teacherScopeF = completedNull();
+    CompletableFuture<Map<String, Object>> accessScopeF = completedNull();
+    CompletableFuture<List<Map<String, Object>>> mySlotsF =
+        CompletableFuture.completedFuture(List.of());
+    CompletableFuture<List<Map<String, Object>>> feeExF =
+        CompletableFuture.completedFuture(List.of());
+    CompletableFuture<List<Map<String, Object>>> attExF =
+        CompletableFuture.completedFuture(List.of());
+    CompletableFuture<List<Map<String, Object>>> docExF =
+        CompletableFuture.completedFuture(List.of());
 
     if (sources.contains("students")) {
-      students = client.students(scope);
-      if (students == null) unavailable.add("students");
+      studentsF = supply(() -> client.students(scope));
     }
     if (sources.contains("staff")) {
-      staff = client.staff(scope);
-      if (staff == null) unavailable.add("staff");
+      staffF = supply(() -> client.staff(scope));
     }
     if (sources.contains("fees")) {
-      fees = client.fees(scope);
-      if (fees == null) unavailable.add("fees");
+      feesF = supply(() -> client.fees(scope));
     }
     if (sources.contains("admissions")) {
-      admissions = client.admissions(scope);
-      if (admissions == null) unavailable.add("admissions");
+      admissionsF = supply(() -> client.admissions(scope));
     }
     if (sources.contains("leads")) {
-      leads = client.leads(scope);
-      if (leads == null) unavailable.add("leads");
+      leadsF = supply(() -> client.leads(scope));
     }
     if (sources.contains("attendance")) {
-      attendance = client.attendance(scope);
-      if (attendance == null) unavailable.add("attendance");
+      attendanceF = supply(() -> client.attendance(scope));
     }
     if (sources.contains("teacherScope")) {
-      teacherScope = client.teacherScope(scope);
-      if (teacherScope == null) unavailable.add("teacherScope");
+      teacherScopeF = supply(() -> client.teacherScope(scope));
     }
     if (sources.contains("accessScope")) {
-      accessScope = client.accessScope(scope);
-      if (accessScope == null) unavailable.add("accessScope");
+      accessScopeF = supply(() -> client.accessScope(scope));
     }
     if (sources.contains("mySlots")) {
-      mySlots = client.mySlots(scope);
+      mySlotsF = supply(() -> client.mySlots(scope));
     }
+    if (sources.contains("exceptions")) {
+      if (sources.contains("exceptionFees")) {
+        feeExF = supply(() -> client.feeExceptions(scope));
+      }
+      if (sources.contains("exceptionAttendance")) {
+        attExF = supply(() -> client.attendanceExceptions(scope));
+      }
+      if (sources.contains("exceptionDocuments")) {
+        docExF = supply(() -> client.expiringDocuments(scope));
+      }
+    }
+
+    CompletableFuture.allOf(
+            studentsF,
+            staffF,
+            feesF,
+            admissionsF,
+            leadsF,
+            attendanceF,
+            teacherScopeF,
+            accessScopeF,
+            mySlotsF,
+            feeExF,
+            attExF,
+            docExF)
+        .join();
+
+    Map<String, Object> students = studentsF.join();
+    Map<String, Object> staff = staffF.join();
+    Map<String, Object> fees = feesF.join();
+    Map<String, Object> admissions = admissionsF.join();
+    Map<String, Object> leads = leadsF.join();
+    Map<String, Object> attendance = attendanceF.join();
+    Map<String, Object> teacherScope = teacherScopeF.join();
+    Map<String, Object> accessScope = accessScopeF.join();
+    List<Map<String, Object>> mySlots = mySlotsF.join();
+
+    List<String> unavailable = new ArrayList<>();
+    if (sources.contains("students") && students == null) unavailable.add("students");
+    if (sources.contains("staff") && staff == null) unavailable.add("staff");
+    if (sources.contains("fees") && fees == null) unavailable.add("fees");
+    if (sources.contains("admissions") && admissions == null) unavailable.add("admissions");
+    if (sources.contains("leads") && leads == null) unavailable.add("leads");
+    if (sources.contains("attendance") && attendance == null) unavailable.add("attendance");
+    if (sources.contains("teacherScope") && teacherScope == null) unavailable.add("teacherScope");
+    if (sources.contains("accessScope") && accessScope == null) unavailable.add("accessScope");
 
     Map<String, Object> exceptions = new LinkedHashMap<>();
     if (sources.contains("exceptions")) {
       if (sources.contains("exceptionFees")) {
-        exceptions.put("fees", client.feeExceptions(scope));
+        exceptions.put("fees", feeExF.join());
       }
       if (sources.contains("exceptionAttendance")) {
-        exceptions.put("attendance", client.attendanceExceptions(scope));
+        exceptions.put("attendance", attExF.join());
       }
       if (sources.contains("exceptionDocuments")) {
-        exceptions.put("documents", client.expiringDocuments(scope));
+        exceptions.put("documents", docExF.join());
       }
     }
 
@@ -165,9 +226,38 @@ public class DashboardSummaryService {
     out.put("accessScope", accessScope);
     out.put("mySlots", mySlots);
     out.put("exceptions", exceptions);
-    out.put("unavailableSources", unavailable);
-    out.put("kpis", buildKpis(persona, role, students, staff, fees, admissions, leads, attendance, teacherScope, accessScope, mySlots));
+    out.put("unavailableSources", List.copyOf(unavailable));
+    out.put(
+        "kpis",
+        buildKpis(
+            persona,
+            role,
+            students,
+            staff,
+            fees,
+            admissions,
+            leads,
+            attendance,
+            teacherScope,
+            accessScope,
+            mySlots));
     return out;
+  }
+
+  private <T> CompletableFuture<T> supply(Supplier<T> supplier) {
+    return CompletableFuture.supplyAsync(
+        () -> {
+          try {
+            return supplier.get();
+          } catch (Exception ex) {
+            return null;
+          }
+        },
+        hopExecutor);
+  }
+
+  private static <T> CompletableFuture<T> completedNull() {
+    return CompletableFuture.completedFuture(null);
   }
 
   private static Map<String, Object> financeKpis(Map<String, Object> fees) {
@@ -205,9 +295,7 @@ public class DashboardSummaryService {
         "admissionsInReview",
         admissions == null ? null : admissions.getOrDefault("inProgress", admissions.get("total")));
     kpis.put("leadsTotal", leads == null ? null : leads.get("total"));
-    kpis.put(
-        "leadsToday",
-        leads == null ? null : nested(leads, "counts", "NEW"));
+    kpis.put("leadsToday", leads == null ? null : nested(leads, "counts", "NEW"));
     kpis.put("attendanceMarkedSections", attendance == null ? null : attendance.get("markedSections"));
     kpis.put("attendanceTotalSections", attendance == null ? null : attendance.get("totalSections"));
     kpis.put("attendancePercent", attendance == null ? null : attendance.get("presentPercent"));
