@@ -727,6 +727,15 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'admin/certificate-types',
+        canActivate: [featureGuard],
+        data: { feature: 'FEATURE_REPORT_BUILDER', roles: CAMPUS_ADMIN_ROLES },
+        loadComponent: () =>
+          import('./features/certificates/certificate-types.component').then(
+            (m) => m.CertificateTypesComponent,
+          ),
+      },
+      {
         path: 'admin/notifications',
         loadComponent: () =>
           import('./features/notifications/notifications.component').then(
