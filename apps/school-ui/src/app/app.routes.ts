@@ -313,6 +313,8 @@ export const routes: Routes = [
           import('./features/privacy/school-privacy.component').then((m) => m.SchoolPrivacyComponent),
       },
       { path: 'admin/fee', ...financeAlias('collection') },
+      /** FF-6 / D7 — legacy plural bookmark; was silently falling through to dashboard. */
+      { path: 'admin/fees', ...financeAlias('collection') },
       { path: 'admin/fee-desk', ...financeAlias('dues') },
       {
         path: 'admin/leave',

@@ -11,8 +11,8 @@
       <section class="hub-section">
         <h3>{{ cat.label }}</h3>
         <div class="hub-grid">
-          @for (card of cardsFor(cat.id); track card.path) {
-            <a class="hub-card" [routerLink]="card.path">
+          @for (card of cardsFor(cat.id); track card.title + card.path) {
+            <a class="hub-card" [routerLink]="card.path" [queryParams]="card.queryParams || {}">
               <span class="hub-title">{{ card.title }}</span>
               <span class="hub-desc">{{ card.description }}</span>
               <span class="hub-go">Open →</span>

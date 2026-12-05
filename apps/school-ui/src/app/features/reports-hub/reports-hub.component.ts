@@ -7,6 +7,8 @@ interface ReportCard {
   title: string;
   description: string;
   path: string;
+  /** Optional workspace tab / filter query (FF-6 / D7). */
+  queryParams?: Record<string, string>;
   feature?: string;
   category: 'academic' | 'student' | 'finance' | 'operations' | 'designer';
 }
@@ -66,23 +68,26 @@ export class ReportsHubComponent implements OnInit {
     },
     {
       category: 'finance',
-      title: 'Fee collection',
-      description: 'Receipts, dues, and collection status by student.',
-      path: '/admin/fee',
+      title: 'Fee collection (Workspace)',
+      description: 'Receipts, dues, and collection status — Finance Workspace › Collection.',
+      path: '/admin/finance-workspace',
+      queryParams: { tab: 'collection' },
       feature: 'FEATURE_FEE',
     },
     {
       category: 'finance',
-      title: 'Finance / Payments',
-      description: 'Payment ledger and settlement overview.',
-      path: '/admin/finance',
+      title: 'Finance / Payments (Workspace)',
+      description: 'Payment ledger and settlement — Finance Workspace › Payments.',
+      path: '/admin/finance-workspace',
+      queryParams: { tab: 'payments' },
       feature: 'FEATURE_FEE',
     },
     {
       category: 'finance',
-      title: 'Income & Expense',
-      description: 'Executive P&L view with KPIs, trends, and multi-branch filters.',
-      path: '/admin/income-expense',
+      title: 'Income & Expense (Workspace)',
+      description: 'Executive P&L with KPIs and filters — Finance Workspace › Income & Expense.',
+      path: '/admin/finance-workspace',
+      queryParams: { tab: 'income-expense' },
       feature: 'FEATURE_FEE',
     },
     {

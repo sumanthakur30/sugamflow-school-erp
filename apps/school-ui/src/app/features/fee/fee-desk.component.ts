@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
 import { ApiService } from '../../core/api.service';
+import { AuthSessionService } from '../../core/auth-session.service';
 import { TenantContextService } from '../../core/tenant-context.service';
 import {
   classSectionOf,
@@ -11,6 +12,7 @@ import {
   humanizeFeeStatus,
 } from '../../shared/finance-ui/fee-outstanding.format';
 import { ClientPager, SfTablePagerComponent } from '../../shared/ui';
+import { defaultDemandPeriodKey } from './demand-period';
 import {
   FOLLOW_UPS_OPEN_PATH,
   FOLLOW_UP_EMPTY_COPY,
@@ -35,6 +37,7 @@ export class FeeDeskComponent implements OnInit, OnDestroy {
   readonly followUpPager = new ClientPager();
   readonly batchPager = new ClientPager();
   private readonly api = inject(ApiService);
+  private readonly auth = inject(AuthSessionService);
   private readonly tenantContext = inject(TenantContextService);
   private campusReadySub?: Subscription;
 
@@ -61,6 +64,7 @@ export class FeeDeskComponent implements OnInit, OnDestroy {
   studentRef = '';
   studentName = '';
   classSection = '';
+  /** FF-6 / D6 — filled from session start month + now on init. */
   periodKey = '';
 
   batchClassSection = '';
@@ -69,7 +73,32 @@ export class FeeDeskComponent implements OnInit, OnDestroy {
   batchEnqueueFollowUps = true;
 
   ngOnInit(): void {
+    this.applyDemandPeriodDefaults();
     this.campusReadySub = this.tenantContext.whenCampusReady().subscribe(() => this.reload());
+  }
+
+  /** Sensible YYYY-MM from fee sessionStartMonth (default Apr) clamped to now. */
+  private applyDemandPeriodDefaults(): void {
+    const sessionId = this.auth.getSessionId();
+    const apply = (sessionStartMonth?: number | null) => {
+      const period = defaultDemandPeriodKey({
+        sessionStartMonth,
+        academicSessionId: sessionId,
+      });
+      if (!this.periodKey) {
+        this.periodKey = period;
+      }
+      if (!this.batchPeriodKey) {
+        this.batchPeriodKey = period;
+      }
+    };
+    this.api.get<any>('/api/config/modules/fee').subscribe({
+      next: (doc) => {
+        const start = Number(doc?.settings?.sessionStartMonth);
+        apply(Number.isFinite(start) ? start : 4);
+      },
+      error: () => apply(4),
+    });
   }
 
   ngOnDestroy(): void {
