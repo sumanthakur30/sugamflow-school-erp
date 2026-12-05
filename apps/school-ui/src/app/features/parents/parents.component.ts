@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { ParentLoginActionsComponent } from '../parent-login/parent-login-actions.component';
+import { ParentLoginBulkComponent } from '../parent-login/parent-login-bulk.component';
 import {
   SfCellTemplateDirective,
   SfColumn,
@@ -46,6 +47,7 @@ export interface ParentDeskRow {
     FormsModule,
     RouterLink,
     ParentLoginActionsComponent,
+    ParentLoginBulkComponent,
     SfPageHeaderComponent,
     SfKpiCardComponent,
     SfFilterBarComponent,
@@ -67,7 +69,7 @@ export class ParentsComponent implements OnInit {
     { key: 'parent', label: 'Parent' },
     { key: 'contact', label: 'Contact' },
     { key: 'childrenCount', label: 'Students', align: 'right' },
-    { key: 'status', label: 'Status' },
+    { key: 'status', label: 'Access' },
     { key: 'actions', label: '' },
   ];
 
@@ -79,6 +81,7 @@ export class ParentsComponent implements OnInit {
   statusMsg = '';
 
   selected: ParentDeskRow | null = null;
+  selectedIds = new Set<string>();
   linkAdmissionNos = '';
   unlinkAdmissionNo = '';
   mergeKeep = '';
@@ -97,8 +100,20 @@ export class ParentsComponent implements OnInit {
     return this.rows.filter((r) => (r.childrenCount || 0) > 0).length;
   }
 
+  get needsInviteCount(): number {
+    return this.rows.filter((r) => !r.installed).length;
+  }
+
   get conflictCount(): number {
     return this.conflicts.length;
+  }
+
+  get selectedCount(): number {
+    return this.selectedIds.size;
+  }
+
+  get selectedUsernames(): string[] {
+    return [...this.selectedIds];
   }
 
   load(): void {
@@ -111,6 +126,8 @@ export class ParentsComponent implements OnInit {
         this.loading = false;
         this.rows = res?.parents || [];
         this.conflicts = res?.conflicts || [];
+        const valid = new Set(this.rows.map((r) => r.username));
+        this.selectedIds = new Set([...this.selectedIds].filter((id) => valid.has(id)));
         if (this.selected) {
           this.selected = this.rows.find((r) => r.username === this.selected?.username) || null;
         }
@@ -129,6 +146,28 @@ export class ParentsComponent implements OnInit {
   clearSearch(): void {
     this.query = '';
     this.load();
+  }
+
+  toggleRow(id: string, checked: boolean): void {
+    const next = new Set(this.selectedIds);
+    if (checked) {
+      next.add(id);
+    } else {
+      next.delete(id);
+    }
+    this.selectedIds = next;
+  }
+
+  toggleAll(checked: boolean): void {
+    if (!checked) {
+      this.selectedIds = new Set();
+      return;
+    }
+    this.selectedIds = new Set(this.rows.map((r) => r.username));
+  }
+
+  clearSelection(): void {
+    this.selectedIds = new Set();
   }
 
   openParent(row: ParentDeskRow): void {

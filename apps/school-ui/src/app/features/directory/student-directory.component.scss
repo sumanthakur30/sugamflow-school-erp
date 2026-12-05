@@ -247,6 +247,19 @@ sf-pagination {
   font-size: 1rem;
 }
 
+.bulk-confirm h4 {
+  margin: 0.75rem 0 0.35rem;
+  font-size: 0.95rem;
+}
+
+.invite-surface {
+  margin: 0.75rem 0 0.35rem;
+  padding: 0.75rem 0.85rem;
+  border-radius: var(--sf-radius);
+  border: 1px solid color-mix(in srgb, var(--sf-primary, #176b45) 28%, transparent);
+  background: color-mix(in srgb, var(--sf-primary, #176b45) 6%, #fff);
+}
+
 .delete-reason {
   color: #991b1b;
   font-style: italic;

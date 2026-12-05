@@ -24,6 +24,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -103,6 +104,7 @@ class ParentAccountServiceGenerateLinkTest {
     assertEquals(false, result.get("dryRun"));
     assertEquals(1, result.get("created"));
     assertEquals(2, result.get("linked"));
+    assertNoPasswordFields(result);
     assertTrue(ParentGuardianLinker.isLinked(a.getAnswers(), "parent-9876543210"));
     assertTrue(ParentGuardianLinker.isLinked(b.getAnswers(), "parent-9876543210"));
 
@@ -145,6 +147,33 @@ class ParentAccountServiceGenerateLinkTest {
   }
 
   @Test
+  void generateNeverReturnsPlaintextPassword() {
+    UUID id = UUID.randomUUID();
+    StudentRecordEntity a = student(id, "D-1", "Kabir", null, "9222222222", "Kabir Dad");
+    when(students.findByIdAndOrganizationId(id, ORG)).thenReturn(Optional.of(a));
+    when(students.findByOrganizationIdAndAdmissionNoIgnoreCaseAndDeletedAtIsNull(ORG, "D-1"))
+        .thenReturn(Optional.of(a));
+    when(appUsers.findByOrganizationIdAndUsernameIgnoreCase(ORG, "parent-9222222222"))
+        .thenReturn(Optional.empty());
+    when(appUserService.save(any()))
+        .thenAnswer(
+            inv -> {
+              Map<String, Object> body = inv.getArgument(0);
+              Map<String, Object> saved = new LinkedHashMap<>(body);
+              saved.put("id", UUID.randomUUID().toString());
+              return saved;
+            });
+    when(students.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+    Map<String, Object> result =
+        service.generate(Map.of("studentIds", List.of(id.toString()), "dryRun", false));
+
+    assertEquals(1, result.get("created"));
+    assertNoPasswordFields(result);
+    assertTrue(result.containsKey("accounts"));
+  }
+
+  @Test
   void existingParentAccountStillGetsStamped() {
     UUID id = UUID.randomUUID();
     StudentRecordEntity a = student(id, "C-1", "Zoya", null, "9111111111", "Zoya Dad");
@@ -178,6 +207,35 @@ class ParentAccountServiceGenerateLinkTest {
     assertTrue(
         !ParentGuardianLinker.isLinked(student.getAnswers(), "parent-9000000001"),
         "dry-run must not stamp guardians");
+  }
+
+  /** SPM-5 / D11: generate must never return plaintext passwords. */
+  private static void assertNoPasswordFields(Map<String, Object> payload) {
+    assertTrue(!containsSecretKey(payload), "generate response must not include password fields");
+  }
+
+  @SuppressWarnings("unchecked")
+  private static boolean containsSecretKey(Object value) {
+    if (value instanceof Map<?, ?> map) {
+      for (Map.Entry<?, ?> entry : map.entrySet()) {
+        String key = String.valueOf(entry.getKey()).toLowerCase(Locale.ROOT);
+        if (key.contains("password")) {
+          return true;
+        }
+        if (containsSecretKey(entry.getValue())) {
+          return true;
+        }
+      }
+      return false;
+    }
+    if (value instanceof Iterable<?> iterable) {
+      for (Object item : iterable) {
+        if (containsSecretKey(item)) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   private static StudentRecordEntity student(

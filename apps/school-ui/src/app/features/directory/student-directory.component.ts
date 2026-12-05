@@ -23,7 +23,7 @@ import { PhotoSrcDirective } from '../../shared/photo-src.directive';
 import { StudentBulkEditComponent } from './student-bulk-edit.component';
 import { ParentLoginActionsComponent } from '../parent-login/parent-login-actions.component';
 import { ParentLoginBulkComponent } from '../parent-login/parent-login-bulk.component';
-import { linkableParentUsernames } from '../../core/parent-login.util';
+import { findParentGenerateSecretKey, linkableParentUsernames } from '../../core/parent-login.util';
 import {
   ListSortOption,
   headerSortIndicator,
@@ -767,9 +767,17 @@ export class StudentDirectoryComponent implements OnInit, OnDestroy {
       .subscribe({
         next: (res) => {
           this.bulkBusy = false;
+          const secretPath = findParentGenerateSecretKey(res);
+          if (secretPath) {
+            this.error = `Generate response included a secret field (${secretPath}). Passwords must never be returned — use invite/reset only.`;
+            this.parentPreview = null;
+            return;
+          }
           this.parentPreview = res;
           if (!dryRun) {
-            this.statusMsg = `Created ${res?.created ?? 0} parent account(s)`;
+            const created = res?.created ?? 0;
+            const linked = res?.linked ?? 0;
+            this.statusMsg = `Created ${created} parent account(s); linked ${linked} child(ren). Invite links are ready below — no passwords were generated.`;
           }
         },
         error: (err) => {
