@@ -1,72 +1,301 @@
-<section class="page">
-  <div class="page-head">
-    <h2>Classroom</h2>
-    <p>Study material, question bank, quizzes, lesson plans, calendar, gallery, and offline test marks.</p>
-  </div>
+<div class="page classroom-page">
+  <sf-page-header
+    title="Classroom"
+    subtitle="Author study material, quizzes, lesson plans, gallery, and offline tests for your sections."
+    [breadcrumbs]="breadcrumbs"
+  >
+    <a class="btn secondary" routerLink="/admin/lms">Open LMS homework</a>
+  </sf-page-header>
 
-  <div class="panel" style="display:flex; gap:8px; flex-wrap:wrap;">
+  @if (error) {
+    <sf-error-banner [view]="error" (dismissed)="error = null" />
+  }
+  @if (message) {
+    <div class="notice success-notice" role="status" aria-live="polite">
+      <span>{{ message }}</span>
+      <button type="button" class="notice-close" aria-label="Dismiss message" (click)="message = ''">×</button>
+    </div>
+  }
+  @if (academicWarning && !loading) {
+    <div class="notice warning-notice" role="status">
+      <span>{{ academicWarning }}</span>
+      <button type="button" class="secondary" (click)="bootstrap()">Refresh</button>
+    </div>
+  }
+
+  <nav class="classroom-tabs" aria-label="Classroom content types">
     @for (item of tabs; track item.id) {
-      <button type="button" class="btn" [class.primary]="tab === item.id" (click)="select(item.id)">
+      <button type="button" [class.active]="tab === item.id" (click)="select(item.id)">
         {{ item.label }}
       </button>
     }
-  </div>
+  </nav>
 
-  @if (error) {
-    <p class="error panel" role="alert">{{ error }}</p>
-  }
-  @if (message) {
-    <p class="panel">{{ message }}</p>
-  }
-
-  <form class="panel" (ngSubmit)="save()">
-    <label>Title <input name="title" [(ngModel)]="draft.title" required /></label>
-    <label>Subject <input name="subject" [(ngModel)]="draft.subject" /></label>
-    <label>Class <input name="classSection" [(ngModel)]="draft.classSection" /></label>
-    @if (tab === 'STUDY_MATERIAL' || tab === 'GALLERY') {
-      <label>
-        Type
-        <select name="mediaType" [(ngModel)]="draft.mediaType">
-          <option value="VIDEO">Video</option>
-          <option value="PDF">PDF</option>
-          <option value="IMAGE">Image</option>
-          <option value="NOTE">Note</option>
-        </select>
-      </label>
-      <label>Link <input name="url" [(ngModel)]="draft.url" placeholder="https:// or file note" /></label>
-    }
-    @if (tab === 'CALENDAR') {
-      <label>Date <input name="eventDate" type="date" [(ngModel)]="draft.eventDate" /></label>
-    }
-    <label>Note <textarea name="note" rows="3" [(ngModel)]="draft.note"></textarea></label>
-    <button type="submit" class="btn primary">Save</button>
-  </form>
-
-  @if (tab === 'OFFLINE_TEST') {
-    <form class="panel" (ngSubmit)="importMarks()">
-      <h3>Bulk marks</h3>
-      <p>Paste Excel rows as CSV: admission number, marks. A name column in the middle is optional.</p>
-      <label>
-        Test
-        <select name="marksItemId" [(ngModel)]="marksItemId">
-          @for (item of items; track item.id) {
-            <option [value]="item.id">{{ item.title }}</option>
-          }
-        </select>
-      </label>
-      <label>
-        CSV
-        <textarea name="csv" rows="6" [(ngModel)]="csv" placeholder="ADM-1001,18"></textarea>
-      </label>
-      <button type="submit" class="btn primary">Import marks</button>
-    </form>
-  }
+  <p class="tab-hint">{{ tabHint }}</p>
 
   @if (loading) {
-    <p class="panel">Loading…</p>
-  } @else if (!items.length) {
-    <p class="panel">Nothing saved on this tab yet.</p>
+    <section class="panel loading-state" aria-live="polite">
+      <span class="spinner" aria-hidden="true"></span>
+      <div>
+        <strong>Loading classroom</strong>
+        <span>Fetching content and academic choices…</span>
+      </div>
+    </section>
   } @else {
-    <sf-data-table trackKey="id" [columns]="columns" [rows]="items" [pageSize]="25" />
+    <div class="desk-grid">
+      <section class="panel author-panel">
+        <div class="section-heading">
+          <div>
+            <h3>Author {{ tabLabel }}</h3>
+            <p>Publish into the same APIs used by teacher and student portals.</p>
+          </div>
+          <span class="required-note"><span class="req">*</span> Required</span>
+        </div>
+
+        <form (ngSubmit)="save()" novalidate>
+          <div class="grid two">
+            <label class="full">
+              <span class="field-title">Title <span class="req">*</span></span>
+              <input
+                name="title"
+                [(ngModel)]="draft.title"
+                required
+                maxlength="160"
+                placeholder="Clear title for teachers and students"
+                [disabled]="saving"
+                [class.invalid]="formSubmitted && !draft.title.trim()"
+              />
+              @if (formSubmitted && !draft.title.trim()) {
+                <span class="field-error">Enter a title.</span>
+              }
+            </label>
+            <label>
+              <span class="field-title">Subject</span>
+              <select name="subject" [(ngModel)]="draft.subject" [disabled]="saving">
+                <option value="">Select subject…</option>
+                @for (subject of subjects; track subject.id) {
+                  <option [value]="subject.name || subject.code || subject.id">
+                    {{ subject.name || subject.code || 'Subject' }}
+                  </option>
+                }
+              </select>
+            </label>
+            <label>
+              <span class="field-title">Class / section</span>
+              <select name="sectionId" [(ngModel)]="draft.sectionId" [disabled]="saving">
+                <option value="">All / unspecified</option>
+                @for (section of sections; track section.id) {
+                  <option [value]="section.id">{{ sectionLabel(section) }}</option>
+                }
+              </select>
+            </label>
+            @if (showMediaFields) {
+              <label>
+                <span class="field-title">Media type</span>
+                <select name="mediaType" [(ngModel)]="draft.mediaType" [disabled]="saving">
+                  @for (media of mediaTypes; track media.value) {
+                    <option [value]="media.value">{{ media.label }}</option>
+                  }
+                </select>
+              </label>
+              <label>
+                <span class="field-title">Link / file note</span>
+                <input
+                  name="url"
+                  [(ngModel)]="draft.url"
+                  placeholder="https://… or library note"
+                  [disabled]="saving"
+                />
+              </label>
+            }
+            @if (tab === 'CALENDAR') {
+              <label>
+                <span class="field-title">Event date <span class="req">*</span></span>
+                <input
+                  type="date"
+                  name="eventDate"
+                  [(ngModel)]="draft.eventDate"
+                  required
+                  [disabled]="saving"
+                  [class.invalid]="formSubmitted && !draft.eventDate"
+                />
+                @if (formSubmitted && !draft.eventDate) {
+                  <span class="field-error">Choose an event date.</span>
+                }
+              </label>
+            }
+            <label>
+              <span class="field-title">Status</span>
+              <select name="status" [(ngModel)]="draft.status" [disabled]="saving">
+                <option value="PUBLISHED">Published</option>
+                <option value="DRAFT">Draft</option>
+              </select>
+            </label>
+            <label class="full">
+              Notes / instructions
+              <textarea
+                name="note"
+                rows="4"
+                maxlength="2000"
+                [(ngModel)]="draft.note"
+                placeholder="Optional guidance for staff or students…"
+                [disabled]="saving"
+              ></textarea>
+            </label>
+          </div>
+          <div class="form-actions">
+            <button type="submit" [disabled]="saving">
+              {{ saving ? 'Saving…' : 'Save content' }}
+            </button>
+          </div>
+        </form>
+
+        @if (tab === 'QUESTION' && items.length) {
+          <div class="paper-builder">
+            <h4>Paper builder</h4>
+            <p>Assemble a published quiz from every question currently in this bank.</p>
+            <div class="paper-row">
+              <input
+                [(ngModel)]="paperTitle"
+                name="paperTitle"
+                placeholder="Quiz title (optional)"
+                [disabled]="paperBusy"
+              />
+              <button type="button" (click)="buildPaper()" [disabled]="paperBusy">
+                {{ paperBusy ? 'Building…' : 'Build quiz from bank' }}
+              </button>
+            </div>
+          </div>
+        }
+
+        @if (tab === 'OFFLINE_TEST') {
+          <div class="marks-import">
+            <h4>Bulk marks</h4>
+            <p>Paste Excel rows as CSV: admission number, marks. A name column in the middle is optional.</p>
+            <label>
+              Test
+              <select name="marksItemId" [(ngModel)]="marksItemId" [disabled]="saving || !items.length">
+                @if (!items.length) {
+                  <option value="">Save a test first…</option>
+                }
+                @for (item of items; track item.id) {
+                  <option [value]="item.id">{{ item.title || 'Untitled test' }}</option>
+                }
+              </select>
+            </label>
+            <label>
+              CSV
+              <textarea
+                name="csv"
+                rows="5"
+                [(ngModel)]="csv"
+                placeholder="ADM-1001,18"
+                [disabled]="saving || !items.length"
+              ></textarea>
+            </label>
+            <button type="button" (click)="importMarks()" [disabled]="saving || !items.length">
+              {{ saving ? 'Importing…' : 'Import marks' }}
+            </button>
+          </div>
+        }
+      </section>
+
+      <section class="panel list-panel">
+        <div class="section-heading">
+          <div>
+            <h3>{{ tabLabel }} register</h3>
+            <p>{{ items.length }} item{{ items.length === 1 ? '' : 's' }} on this tab.</p>
+          </div>
+        </div>
+
+        <div class="table-toolbar">
+          <label class="search-wrap">
+            <span class="sr-only">Search content</span>
+            <input
+              class="table-search"
+              [(ngModel)]="q"
+              name="classroomSearch"
+              placeholder="Search title, subject, section…"
+              (ngModelChange)="applyFilters()"
+            />
+          </label>
+          <label class="inline-filter">
+            <span>Status</span>
+            <select [(ngModel)]="statusFilter" name="statusFilter" (ngModelChange)="applyFilters()">
+              <option value="">All</option>
+              <option value="PUBLISHED">Published</option>
+              <option value="DRAFT">Draft</option>
+              <option value="CLOSED">Closed</option>
+            </select>
+          </label>
+          <button
+            type="button"
+            class="secondary"
+            (click)="clearFilters()"
+            [disabled]="!q && !statusFilter"
+          >
+            Clear
+          </button>
+        </div>
+
+        @if (!filtered.length) {
+          <div class="empty-state">
+            <strong>{{ items.length ? 'No items match your filters' : 'Nothing saved on this tab yet' }}</strong>
+            <span>{{ items.length ? 'Clear filters to see the full register.' : emptyHint }}</span>
+            @if (items.length) {
+              <button type="button" class="secondary" (click)="clearFilters()">Clear filters</button>
+            }
+          </div>
+        } @else {
+          <ul class="content-list">
+            @for (item of filtered; track item.id) {
+              <li [class.active]="selectedId === item.id">
+                <button type="button" class="content-row" (click)="openItem(item)">
+                  <div class="content-main">
+                    <strong>{{ item.title || 'Untitled' }}</strong>
+                    <span class="content-detail">{{ itemDetail(item) }}</span>
+                    @if (item.note) {
+                      <span class="content-note">{{ item.note }}</span>
+                    }
+                  </div>
+                  <div class="content-meta">
+                    <span class="status-chip" [class]="'status-chip ' + statusClass(item.status)">
+                      {{ statusLabel(item.status) }}
+                    </span>
+                    <span class="muted">{{ fmtDate(item.createdAt) }}</span>
+                  </div>
+                </button>
+              </li>
+            }
+          </ul>
+        }
+
+        @if (selectedId && showResponses) {
+          <div class="responses-panel">
+            <h4>Responses / marks</h4>
+            @if (responsesLoading) {
+              <p class="muted">Loading responses…</p>
+            } @else if (!responses.length) {
+              <p class="muted">No responses yet for this item.</p>
+            } @else {
+              <ul class="response-list">
+                @for (row of responses; track row.id) {
+                  <li>
+                    <strong>{{ row.studentName || row.admissionNo || 'Student' }}</strong>
+                    <span class="muted">
+                      {{ row.status || 'SUBMITTED' }}
+                      @if (row.score != null && row.score !== '') {
+                        · {{ row.score }}
+                      }
+                      · {{ fmtDate(row.createdAt) }}
+                    </span>
+                  </li>
+                }
+              </ul>
+            }
+          </div>
+        }
+      </section>
+    </div>
   }
-</section>
+</div>
