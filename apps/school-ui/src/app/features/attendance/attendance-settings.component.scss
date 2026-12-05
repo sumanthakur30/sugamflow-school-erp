@@ -1,0 +1,101 @@
+.attendance-settings {
+  max-width: 52rem;
+}
+
+.as-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.as-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid color-mix(in srgb, var(--sf-menu, #405549) 14%, transparent);
+  border-radius: var(--sf-radius, 8px);
+  background: color-mix(in srgb, var(--sf-primary, #176b45) 6%, var(--sf-panel, #fff));
+}
+
+.as-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.as-check input {
+  width: 1.05rem;
+  height: 1.05rem;
+  min-height: 0;
+  accent-color: var(--sf-primary, #176b45);
+}
+
+.as-note {
+  margin: 0;
+  padding: 0.65rem 0.85rem;
+  border-left: 3px solid color-mix(in srgb, var(--sf-info, #1d4ed8) 55%, #94a3b8);
+  background: color-mix(in srgb, var(--sf-info, #1d4ed8) 6%, var(--sf-panel, #fff));
+  color: color-mix(in srgb, var(--sf-text, #26352e) 82%, #405549);
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.as-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding-top: 0.25rem;
+}
+
+.as-section-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.as-section-copy {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--sf-text-muted, #64736a);
+  line-height: 1.45;
+}
+
+.as-form sf-form-field input,
+.as-form sf-form-field select {
+  width: 100%;
+}
+
+.notice {
+  margin-bottom: 0.85rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: var(--sf-radius, 8px);
+  font-size: 0.9rem;
+}
+
+.error-notice {
+  background: color-mix(in srgb, var(--sf-error, #991b1b) 10%, #fff);
+  color: var(--sf-error, #991b1b);
+  border: 1px solid color-mix(in srgb, var(--sf-error, #991b1b) 28%, transparent);
+}
+
+.success-notice {
+  background: color-mix(in srgb, var(--sf-success, #166534) 10%, #fff);
+  color: var(--sf-success, #166534);
+  border: 1px solid color-mix(in srgb, var(--sf-success, #166534) 28%, transparent);
+}
+
+@media (max-width: 720px) {
+  .grid.two {
+    grid-template-columns: 1fr;
+  }
+
+  .as-toolbar {
+    align-items: flex-start;
+  }
+}

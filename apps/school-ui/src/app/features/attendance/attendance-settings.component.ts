@@ -1,0 +1,109 @@
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { ApiService } from '../../core/api.service';
+import { SfFormFieldComponent, SfPageHeaderComponent, SfSkeletonComponent } from '../../shared/ui';
+import {
+  AttendanceSettingsErrors,
+  AttendanceSettingsForm,
+  attendanceHourOptions,
+  blankAttendanceSettings,
+  formFromModuleSettings,
+  mergeAttendanceSettings,
+  validateAttendanceSettings,
+} from './attendance-settings.model';
+
+@Component({
+  selector: 'sf-attendance-settings',
+  standalone: true,
+  imports: [CommonModule, FormsModule, SfPageHeaderComponent, SfFormFieldComponent, SfSkeletonComponent],
+  templateUrl: './attendance-settings.component.html',
+  styleUrls: ['../../shared/admin-page.scss', './attendance-settings.component.scss'],
+})
+export class AttendanceSettingsComponent implements OnInit {
+  private readonly api = inject(ApiService);
+
+  readonly breadcrumbs = [
+    { label: 'Home', link: '/admin/dashboard' },
+    { label: 'Attendance', link: '/admin/attendance' },
+    { label: 'Settings' },
+  ];
+
+  readonly hourOptions = attendanceHourOptions();
+
+  form: AttendanceSettingsForm = blankAttendanceSettings();
+  errors: AttendanceSettingsErrors = {};
+  loading = signal(true);
+  saving = signal(false);
+  saveMessage = signal('');
+  saveError = signal('');
+  private moduleDoc: Record<string, unknown> = {};
+
+  ngOnInit(): void {
+    this.reload();
+  }
+
+  reload(): void {
+    this.loading.set(true);
+    this.saveError.set('');
+    this.saveMessage.set('');
+    this.api.get<Record<string, unknown>>('/api/config/modules/attendance').subscribe({
+      next: (doc) => {
+        this.moduleDoc = doc ?? {};
+        const settings =
+          doc?.['settings'] && typeof doc['settings'] === 'object'
+            ? (doc['settings'] as Record<string, unknown>)
+            : (doc as Record<string, unknown>);
+        this.form = formFromModuleSettings(settings);
+        this.errors = {};
+        this.loading.set(false);
+      },
+      error: (err) => {
+        this.loading.set(false);
+        this.saveError.set(err?.error?.message ?? 'Could not load attendance settings.');
+        this.form = blankAttendanceSettings();
+      },
+    });
+  }
+
+  save(): void {
+    if (this.saving()) {
+      return;
+    }
+    this.errors = validateAttendanceSettings(this.form);
+    if (Object.keys(this.errors).length) {
+      this.saveError.set('Fix the highlighted fields and try again.');
+      this.saveMessage.set('');
+      return;
+    }
+    this.saving.set(true);
+    this.saveError.set('');
+    this.saveMessage.set('');
+    const prevSettings =
+      this.moduleDoc['settings'] && typeof this.moduleDoc['settings'] === 'object'
+        ? (this.moduleDoc['settings'] as Record<string, unknown>)
+        : {};
+    const settings = mergeAttendanceSettings(prevSettings, this.form);
+    const body = {
+      ...this.moduleDoc,
+      moduleKey: 'attendance',
+      settings,
+    };
+    this.api.put<Record<string, unknown>>('/api/config/modules/attendance', body).subscribe({
+      next: (saved) => {
+        this.moduleDoc = saved ?? this.moduleDoc;
+        const nextSettings =
+          saved?.['settings'] && typeof saved['settings'] === 'object'
+            ? (saved['settings'] as Record<string, unknown>)
+            : settings;
+        this.form = formFromModuleSettings(nextSettings);
+        this.saving.set(false);
+        this.saveMessage.set('Saved. Punch, late, half-day and auto-absent rules apply to new activity.');
+      },
+      error: (err) => {
+        this.saving.set(false);
+        this.saveError.set(err?.error?.message ?? 'Not saved. Check the values and try again.');
+      },
+    });
+  }
+}

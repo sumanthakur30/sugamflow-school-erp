@@ -347,6 +347,15 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'admin/attendance/settings',
+        canActivate: [featureGuard],
+        data: { feature: 'FEATURE_ATTENDANCE', roles: CAMPUS_ADMIN_ROLES },
+        loadComponent: () =>
+          import('./features/attendance/attendance-settings.component').then(
+            (m) => m.AttendanceSettingsComponent,
+          ),
+      },
+      {
         path: 'admin/devices',
         canActivate: [featureGuard],
         data: { feature: 'FEATURE_ATTENDANCE', roles: CAMPUS_ADMIN_ROLES },

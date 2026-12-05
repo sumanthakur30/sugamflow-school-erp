@@ -13,6 +13,7 @@ const adminRoutes = [
   '/admin/finance',
   '/admin/income-expense',
   '/admin/attendance',
+  '/admin/attendance/settings',
   '/admin/devices',
   '/admin/offline',
   '/admin/exam',
