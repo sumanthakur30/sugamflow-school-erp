@@ -45,6 +45,7 @@ describe('15-group navigation', () => {
       'Biometric attendance',
       'Enquiries',
       'Applications',
+      'Form Settings',
       'Promotions',
       'Notices',
       'Report designer',

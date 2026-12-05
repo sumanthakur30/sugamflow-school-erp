@@ -1,5 +1,6 @@
 package com.sugamflow.school.formbuilder.service;
 
+import com.sugamflow.school.formbuilder.catalog.CoreFieldCatalog;
 import com.sugamflow.school.formbuilder.persistence.entity.FormDefinitionEntity;
 import com.sugamflow.school.formbuilder.persistence.repo.FormDefinitionRepository;
 import java.time.Instant;
@@ -157,9 +158,17 @@ public class FormDefinitionService {
               "applicant",
               "Applicant",
               List.of(
+                  field("dateOfBirth", "Date of Birth", "DATE", true, true, false),
                   field("classGrade", "Grade", "TEXTBOX", true, true, false),
                   field("sectionLetter", "Section", "TEXTBOX", true, true, false),
-                  field("rollNo", "Roll Number", "TEXTBOX", false, true, true)));
+                  field("rollNo", "Roll Number", "TEXTBOX", false, true, true),
+                  field("admissionNo", "Admission No", "TEXTBOX", false, true, true)));
+      changed |=
+          ensureSectionFields(
+              payload,
+              "guardian",
+              "Parent / Guardian",
+              List.of(field("fatherName", "Father Name", "TEXTBOX", false, true, false)));
       changed |= ensureFieldVisibilityFlags(payload);
       if (changed) {
         e.setPayload(payload);
@@ -466,11 +475,15 @@ public class FormDefinitionService {
                 "fields",
                 List.of(
                     field("fullName", "Full Name", "TEXTBOX", true),
+                    field("dateOfBirth", "Date of Birth", "DATE", true),
                     field("age", "Age (years)", "NUMBER", true),
                     field("mobile", "Mobile", "PHONE", true),
                     field("email", "Email", "EMAIL", false),
                     field("classApplied", "Class Applied", "DROPDOWN", true),
+                    field("classGrade", "Grade", "TEXTBOX", true),
+                    field("sectionLetter", "Section", "TEXTBOX", true),
                     field("rollNo", "Roll Number", "TEXTBOX", false),
+                    field("admissionNo", "Admission No", "TEXTBOX", false),
                     field("documentsComplete", "Documents Complete", "CHECKBOX", true))),
             Map.of(
                 "id",
@@ -495,12 +508,24 @@ public class FormDefinitionService {
                 false,
                 "fields",
                 List.of(
+                    field("fatherName", "Father Name", "TEXTBOX", false),
                     field("guardianFullName", "Guardian Name", "TEXTBOX", false),
                     field("guardianRelation", "Relation", "TEXTBOX", false),
                     field("guardianMobile", "Guardian Mobile", "PHONE", false),
                     field("guardianEmail", "Guardian Email", "EMAIL", false)))));
     form.put("validationRules", List.of());
     form.put("conditionalVisibility", List.of());
+    form.put(
+        "listColumns",
+        List.of(
+            "fullName",
+            "mobile",
+            "fatherName",
+            "classApplied",
+            "classGrade",
+            "sectionLetter",
+            "rollNo",
+            "admissionNo"));
     return form;
   }
 
@@ -829,10 +854,25 @@ public class FormDefinitionService {
     f.put("mandatory", mandatory);
     f.put("showInReports", showInReports);
     f.put("showOnIdCard", showOnIdCard);
+    // D7 additive display flags — catalog supplies seed defaults when known.
+    Optional<Map<String, Object>> catalog = CoreFieldCatalog.find(key);
+    f.put(
+        "enabled",
+        catalog.map(d -> !Boolean.FALSE.equals(d.get("defaultEnabled"))).orElse(true));
+    f.put(
+        "showInListing",
+        catalog.map(d -> Boolean.TRUE.equals(d.get("showInListing"))).orElse(false));
+    f.put(
+        "showOnPrint",
+        catalog.map(d -> !Boolean.FALSE.equals(d.get("showOnPrint"))).orElse(true));
     return f;
   }
 
-  /** Backfill report/ID-card visibility flags on existing form fields (config-driven). */
+  /**
+   * Backfill report/ID-card/display flags on existing form fields (config-driven, additive only).
+   * D7: missing {@code enabled}/{@code showOnPrint} default true so live forms keep showing
+   * fields; {@code showInListing} prefers the core catalog seed when the key is known.
+   */
   @SuppressWarnings("unchecked")
   private boolean ensureFieldVisibilityFlags(Map<String, Object> form) {
     Object sectionsObj = form.get("sections");
@@ -869,6 +909,23 @@ public class FormDefinitionService {
                   || "apaarId".equals(key)
                   || "schoolStudentId".equals(key);
           field.put("showOnIdCard", onCard);
+          changed = true;
+        }
+        if (!field.containsKey("enabled")) {
+          // Existing live fields stay visible until an operator toggles them off.
+          field.put("enabled", true);
+          changed = true;
+        }
+        if (!field.containsKey("showInListing")) {
+          boolean listing =
+              CoreFieldCatalog.find(key)
+                  .map(d -> Boolean.TRUE.equals(d.get("showInListing")))
+                  .orElse(true);
+          field.put("showInListing", listing);
+          changed = true;
+        }
+        if (!field.containsKey("showOnPrint")) {
+          field.put("showOnPrint", true);
           changed = true;
         }
       }
