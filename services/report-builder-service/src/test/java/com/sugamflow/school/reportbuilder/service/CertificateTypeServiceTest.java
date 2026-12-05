@@ -1,0 +1,274 @@
+package com.sugamflow.school.reportbuilder.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.sugamflow.school.common.tenant.TenantContext;
+import com.sugamflow.school.common.tenant.TenantScope;
+import com.sugamflow.school.reportbuilder.integration.ConfigEngineClient;
+import com.sugamflow.school.reportbuilder.persistence.entity.CertificateTypeEntity;
+import com.sugamflow.school.reportbuilder.persistence.repo.CertificateTypeRepository;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.stubbing.Answer;
+
+@ExtendWith(MockitoExtension.class)
+class CertificateTypeServiceTest {
+
+  private static final TenantScope ORG_A =
+      new TenantScope("org-a", "main", "2025-26", "admin-a", "ADMIN");
+  private static final TenantScope ORG_B =
+      new TenantScope("org-b", "main", "2025-26", "admin-b", "ADMIN");
+
+  @Mock private CertificateTypeRepository repo;
+  @Mock private ReportTemplateService templates;
+  @Mock private ConfigEngineClient engines;
+
+  private final Map<String, CertificateTypeEntity> store = new ConcurrentHashMap<>();
+
+  private CertificateTypeService service;
+
+  @BeforeEach
+  void setUp() {
+    store.clear();
+    service = new CertificateTypeService(repo, templates, engines);
+    lenient()
+        .when(engines.isFeatureEnabled(any(), eq(ReportTemplateService.FEATURE_REPORT_BUILDER)))
+        .thenReturn(true);
+    lenient()
+        .when(templates.get(anyString(), anyString()))
+        .thenAnswer(
+            inv -> {
+              String key = inv.getArgument(1);
+              Map<String, Object> t = new LinkedHashMap<>();
+              t.put("templateKey", key);
+              t.put("name", key);
+              t.put("elements", List.of());
+              return t;
+            });
+
+    lenient()
+        .when(repo.countByOrganizationId(anyString()))
+        .thenAnswer(
+            inv ->
+                store.values().stream()
+                    .filter(r -> inv.getArgument(0).equals(r.getOrganizationId()))
+                    .count());
+    lenient()
+        .when(repo.existsByOrganizationIdAndTypeKey(anyString(), anyString()))
+        .thenAnswer(inv -> store.containsKey(key(inv.getArgument(0), inv.getArgument(1))));
+    lenient()
+        .when(repo.findByOrganizationIdAndTypeKey(anyString(), anyString()))
+        .thenAnswer(
+            inv -> Optional.ofNullable(store.get(key(inv.getArgument(0), inv.getArgument(1)))));
+    lenient()
+        .when(repo.findByOrganizationIdOrderByUpdatedAtDesc(anyString()))
+        .thenAnswer(
+            (Answer<List<CertificateTypeEntity>>)
+                inv -> {
+                  String org = inv.getArgument(0);
+                  List<CertificateTypeEntity> rows = new ArrayList<>();
+                  for (CertificateTypeEntity row : store.values()) {
+                    if (org.equals(row.getOrganizationId())) {
+                      rows.add(row);
+                    }
+                  }
+                  rows.sort(
+                      Comparator.comparing(
+                              CertificateTypeEntity::getUpdatedAt,
+                              Comparator.nullsLast(Comparator.naturalOrder()))
+                          .reversed());
+                  return rows;
+                });
+    lenient()
+        .when(repo.save(any(CertificateTypeEntity.class)))
+        .thenAnswer(
+            inv -> {
+              CertificateTypeEntity row = inv.getArgument(0);
+              if (row.getId() == null) {
+                row.setId(UUID.randomUUID());
+              }
+              store.put(key(row.getOrganizationId(), row.getTypeKey()), row);
+              return row;
+            });
+
+    TenantContext.set(ORG_A);
+  }
+
+  @AfterEach
+  void tearDown() {
+    TenantContext.clear();
+  }
+
+  @Test
+  void listSeedsFourPublishedTypesForOrg() {
+    Map<String, Object> page = service.list(null, null, 0, 10);
+    @SuppressWarnings("unchecked")
+    List<Map<String, Object>> items = (List<Map<String, Object>>) page.get("items");
+    assertEquals(4, page.get("totalElements"));
+    assertEquals(4, items.size());
+    assertTrue(items.stream().anyMatch(i -> "bonafide".equals(i.get("typeKey"))));
+    assertTrue(items.stream().anyMatch(i -> "character_certificate".equals(i.get("typeKey"))));
+    assertTrue(items.stream().anyMatch(i -> "transfer_certificate".equals(i.get("typeKey"))));
+    assertTrue(items.stream().anyMatch(i -> "id_card".equals(i.get("typeKey"))));
+    assertTrue(
+        items.stream()
+            .allMatch(i -> CertificateTypeService.STATUS_PUBLISHED.equals(i.get("status"))));
+  }
+
+  @Test
+  void createRejectsDuplicateKeyInSameOrg() {
+    service.list(null, null, 0, 10);
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> service.create(Map.of("typeKey", "bonafide", "title", "Dup")));
+  }
+
+  @Test
+  void seedsAreIsolatedPerOrganization() {
+    Map<String, Object> aPage = service.list(null, null, 0, 10);
+    @SuppressWarnings("unchecked")
+    List<Map<String, Object>> aItems = (List<Map<String, Object>>) aPage.get("items");
+    String aBonafideId =
+        aItems.stream()
+            .filter(i -> "bonafide".equals(i.get("typeKey")))
+            .map(i -> String.valueOf(i.get("id")))
+            .findFirst()
+            .orElseThrow();
+
+    TenantContext.set(ORG_B);
+    Map<String, Object> bPage = service.list(null, null, 0, 10);
+    @SuppressWarnings("unchecked")
+    List<Map<String, Object>> bItems = (List<Map<String, Object>>) bPage.get("items");
+    String bBonafideId =
+        bItems.stream()
+            .filter(i -> "bonafide".equals(i.get("typeKey")))
+            .map(i -> String.valueOf(i.get("id")))
+            .findFirst()
+            .orElseThrow();
+
+    assertEquals(4, aPage.get("totalElements"));
+    assertEquals(4, bPage.get("totalElements"));
+    assertNotEquals(aBonafideId, bBonafideId);
+    assertEquals(8, store.size());
+  }
+
+  @Test
+  void getDoesNotLeakOtherTenantRows() {
+    service.list(null, null, 0, 10);
+    service.create(
+        Map.of(
+            "typeKey", "appreciation",
+            "title", "Appreciation",
+            "category", "Other",
+            "status", "DRAFT",
+            "templateKey", "appreciation"));
+
+    TenantContext.set(ORG_B);
+    service.list(null, null, 0, 10);
+    IllegalArgumentException ex =
+        assertThrows(IllegalArgumentException.class, () -> service.get("appreciation"));
+    assertTrue(ex.getMessage().contains("not found"));
+  }
+
+  @Test
+  void archiveHidesFromIssueableList() {
+    service.list(null, null, 0, 10);
+    service.archive("bonafide");
+    List<Map<String, Object>> issueable = service.listIssueable();
+    assertTrue(issueable.stream().noneMatch(i -> "bonafide".equals(i.get("typeKey"))));
+    assertEquals(3, issueable.size());
+  }
+
+  @Test
+  void searchAndPagerFilterWithinTenant() {
+    service.list(null, null, 0, 10);
+    Map<String, Object> page = service.list("character", null, 0, 10);
+    assertEquals(1, page.get("totalElements"));
+    @SuppressWarnings("unchecked")
+    List<Map<String, Object>> items = (List<Map<String, Object>>) page.get("items");
+    assertEquals("character_certificate", items.get(0).get("typeKey"));
+
+    Map<String, Object> paged = service.list(null, null, 0, 2);
+    assertEquals(4, paged.get("totalElements"));
+    assertEquals(2, ((List<?>) paged.get("items")).size());
+    assertEquals(0, paged.get("page"));
+    assertEquals(2, paged.get("size"));
+    assertEquals(true, paged.get("hasNext"));
+  }
+
+  @Test
+  void updateCannotTouchOtherOrg() {
+    service.list(null, null, 0, 10);
+    TenantContext.set(ORG_B);
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> service.update("id_card", Map.of("title", "Hacked")));
+    verify(templates, never()).save(eq("org-a"), anyString(), any());
+  }
+
+  @Test
+  void createClonesTemplateWhenMissing() {
+    when(templates.get(eq("org-a"), eq("appreciation"))).thenReturn(null);
+    when(templates.get(eq("org-a"), eq("certificate")))
+        .thenReturn(
+            Map.of(
+                "templateKey",
+                "certificate",
+                "name",
+                "certificate",
+                "elements",
+                List.of(Map.of("type", "heading", "text", "Certificate"))));
+    when(templates.save(eq("org-a"), eq("appreciation"), any()))
+        .thenAnswer(inv -> inv.getArgument(2));
+
+    CertificateTypeEntity seed = new CertificateTypeEntity();
+    seed.setId(UUID.randomUUID());
+    seed.setOrganizationId("org-a");
+    seed.setTypeKey("bonafide");
+    seed.setTitle("Bonafide Certificate");
+    seed.setCategory("Academic");
+    seed.setStatus(CertificateTypeService.STATUS_PUBLISHED);
+    seed.setTemplateKey("bonafide");
+    seed.setCreatedAt(Instant.now());
+    seed.setUpdatedAt(Instant.now());
+    store.put(key("org-a", "bonafide"), seed);
+
+    Map<String, Object> created =
+        service.create(
+            Map.of(
+                "typeKey", "appreciation",
+                "title", "Certificate of Appreciation",
+                "category", "Other",
+                "status", "DRAFT"));
+    assertEquals("appreciation", created.get("templateKey"));
+    assertEquals("/admin/reports?template=appreciation", created.get("designerPath"));
+    verify(templates).save(eq("org-a"), eq("appreciation"), any());
+  }
+
+  private static String key(String org, String typeKey) {
+    return org + "::" + typeKey;
+  }
+}
