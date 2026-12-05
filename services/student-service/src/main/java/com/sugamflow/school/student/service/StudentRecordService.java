@@ -8,6 +8,7 @@ import com.sugamflow.school.common.api.PageResult;
 import com.sugamflow.school.common.api.PageResults;
 import com.sugamflow.school.common.security.AccessScope;
 import com.sugamflow.school.common.security.PersonaRoles;
+import com.sugamflow.school.common.security.SchoolPermissions;
 import com.sugamflow.school.student.config.StudentProperties;
 import com.sugamflow.school.student.integration.ConfigEngineClient;
 import com.sugamflow.school.student.persistence.entity.StudentFieldAuditEntity;
@@ -594,11 +595,7 @@ public class StudentRecordService {
   @Transactional
   public Map<String, Object> enrollFromAdmission(Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
-    try {
-      PersonaRoles.requireStaffWrite(scope);
-    } catch (SecurityException ex) {
-      throw new StudentException("FORBIDDEN", ex.getMessage());
-    }
+    requireManageStudents(scope);
     requireFeature(scope);
     requireModuleEnabled(scope);
 
@@ -930,11 +927,7 @@ public class StudentRecordService {
   @Transactional(propagation = Propagation.REQUIRES_NEW)
   public Map<String, Object> createFromImport(Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
-    try {
-      PersonaRoles.requireStaffWrite(scope);
-    } catch (SecurityException ex) {
-      throw new StudentException("FORBIDDEN", ex.getMessage());
-    }
+    requireManageStudents(scope);
     requireFeature(scope);
     requireModuleEnabled(scope);
 
@@ -1038,11 +1031,7 @@ public class StudentRecordService {
   @Transactional(propagation = Propagation.REQUIRES_NEW)
   public Map<String, Object> importRow(Map<String, Object> mapped, String mode) {
     TenantScope scope = TenantContext.require();
-    try {
-      PersonaRoles.requireStaffWrite(scope);
-    } catch (SecurityException ex) {
-      throw new StudentException("FORBIDDEN", ex.getMessage());
-    }
+    requireManageStudents(scope);
     requireFeature(scope);
     requireModuleEnabled(scope);
 
@@ -1206,11 +1195,7 @@ public class StudentRecordService {
   @Transactional
   public Map<String, Object> replaceGuardians(UUID id, Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
-    try {
-      PersonaRoles.requireStaffWrite(scope);
-    } catch (SecurityException ex) {
-      throw new StudentException("FORBIDDEN", ex.getMessage());
-    }
+    requireManageStudents(scope);
     requireFeature(scope);
     StudentRecordEntity entity = requireStudent(id, scope.organizationId());
     Map<String, Object> module = engines.getModuleSettings(scope, MODULE_STUDENT);
@@ -1265,7 +1250,7 @@ public class StudentRecordService {
   @Transactional
   public Map<String, Object> update(UUID id, Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
-    requireStaffWrite(scope);
+    requireManageStudents(scope);
     requireFeature(scope);
     StudentRecordEntity entity = requireStudent(id, scope.organizationId());
     assertNotSoftDeleted(entity);
@@ -1375,7 +1360,7 @@ public class StudentRecordService {
   @Transactional
   public Map<String, Object> softDelete(UUID id, Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
-    requireStaffWrite(scope);
+    requireManageStudents(scope);
     requireFeature(scope);
     StudentRecordEntity entity = requireStudent(id, scope.organizationId());
     assertNotSoftDeleted(entity);
@@ -1469,7 +1454,7 @@ public class StudentRecordService {
   @Transactional
   public Map<String, Object> changeStatus(UUID id, Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
-    requireStaffWrite(scope);
+    requireManageStudents(scope);
     requireFeature(scope);
     StudentRecordEntity entity = requireStudent(id, scope.organizationId());
     assertNotSoftDeleted(entity);
@@ -1540,7 +1525,7 @@ public class StudentRecordService {
   @Transactional
   public Map<String, Object> linkHousehold(Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
-    requireStaffWrite(scope);
+    requireManageStudents(scope);
     requireFeature(scope);
     Object raw = body.get("admissionNos");
     if (!(raw instanceof List<?> list) || list.size() < 2) {
@@ -1734,7 +1719,7 @@ public class StudentRecordService {
   @Transactional
   public Map<String, Object> bulkSoftDelete(Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
-    requireStaffWrite(scope);
+    requireManageStudents(scope);
     requireFeature(scope);
     List<UUID> ids = parseUuidList(body.get("studentIds"));
     if (ids.isEmpty()) {
@@ -2139,8 +2124,17 @@ public class StudentRecordService {
     }
   }
 
+  /** SPM-9 / D12 — student mutations need MANAGE_STUDENTS (or a config-admin role). */
+  private void requireManageStudents(TenantScope scope) {
+    try {
+      SchoolPermissions.requireManageStudents(scope);
+    } catch (SecurityException ex) {
+      throw new StudentException("FORBIDDEN", ex.getMessage());
+    }
+  }
+
   private void requireElevated(TenantScope scope) {
-    requireStaffWrite(scope);
+    requireManageStudents(scope);
     if (!PersonaRoles.isElevated(scope.roleCode())) {
       throw new StudentException(
           "FORBIDDEN", "Elevated role required (ADMIN / PRINCIPAL / SUPER_ADMIN / SHOP_OWNER)");

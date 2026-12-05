@@ -16,8 +16,11 @@ import {
   timeout,
 } from 'rxjs';
 import { ApiService, PageResult } from '../../core/api.service';
+import { AuthSessionService } from '../../core/auth-session.service';
+import { canManageStudents } from '../../core/student-access.util';
 import { TenantContextService } from '../../core/tenant-context.service';
 import { ModuleBootstrapService } from '../../core/module-bootstrap.service';
+import { bindDirectorySummary } from './directory-summary.util';
 import { ListToolbarComponent } from '../../shared/list-toolbar/list-toolbar.component';
 import { PhotoSrcDirective } from '../../shared/photo-src.directive';
 import { StudentBulkEditComponent } from './student-bulk-edit.component';
@@ -71,10 +74,16 @@ import {
 })
 export class StudentDirectoryComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
+  private readonly auth = inject(AuthSessionService);
   private readonly route = inject(ActivatedRoute);
   private readonly tenantContext = inject(TenantContextService);
   private readonly modules = inject(ModuleBootstrapService);
   private readonly destroyRef = inject(DestroyRef);
+
+  /** SPM-9 / D12 — student writes + parent generate. */
+  get canManageStudents(): boolean {
+    return canManageStudents(this.auth.getRole(), this.auth.getPermissions());
+  }
   private campusReadySub?: Subscription;
   private readonly pageRequests$ = new Subject<number>();
   private readonly typedQuery$ = new Subject<string>();
@@ -388,7 +397,14 @@ export class StudentDirectoryComponent implements OnInit, OnDestroy {
     this.summaryLoading = true;
     this.api.get<any>('/api/student/directory/summary').subscribe({
       next: (s) => {
-        this.summary = s || {};
+        // D7 — only real summary fields; bindDirectorySummary never invents fee KPIs.
+        const bound = bindDirectorySummary(s || {});
+        this.summary = {
+          ...(s && typeof s === 'object' ? s : {}),
+          ...Object.fromEntries(
+            Object.entries(bound).filter(([, v]) => v != null),
+          ),
+        };
         this.summaryLoading = false;
       },
       error: () => {

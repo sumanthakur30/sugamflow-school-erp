@@ -191,37 +191,29 @@ public class StudentDirectoryService {
       tc = repository.countByOrganizationIdAndStatusAndDeletedAtIsNull(scope.organizationId(), "TC_ISSUED");
     }
 
-    List<StudentRecordEntity> sample =
-        scoped
-            ? repository.findByOrganizationIdAndBranchIdAndAcademicSessionIdAndDeletedAtIsNullOrderByUpdatedAtDesc(
-                scope.organizationId(), scope.branchId(), scope.academicSessionId())
-            : repository.findByOrganizationIdAndDeletedAtIsNullOrderByUpdatedAtDesc(scope.organizationId());
-
-    long boys = 0;
-    long girls = 0;
-    long newAdmissions = 0;
+    // SPM-9 / D7 — SQL aggregates for gender + new admissions (no in-memory sample, no fake KPIs).
+    String branch = scoped ? scope.branchId() : "";
+    String session = scoped ? scope.academicSessionId() : "";
+    boolean branchBlank = !scoped;
+    boolean sessionBlank = !scoped;
     Instant since = Instant.now().minus(30, ChronoUnit.DAYS);
-    Map<String, Long> byClass = new LinkedHashMap<>();
-    Map<String, Long> byBranch = new LinkedHashMap<>();
-    for (StudentRecordEntity e : sample) {
-      String gender = stringVal(e.getAnswers(), "gender").toLowerCase();
-      if (gender.startsWith("m") || "boy".equals(gender)) {
-        boys++;
-      } else if (gender.startsWith("f") || "girl".equals(gender)) {
-        girls++;
-      }
-      if (e.getCreatedAt() != null && e.getCreatedAt().isAfter(since)) {
-        newAdmissions++;
-      }
-      String cls =
-          firstNonBlank(
-              stringVal(e.getAnswers(), "classSection"), stringVal(e.getAnswers(), "classApplied"));
-      if (!cls.isBlank()) {
-        byClass.merge(cls, 1L, Long::sum);
-      }
-      String branch = e.getBranchId() != null ? e.getBranchId() : "unknown";
-      byBranch.merge(branch, 1L, Long::sum);
-    }
+    long boys =
+        repository.countBoys(
+            scope.organizationId(), branch, branchBlank, session, sessionBlank);
+    long girls =
+        repository.countGirls(
+            scope.organizationId(), branch, branchBlank, session, sessionBlank);
+    long newAdmissions =
+        repository.countCreatedSince(
+            scope.organizationId(), branch, branchBlank, session, sessionBlank, since);
+    Map<String, Long> byClass =
+        toCountMap(
+            repository.countByClassLabel(
+                scope.organizationId(), branch, branchBlank, session, sessionBlank));
+    Map<String, Long> byBranch =
+        toCountMap(
+            repository.countByBranchId(
+                scope.organizationId(), branch, branchBlank, session, sessionBlank));
 
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("total", total);
@@ -420,6 +412,25 @@ public class StudentDirectoryService {
       return new LinkedHashMap<>((Map<String, Object>) m);
     }
     return new LinkedHashMap<>(module);
+  }
+
+  private static Map<String, Long> toCountMap(List<Object[]> rows) {
+    Map<String, Long> out = new LinkedHashMap<>();
+    if (rows == null) {
+      return out;
+    }
+    for (Object[] row : rows) {
+      if (row == null || row.length < 2 || row[0] == null) {
+        continue;
+      }
+      String key = String.valueOf(row[0]).trim();
+      if (key.isEmpty()) {
+        continue;
+      }
+      long count = row[1] instanceof Number n ? n.longValue() : 0L;
+      out.put(key, count);
+    }
+    return out;
   }
 
   private static boolean blank(String v) {

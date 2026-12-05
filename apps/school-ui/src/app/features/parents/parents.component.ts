@@ -3,6 +3,8 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api.service';
+import { AuthSessionService } from '../../core/auth-session.service';
+import { canManageStudents } from '../../core/student-access.util';
 import { ParentLoginActionsComponent } from '../parent-login/parent-login-actions.component';
 import { ParentLoginBulkComponent } from '../parent-login/parent-login-bulk.component';
 import {
@@ -59,6 +61,12 @@ export interface ParentDeskRow {
 })
 export class ParentsComponent implements OnInit {
   private readonly api = inject(ApiService);
+  private readonly auth = inject(AuthSessionService);
+
+  /** SPM-9 / D12 — parent link / unlink / merge. */
+  get canManageStudents(): boolean {
+    return canManageStudents(this.auth.getRole(), this.auth.getPermissions());
+  }
 
   readonly breadcrumbs: SfCrumb[] = [
     { label: 'Students', link: '/admin/student-directory' },

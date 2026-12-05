@@ -297,6 +297,11 @@
       @case (4) {
         <div class="wizard-step">
           <h3>Confirm</h3>
+          @if (!canManageStudents) {
+            <p class="error" role="alert">
+              Promoting or moving students requires MANAGE_STUDENTS or an admin role.
+            </p>
+          }
           @if (resultSummary) {
             <p class="success-banner">{{ resultSummary }}</p>
             <button type="button" class="ghost-btn" (click)="resetWizard()">Start another</button>
