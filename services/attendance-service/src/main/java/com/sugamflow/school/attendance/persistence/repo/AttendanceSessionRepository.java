@@ -68,4 +68,7 @@ public interface AttendanceSessionRepository extends JpaRepository<AttendanceSes
       @Param("sessionBlank") boolean sessionBlank,
       @Param("from") LocalDate from,
       @Param("to") LocalDate to);
+
+  @Query("select distinct s.organizationId from AttendanceSessionEntity s")
+  List<String> findDistinctOrganizationIds();
 }

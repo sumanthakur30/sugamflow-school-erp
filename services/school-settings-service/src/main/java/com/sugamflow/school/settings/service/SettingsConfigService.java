@@ -742,6 +742,25 @@ public class SettingsConfigService {
     return changed;
   }
 
+  /**
+   * On explicit save, force markLateAfter and lateCutoffTime to the same value (D3). Prefers
+   * markLateAfter when both differ.
+   */
+  public static void normalizeAttendanceLateAliasOnSave(Map<String, Object> settings) {
+    if (settings == null) {
+      return;
+    }
+    Object mark = settings.get("markLateAfter");
+    Object late = settings.get("lateCutoffTime");
+    if (mark != null && !String.valueOf(mark).isBlank()) {
+      settings.put("lateCutoffTime", mark);
+      settings.put("markLateAfter", mark);
+    } else if (late != null && !String.valueOf(late).isBlank()) {
+      settings.put("markLateAfter", late);
+      settings.put("lateCutoffTime", late);
+    }
+  }
+
   /** Keeps markLateAfter ↔ lateCutoffTime in sync without overwriting existing values (D3). */
   static boolean syncMarkLateAfterAlias(Map<String, Object> settings) {
     Object late = settings.get("lateCutoffTime");

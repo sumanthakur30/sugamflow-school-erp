@@ -5,6 +5,7 @@ import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.common.tenant.TenantScope;
 import com.sugamflow.school.settings.catalog.ModuleDependencyCatalog;
 import com.sugamflow.school.settings.catalog.SettingFieldCatalog;
+import com.sugamflow.school.settings.integration.AttendanceBiometricSyncClient;
 import com.sugamflow.school.settings.integration.AuditClient;
 import com.sugamflow.school.settings.model.DisableMode;
 import com.sugamflow.school.settings.model.ModuleSettings;
@@ -28,10 +29,15 @@ public class ModuleSettingsController {
 
   private final SettingsConfigService store;
   private final AuditClient auditClient;
+  private final AttendanceBiometricSyncClient biometricSync;
 
-  public ModuleSettingsController(SettingsConfigService store, AuditClient auditClient) {
+  public ModuleSettingsController(
+      SettingsConfigService store,
+      AuditClient auditClient,
+      AttendanceBiometricSyncClient biometricSync) {
     this.store = store;
     this.auditClient = auditClient;
+    this.biometricSync = biometricSync;
   }
 
   @GetMapping
@@ -79,6 +85,9 @@ public class ModuleSettingsController {
   public ApiResponse<ModuleSettings> save(
       @PathVariable("moduleKey") String moduleKey, @RequestBody ModuleSettings body) {
     TenantScope t = TenantContext.require();
+    if ("attendance".equals(moduleKey) && body.getSettings() != null) {
+      SettingsConfigService.normalizeAttendanceLateAliasOnSave(body.getSettings());
+    }
     List<String> problems = SettingFieldCatalog.validate(moduleKey, body.getSettings());
     if (!problems.isEmpty()) {
       throw new SettingsValidationException(problems);
@@ -102,6 +111,9 @@ public class ModuleSettingsController {
         before,
         saved,
         "Module settings saved: " + moduleKey);
+    if ("attendance".equals(moduleKey) && saved.getSettings() != null) {
+      biometricSync.syncSchoolDay(t, saved.getSettings());
+    }
     return ApiResponse.ok(saved);
   }
 

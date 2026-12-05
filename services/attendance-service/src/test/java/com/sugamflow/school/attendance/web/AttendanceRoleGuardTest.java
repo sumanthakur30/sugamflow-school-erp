@@ -110,7 +110,7 @@ class AttendanceRoleGuardTest {
     staffMonths = mock(StaffAttendanceMonthRepository.class);
     engines = mock(ConfigEngineClient.class);
 
-    StaffAttendanceService staff = new StaffAttendanceService(staffMonths);
+    StaffAttendanceService staff = new StaffAttendanceService(staffMonths, engines);
     BiometricAttendanceService biometric =
         new BiometricAttendanceService(
             devices,
