@@ -518,6 +518,11 @@ public class FeeCollectionService {
 
   @Transactional
   public byte[] getFeeReceiptPdf(UUID id) {
+    return getFeeReceiptPdf(id, null, null);
+  }
+
+  @Transactional
+  public byte[] getFeeReceiptPdf(UUID id, String preset, Boolean qr) {
     TenantScope scope = TenantContext.require();
     requireFeature(scope);
     FeeCollectionEntity entity = requireCollection(id, scope.organizationId());
@@ -526,15 +531,18 @@ public class FeeCollectionService {
         .allowsAnswers(entity.getAnswers() == null ? Map.of() : entity.getAnswers())) {
       throw new FeeException("NOT_FOUND", "Fee collection not found");
     }
-    Map<String, Object> doc = findFeeReceipt(entity);
+    boolean customPreset = (preset != null && !preset.isBlank()) || qr != null;
+    Map<String, Object> doc = customPreset ? null : findFeeReceipt(entity);
     if ((doc == null || doc.get("contentBase64") == null)
         && "APPROVED".equals(entity.getStatus())) {
-      Map<String, Object> generated = generateReadyReceipt(entity, scope);
+      Map<String, Object> generated = generateReadyReceipt(entity, scope, preset, qr);
       if (generated != null) {
-        entity.getDocuments().removeIf(d -> DOC_FEE_RECEIPT.equals(String.valueOf(d.get("type"))));
-        entity.getDocuments().add(generated);
-        entity.setUpdatedAt(Instant.now());
-        repository.save(entity);
+        if (!customPreset) {
+          entity.getDocuments().removeIf(d -> DOC_FEE_RECEIPT.equals(String.valueOf(d.get("type"))));
+          entity.getDocuments().add(generated);
+          entity.setUpdatedAt(Instant.now());
+          repository.save(entity);
+        }
         doc = generated;
       }
     }
@@ -549,11 +557,12 @@ public class FeeCollectionService {
   }
 
   /** Render a receipt for an approved collection that was saved before report-builder was reachable. */
-  private Map<String, Object> generateReadyReceipt(FeeCollectionEntity entity, TenantScope scope) {
+  private Map<String, Object> generateReadyReceipt(
+      FeeCollectionEntity entity, TenantScope scope, String preset, Boolean qr) {
     Map<String, Object> module = engines.getModuleSettings(scope, MODULE_FEE);
     Map<String, Object> settings = moduleSettingsMap(module);
     Map<String, Object> receiptDoc =
-        renderFeeReceipt(scope, entity, settings, feeReceiptUrl(entity.getId()));
+        renderFeeReceipt(scope, entity, settings, feeReceiptUrl(entity.getId()), preset, qr);
     if (receiptDoc == null || !"READY".equals(String.valueOf(receiptDoc.get("status")))) {
       return null;
     }
@@ -624,7 +633,8 @@ public class FeeCollectionService {
     Map<String, Object> module = engines.getModuleSettings(scope, MODULE_FEE);
     Map<String, Object> settings = moduleSettingsMap(module);
     String receiptUrl = feeReceiptUrl(entity.getId());
-    Map<String, Object> receiptDoc = renderFeeReceipt(scope, entity, settings, receiptUrl);
+    Map<String, Object> receiptDoc =
+        renderFeeReceipt(scope, entity, settings, receiptUrl, null, null);
     if (receiptDoc != null) {
       entity.getDocuments().removeIf(d -> DOC_FEE_RECEIPT.equals(String.valueOf(d.get("type"))));
       entity.getDocuments().add(receiptDoc);
@@ -643,7 +653,9 @@ public class FeeCollectionService {
       TenantScope scope,
       FeeCollectionEntity entity,
       Map<String, Object> settings,
-      String receiptUrl) {
+      String receiptUrl,
+      String preset,
+      Boolean qr) {
     String templateKey =
         stringOr(
             settings.get("feeReceiptTemplateKey"),
@@ -651,6 +663,14 @@ public class FeeCollectionService {
     if (templateKey == null || templateKey.isBlank()) {
       return null;
     }
+    Map<String, Object> presetMeta =
+        com.sugamflow.school.fee.finance.ReceiptPresetRules.resolve(
+            preset,
+            stringOr(settings.get("receiptPreset"), "A4"),
+            qr,
+            settings.get("receiptQrEnabled"));
+    String resolvedTemplate =
+        templateKey + String.valueOf(presetMeta.getOrDefault("templateSuffix", ""));
     Map<String, Object> data = new LinkedHashMap<>();
     data.put("payment", entity.getAnswers());
     Map<String, Object> context = new LinkedHashMap<>();
@@ -660,28 +680,37 @@ public class FeeCollectionService {
     context.put("collectionId", entity.getId().toString());
     context.put("feeReceiptUrl", receiptUrl);
     context.put("issuedAt", Instant.now().toString());
+    context.put("receiptPreset", presetMeta);
     data.put("context", context);
+    data.put("receiptPreset", presetMeta);
 
-    Map<String, Object> rendered = engines.renderReport(scope, templateKey, data);
+    Map<String, Object> rendered = engines.renderReport(scope, resolvedTemplate, data);
+    if ((rendered == null || rendered.get("contentBase64") == null)
+        && !resolvedTemplate.equals(templateKey)) {
+      rendered = engines.renderReport(scope, templateKey, data);
+      resolvedTemplate = templateKey;
+    }
     if (rendered == null || rendered.get("contentBase64") == null) {
       Map<String, Object> failed = new LinkedHashMap<>();
       failed.put("type", DOC_FEE_RECEIPT);
-      failed.put("templateKey", templateKey);
+      failed.put("templateKey", resolvedTemplate);
       failed.put("status", "FAILED");
       failed.put("error", "Report render returned no PDF");
       failed.put("renderedAt", Instant.now().toString());
+      failed.put("receiptPreset", presetMeta);
       return failed;
     }
     Map<String, Object> doc = new LinkedHashMap<>();
     doc.put("type", DOC_FEE_RECEIPT);
-    doc.put("templateKey", templateKey);
+    doc.put("templateKey", resolvedTemplate);
     doc.put("status", "READY");
-    doc.put("fileName", rendered.getOrDefault("fileName", templateKey + ".pdf"));
+    doc.put("fileName", rendered.getOrDefault("fileName", resolvedTemplate + ".pdf"));
     doc.put("contentType", rendered.getOrDefault("contentType", "application/pdf"));
     doc.put("contentBase64", rendered.get("contentBase64"));
     doc.put("byteLength", rendered.get("byteLength"));
     doc.put("renderedAt", Instant.now().toString());
     doc.put("downloadPath", "/api/fee/collections/" + entity.getId() + "/receipt");
+    doc.put("receiptPreset", presetMeta);
     return doc;
   }
 

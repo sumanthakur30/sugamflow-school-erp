@@ -39,11 +39,78 @@ public class NotificationTemplateService {
   private static final Pattern PLACEHOLDER = Pattern.compile("\\{\\{([^}]+)\\}\\}");
 
   private final NotificationTemplateRepository repo;
+  private final com.sugamflow.school.notification.persistence.repo.NotificationEventCatalogRepository
+      eventCatalog;
+  private final com.sugamflow.school.notification.persistence.repo
+          .NotificationChannelCatalogRepository
+      channelCatalog;
   private final java.util.concurrent.atomic.AtomicBoolean defaultsReady =
       new java.util.concurrent.atomic.AtomicBoolean(false);
 
-  public NotificationTemplateService(NotificationTemplateRepository repo) {
+  public NotificationTemplateService(
+      NotificationTemplateRepository repo,
+      com.sugamflow.school.notification.persistence.repo.NotificationEventCatalogRepository
+          eventCatalog,
+      com.sugamflow.school.notification.persistence.repo.NotificationChannelCatalogRepository
+          channelCatalog) {
     this.repo = repo;
+    this.eventCatalog = eventCatalog;
+    this.channelCatalog = channelCatalog;
+  }
+
+  /** Prefer DB catalog (Slice 6); fall back to the legacy hardcoded lists. */
+  public List<String> eventKeys() {
+    try {
+      List<String> keys =
+          eventCatalog.findByEnabledTrueOrderBySortOrderAscEventKeyAsc().stream()
+              .map(e -> e.getEventKey())
+              .toList();
+      if (!keys.isEmpty()) {
+        return keys;
+      }
+    } catch (Exception ignored) {
+      // catalog table may not exist yet during rolling deploy
+    }
+    return EVENTS;
+  }
+
+  public List<Map<String, Object>> eventCatalog() {
+    try {
+      List<Map<String, Object>> out = new ArrayList<>();
+      for (var row : eventCatalog.findByEnabledTrueOrderBySortOrderAscEventKeyAsc()) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("key", row.getEventKey());
+        m.put("label", row.getLabel());
+        m.put("description", row.getDescription());
+        m.put("metaTemplateHint", row.getMetaTemplateHint());
+        out.add(m);
+      }
+      if (!out.isEmpty()) {
+        return out;
+      }
+    } catch (Exception ignored) {
+      // fall through
+    }
+    List<Map<String, Object>> fallback = new ArrayList<>();
+    for (String key : EVENTS) {
+      fallback.add(Map.of("key", key, "label", key));
+    }
+    return fallback;
+  }
+
+  public List<String> channelKeys() {
+    try {
+      List<String> keys =
+          channelCatalog.findByEnabledTrueOrderBySortOrderAscChannelKeyAsc().stream()
+              .map(c -> c.getChannelKey())
+              .toList();
+      if (!keys.isEmpty()) {
+        return keys;
+      }
+    } catch (Exception ignored) {
+      // catalog table may not exist yet
+    }
+    return CHANNELS;
   }
 
   @Transactional
@@ -63,7 +130,7 @@ public class NotificationTemplateService {
     List<Map<String, Object>> orgTemplates = payloadsForOrg(org);
     List<Map<String, Object>> platformTemplates = payloadsForOrg(PLATFORM_ORG);
     List<Map<String, Object>> out = new ArrayList<>();
-    for (String event : EVENTS) {
+    for (String event : eventKeys()) {
       out.add(routingForEvent(event, orgTemplates, platformTemplates));
     }
     return out;
@@ -72,7 +139,7 @@ public class NotificationTemplateService {
   @Transactional
   public Map<String, Object> saveRouting(String org, String event, Map<String, Object> body) {
     String normalizedEvent = event == null ? "" : event.trim().toUpperCase(Locale.ROOT);
-    if (!EVENTS.contains(normalizedEvent)) {
+    if (!eventKeys().contains(normalizedEvent)) {
       throw new IllegalArgumentException("Unknown notification event: " + event);
     }
     ensureDefaultsOnce();
@@ -178,7 +245,7 @@ public class NotificationTemplateService {
     return out;
   }
 
-  private static List<String> normalizeChannels(Object raw) {
+  private List<String> normalizeChannels(Object raw) {
     Set<String> channels = new LinkedHashSet<>();
     if (raw instanceof List<?> list) {
       for (Object item : list) {
@@ -186,7 +253,7 @@ public class NotificationTemplateService {
           continue;
         }
         String channel = String.valueOf(item).trim().toUpperCase(Locale.ROOT);
-        if (CHANNELS.contains(channel)) {
+        if (channelKeys().contains(channel) || CHANNELS.contains(channel)) {
           channels.add(channel);
         }
       }

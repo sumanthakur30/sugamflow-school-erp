@@ -173,6 +173,10 @@ public final class FinanceCatalog {
     simulated.put("adapter", "SIMULATED");
     simulated.put("enabledModes", List.of("UPI", "CARD", "NETBANKING"));
     simulated.put("requiredFeatureFlag", FEATURE_MULTI_PAYMENT_GATEWAY);
+    simulated.put("surchargeEnabled", false);
+    simulated.put("passSurchargeToPayer", false);
+    simulated.put("surchargePercent", 0);
+    simulated.put("surchargeFlat", 0);
     simulated.put("notes", "Dev/demo provider — capture via simulate-capture API.");
     list.add(simulated);
 
@@ -182,6 +186,10 @@ public final class FinanceCatalog {
     razorpay.put("adapter", "RAZORPAY");
     razorpay.put("enabledModes", List.of("UPI", "CARD", "NETBANKING"));
     razorpay.put("requiredFeatureFlag", FEATURE_MULTI_PAYMENT_GATEWAY);
+    razorpay.put("surchargeEnabled", true);
+    razorpay.put("passSurchargeToPayer", false);
+    razorpay.put("surchargePercent", 2);
+    razorpay.put("surchargeFlat", 0);
     razorpay.put(
         "notes",
         "Production India gateway. Requires fee.payment.razorpay.key-id / key-secret / webhook-secret.");

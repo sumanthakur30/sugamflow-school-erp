@@ -124,6 +124,11 @@ export const TOP_NAV: NavGroup[] = [
           roles: ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN', 'PRINCIPAL', 'TEACHER', 'STAFF'],
         },
         { path: '/admin/attendance', label: 'Attendance', feature: 'FEATURE_ATTENDANCE' },
+        {
+          path: '/admin/attendance/pending',
+          label: 'Pending attendance',
+          feature: 'FEATURE_ATTENDANCE',
+        },
         { path: '/admin/exam', label: 'Exam / Gradebook', feature: 'FEATURE_EXAM' },
         { path: '/admin/lms', label: 'LMS', feature: 'FEATURE_LMS' },
         { path: '/admin/classroom', label: 'Classroom', feature: 'FEATURE_LMS' },

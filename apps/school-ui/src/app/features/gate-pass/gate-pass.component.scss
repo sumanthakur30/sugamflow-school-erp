@@ -9,6 +9,26 @@
   gap: 0.9rem;
 }
 
+.exit-webcam {
+  display: block;
+  width: 100%;
+  max-width: 320px;
+  border-radius: 8px;
+  background: #111;
+  margin: 8px 0;
+}
+
+.otp-panel {
+  margin: 12px 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--sf-border, #d9e2dc);
+}
+
+.otp-panel h3 {
+  margin: 0 0 8px;
+  font-size: 0.95rem;
+}
+
 .page-head {
   display: flex;
   justify-content: space-between;

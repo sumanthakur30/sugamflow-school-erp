@@ -184,6 +184,71 @@ public class CampusDeskService {
   }
 
   @Transactional
+  public Map<String, Object> sendGatePassOtp(UUID id) {
+    TenantScope scope = TenantContext.require();
+    PersonaRoles.requireStaff(scope);
+    CampusDeskItemEntity entity = requireGatePass(scope, id);
+    Map<String, Object> payload =
+        entity.getPayload() == null ? new LinkedHashMap<>() : new LinkedHashMap<>(entity.getPayload());
+    if (!"STUDENT".equalsIgnoreCase(GatePassRules.passType(payload, entity.getSubjectType()))) {
+      throw new StudentException("VALIDATION", "OTP is only required for student gate passes");
+    }
+    String mobile = resolveGuardianMobile(scope, entity, payload);
+    if (mobile == null) {
+      throw new StudentException("VALIDATION", "No guardian mobile is available for OTP");
+    }
+    String code = GatePassOtpRules.generateCode();
+    Instant now = Instant.now();
+    payload.put("otpHash", GatePassOtpRules.hash(code));
+    payload.put("otpExpiresAt", now.plusSeconds(GatePassOtpRules.DEFAULT_TTL_SECONDS).toString());
+    payload.put("otpVerified", false);
+    payload.put("otpSentAt", now.toString());
+    payload.put("otpMobileMasked", GatePassOtpRules.maskMobile(mobile));
+    payload.put("otpChannel", GatePassOtpRules.channel());
+    payload.put("otpEvent", GatePassOtpRules.eventKey());
+    // Soft dispatch marker — notification-config Meta templates pick this up asynchronously.
+    payload.put("otpDispatchStatus", "QUEUED");
+    rememberAudit(payload, scope.userId(), "OTP_SEND", entity.getStatus());
+    entity.setPayload(payload);
+    entity.setUpdatedAt(now);
+    repository.save(entity);
+    Map<String, Object> out = toDto(entity);
+    out.put("otpSent", true);
+    out.put("otpMobileMasked", GatePassOtpRules.maskMobile(mobile));
+    out.put("otpExpiresInSeconds", GatePassOtpRules.DEFAULT_TTL_SECONDS);
+    if (demoOrganization(scope.organizationId())) {
+      out.put("debugOtp", code);
+    }
+    return out;
+  }
+
+  @Transactional
+  public Map<String, Object> verifyGatePassOtp(UUID id, Map<String, Object> body) {
+    TenantScope scope = TenantContext.require();
+    PersonaRoles.requireStaff(scope);
+    CampusDeskItemEntity entity = requireGatePass(scope, id);
+    Map<String, Object> payload =
+        entity.getPayload() == null ? new LinkedHashMap<>() : new LinkedHashMap<>(entity.getPayload());
+    String code = text(body == null ? null : body.get("otp"), null);
+    if (code == null) {
+      throw new StudentException("VALIDATION", "otp is required");
+    }
+    if (GatePassOtpRules.expired(payload.get("otpExpiresAt"), Instant.now())) {
+      throw new StudentException("VALIDATION", "OTP has expired. Send a new code.");
+    }
+    if (!GatePassOtpRules.matches(code, text(payload.get("otpHash"), null))) {
+      throw new StudentException("VALIDATION", "Invalid OTP");
+    }
+    payload.put("otpVerified", true);
+    payload.put("otpVerifiedAt", Instant.now().toString());
+    payload.remove("otpHash");
+    rememberAudit(payload, scope.userId(), "OTP_VERIFY", entity.getStatus());
+    entity.setPayload(payload);
+    entity.setUpdatedAt(Instant.now());
+    return toDto(repository.save(entity));
+  }
+
+  @Transactional
   public Map<String, Object> updateStatus(UUID id, Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
     PersonaRoles.requireStaff(scope);
@@ -292,8 +357,19 @@ public class CampusDeskService {
     Instant now = Instant.now();
     String clock = now.atZone(GatePassRules.ZONE).toLocalTime().format(DateTimeFormatter.ofPattern("HH:mm"));
     if ("EXIT".equalsIgnoreCase(action)) {
+      enforceGatePassOtp(scope, entity, payload, body);
       payload.put("actualExit", clock);
       payload.put("actualExitAt", now.toString());
+      String photo = text(body.get("exitPhotoBase64"), text(payloadOf(body.get("payload")).get("exitPhotoBase64"), null));
+      if (photo != null) {
+        payload.put("exitPhotoBase64", photo);
+        payload.put("exitPhotoCapturedAt", now.toString());
+      }
+      String vehicle = text(body.get("vehicleNo"), text(payloadOf(body.get("payload")).get("vehicleNo"), null));
+      if (vehicle != null) {
+        payload.put("vehicleNo", vehicle);
+      }
+      payload.put("parentAlert", "PENDING");
     } else if ("RETURN".equalsIgnoreCase(action)) {
       if (text(payload.get("actualExitAt"), null) == null && text(payload.get("actualExit"), null) == null) {
         throw new StudentException("VALIDATION", "Record return only after the student has exited");
@@ -311,6 +387,93 @@ public class CampusDeskService {
     entity.setSubjectType(passType);
     rememberAudit(payload, scope.userId(), action.toUpperCase(Locale.ROOT), next);
     entity.setPayload(payload);
+  }
+
+  private void enforceGatePassOtp(
+      TenantScope scope,
+      CampusDeskItemEntity entity,
+      Map<String, Object> payload,
+      Map<String, Object> body) {
+    if (!"STUDENT".equalsIgnoreCase(GatePassRules.passType(payload, entity.getSubjectType()))) {
+      return;
+    }
+    Map<String, Object> security = moduleSettingsMap(engines.getModuleSettings(scope, "security"));
+    if (!GatePassOtpRules.otpRequired(security)) {
+      return;
+    }
+    if (Boolean.TRUE.equals(payload.get("otpVerified"))) {
+      return;
+    }
+    String code = text(body.get("otp"), text(payloadOf(body.get("payload")).get("otp"), null));
+    if (code == null) {
+      throw new StudentException("VALIDATION", "Parent OTP is required before exit");
+    }
+    if (GatePassOtpRules.expired(payload.get("otpExpiresAt"), Instant.now())) {
+      throw new StudentException("VALIDATION", "OTP has expired. Send a new code.");
+    }
+    if (!GatePassOtpRules.matches(code, text(payload.get("otpHash"), null))) {
+      throw new StudentException("VALIDATION", "Invalid OTP");
+    }
+    payload.put("otpVerified", true);
+    payload.put("otpVerifiedAt", Instant.now().toString());
+    payload.remove("otpHash");
+  }
+
+  private CampusDeskItemEntity requireGatePass(TenantScope scope, UUID id) {
+    CampusDeskItemEntity entity =
+        repository
+            .findByIdAndOrganizationId(id, scope.organizationId())
+            .orElseThrow(() -> new StudentException("NOT_FOUND", "Desk item not found"));
+    if (!"GATE_PASS".equals(entity.getKind()) || !sameCampus(scope, entity)) {
+      throw new StudentException("NOT_FOUND", "Desk item not found");
+    }
+    if (PersonaRoles.isTeacher(scope.roleCode())
+        && !teacherMayAct(scope, relationshipAccess.resolve(scope), entity)) {
+      throw new SecurityException("This desk item is outside your assigned sections");
+    }
+    return entity;
+  }
+
+  private String resolveGuardianMobile(
+      TenantScope scope, CampusDeskItemEntity entity, Map<String, Object> payload) {
+    String fromPayload = text(payload.get("contact"), text(payload.get("guardianMobile"), null));
+    if (fromPayload != null && fromPayload.replaceAll("\\D", "").length() >= 10) {
+      return fromPayload.replaceAll("\\D", "");
+    }
+    String subjectRef = entity.getSubjectRef();
+    if (subjectRef == null || subjectRef.isBlank()) {
+      return null;
+    }
+    try {
+      UUID studentId = UUID.fromString(subjectRef);
+      return students
+          .findByIdAndOrganizationId(studentId, scope.organizationId())
+          .map(StudentRecordEntity::getAnswers)
+          .map(GatePassOtpRules::firstGuardianMobile)
+          .orElse(null);
+    } catch (Exception ex) {
+      return null;
+    }
+  }
+
+  private static boolean demoOrganization(String organizationId) {
+    if (organizationId == null) {
+      return false;
+    }
+    String value = organizationId.trim().toUpperCase(Locale.ROOT);
+    return value.contains("DEMO") || value.startsWith("HCP") || "SCHOOL-DEMO-01".equals(value);
+  }
+
+  @SuppressWarnings("unchecked")
+  private static Map<String, Object> moduleSettingsMap(Map<String, Object> module) {
+    if (module == null) {
+      return Map.of();
+    }
+    Object settings = module.get("settings");
+    if (settings instanceof Map<?, ?> map) {
+      return (Map<String, Object>) map;
+    }
+    return module;
   }
 
   private void editGatePass(

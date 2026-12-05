@@ -449,8 +449,43 @@
     <article class="dialog confirm" (click)="$event.stopPropagation()">
       <h2>{{ confirm.title }}</h2>
       <p>{{ confirm.body }}</p>
+      @if (studentExitConfirm) {
+        <section class="otp-panel">
+          <h3>Parent OTP</h3>
+          @if (otpError) {
+            <p class="error" role="alert">{{ otpError }}</p>
+          }
+          @if (otpNotice) {
+            <p class="notice" role="status">{{ otpNotice }}</p>
+          }
+          <div class="grid two">
+            <label>
+              OTP code
+              <input [(ngModel)]="otpCode" name="otpCode" inputmode="numeric" autocomplete="one-time-code" />
+            </label>
+            <div class="filter-actions">
+              <button type="button" class="secondary" [disabled]="otpBusy" (click)="sendExitOtp()">
+                {{ otpBusy ? 'Working…' : 'Send OTP' }}
+              </button>
+              <button type="button" [disabled]="otpBusy" (click)="verifyExitOtp()">Verify</button>
+            </div>
+          </div>
+          <h3>Exit photo (optional)</h3>
+          @if (webcamError) {
+            <p class="error">{{ webcamError }}</p>
+          }
+          <video id="gate-exit-webcam" class="exit-webcam" playsinline muted></video>
+          <div class="filter-actions">
+            <button type="button" class="secondary" (click)="startWebcam()">Start camera</button>
+            <button type="button" class="secondary" (click)="captureExitPhoto()">Capture photo</button>
+          </div>
+          @if (exitPhotoBase64) {
+            <p class="hint">Photo will be attached to this exit record.</p>
+          }
+        </section>
+      }
       <div class="actions">
-        <button type="button" class="secondary" (click)="confirm = null">Back</button>
+        <button type="button" class="secondary" (click)="cancelConfirm()">Back</button>
         <button type="button" (click)="runConfirm()" [disabled]="saving">Confirm</button>
       </div>
     </article>

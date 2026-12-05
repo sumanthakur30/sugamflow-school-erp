@@ -1,0 +1,76 @@
+<section class="page">
+  <header class="page-head">
+    <div>
+      <h2>Pending attendance</h2>
+      <p>Class × date matrix — open a cell to mark the roster for that section and day.</p>
+    </div>
+    <a routerLink="/admin/attendance">Mark attendance</a>
+  </header>
+
+  @if (error) {
+    <div class="notice error-notice" role="alert">{{ error }}</div>
+  }
+
+  <form class="panel grid three" (ngSubmit)="reload()">
+    <label>
+      From
+      <input type="date" [(ngModel)]="from" name="from" required />
+    </label>
+    <label>
+      To
+      <input type="date" [(ngModel)]="to" name="to" required />
+    </label>
+    <div class="filter-apply">
+      <button type="submit" [disabled]="loading">{{ loading ? 'Loading…' : 'Refresh' }}</button>
+    </div>
+  </form>
+
+  <div class="legend panel">
+    <span><i class="swatch" style="background: #fecaca"></i> Not marked (NONE)</span>
+    <span><i class="swatch" style="background: #fde68a"></i> Draft</span>
+    <span><i class="swatch" style="background: #bbf7d0"></i> Submitted / locked</span>
+    <span class="muted">Unmarked: {{ unmarkedCount }} · Draft: {{ draftCount }} · Done: {{ submittedCount }}</span>
+  </div>
+
+  @if (loading) {
+    <div class="panel">Loading grid…</div>
+  } @else if (!sections.length) {
+    <div class="panel">No sections found for this campus.</div>
+  } @else {
+    <div class="panel matrix-wrap">
+      <table class="matrix">
+        <thead>
+          <tr>
+            <th class="section">Class / section</th>
+            @for (d of dates; track d) {
+              <th>{{ d.slice(5) }}</th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of sections; track row.sectionId) {
+            <tr>
+              <th class="section">{{ row.sectionLabel }}</th>
+              @for (d of dates; track d) {
+                @let cell = row.cells[d];
+                <td>
+                  <a
+                    class="cell"
+                    [class.none]="cellClass(cell?.status || 'NONE') === 'none'"
+                    [class.draft]="cellClass(cell?.status || 'NONE') === 'draft'"
+                    [class.done]="cellClass(cell?.status || 'NONE') === 'done'"
+                    [routerLink]="['/admin/attendance']"
+                    [queryParams]="rosterQuery(row.sectionId, d, cell)"
+                    [attr.title]="(cell?.status || 'NONE') + ' — open roster'"
+                  >
+                    {{ cellLabel(cell?.status || 'NONE') }}
+                  </a>
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>
