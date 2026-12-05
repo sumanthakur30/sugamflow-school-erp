@@ -4,7 +4,6 @@
       <h2>Fee desk</h2>
       <p>Defaulters, follow-up reminders, and demand bills for the current campus.</p>
     </div>
-    <a routerLink="/admin/fee">Fee collection</a>
   </header>
 
   @if (error) {
@@ -39,21 +38,23 @@
             <th>Head</th>
             <th>Due</th>
             <th>Amount</th>
+            <th>Status</th>
           </tr>
         </thead>
         <tbody>
           @for (row of defaulterPager.rows(defaulters); track row.id) {
             <tr>
               <td>{{ nameOf(row) }}</td>
-              <td>{{ row.admissionNo || row.answers?.admissionNo }}</td>
-              <td>{{ row.classSection || row.answers?.classSection }}</td>
-              <td>{{ row.feeHead || row.answers?.feeHead }}</td>
-              <td>{{ row.dueDate || row.answers?.dueDate || '—' }}</td>
+              <td>{{ row.admissionNo || row.answers?.admissionNo || '—' }}</td>
+              <td>{{ classOf(row) }}</td>
+              <td>{{ row.feeHead || row.answers?.feeHead || '—' }}</td>
+              <td>{{ dueOf(row.dueDate || row.answers?.dueDate) }}</td>
               <td>{{ amountOf(row) }}</td>
+              <td>{{ statusOf(row.status) }}</td>
             </tr>
           } @empty {
             <tr>
-              <td colspan="6">No open dues for this campus.</td>
+              <td colspan="7">No open dues for this campus.</td>
             </tr>
           }
         </tbody>
@@ -82,10 +83,10 @@
             <tr>
               <td>{{ row.studentName || '—' }}</td>
               <td>{{ row.admissionNo || row.studentRef }}</td>
-              <td>{{ row.classSection || '—' }}</td>
-              <td>{{ row.amount ?? '—' }}</td>
-              <td>{{ row.dueAt || '—' }}</td>
-              <td>{{ row.status }}</td>
+              <td>{{ classOf(row) }}</td>
+              <td>{{ moneyOf(row.amount) }}</td>
+              <td>{{ dueOf(row.dueAt) }}</td>
+              <td>{{ statusOf(row.status) }}</td>
               <td>
                 <button type="button" class="secondary tiny" [disabled]="busy" (click)="followUpAction(row, 'CONTACT')">Contact</button>
                 <button type="button" class="secondary tiny" [disabled]="busy" (click)="followUpAction(row, 'SNOOZE')">Snooze</button>
@@ -200,8 +201,8 @@
               <td>{{ batch.classSection || '—' }}</td>
               <td>{{ batch.periodKey || '—' }}</td>
               <td>{{ batch.totalBills ?? 0 }}</td>
-              <td>{{ batch.totalAmount ?? '—' }}</td>
-              <td>{{ batch.status }}</td>
+              <td>{{ moneyOf(batch.totalAmount) }}</td>
+              <td>{{ statusOf(batch.status) }}</td>
               <td>
                 @if (!batch.dispatchedWhatsapp) {
                   <button type="button" class="secondary tiny" [disabled]="busy" (click)="dispatchBatch(batch)">
