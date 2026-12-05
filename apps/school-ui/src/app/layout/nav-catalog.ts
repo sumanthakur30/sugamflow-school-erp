@@ -129,6 +129,12 @@ export const TOP_NAV: NavGroup[] = [
           label: 'Pending attendance',
           feature: 'FEATURE_ATTENDANCE',
         },
+        {
+          path: '/admin/attendance/settings',
+          label: 'Attendance settings',
+          feature: 'FEATURE_ATTENDANCE',
+          roles: ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN', 'PRINCIPAL'],
+        },
         { path: '/admin/exam', label: 'Exam / Gradebook', feature: 'FEATURE_EXAM' },
         { path: '/admin/lms', label: 'LMS', feature: 'FEATURE_LMS' },
         { path: '/admin/classroom', label: 'Classroom', feature: 'FEATURE_LMS' },
