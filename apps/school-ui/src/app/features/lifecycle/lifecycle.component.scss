@@ -1,4 +1,39 @@
 .lifecycle-page {
+  .wizard-host {
+    padding-top: 1rem;
+  }
+
+  .advanced-panel {
+    summary {
+      display: flex;
+      flex-direction: column;
+      gap: 0.15rem;
+      cursor: pointer;
+      list-style: none;
+
+      &::-webkit-details-marker {
+        display: none;
+      }
+
+      > span:first-child {
+        font-weight: 700;
+        font-size: 0.95rem;
+      }
+    }
+
+    .advanced-body {
+      margin-top: 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .advanced-block,
+    .task-card {
+      padding-top: 0.25rem;
+    }
+  }
+
   .year-banner {
     display: flex;
     align-items: center;

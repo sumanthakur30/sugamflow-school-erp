@@ -2,13 +2,16 @@ import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { DialogService } from '../../shared/ui/dialog.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
-import { Subscription } from 'rxjs';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { Subscription, forkJoin, of } from 'rxjs';
+import { catchError } from 'rxjs/operators';
 import { ApiService } from '../../core/api.service';
 import { TenantContextService } from '../../core/tenant-context.service';
 import { ModuleBootstrapService } from '../../core/module-bootstrap.service';
 import { StudentLookupComponent } from '../../shared/student-lookup/student-lookup.component';
 import { StudentLookupRow } from '../../shared/student-lookup/student-lookup.models';
+import { SfCrumb, SfPageHeaderComponent } from '../../shared/ui';
+import { PromotionWizardComponent } from './promotion-wizard.component';
 
 interface MapRow {
   from: string;
@@ -18,7 +21,14 @@ interface MapRow {
 @Component({
   selector: 'sf-lifecycle',
   standalone: true,
-  imports: [CommonModule, FormsModule, StudentLookupComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    RouterLink,
+    StudentLookupComponent,
+    SfPageHeaderComponent,
+    PromotionWizardComponent,
+  ],
   templateUrl: './lifecycle.component.html',
   styleUrls: ['../../shared/admin-page.scss', './lifecycle.component.scss'],
 })
@@ -30,10 +40,16 @@ export class LifecycleComponent implements OnInit, OnDestroy {
   private readonly modules = inject(ModuleBootstrapService);
   private campusReadySub?: Subscription;
 
+  readonly breadcrumbs: SfCrumb[] = [
+    { label: 'Students', link: '/admin/student-directory' },
+    { label: 'Promotion' },
+  ];
+
   loading = true;
   error = '';
   status = '';
   busy = false;
+  showAdvanced = false;
 
   reportBuilderEnabled = false;
   classFieldKey = 'classApplied';
@@ -44,6 +60,8 @@ export class LifecycleComponent implements OnInit, OnDestroy {
   events: any[] = [];
   /** Combined class list (academic sections + classes students are in). */
   classOptions: string[] = [];
+  academicClasses: { id: string; name: string }[] = [];
+  academicSections: { classId?: string; studentLabel?: string; name?: string }[] = [];
   /** Raw academic-section labels, kept separate so we can prefer them as the default. */
   private sectionClassLabels: string[] = [];
 
@@ -77,7 +95,25 @@ export class LifecycleComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.selectedStudentId = this.route.snapshot.queryParamMap.get('studentId') || '';
+    // Deep-link ?advanced=1 opens legacy panels.
+    this.showAdvanced = this.route.snapshot.queryParamMap.get('advanced') === '1';
     this.campusReadySub = this.tenantContext.whenCampusReady().subscribe(() => this.reload());
+  }
+
+  onAdvancedToggle(event: Event): void {
+    const details = event.target as HTMLDetailsElement | null;
+    this.showAdvanced = !!details?.open;
+  }
+
+  onWizardCompleted(ev: { status: string }): void {
+    this.status = ev.status;
+    this.error = '';
+    this.loadStudents();
+    this.loadEvents();
+  }
+
+  onWizardFailed(message: string): void {
+    this.error = message;
   }
 
   ngOnDestroy(): void {
@@ -150,14 +186,23 @@ export class LifecycleComponent implements OnInit, OnDestroy {
   }
 
   loadClassOptions(): void {
-    this.api.get<any[]>('/api/academic/sections').subscribe({
-      next: (sections) => {
+    forkJoin({
+      sections: this.api.get<any[]>('/api/academic/sections').pipe(catchError(() => of([]))),
+      classes: this.api.get<any[]>('/api/academic/classes').pipe(catchError(() => of([]))),
+    }).subscribe({
+      next: ({ sections, classes }) => {
+        this.academicSections = sections ?? [];
+        this.academicClasses = (classes ?? [])
+          .map((c) => ({ id: String(c.id || ''), name: String(c.name || c.label || '').trim() }))
+          .filter((c) => c.id && c.name);
         this.sectionClassLabels = (sections ?? [])
           .map((s) => String(s.studentLabel || '').trim())
           .filter(Boolean);
         this.rebuildClassOptions();
       },
       error: () => {
+        this.academicSections = [];
+        this.academicClasses = [];
         this.sectionClassLabels = [];
         this.rebuildClassOptions();
       },
