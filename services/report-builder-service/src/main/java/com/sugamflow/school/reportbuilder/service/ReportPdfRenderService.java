@@ -111,12 +111,36 @@ public class ReportPdfRenderService {
       float scaleY = pageH / Math.max(layoutH, 1f);
       float scale = Math.min(scaleX, scaleY);
 
+      PrintingVisibility.Flags flags = printingFlags(data);
+      boolean paperCr80 =
+          "CR80".equalsIgnoreCase(String.valueOf(layout(template).getOrDefault("paper", "A4")));
+
+      if (flags.showWatermark()) {
+        drawWatermark(cb, data, pageW, pageH);
+      }
+
       List<Map<String, Object>> elements = elements(template);
       elements.sort(
           Comparator.comparingInt((Map<String, Object> e) -> intOr(e.get("z"), 0))
               .thenComparingInt(e -> intOr(e.get("y"), 0)));
 
+      boolean hadLogo = false;
+      boolean hadAddress = false;
+      boolean hadAffiliation = false;
+
       for (Map<String, Object> el : elements) {
+        PrintingVisibility.Role role = PrintingVisibility.roleOf(el);
+        if (!PrintingVisibility.isVisible(role, flags)) {
+          continue;
+        }
+        if (role == PrintingVisibility.Role.LOGO) {
+          hadLogo = true;
+        } else if (role == PrintingVisibility.Role.ADDRESS) {
+          hadAddress = true;
+        } else if (role == PrintingVisibility.Role.AFFILIATION) {
+          hadAffiliation = true;
+        }
+
         String type = String.valueOf(el.getOrDefault("type", "text")).toLowerCase();
         float x = floatOr(el.get("x"), 40f) * scaleX;
         float yTop = floatOr(el.get("y"), 40f) * scaleY;
@@ -137,6 +161,134 @@ public class ReportPdfRenderService {
           default -> drawText(cb, el, data, x, yPdf - h * 0.25f, w, h, scaleY);
         }
       }
+
+      if (!paperCr80) {
+        drawPrintingChrome(
+            cb, data, flags, pageW, pageH, scaleX, scaleY, hadLogo, hadAddress, hadAffiliation);
+      }
+  }
+
+  /** Diagonal text watermark from printing settings (OpenPDF; no second engine). */
+  private void drawWatermark(PdfContentByte cb, Map<String, Object> data, float pageW, float pageH) {
+    String text = bindValue(data, "context.watermarkText");
+    if (text == null || text.isBlank()) {
+      text = bindValue(data, "context.organizationName");
+    }
+    if (text == null || text.isBlank()) {
+      text = "CONFIDENTIAL";
+    }
+    Font font =
+        FontFactory.getFont(FontFactory.HELVETICA_BOLD, 48, Font.BOLD, new Color(200, 200, 200));
+    cb.saveState();
+    PdfContentByte under = cb;
+    under.setColorFill(new Color(200, 200, 200));
+    ColumnText.showTextAligned(
+        under,
+        com.lowagie.text.Element.ALIGN_CENTER,
+        new Phrase(text, font),
+        pageW / 2f,
+        pageH / 2f,
+        45f);
+    cb.restoreState();
+  }
+
+  /**
+   * When flags are on but the template has no matching chrome elements, stamp logo/address/
+   * affiliation from context (Design Studio branding).
+   */
+  private void drawPrintingChrome(
+      PdfContentByte cb,
+      Map<String, Object> data,
+      PrintingVisibility.Flags flags,
+      float pageW,
+      float pageH,
+      float scaleX,
+      float scaleY,
+      boolean hadLogo,
+      boolean hadAddress,
+      boolean hadAffiliation) {
+    float marginX = 40f * scaleX;
+    float top = pageH - 28f * scaleY;
+    if (flags.showLogo() && !hadLogo) {
+      String logo = bindValue(data, "context.logoUrl");
+      byte[] bytes = decodeImageBytes(logo);
+      if (bytes != null && bytes.length > 0) {
+        try {
+          Image image = Image.getInstance(bytes);
+          float size = 48f * Math.min(scaleX, scaleY);
+          placeFittedImage(cb, image, marginX, top - size, size, size, "contain", 0f);
+        } catch (Exception ignored) {
+          // leave text-only chrome
+        }
+      }
+    }
+    Font font = FontFactory.getFont(FontFactory.HELVETICA, 9f * Math.max(scaleY, 0.7f), Color.DARK_GRAY);
+    float textX = marginX + (flags.showLogo() && !hadLogo ? 56f * scaleX : 0f);
+    if (flags.showAddress() && !hadAddress) {
+      String address = bindValue(data, "context.schoolAddress");
+      if (address == null || address.isBlank()) {
+        address = bindValue(data, "context.address");
+      }
+      if (address != null && !address.isBlank()) {
+        ColumnText.showTextAligned(
+            cb,
+            com.lowagie.text.Element.ALIGN_LEFT,
+            new Phrase(address, font),
+            textX,
+            top - 10f * scaleY,
+            0);
+      }
+    }
+    if (flags.showAffiliation() && !hadAffiliation) {
+      String affiliation = bindValue(data, "context.affiliation");
+      if (affiliation != null && !affiliation.isBlank()) {
+        ColumnText.showTextAligned(
+            cb,
+            com.lowagie.text.Element.ALIGN_LEFT,
+            new Phrase(affiliation, font),
+            textX,
+            top - 24f * scaleY,
+            0);
+      }
+    }
+  }
+
+  @SuppressWarnings("unchecked")
+  static PrintingVisibility.Flags printingFlags(Map<String, Object> data) {
+    if (data == null) {
+      return PrintingVisibility.Flags.defaults();
+    }
+    Object context = data.get("context");
+    if (!(context instanceof Map<?, ?> ctx)) {
+      return PrintingVisibility.Flags.defaults();
+    }
+    Object printing = ctx.get("printing");
+    if (!(printing instanceof Map<?, ?> map)) {
+      return PrintingVisibility.Flags.defaults();
+    }
+    Map<String, Object> typed = (Map<String, Object>) map;
+    return new PrintingVisibility.Flags(
+        boolFlag(typed.get("showLogo"), true),
+        boolFlag(typed.get("showAddress"), true),
+        boolFlag(typed.get("showAffiliation"), true),
+        boolFlag(typed.get("showWatermark"), false));
+  }
+
+  private static boolean boolFlag(Object raw, boolean defaultValue) {
+    if (raw == null) {
+      return defaultValue;
+    }
+    if (raw instanceof Boolean b) {
+      return b;
+    }
+    String text = String.valueOf(raw).trim().toLowerCase(Locale.ROOT);
+    if ("true".equals(text) || "1".equals(text) || "yes".equals(text)) {
+      return true;
+    }
+    if ("false".equals(text) || "0".equals(text) || "no".equals(text)) {
+      return false;
+    }
+    return defaultValue;
   }
 
   /** Multi-row marksheet / ledger grid bound to a list path such as marks.rows. */

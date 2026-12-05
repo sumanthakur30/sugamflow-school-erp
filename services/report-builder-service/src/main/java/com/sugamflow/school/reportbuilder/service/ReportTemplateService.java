@@ -22,16 +22,19 @@ public class ReportTemplateService {
   private final ReportPdfRenderService pdfRenderService;
   private final ReportTabularExportService tabularExportService;
   private final ConfigEngineClient engines;
+  private final PrintingContextEnricher printingContext;
 
   public ReportTemplateService(
       ReportTemplateRepository repo,
       ReportPdfRenderService pdfRenderService,
       ReportTabularExportService tabularExportService,
-      ConfigEngineClient engines) {
+      ConfigEngineClient engines,
+      PrintingContextEnricher printingContext) {
     this.repo = repo;
     this.pdfRenderService = pdfRenderService;
     this.tabularExportService = tabularExportService;
     this.engines = engines;
+    this.printingContext = printingContext;
   }
 
   @Transactional
@@ -43,6 +46,7 @@ public class ReportTemplateService {
     out.put("requiredFeatureFlag", FEATURE_REPORT_BUILDER);
     out.put("elementTypes", ReportElementCatalog.ELEMENT_TYPES);
     out.put("samplePreviewData", ReportElementCatalog.samplePreviewData());
+    out.put("fieldTokens", ReportElementCatalog.fieldTokens());
     out.put(
         "defaultLayout",
         Map.of("width", 794, "height", 1123, "units", "px", "paper", "A4"));
@@ -151,9 +155,9 @@ public class ReportTemplateService {
     }
     List<Map<String, Object>> records = recordPages(body);
     if (records != null) {
-      return pdfRenderService.renderMany(template, records);
+      return pdfRenderService.renderMany(template, printingContext.enrichAll(key, records));
     }
-    return pdfRenderService.render(template, data);
+    return pdfRenderService.render(template, printingContext.enrich(key, data));
   }
 
   @Transactional
@@ -163,16 +167,17 @@ public class ReportTemplateService {
     template.remove("records");
     template.remove("data");
     template.remove("format");
+    String key = String.valueOf(template.getOrDefault("templateKey", "report"));
     List<Map<String, Object>> records = recordPages(body);
     if (records != null) {
-      return pdfRenderService.renderMany(template, records);
+      return pdfRenderService.renderMany(template, printingContext.enrichAll(key, records));
     }
     @SuppressWarnings("unchecked")
     Map<String, Object> data =
         body != null && body.get("data") instanceof Map<?, ?> m
             ? (Map<String, Object>) m
             : ReportElementCatalog.samplePreviewData();
-    return pdfRenderService.render(template, data);
+    return pdfRenderService.render(template, printingContext.enrich(key, data));
   }
 
   /** Runtime pages. Empty when the caller did not send a records list. Capped so one request cannot load the whole school. */
