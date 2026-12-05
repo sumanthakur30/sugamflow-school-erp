@@ -301,13 +301,16 @@
   }
 
   .quick-bar {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    padding-bottom: 0.25rem;
-    -webkit-overflow-scrolling: touch;
+    flex-wrap: wrap;
+    overflow-x: visible;
+    gap: 0.4rem;
   }
 
   .quick-chip {
-    flex: 0 0 auto;
+    flex: 1 1 auto;
+    min-width: min(100%, 7.5rem);
+    justify-content: center;
+    padding: 0 0.75rem;
+    font-size: 0.8rem;
   }
 }
