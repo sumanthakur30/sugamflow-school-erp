@@ -126,6 +126,7 @@ const SLOTS: Array<[href: string, section: NavSectionId, label?: Label]> = [
 
   ['/admin/reports-hub', 'reports', 'Reports'],
   ['/admin/reports', 'reports', 'Report designer'],
+  ['/admin/certificates', 'reports', 'All Certificates'],
   ['/admin/certificate-types', 'reports', 'Certificate Types'],
   ['/admin/udise-export', 'reports', 'Board export'],
   ['/admin/compliance', 'reports', 'Board Compliance'],
@@ -164,6 +165,7 @@ const FALLBACK_SECTION: Record<string, NavSectionId> = {
   comms: 'comms',
   home: 'dashboard',
   reports: 'reports',
+  certificates: 'reports',
   admin: 'settings',
   design: 'settings',
   compliance: 'reports',

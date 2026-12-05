@@ -1,5 +1,7 @@
 package com.sugamflow.school.student.service;
 
+import com.sugamflow.school.common.api.PageQuery;
+import com.sugamflow.school.common.api.PageResult;
 import com.sugamflow.school.common.security.AccessScope;
 import com.sugamflow.school.common.security.BranchAccess;
 import com.sugamflow.school.common.security.PersonaRoles;
@@ -79,6 +81,81 @@ public class StudentDocumentService {
         .stream()
         .map(this::toDto)
         .toList();
+  }
+
+  /**
+   * CM-2 school-wide issued-certificate register over {@code student_document}. Lifecycle-only TC
+   * rows are not included until CM-4 writes them into this table.
+   */
+  @Transactional(readOnly = true)
+  public PageResult<Map<String, Object>> listRegister(
+      String type,
+      String status,
+      String admission,
+      String classSection,
+      String issuedFrom,
+      String issuedTo,
+      String q,
+      Integer page,
+      Integer size) {
+    TenantScope scope = TenantContext.require();
+    AccessScope access = vaultAccess.resolve(scope);
+    PageQuery pq = PageQuery.of(page, size);
+
+    String typeFilter = normalizeRegisterTypeFilter(type);
+    String statusFilter = normalizeStatusFilter(status);
+    String admissionFilter = trimLower(admission);
+    String classFilter = trimLower(classSection);
+    String query = trimLower(q);
+    Instant from = parseStartOfDay(issuedFrom);
+    Instant to = parseEndOfDay(issuedTo);
+
+    List<Map<String, Object>> filtered = new ArrayList<>();
+    for (StudentDocumentEntity entity :
+        documents.findByOrganizationIdOrderByIssuedAtDesc(scope.organizationId())) {
+      if (!branchAllowed(scope, entity.getBranchId())) {
+        continue;
+      }
+      if (!vaultAccess.allowsStudent(
+          access,
+          entity.getStudentId() == null ? null : entity.getStudentId().toString(),
+          entity.getAdmissionNo())) {
+        continue;
+      }
+      if (typeFilter != null && !typeFilter.equalsIgnoreCase(entity.getDocumentType())) {
+        continue;
+      }
+      if (statusFilter != null && !statusFilter.equalsIgnoreCase(entity.getStatus())) {
+        continue;
+      }
+      if (from != null
+          && (entity.getIssuedAt() == null || entity.getIssuedAt().isBefore(from))) {
+        continue;
+      }
+      if (to != null && (entity.getIssuedAt() == null || entity.getIssuedAt().isAfter(to))) {
+        continue;
+      }
+      if (!admissionFilter.isEmpty()) {
+        String adm = entity.getAdmissionNo() == null ? "" : entity.getAdmissionNo().toLowerCase(Locale.ROOT);
+        if (!adm.contains(admissionFilter)) {
+          continue;
+        }
+      }
+      String classValue =
+          stringOr(entity.getMeta() == null ? null : entity.getMeta().get("classSection"), "")
+              .toLowerCase(Locale.ROOT);
+      if (!classFilter.isEmpty() && !classValue.contains(classFilter)) {
+        continue;
+      }
+      if (!query.isEmpty() && !matchesRegisterQuery(entity, query)) {
+        continue;
+      }
+      filtered.add(toDto(entity));
+    }
+
+    int fromIdx = Math.min(pq.page() * pq.size(), filtered.size());
+    int toIdx = Math.min(fromIdx + pq.size(), filtered.size());
+    return PageResult.of(filtered.subList(fromIdx, toIdx), pq.page(), pq.size(), filtered.size());
   }
 
   @Transactional
@@ -296,6 +373,93 @@ public class StudentDocumentService {
     return students
         .findByIdAndOrganizationId(studentId, org)
         .orElseThrow(() -> new StudentException("NOT_FOUND", "Student not found"));
+  }
+
+  private static boolean branchAllowed(TenantScope scope, String entityBranchId) {
+    try {
+      BranchAccess.requireEntityBranch(scope, entityBranchId);
+      return true;
+    } catch (SecurityException ex) {
+      return false;
+    }
+  }
+
+  private static boolean matchesRegisterQuery(StudentDocumentEntity entity, String query) {
+    String studentName =
+        stringOr(entity.getMeta() == null ? null : entity.getMeta().get("studentName"), "");
+    String classSection =
+        stringOr(entity.getMeta() == null ? null : entity.getMeta().get("classSection"), "");
+    String haystack =
+        (studentName
+                + " "
+                + classSection
+                + " "
+                + stringOr(entity.getAdmissionNo(), "")
+                + " "
+                + stringOr(entity.getReferenceNo(), "")
+                + " "
+                + stringOr(entity.getDocumentType(), "")
+                + " "
+                + stringOr(entity.getTemplateKey(), ""))
+            .toLowerCase(Locale.ROOT);
+    return haystack.contains(query);
+  }
+
+  /** Soft filter for register lists — blank means all known issued types. */
+  private static String normalizeRegisterTypeFilter(String raw) {
+    if (raw == null || raw.isBlank()) {
+      return null;
+    }
+    String type = raw.trim().toUpperCase(Locale.ROOT).replace('-', '_');
+    return switch (type) {
+      case TYPE_ID_CARD, "ID", "STUDENT_ID" -> TYPE_ID_CARD;
+      case TYPE_BONAFIDE, "BONAFIDE_CERTIFICATE" -> TYPE_BONAFIDE;
+      case TYPE_CHARACTER, "CHARACTER" -> TYPE_CHARACTER;
+      case "TRANSFER_CERTIFICATE", "TC" -> "TRANSFER_CERTIFICATE";
+      default -> type;
+    };
+  }
+
+  private static String normalizeStatusFilter(String raw) {
+    if (raw == null || raw.isBlank()) {
+      return null;
+    }
+    String status = raw.trim().toUpperCase(Locale.ROOT);
+    if ("ISSUED".equals(status) || "REVOKED".equals(status)) {
+      return status;
+    }
+    throw new StudentException("VALIDATION", "Supported statuses: ISSUED, REVOKED");
+  }
+
+  private static String trimLower(String raw) {
+    return raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT);
+  }
+
+  private static Instant parseStartOfDay(String raw) {
+    LocalDate day = parseLocalDate(raw);
+    return day == null ? null : day.atStartOfDay(ZoneId.of("Asia/Kolkata")).toInstant();
+  }
+
+  private static Instant parseEndOfDay(String raw) {
+    LocalDate day = parseLocalDate(raw);
+    return day == null
+        ? null
+        : day.plusDays(1).atStartOfDay(ZoneId.of("Asia/Kolkata")).toInstant().minusMillis(1);
+  }
+
+  private static LocalDate parseLocalDate(String raw) {
+    if (raw == null || raw.isBlank()) {
+      return null;
+    }
+    String value = raw.trim();
+    try {
+      if (value.length() >= 10) {
+        return LocalDate.parse(value.substring(0, 10));
+      }
+      return LocalDate.parse(value);
+    } catch (RuntimeException ex) {
+      throw new StudentException("VALIDATION", "Invalid date: " + raw);
+    }
   }
 
   private Map<String, Object> studentAnswersDto(StudentRecordEntity student) {

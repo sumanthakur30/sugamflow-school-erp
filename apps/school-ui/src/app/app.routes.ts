@@ -754,6 +754,15 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'admin/certificates',
+        canActivate: [featureGuard],
+        data: { feature: 'FEATURE_REPORT_BUILDER', roles: CAMPUS_ADMIN_ROLES },
+        loadComponent: () =>
+          import('./features/certificates/all-certificates.component').then(
+            (m) => m.AllCertificatesComponent,
+          ),
+      },
+      {
         path: 'admin/certificate-types',
         canActivate: [featureGuard],
         data: { feature: 'FEATURE_REPORT_BUILDER', roles: CAMPUS_ADMIN_ROLES },

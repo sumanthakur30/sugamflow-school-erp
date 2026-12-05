@@ -252,6 +252,25 @@ export const SIDE_NAV: NavGroup[] = [
       ],
     },
     {
+      id: 'certificates',
+      label: 'Certificates',
+      icon: 'chart',
+      items: [
+        {
+          path: '/admin/certificates',
+          label: 'All Certificates',
+          feature: 'FEATURE_REPORT_BUILDER',
+          roles: ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN', 'PRINCIPAL'],
+        },
+        {
+          path: '/admin/certificate-types',
+          label: 'Certificate Types',
+          feature: 'FEATURE_REPORT_BUILDER',
+          roles: ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN', 'PRINCIPAL'],
+        },
+      ],
+    },
+    {
       id: 'reports',
       label: 'Reports',
       icon: 'chart',
@@ -260,12 +279,6 @@ export const SIDE_NAV: NavGroup[] = [
         {
           path: '/admin/reports',
           label: 'Report Designer',
-          feature: 'FEATURE_REPORT_BUILDER',
-          roles: ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN', 'PRINCIPAL'],
-        },
-        {
-          path: '/admin/certificate-types',
-          label: 'Certificate Types',
           feature: 'FEATURE_REPORT_BUILDER',
           roles: ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN', 'PRINCIPAL'],
         },

@@ -1,7 +1,9 @@
 package com.sugamflow.school.student.persistence.entity;
 
+import jakarta.persistence.Basic;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
@@ -53,6 +55,8 @@ public class StudentDocumentEntity {
   @Column(name = "content_type", length = 128)
   private String contentType;
 
+  /** Lazy so school-wide register lists do not pull PDF payloads. */
+  @Basic(fetch = FetchType.LAZY)
   @Column(name = "content_base64", columnDefinition = "text")
   private String contentBase64;
 
