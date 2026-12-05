@@ -714,6 +714,58 @@ public class AdmissionApplicationService {
     }
   }
 
+  /**
+   * AM-8 — render the printable admission form via report-builder {@code admission_form} (OpenPDF).
+   * Honors form {@code showOnPrint} and {@code printing.admissionFormShow*} via PrintingContextEnricher.
+   */
+  @Transactional(readOnly = true)
+  public byte[] getAdmissionFormPdf(UUID id) {
+    TenantScope scope = TenantContext.require();
+    requireFeature(scope);
+    AdmissionApplicationEntity entity = requireApp(id, scope.organizationId());
+
+    Map<String, Object> module = engines.getModuleSettings(scope, MODULE_ADMISSION);
+    Map<String, Object> settings = moduleSettingsMap(module);
+    String formKey = stringOr(entity.getFormKey(), resolveFormKey(module));
+    Map<String, Object> form = engines.getForm(scope, formKey);
+    if (form == null) {
+      throw new AdmissionException("FORM_MISSING", "Form definition not found: " + formKey);
+    }
+
+    String templateKey =
+        stringOr(
+            settings.get("admissionFormTemplateKey"),
+            properties.getDefaults().getAdmissionFormTemplateKey());
+    if (templateKey == null || templateKey.isBlank()) {
+      templateKey = "admission_form";
+    }
+
+    Map<String, Object> answers =
+        entity.getAnswers() == null ? Map.of() : new LinkedHashMap<>(entity.getAnswers());
+    Map<String, Object> data = new LinkedHashMap<>();
+    data.put("application", answers);
+    data.put("printFields", AdmissionPrintFields.rows(form, answers));
+    Map<String, Object> context = new LinkedHashMap<>();
+    context.put("organizationId", scope.organizationId());
+    context.put("branchId", scope.branchId());
+    context.put("academicSessionId", scope.academicSessionId());
+    context.put("applicationId", entity.getId().toString());
+    context.put("status", entity.getStatus());
+    context.put("formKey", formKey);
+    context.put("printedAt", Instant.now().toString());
+    data.put("context", context);
+
+    Map<String, Object> rendered = engines.renderReport(scope, templateKey, data);
+    if (rendered == null || rendered.get("contentBase64") == null) {
+      throw new AdmissionException("RENDER_FAILED", "Admission form render returned no PDF");
+    }
+    try {
+      return Base64.getDecoder().decode(String.valueOf(rendered.get("contentBase64")));
+    } catch (IllegalArgumentException ex) {
+      throw new AdmissionException("ADMISSION_FORM_CORRUPT", "Rendered admission form is not valid base64");
+    }
+  }
+
   private void onFinalApprove(AdmissionApplicationEntity entity, TenantScope scope) {
     Map<String, Object> module = engines.getModuleSettings(scope, MODULE_ADMISSION);
     Map<String, Object> settings = moduleSettingsMap(module);

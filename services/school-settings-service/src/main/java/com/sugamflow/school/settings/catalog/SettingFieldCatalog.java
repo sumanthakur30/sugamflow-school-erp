@@ -550,6 +550,40 @@ public final class SettingFieldCatalog {
           SettingField.bool("printing", doc + "ShowWatermark", "Show watermark", group, false,
               "Print a watermark on the " + group.toLowerCase() + "."));
     }
+    // AM-8 — admission form print header (ShowName peer instead of Affiliation).
+    String admissionGroup = "Admission form";
+    fields.add(
+        SettingField.bool(
+            "printing",
+            "admissionFormShowLogo",
+            "Show logo",
+            admissionGroup,
+            true,
+            "Print the school logo on the admission form."));
+    fields.add(
+        SettingField.bool(
+            "printing",
+            "admissionFormShowAddress",
+            "Show address",
+            admissionGroup,
+            true,
+            "Print the school address on the admission form."));
+    fields.add(
+        SettingField.bool(
+            "printing",
+            "admissionFormShowName",
+            "Show school name",
+            admissionGroup,
+            true,
+            "Print the school name on the admission form."));
+    fields.add(
+        SettingField.bool(
+            "printing",
+            "admissionFormShowWatermark",
+            "Show watermark",
+            admissionGroup,
+            false,
+            "Print a watermark on the admission form."));
     return List.copyOf(fields);
   }
 

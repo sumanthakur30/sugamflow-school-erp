@@ -56,6 +56,7 @@ public class AdmissionProperties {
     private String formKey = "admission_form";
     private String workflowKey = "admission";
     private String offerLetterTemplateKey = "offer_letter";
+    private String admissionFormTemplateKey = "admission_form";
 
     public String getFormKey() {
       return formKey;
@@ -79,6 +80,14 @@ public class AdmissionProperties {
 
     public void setOfferLetterTemplateKey(String offerLetterTemplateKey) {
       this.offerLetterTemplateKey = offerLetterTemplateKey;
+    }
+
+    public String getAdmissionFormTemplateKey() {
+      return admissionFormTemplateKey;
+    }
+
+    public void setAdmissionFormTemplateKey(String admissionFormTemplateKey) {
+      this.admissionFormTemplateKey = admissionFormTemplateKey;
     }
   }
 

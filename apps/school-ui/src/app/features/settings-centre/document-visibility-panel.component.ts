@@ -2,17 +2,19 @@ import { Component, Input } from '@angular/core';
 import { CommonModule } from '@angular/common';
 
 const DOCS = [
-  { key: 'idCard', label: 'ID Card' },
-  { key: 'admitCard', label: 'Admit Card' },
-  { key: 'marksheet', label: 'Marksheet' },
-  { key: 'transferCertificate', label: 'Transfer Certificate' },
-  { key: 'receipt', label: 'Receipt' },
+  { key: 'idCard', label: 'ID Card', nameSuffix: 'ShowAffiliation' as const },
+  { key: 'admitCard', label: 'Admit Card', nameSuffix: 'ShowAffiliation' as const },
+  { key: 'marksheet', label: 'Marksheet', nameSuffix: 'ShowAffiliation' as const },
+  { key: 'transferCertificate', label: 'Transfer Certificate', nameSuffix: 'ShowAffiliation' as const },
+  { key: 'receipt', label: 'Receipt', nameSuffix: 'ShowAffiliation' as const },
+  /** AM-8 — admission form uses ShowName (school name) instead of Affiliation. */
+  { key: 'admissionForm', label: 'Admission Form', nameSuffix: 'ShowName' as const },
 ] as const;
 
 const FLAGS = [
   { suffix: 'ShowLogo', label: 'Logo' },
   { suffix: 'ShowAddress', label: 'Address' },
-  { suffix: 'ShowAffiliation', label: 'Affiliation' },
+  { suffix: 'ShowAffiliation', label: 'Affiliation / Name' },
   { suffix: 'ShowWatermark', label: 'Watermark' },
 ] as const;
 
@@ -23,7 +25,10 @@ const FLAGS = [
   template: `
     <div class="dvp">
       <h3>Document visibility matrix</h3>
-      <p class="muted">Toggle logo, address, affiliation and watermark per printed document.</p>
+      <p class="muted">
+        Toggle logo, address, affiliation (or school name for Admission Form) and watermark per printed
+        document.
+      </p>
       <table>
         <thead>
           <tr>
@@ -41,9 +46,9 @@ const FLAGS = [
                 <td>
                   <input
                     type="checkbox"
-                    [checked]="isOn(d.key, f.suffix)"
+                    [checked]="isOn(d.key, resolveSuffix(d, f.suffix))"
                     [disabled]="!canEdit"
-                    (change)="toggle(d.key, f.suffix, $any($event.target).checked)"
+                    (change)="toggle(d.key, resolveSuffix(d, f.suffix), $any($event.target).checked)"
                   />
                 </td>
               }
@@ -70,6 +75,17 @@ export class DocumentVisibilityPanelComponent {
 
   readonly docs = DOCS;
   readonly flags = FLAGS;
+
+  /** Admission Form maps the Affiliation column onto ShowName. */
+  resolveSuffix(
+    doc: (typeof DOCS)[number],
+    suffix: (typeof FLAGS)[number]['suffix'],
+  ): string {
+    if (suffix === 'ShowAffiliation') {
+      return doc.nameSuffix;
+    }
+    return suffix;
+  }
 
   isOn(doc: string, suffix: string): boolean {
     const key = doc + suffix;

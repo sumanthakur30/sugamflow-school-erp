@@ -808,6 +808,11 @@ public class SettingsConfigService {
       changed |= putIfAbsent(settings, doc + "ShowAffiliation", true);
       changed |= putIfAbsent(settings, doc + "ShowWatermark", false);
     }
+    // AM-8 — admission form print header (ShowName instead of Affiliation).
+    changed |= putIfAbsent(settings, "admissionFormShowLogo", true);
+    changed |= putIfAbsent(settings, "admissionFormShowAddress", true);
+    changed |= putIfAbsent(settings, "admissionFormShowName", true);
+    changed |= putIfAbsent(settings, "admissionFormShowWatermark", false);
     return changed;
   }
 
