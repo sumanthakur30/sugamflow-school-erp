@@ -1,7 +1,7 @@
 import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import {
   FormLayoutMode,
@@ -25,6 +25,7 @@ import {
 })
 export class FormBuilderComponent implements OnInit {
   private readonly api = inject(ApiService);
+  private readonly route = inject(ActivatedRoute);
 
   forms: any[] = [];
   fieldTypes: string[] = [];
@@ -39,8 +40,15 @@ export class FormBuilderComponent implements OnInit {
   readonly layouts = LAYOUT_MODES;
   /** Reload after save must not wipe the success message. */
   private preserveStatus = false;
+  /** Deep-link from Admission Form Settings (`?form=admission_form`). */
+  private pendingFormKey = '';
 
   ngOnInit(): void {
+    const q = this.route.snapshot.queryParamMap.get('form');
+    if (q?.trim()) {
+      this.pendingFormKey = q.trim();
+      this.selectedKey = this.pendingFormKey;
+    }
     this.reload();
     this.api.get<string[]>('/api/forms/field-types').subscribe({
       next: (t) => (this.fieldTypes = t ?? []),
@@ -77,7 +85,12 @@ export class FormBuilderComponent implements OnInit {
     this.api.get<any[]>('/api/forms').subscribe({
       next: (f) => {
         this.forms = f ?? [];
-        if (!this.selectedKey && this.forms.length) {
+        const wanted = this.pendingFormKey || this.selectedKey;
+        if (wanted && this.forms.some((x) => x.formKey === wanted)) {
+          this.pendingFormKey = '';
+          this.select(wanted, this.preserveStatus);
+          this.preserveStatus = false;
+        } else if (!this.selectedKey && this.forms.length) {
           this.select(this.forms[0].formKey);
         } else if (this.selectedKey) {
           const still = this.forms.find((x) => x.formKey === this.selectedKey);
