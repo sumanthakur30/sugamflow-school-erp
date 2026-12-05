@@ -350,14 +350,16 @@ public class PublicCustomFormService {
     return dto;
   }
 
-  private static TenantScope publicScope(String organizationId, String branchId) {
+  private TenantScope publicScope(String organizationId, String branchId) {
     if (organizationId == null || organizationId.isBlank()) {
       throw new AdmissionException("VALIDATION", "organizationId is required");
     }
+    String branch = branchId == null || branchId.isBlank() ? "main" : branchId.trim();
+    String session = engines.resolveCurrentAcademicSession(organizationId.trim(), branch);
     return new TenantScope(
         organizationId.trim(),
-        branchId == null || branchId.isBlank() ? "main" : branchId.trim(),
-        "2025-26",
+        branch,
+        session,
         "public-form",
         "PUBLIC");
   }

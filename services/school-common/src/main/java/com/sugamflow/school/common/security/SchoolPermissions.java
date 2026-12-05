@@ -108,6 +108,29 @@ public final class SchoolPermissions {
   }
 
   /**
+   * Admission create / update / act / export: config admins, or holders of {@link #MANAGE_ADMISSIONS}.
+   * Form Settings stay on {@link #MANAGE_INSTITUTION_SETTINGS}. Portal personas never qualify.
+   */
+  public static boolean canManageAdmissions(TenantScope scope) {
+    if (!isStaffScope(scope)) {
+      return false;
+    }
+    return isConfigAdminRole(scope.roleCode()) || scope.hasPermission(MANAGE_ADMISSIONS);
+  }
+
+  public static void requireManageAdmissions(TenantScope scope) {
+    if (!canManageAdmissions(scope)) {
+      String role = scope == null || scope.roleCode() == null ? "" : scope.roleCode();
+      throw new SecurityException(
+          "Admission writes/export require "
+              + MANAGE_ADMISSIONS
+              + " or an admin role (role: "
+              + role
+              + ")");
+    }
+  }
+
+  /**
    * Staff who run attendance data (biometric punches, staff attendance sheets): config admins or
    * holders of {@link #MARK_ATTENDANCE}. Parents and students never qualify, whatever permissions a
    * token carries.

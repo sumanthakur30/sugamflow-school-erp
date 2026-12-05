@@ -13,10 +13,12 @@ import static org.mockito.Mockito.when;
 import com.sugamflow.school.admission.config.AdmissionProperties;
 import com.sugamflow.school.admission.integration.ConfigEngineClient;
 import com.sugamflow.school.admission.integration.NotificationDeliveryClient;
+import com.sugamflow.school.admission.integration.PublicCaptchaVerifier;
 import com.sugamflow.school.admission.integration.StudentEnrollmentClient;
 import com.sugamflow.school.admission.persistence.entity.AdmissionApplicationEntity;
 import com.sugamflow.school.admission.persistence.repo.AdmissionApplicationRepository;
 import com.sugamflow.school.admission.web.AdmissionException;
+import com.sugamflow.school.common.security.SchoolPermissions;
 import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.common.tenant.TenantScope;
 import java.time.Instant;
@@ -25,6 +27,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,6 +45,7 @@ class AdmissionApplicationServiceTest {
   @Mock private NotificationDeliveryClient notificationDelivery;
   @Mock private StudentEnrollmentClient studentEnrollment;
   @Mock private AdmissionProperties properties;
+  @Mock private PublicCaptchaVerifier captchaVerifier;
 
   @InjectMocks private AdmissionApplicationService service;
 
@@ -59,6 +63,14 @@ class AdmissionApplicationServiceTest {
 
   @Test
   void rejectsActionWhenAssigneeRoleDoesNotMatch() {
+    TenantContext.set(
+        new TenantScope(
+            "demo-school",
+            "main",
+            "2025-26",
+            "admin",
+            "TEACHER",
+            Set.of(SchoolPermissions.MANAGE_ADMISSIONS)));
     AdmissionApplicationEntity entity = openApplication("RECEPTION");
     when(repository.findByIdAndOrganizationId(appId, "demo-school")).thenReturn(Optional.of(entity));
     when(engines.isFeatureEnabled(any(), eq("FEATURE_ADMISSION"))).thenReturn(true);
@@ -69,6 +81,53 @@ class AdmissionApplicationServiceTest {
             () -> service.act(appId, Map.of("action", "APPROVE", "comment", "nope")));
     assertEquals("FORBIDDEN_ROLE", ex.getCode());
     verify(repository, never()).save(any());
+  }
+
+  @Test
+  void rejectsWriteWithoutManageAdmissionsPermission() {
+    when(engines.isFeatureEnabled(any(), eq("FEATURE_ADMISSION"))).thenReturn(true);
+
+    assertThrows(
+        SecurityException.class,
+        () ->
+            service.submit(
+                Map.of(
+                    "answers",
+                    Map.of(
+                        "fullName", "Asha",
+                        "age", 8,
+                        "mobile", "9999900001",
+                        "classApplied", "III",
+                        "documentsComplete", true))));
+    verify(repository, never()).save(any());
+  }
+
+  @Test
+  void publicApplyUsesTenantCurrentSessionWhenOmitted() {
+    when(engines.resolveCurrentAcademicSession("demo-school", "main")).thenReturn("2026-27");
+    when(engines.isFeatureEnabled(any(), eq("FEATURE_WEBSITE_ADMISSION"))).thenReturn(true);
+    when(engines.getModuleSettings(any(), eq("admission")))
+        .thenReturn(
+            Map.of(
+                "settings",
+                Map.of("enabled", true, "formKey", "admission_form", "workflowKey", "admission")));
+    when(engines.getForm(any(), eq("admission_form"))).thenReturn(admissionForm());
+    when(engines.getWorkflow(any(), eq("admission"))).thenReturn(simpleWorkflow());
+    when(engines.evaluateRules(any(), any())).thenReturn(List.of());
+    when(engines.previewNotification(any(), any(), any(), any())).thenReturn(Map.of());
+    when(repository.findOpenByMobile(any(), any(), any(Boolean.class), any(), any(Boolean.class), any()))
+        .thenReturn(List.of());
+    when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+    Map<String, Object> dto =
+        service.submitFromWebsite(
+            Map.of(
+                "organizationId", "demo-school",
+                "fullName", "Asha",
+                "mobile", "9999900001",
+                "classApplied", "III"));
+    assertEquals("2026-27", dto.get("academicSessionId"));
+    verify(engines).resolveCurrentAcademicSession("demo-school", "main");
   }
 
   @Test

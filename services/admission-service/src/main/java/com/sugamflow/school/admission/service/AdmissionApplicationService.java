@@ -12,6 +12,7 @@ import com.sugamflow.school.common.api.PageQuery;
 import com.sugamflow.school.common.api.PageResult;
 import com.sugamflow.school.common.form.FormAnswerValidator;
 import com.sugamflow.school.common.security.PersonaRoles;
+import com.sugamflow.school.common.security.SchoolPermissions;
 import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.common.tenant.TenantScope;
 import java.time.Instant;
@@ -165,6 +166,7 @@ public class AdmissionApplicationService {
   public Map<String, Object> registerExport(String status, String q, String format) {
     TenantScope scope = TenantContext.require();
     requireFeature(scope);
+    SchoolPermissions.requireManageAdmissions(scope);
     Map<String, Object> module = engines.getModuleSettings(scope, MODULE_ADMISSION);
     String formKey = resolveFormKey(module);
     Map<String, Object> form = engines.getForm(scope, formKey);
@@ -223,6 +225,7 @@ public class AdmissionApplicationService {
   public Map<String, Object> update(UUID id, Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
     requireFeature(scope);
+    SchoolPermissions.requireManageAdmissions(scope);
     requireModuleEnabled(scope);
 
     AdmissionApplicationEntity entity = requireApp(id, scope.organizationId());
@@ -276,6 +279,7 @@ public class AdmissionApplicationService {
   public Map<String, Object> submit(Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
     requireFeature(scope);
+    SchoolPermissions.requireManageAdmissions(scope);
     requireModuleEnabled(scope);
 
     Map<String, Object> module = engines.getModuleSettings(scope, MODULE_ADMISSION);
@@ -368,6 +372,9 @@ public class AdmissionApplicationService {
 
   /** Suggested fields from an uploaded paper. This does not create an application or a student. */
   public Map<String, Object> suggestFields(Map<String, Object> body) {
+    TenantScope scope = TenantContext.require();
+    requireFeature(scope);
+    SchoolPermissions.requireManageAdmissions(scope);
     String fileName = body == null ? null : stringOr(body.get("fileName"), "");
     String text = body == null ? null : stringOr(body.get("text"), "");
     Map<String, Object> out = new LinkedHashMap<>();
@@ -381,11 +388,13 @@ public class AdmissionApplicationService {
     if (organizationId == null || organizationId.isBlank()) {
       throw new AdmissionException("VALIDATION", "organizationId is required");
     }
+    String branch = branchId == null || branchId.isBlank() ? "main" : branchId.trim();
+    String session = engines.resolveCurrentAcademicSession(organizationId.trim(), branch);
     TenantScope scope =
         new TenantScope(
             organizationId.trim(),
-            branchId == null || branchId.isBlank() ? "main" : branchId.trim(),
-            "2025-26",
+            branch,
+            session,
             "website-public",
             "PUBLIC");
     TenantContext.set(scope);
@@ -430,11 +439,17 @@ public class AdmissionApplicationService {
       throw new AdmissionException("VALIDATION", "classApplied is required");
     }
 
+    String branch = stringOr(body.get("branchId"), "main");
+    String requestedSession = stringOr(body.get("academicSessionId"), "").trim();
+    String session =
+        !requestedSession.isBlank()
+            ? requestedSession
+            : engines.resolveCurrentAcademicSession(organizationId, branch);
     TenantScope scope =
         new TenantScope(
             organizationId,
-            stringOr(body.get("branchId"), "main"),
-            stringOr(body.get("academicSessionId"), "2025-26"),
+            branch,
+            session,
             "website-public",
             "PUBLIC");
     TenantContext.set(scope);
@@ -536,6 +551,7 @@ public class AdmissionApplicationService {
   public Map<String, Object> act(UUID id, Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
     requireFeature(scope);
+    SchoolPermissions.requireManageAdmissions(scope);
 
     String action = String.valueOf(body.getOrDefault("action", "")).trim().toUpperCase();
     String comment = body.get("comment") != null ? String.valueOf(body.get("comment")) : null;
@@ -1341,12 +1357,13 @@ public class AdmissionApplicationService {
     dto.put("status", e.getStatus());
     dto.put("statusLabel", statusLabel(e.getStatus()));
     dto.put("terminal", isTerminal(e.getStatus()));
-    // Details can always be corrected; workflow actions remain gated by terminal/canAct.
-    dto.put("editable", true);
+    // Writes need MANAGE_ADMISSIONS (or admin); workflow actions also need assignee role.
+    boolean canManage = SchoolPermissions.canManageAdmissions(scope);
+    dto.put("editable", canManage);
     dto.put("currentStepSequence", e.getCurrentStepSequence());
     dto.put("currentStepName", e.getCurrentStepName());
     dto.put("assigneeRole", e.getAssigneeRole());
-    boolean canAct = !isTerminal(e.getStatus()) && canActOnStep(scope, e);
+    boolean canAct = canManage && !isTerminal(e.getStatus()) && canActOnStep(scope, e);
     dto.put("canAct", canAct);
     List<String> allowed = new ArrayList<>();
     if (canAct) {
