@@ -21,7 +21,7 @@ const HIDDEN_FROM_MENU = new Set([
 
 const FRIENDLY: Record<string, string> = {
   '/admin/udise-export': 'Board export',
-  '/admin/student-directory': 'Student search',
+  '/admin/student-directory': 'Directory',
   '/admin/finance-workspace?tab=dues': 'Fee dues',
   '/admin/fee-desk': 'Fee dues',
   '/admin/devices': 'Attendance devices',

@@ -10,6 +10,9 @@ public interface AppUserRepository extends JpaRepository<AppUserEntity, UUID> {
 
   List<AppUserEntity> findByOrganizationIdOrderByUpdatedAtDesc(String organizationId);
 
+  List<AppUserEntity> findByOrganizationIdAndRoleCodeIgnoreCaseOrderByUpdatedAtDesc(
+      String organizationId, String roleCode);
+
   Optional<AppUserEntity> findByOrganizationIdAndUsernameIgnoreCase(
       String organizationId, String username);
 }

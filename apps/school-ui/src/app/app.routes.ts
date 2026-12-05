@@ -500,6 +500,13 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'admin/parents',
+        canActivate: [featureGuard],
+        data: { feature: 'FEATURE_STUDENT_MASTER' },
+        loadComponent: () =>
+          import('./features/parents/parents.component').then((m) => m.ParentsComponent),
+      },
+      {
         path: 'admin/udise-export',
         canActivate: [featureGuard],
         data: { feature: 'FEATURE_STUDENT_MASTER' },
@@ -586,6 +593,13 @@ export const routes: Routes = [
       },
       {
         path: 'admin/lifecycle',
+        canActivate: [featureGuard],
+        data: { feature: 'FEATURE_ACADEMIC_LIFECYCLE' },
+        loadComponent: () =>
+          import('./features/lifecycle/lifecycle.component').then((m) => m.LifecycleComponent),
+      },
+      {
+        path: 'admin/lifecycle/promote',
         canActivate: [featureGuard],
         data: { feature: 'FEATURE_ACADEMIC_LIFECYCLE' },
         loadComponent: () =>

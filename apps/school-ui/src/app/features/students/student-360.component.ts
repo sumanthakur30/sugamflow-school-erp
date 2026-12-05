@@ -18,14 +18,54 @@ import {
   selectionFromAnswers,
   toAnswers,
 } from '../transport/transport-link.util';
+import { PhotoSrcDirective } from '../../shared/photo-src.directive';
+import {
+  SfBadgeComponent,
+  SfBadgeTone,
+  SfCrumb,
+  SfEmptyStateComponent,
+  SfKpiCardComponent,
+  SfPageHeaderComponent,
+  SfTab,
+  SfTabsComponent,
+} from '../../shared/ui';
+import {
+  EnrollmentPlacement,
+  enrollmentPlacementLabel as formatEnrollmentPlacement,
+} from './enrollment-history.util';
 
 /** Link ids kept in the answers; the profile shows the route name and stop instead. */
 const TRANSPORT_INTERNAL_KEYS = ['transportRouteId', 'transportRouteName'];
 
+const TAB_LABELS: Record<string, string> = {
+  profile: 'Profile',
+  guardians: 'Guardians',
+  documents: 'Documents',
+  remarks: 'Remarks',
+  communication: 'Communication',
+  ops: 'Ops',
+  fees: 'Fees',
+  library: 'Library',
+  attendance: 'Attendance',
+  exams: 'Exams',
+  lifecycle: 'Lifecycle',
+};
+
 @Component({
   selector: 'sf-student-360',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TransportPickerComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    RouterLink,
+    TransportPickerComponent,
+    PhotoSrcDirective,
+    SfPageHeaderComponent,
+    SfKpiCardComponent,
+    SfTabsComponent,
+    SfBadgeComponent,
+    SfEmptyStateComponent,
+  ],
   templateUrl: './student-360.component.html',
   styleUrls: ['../../shared/admin-page.scss', './student-360.component.scss'],
 })
@@ -61,6 +101,7 @@ export class Student360Component implements OnInit {
   customDefs: CustomFieldDef[] = [];
   targetBranchId = '';
   transferring = false;
+  photoUrl = '';
   feeQuote: any = null;
   feeAdjustment: any = null;
   feePeriodAdjustment: any = null;
@@ -90,6 +131,12 @@ export class Student360Component implements OnInit {
     'Other',
   ];
 
+  breadcrumbs: SfCrumb[] = [
+    { label: 'Students', link: '/admin/student-directory' },
+    { label: 'Directory', link: '/admin/student-directory' },
+    { label: 'Student 360' },
+  ];
+
   ngOnInit(): void {
     this.route.paramMap.subscribe((pm) => {
       this.studentId = pm.get('id') || '';
@@ -106,6 +153,7 @@ export class Student360Component implements OnInit {
     this.loading = true;
     this.error = '';
     this.selectedFeeHeads = [];
+    this.photoUrl = '';
     this.api.get<any>(`/api/student/students/${this.studentId}/360`).subscribe({
       next: (d) => {
         this.data = d;
@@ -116,14 +164,200 @@ export class Student360Component implements OnInit {
         this.transportDirty = false;
         this.syncCampusTarget();
         this.portalUsername = this.admissionNo() || this.portalUsername;
+        this.photoUrl = this.resolvePhotoFromAnswers(answers);
+        this.breadcrumbs = [
+          { label: 'Students', link: '/admin/student-directory' },
+          { label: 'Directory', link: '/admin/student-directory' },
+          { label: this.displayName() || 'Student 360' },
+        ];
+        if (this.data?.tabs?.length && !this.data.tabs.includes(this.tab)) {
+          this.tab = this.data.tabs[0];
+        }
         this.loading = false;
         this.loadFeeQuote();
+        this.loadPhotoAttachment();
       },
       error: (err) => {
         this.loading = false;
         this.error = err?.error?.message ?? err?.message ?? 'Failed to load Student 360';
       },
     });
+  }
+
+  tabDefs(): SfTab[] {
+    const tabs = Array.isArray(this.data?.tabs) ? this.data.tabs : [];
+    return tabs.map((id: string) => ({
+      id,
+      label: TAB_LABELS[id] || this.prettyLabel(id),
+      count: this.tabCount(id),
+    }));
+  }
+
+  displayName(): string {
+    return String(this.data?.summary?.displayName || '').trim();
+  }
+
+  statusLabel(): string {
+    return String(this.data?.summary?.status || this.data?.student?.status || '').trim();
+  }
+
+  statusTone(): SfBadgeTone {
+    const s = this.statusLabel().toUpperCase();
+    if (s === 'ACTIVE' || s === 'ENROLLED' || s === 'APPROVED' || s === 'PROMOTED') return 'success';
+    if (s === 'INACTIVE' || s === 'WITHDRAWN' || s === 'REJECTED' || s === 'DELETED' || s === 'EXPELLED')
+      return 'danger';
+    if (s === 'PENDING' || s === 'IN_PROGRESS' || s === 'SUSPENDED' || s === 'TRANSFERRED') return 'warning';
+    return 'neutral';
+  }
+
+  initials(): string {
+    const name = this.displayName() || this.admissionNo() || '?';
+    const parts = name.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+    return name.slice(0, 2).toUpperCase();
+  }
+
+  answerValue(...keys: string[]): string {
+    const answers = this.data?.student?.answers ?? {};
+    for (const key of keys) {
+      const value = answers[key];
+      if (value != null && value !== '' && typeof value !== 'object') {
+        return typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(value);
+      }
+    }
+    return '';
+  }
+
+  primaryGuardian(): any | null {
+    const list = Array.isArray(this.data?.guardians) ? this.data.guardians : [];
+    if (!list.length) return null;
+    return list.find((g: any) => !!g?.isPrimary) || list[0];
+  }
+
+  guardianCount(): number {
+    return Array.isArray(this.data?.guardians) ? this.data.guardians.length : 0;
+  }
+
+  hasFeeSnapshot(): boolean {
+    return !!this.data?.fee && Object.keys(this.data.fee).length > 0;
+  }
+
+  hasLibraryClearance(): boolean {
+    return !!this.data?.library && Object.keys(this.data.library).length > 0;
+  }
+
+  feePendingLabel(): string {
+    if (!this.hasFeeSnapshot()) return '—';
+    const pending = this.data?.fee?.pendingAmount;
+    if (pending == null || pending === '') return '—';
+    const amount = Number(pending);
+    if (Number.isFinite(amount)) return this.formatRupee(amount);
+    return String(pending);
+  }
+
+  feePendingHint(): string {
+    if (!this.hasFeeSnapshot()) {
+      return 'Fee snapshot unavailable';
+    }
+    const open = this.data.fee.openCollections;
+    if (open == null || open === '') return 'From fee clearance';
+    return `${open} open collection${Number(open) === 1 ? '' : 's'}`;
+  }
+
+  attendanceKpiValue(): string | number {
+    if (!this.data?.attendance?.available) return '—';
+    const count = this.data.attendance.count ?? (this.data.attendance.items || []).length;
+    return count ?? 0;
+  }
+
+  attendanceKpiHint(): string {
+    if (!this.data?.attendance?.available) return 'Attendance snapshot unavailable';
+    const items = this.data.attendance.items || [];
+    if (!items.length) return 'No marks in current scope';
+    return 'Recent marks in scope';
+  }
+
+  libraryKpiValue(): string | number {
+    if (this.data?.ops?.libraryAvailable === false) return '—';
+    return this.data?.ops?.openLoanCount ?? 0;
+  }
+
+  libraryKpiHint(): string {
+    if (this.data?.ops?.libraryAvailable === false) return 'Library snapshot unavailable';
+    const n = this.data?.ops?.openLoanCount ?? 0;
+    return n === 1 ? 'Open loan' : 'Open loans';
+  }
+
+  hostelKpiValue(): string {
+    if (this.data?.ops?.hostelAvailable === false) return '—';
+    const bed = this.data?.ops?.bed;
+    if (bed?.label) return String(bed.label);
+    if (bed?.roomNo || bed?.bedNo) {
+      return [bed.blockKey, bed.roomNo, bed.bedNo].filter(Boolean).join(' / ');
+    }
+    return 'None';
+  }
+
+  hostelKpiHint(): string {
+    if (this.data?.ops?.hostelAvailable === false) return 'Hostel snapshot unavailable';
+    return this.data?.ops?.bed?.id || this.data?.ops?.bed?.label || this.data?.ops?.bed?.roomNo
+      ? 'Active bed'
+      : 'No bed assigned';
+  }
+
+  transportKpiValue(): string {
+    if (this.data?.ops?.transportAvailable === false) return '—';
+    return this.data?.ops?.route?.routeName || this.data?.ops?.route?.routeKey || 'None';
+  }
+
+  transportKpiHint(): string {
+    if (this.data?.ops?.transportAvailable === false) return 'Transport snapshot unavailable';
+    const route = this.data?.ops?.route;
+    if (route?.stopName) return String(route.stopName);
+    if (route?.routeName || route?.id) return 'Active route';
+    return 'No route assigned';
+  }
+
+  private tabCount(id: string): number | undefined {
+    if (id === 'guardians') return this.guardianCount() || undefined;
+    if (id === 'documents') return (this.data?.documents || []).length || undefined;
+    if (id === 'remarks') return (this.data?.remarks || []).length || undefined;
+    if (id === 'lifecycle') {
+      const events = (this.data?.lifecycleEvents || []).length;
+      const enrollments = (this.data?.enrollments || []).length;
+      const total = events + enrollments;
+      return total || undefined;
+    }
+    return undefined;
+  }
+
+  /** SPM-8: label for a preserved prior placement on the Lifecycle tab. */
+  enrollmentPlacementLabel(en: EnrollmentPlacement): string {
+    return formatEnrollmentPlacement(en);
+  }
+
+  private resolvePhotoFromAnswers(answers: Record<string, unknown>): string {
+    const fromAnswers = String(answers?.['photoUrl'] || answers?.['photo'] || '').trim();
+    if (
+      fromAnswers.startsWith('/api/') ||
+      fromAnswers.startsWith('data:image/') ||
+      fromAnswers.startsWith('http')
+    ) {
+      return fromAnswers;
+    }
+    return '';
+  }
+
+  private loadPhotoAttachment(): void {
+    if (this.photoUrl || !this.studentId) return;
+    this.api
+      .get<any[]>(`/api/student/students/${this.studentId}/attachments`)
+      .pipe(catchError(() => of([] as any[])))
+      .subscribe((rows) => {
+        const photo = (rows ?? []).find((a) => a?.attachmentType === 'STUDENT_PHOTO');
+        const url = String(photo?.downloadPath || photo?.url || '').trim();
+        if (url) this.photoUrl = url;
+      });
   }
 
   private loadCustomDefs(): void {

@@ -1,24 +1,26 @@
 <section class="page lifecycle-page">
-  <div class="page-head">
-    <h2>Promotions &amp; Transfers</h2>
-    <p>
-      Move students to the next class at the end of the year, start a new academic year, or issue a
-      transfer certificate when a student leaves the school.
-    </p>
-  </div>
+  <sf-page-header
+    title="Promotion"
+    subtitle="Guided promote / session move for students — sessions, select, mapping, review, confirm."
+    [breadcrumbs]="breadcrumbs"
+  >
+    <a class="btn secondary" routerLink="/admin/student-directory">Directory</a>
+    <button type="button" class="btn secondary" (click)="reload(true)" [disabled]="loading || busy">
+      Refresh
+    </button>
+  </sf-page-header>
 
   @if (error) {
     <p class="error panel" role="alert">{{ error }}</p>
   }
   @if (status) {
-    <p class="status panel">{{ status }}</p>
+    <p class="status panel" role="status">{{ status }}</p>
   }
 
   @if (loading) {
     <p class="panel">Loading…</p>
   } @else {
-    <!-- Year at a glance -->
-    <section class="panel year-banner">
+    <section class="panel year-banner" aria-label="Academic year">
       <div>
         <span class="year-label">Current academic year</span>
         <strong>{{ currentSessionKey() || '—' }}</strong>
@@ -30,302 +32,442 @@
       </div>
     </section>
 
-    <!-- Promotion plan -->
-    <section class="panel">
+    <section class="panel wizard-host" aria-label="Migration wizard">
+      <sf-promotion-wizard
+        [sessions]="sessions"
+        [promotionMaps]="promotionMaps"
+        [students]="students"
+        [classOptions]="classOptions"
+        [academicClasses]="academicClasses"
+        [academicSections]="academicSections"
+        [classFieldKey]="classFieldKey"
+        [promotionMapKey]="promotionMapKey"
+        [fromSession]="currentSessionKey()"
+        [initialStudentId]="selectedStudentId"
+        (completed)="onWizardCompleted($event)"
+        (failed)="onWizardFailed($event)"
+      />
+    </section>
+
+    <section class="panel migrations-register" aria-label="Migration history">
       <div class="panel-title-row">
         <div>
-          <h3>Promotion plan</h3>
+          <h3>Migrations</h3>
           <p class="muted">
-            This decides which class students move to when they are promoted. For example,
-            everyone in Grade 8-A moves to Grade 9-A.
+            Batch promote / session moves — from/to session · class · section, totals, actor. View detail for
+            students in each run.
           </p>
         </div>
-        @if (!editingMap) {
-          <button type="button" class="ghost-btn" (click)="editingMap = true">Edit plan</button>
-        }
+        <div class="migrations-filters">
+          <label class="filter-field">
+            <span class="muted">Session</span>
+            <select
+              [(ngModel)]="migrationSessionFilter"
+              name="migrationSessionFilter"
+              (ngModelChange)="onMigrationSessionFilter()"
+            >
+              <option value="">All sessions</option>
+              @for (s of sessions; track s.definitionKey || s.id || $index) {
+                <option [value]="payload(s).definitionKey || s.definitionKey">
+                  {{ payload(s).label || payload(s).definitionKey || s.definitionKey }}
+                </option>
+              }
+            </select>
+          </label>
+          <button type="button" class="btn secondary" (click)="loadMigrations()" [disabled]="migrationsLoading">
+            Refresh
+          </button>
+        </div>
       </div>
 
-      @if (!editingMap) {
-        <div class="plan-flow">
-          @for (row of mapRows; track row.from) {
-            <div class="plan-step">
-              <span class="plan-class">{{ row.from }}</span>
-              <span class="plan-arrow" aria-hidden="true">→</span>
-              <span class="plan-class next">{{ row.to }}</span>
+      <sf-data-table
+        [columns]="migrationColumns"
+        [rows]="migrations"
+        [loading]="migrationsLoading"
+        trackKey="id"
+        emptyTitle="No migrations yet"
+        emptyMessage="Complete a promotion wizard run to see batch history here."
+        [pageSize]="20"
+      >
+        <ng-template sfCell="fromSession" let-row>{{ row.fromSession || '—' }}</ng-template>
+        <ng-template sfCell="toSession" let-row>{{ row.toSession || '—' }}</ng-template>
+        <ng-template sfCell="fromClasses" let-row>{{ row.fromClasses || '—' }}</ng-template>
+        <ng-template sfCell="fromSections" let-row>{{ row.fromSections || '—' }}</ng-template>
+        <ng-template sfCell="toClasses" let-row>{{ row.toClasses || '—' }}</ng-template>
+        <ng-template sfCell="toSections" let-row>{{ row.toSections || '—' }}</ng-template>
+        <ng-template sfCell="totalStudents" let-row>{{ row.totalStudents ?? 0 }}</ng-template>
+        <ng-template sfCell="createdAt" let-row>{{ formatMigrationDate(row.createdAt) }}</ng-template>
+        <ng-template sfCell="actorLabel" let-row>{{ migrationActor(row) }}</ng-template>
+        <ng-template sfCell="actions" let-row>
+          <button type="button" class="btn secondary view-btn" (click)="viewMigration(row, $event)">
+            View detail
+          </button>
+        </ng-template>
+      </sf-data-table>
+
+      @if (selectedMigration) {
+        <div class="migration-detail" aria-label="Migration detail">
+          <div class="detail-head">
+            <div>
+              <h4>
+                {{ selectedMigration.fromSession || '—' }} → {{ selectedMigration.toSession || '—' }}
+                @if (selectedMigration.derived) {
+                  <span class="derived-chip">Historical</span>
+                }
+              </h4>
+              <p class="muted">
+                {{ selectedMigration.fromClasses || '—' }}
+                @if (selectedMigration.fromSections) {
+                  / {{ selectedMigration.fromSections }}
+                }
+                →
+                {{ selectedMigration.toClasses || '—' }}
+                @if (selectedMigration.toSections) {
+                  / {{ selectedMigration.toSections }}
+                }
+                · {{ selectedMigration.totalStudents ?? 0 }} student(s)
+                · {{ formatMigrationDate(selectedMigration.createdAt) }}
+                · {{ migrationActor(selectedMigration) }}
+              </p>
             </div>
-          } @empty {
-            <p class="muted">No promotion steps set yet. Click “Edit plan” to add them.</p>
-          }
-        </div>
-      } @else {
-        <div class="plan-editor">
-          <div class="plan-editor-head">
-            <span>Current class</span>
-            <span></span>
-            <span>Moves to</span>
-            <span></span>
+            <button type="button" class="ghost-btn" (click)="closeMigrationDetail()">Close</button>
           </div>
-          @for (row of mapRows; track $index) {
-            <div class="plan-editor-row">
-              <input [(ngModel)]="row.from" [name]="'from' + $index" placeholder="e.g. Grade 8-A" list="classOptionsList" />
-              <span class="plan-arrow" aria-hidden="true">→</span>
-              <input [(ngModel)]="row.to" [name]="'to' + $index" placeholder="e.g. Grade 9-A" list="classOptionsList" />
-              <button type="button" class="icon-btn" (click)="removeMapRow($index)" title="Remove this step">✕</button>
-            </div>
+          @if (migrationDetailLoading) {
+            <p class="muted">Loading students…</p>
+          } @else if (!migrationDetailStudents.length) {
+            <p class="muted">No student rows for this run.</p>
+          } @else {
+            <table class="detail-table">
+              <thead>
+                <tr>
+                  <th>Student</th>
+                  <th>Admission</th>
+                  <th>From</th>
+                  <th>To</th>
+                  <th>Reference</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (s of migrationDetailStudents; track s.eventId || s.studentId) {
+                  <tr>
+                    <td>{{ s.fullName || s.studentId || '—' }}</td>
+                    <td>{{ s.admissionNo || '—' }}</td>
+                    <td>{{ s.fromClass || '—' }}</td>
+                    <td>{{ s.toClass || '—' }}</td>
+                    <td>{{ s.referenceNo || '—' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
           }
-          <datalist id="classOptionsList">
-            @for (c of classOptions; track c) {
-              <option [value]="c"></option>
-            }
-          </datalist>
-          <button type="button" class="ghost-btn" (click)="addMapRow()">+ Add step</button>
-          <div class="actions">
-            <button type="button" class="primary-btn" (click)="savePromotionMap()" [disabled]="busy">
-              Save plan
-            </button>
-            <button type="button" class="ghost-btn" (click)="editingMap = false" [disabled]="busy">
-              Cancel
-            </button>
-          </div>
         </div>
       }
     </section>
 
-    <div class="grid two">
-      <!-- Promote one student -->
-      <section class="panel task-card">
-        <h3>Promote one student</h3>
-        <p class="muted">
-          Search by student name, admission number, roll number, parent name, mobile, or class.
-        </p>
-        @if (!selectedStudentId) {
-          <sf-student-lookup
-            label="Find student"
-            placeholder="Name, admission no, roll no, parent, mobile…"
-            [showFilters]="true"
-            [pageSize]="12"
-            (studentSelected)="selectStudent($event)"
-          />
-        } @else {
-          @if (selectedStudent(); as student) {
-            <div class="promotion-student">
-              <div class="student-avatar" aria-hidden="true">
-                {{ studentName(selectedStudentId).charAt(0).toUpperCase() }}
+    <details class="panel advanced-panel" [attr.open]="showAdvanced ? true : null" (toggle)="onAdvancedToggle($event)">
+      <summary>
+        <span>Advanced</span>
+        <span class="muted">Legacy panels — plan editor, one-off promote, TC, flat recent activity</span>
+      </summary>
+
+      <div class="advanced-body">
+        <!-- Promotion plan -->
+        <section class="advanced-block">
+          <div class="panel-title-row">
+            <div>
+              <h3>Promotion plan</h3>
+              <p class="muted">
+                This decides which class students move to when they are promoted. For example,
+                everyone in Grade 8-A moves to Grade 9-A.
+              </p>
+            </div>
+            @if (!editingMap) {
+              <button type="button" class="ghost-btn" (click)="editingMap = true">Edit plan</button>
+            }
+          </div>
+
+          @if (!editingMap) {
+            <div class="plan-flow">
+              @for (row of mapRows; track row.from) {
+                <div class="plan-step">
+                  <span class="plan-class">{{ row.from }}</span>
+                  <span class="plan-arrow" aria-hidden="true">→</span>
+                  <span class="plan-class next">{{ row.to }}</span>
+                </div>
+              } @empty {
+                <p class="muted">No promotion steps set yet. Click “Edit plan” to add them.</p>
+              }
+            </div>
+          } @else {
+            <div class="plan-editor">
+              <div class="plan-editor-head">
+                <span>Current class</span>
+                <span></span>
+                <span>Moves to</span>
+                <span></span>
               </div>
-              <div class="student-identity">
-                <strong>{{ studentName(selectedStudentId) }}</strong>
-                <span>
-                  Admission No: {{ studentAdmissionNo(student) }}
-                  · Class: {{ studentClass(student) }}
-                </span>
-                <span>Parent / Guardian: {{ studentParent(student) }}</span>
+              @for (row of mapRows; track $index) {
+                <div class="plan-editor-row">
+                  <input [(ngModel)]="row.from" [name]="'from' + $index" placeholder="e.g. Grade 8-A" list="classOptionsList" />
+                  <span class="plan-arrow" aria-hidden="true">→</span>
+                  <input [(ngModel)]="row.to" [name]="'to' + $index" placeholder="e.g. Grade 9-A" list="classOptionsList" />
+                  <button type="button" class="icon-btn" (click)="removeMapRow($index)" title="Remove this step">✕</button>
+                </div>
+              }
+              <datalist id="classOptionsList">
+                @for (c of classOptions; track c) {
+                  <option [value]="c"></option>
+                }
+              </datalist>
+              <button type="button" class="ghost-btn" (click)="addMapRow()">+ Add step</button>
+              <div class="actions">
+                <button type="button" class="primary-btn" (click)="savePromotionMap()" [disabled]="busy">
+                  Save plan
+                </button>
+                <button type="button" class="ghost-btn" (click)="editingMap = false" [disabled]="busy">
+                  Cancel
+                </button>
               </div>
-              <button type="button" class="ghost-btn" (click)="clearStudentSelection()">
-                Change
+            </div>
+          }
+        </section>
+
+        <div class="grid two">
+          <section class="task-card">
+            <h3>Promote one student</h3>
+            <p class="muted">
+              Search by student name, admission number, roll number, parent name, mobile, or class.
+            </p>
+            @if (!selectedStudentId) {
+              <sf-student-lookup
+                label="Find student"
+                placeholder="Name, admission no, roll no, parent, mobile…"
+                [showFilters]="true"
+                [pageSize]="12"
+                (studentSelected)="selectStudent($event)"
+              />
+            } @else {
+              @if (selectedStudent(); as student) {
+                <div class="promotion-student">
+                  <div class="student-avatar" aria-hidden="true">
+                    {{ studentName(selectedStudentId).charAt(0).toUpperCase() }}
+                  </div>
+                  <div class="student-identity">
+                    <strong>{{ studentName(selectedStudentId) }}</strong>
+                    <span>
+                      Admission No: {{ studentAdmissionNo(student) }}
+                      · Class: {{ studentClass(student) }}
+                    </span>
+                    <span>Parent / Guardian: {{ studentParent(student) }}</span>
+                  </div>
+                  <button type="button" class="ghost-btn" (click)="clearStudentSelection()">
+                    Change
+                  </button>
+                </div>
+                @if (promotionPreview()) {
+                  <p class="preview-line">
+                    Promotion: <strong>{{ promotionPreview() }}</strong>
+                  </p>
+                } @else {
+                  <p class="mapping-alert">
+                    No next class is configured for {{ studentClass(student) }} in the promotion plan.
+                  </p>
+                }
+              }
+            }
+            <div class="actions">
+              <button
+                type="button"
+                class="primary-btn"
+                (click)="promoteStudent()"
+                [disabled]="busy || !selectedStudentId || !promotionPreview()"
+              >
+                Promote this student
               </button>
             </div>
-            @if (promotionPreview()) {
-              <p class="preview-line">
-                Promotion: <strong>{{ promotionPreview() }}</strong>
-              </p>
-            } @else {
-              <p class="mapping-alert">
-                No next class is configured for {{ studentClass(student) }} in the promotion plan.
-              </p>
-            }
-          }
-        }
-        <div class="actions">
-          <button
-            type="button"
-            class="primary-btn"
-            (click)="promoteStudent()"
-            [disabled]="busy || !selectedStudentId || !promotionPreview()"
-          >
-            Promote this student
-          </button>
-        </div>
-      </section>
+          </section>
 
-      <!-- Whole class -->
-      <section class="panel task-card">
-        <h3>Promote or move a whole class</h3>
-        <p class="muted">
-          Promote every student in a class at once, or move them into the next academic year.
-        </p>
-        <label>
-          Class
-          <select [(ngModel)]="classValue" name="classValue">
-            <option value="" disabled>Select a class…</option>
-            @for (c of classOptions; track c) {
-              <option [value]="c">{{ c }}</option>
+          <section class="task-card">
+            <h3>Promote or move a whole class</h3>
+            <p class="muted">
+              Promote every student in a class at once, or move them into the next academic year.
+            </p>
+            <label>
+              Class
+              <select [(ngModel)]="classValue" name="classValue">
+                <option value="" disabled>Select a class…</option>
+                @for (c of classOptions; track c) {
+                  <option [value]="c">{{ c }}</option>
+                }
+              </select>
+            </label>
+            @if (classValue) {
+              <p class="preview-line">
+                {{ classStudentCount(classValue) }} student(s) in {{ classValue }}
+                @if (classPromotionTarget(classValue); as target) {
+                  · promotes to <strong>{{ target }}</strong>
+                }
+              </p>
             }
-          </select>
-        </label>
-        @if (classValue) {
-          <p class="preview-line">
-            {{ classStudentCount(classValue) }} student(s) in {{ classValue }}
-            @if (classPromotionTarget(classValue); as target) {
-              · promotes to <strong>{{ target }}</strong>
+            <label>
+              New academic year (for “Start new year”)
+              <select [(ngModel)]="targetSessionId" name="targetSessionId">
+                @for (s of sessions; track s.definitionKey || s.id) {
+                  <option [value]="payload(s).definitionKey || s.definitionKey">
+                    {{ sessionName(s) }}
+                  </option>
+                }
+              </select>
+            </label>
+            <label class="check-line">
+              <input type="checkbox" [(ngModel)]="alsoPromote" name="alsoPromote" />
+              Also promote them to the next class while moving
+            </label>
+            <div class="actions">
+              <button type="button" class="primary-btn" (click)="promoteByClass()" [disabled]="busy">
+                Promote whole class
+              </button>
+              <button type="button" class="ghost-btn" (click)="rolloverClass()" [disabled]="busy">
+                Start new year for this class
+              </button>
+            </div>
+          </section>
+        </div>
+
+        <section class="task-card">
+          <h3>Section change, alumni, and dropout</h3>
+          <p class="muted">
+            Move the selected student into another section, or mark them as alumni or dropout. The
+            student record stays on file.
+            @if (selectedStudentId) {
+              This applies to <strong>{{ studentName(selectedStudentId) }}</strong>.
+            } @else {
+              Select the student in “Promote one student” first.
             }
           </p>
-        }
-        <label>
-          New academic year (for “Start new year”)
-          <select [(ngModel)]="targetSessionId" name="targetSessionId">
-            @for (s of sessions; track s.definitionKey || s.id) {
-              <option [value]="payload(s).definitionKey || s.definitionKey">
-                {{ sessionName(s) }}
-              </option>
-            }
-          </select>
-        </label>
-        <label class="check-line">
-          <input type="checkbox" [(ngModel)]="alsoPromote" name="alsoPromote" />
-          Also promote them to the next class while moving
-        </label>
-        <div class="actions">
-          <button type="button" class="primary-btn" (click)="promoteByClass()" [disabled]="busy">
-            Promote whole class
-          </button>
-          <button type="button" class="ghost-btn" (click)="rolloverClass()" [disabled]="busy">
-            Start new year for this class
-          </button>
-        </div>
-      </section>
-    </div>
+          <div class="grid two">
+            <label>
+              New class / section
+              <select [(ngModel)]="targetClass" name="targetClass">
+                <option value="">Select a class…</option>
+                @for (c of classOptions; track c) {
+                  <option [value]="c">{{ c }}</option>
+                }
+              </select>
+            </label>
+            <label>
+              Reason
+              <input [(ngModel)]="lifecycleReason" name="lifecycleReason" placeholder="Optional note" />
+            </label>
+          </div>
+          <div class="actions">
+            <button
+              type="button"
+              class="primary-btn"
+              (click)="changeSection()"
+              [disabled]="busy || !selectedStudentId || !targetClass"
+            >
+              Move section
+            </button>
+            <button type="button" class="ghost-btn" (click)="markAlumni()" [disabled]="busy || !selectedStudentId">
+              Mark alumni
+            </button>
+            <button type="button" class="ghost-btn" (click)="markDropout()" [disabled]="busy || !selectedStudentId">
+              Mark dropout
+            </button>
+          </div>
+        </section>
 
-    <section class="panel task-card">
-      <h3>Section change, alumni, and dropout</h3>
-      <p class="muted">
-        Move the selected student into another section, or mark them as alumni or dropout. The
-        student record stays on file.
-        @if (selectedStudentId) {
-          This applies to <strong>{{ studentName(selectedStudentId) }}</strong>.
-        } @else {
-          Select the student in “Promote one student” first.
-        }
-      </p>
-      <div class="grid two">
-        <label>
-          New class / section
-          <select [(ngModel)]="targetClass" name="targetClass">
-            <option value="">Select a class…</option>
-            @for (c of classOptions; track c) {
-              <option [value]="c">{{ c }}</option>
+        <section class="task-card">
+          <h3>Transfer certificate (TC)</h3>
+          <p class="muted">
+            When a student leaves the school, first check that they have no pending dues, then issue the
+            certificate.
+            @if (selectedStudentId) {
+              This will be issued for <strong>{{ studentName(selectedStudentId) }}</strong>.
+            } @else {
+              Select the student in “Promote one student” above first.
             }
-          </select>
-        </label>
-        <label>
-          Reason
-          <input [(ngModel)]="lifecycleReason" name="lifecycleReason" placeholder="Optional note" />
-        </label>
-      </div>
-      <div class="actions">
-        <button
-          type="button"
-          class="primary-btn"
-          (click)="changeSection()"
-          [disabled]="busy || !selectedStudentId || !targetClass"
-        >
-          Move section
-        </button>
-        <button type="button" class="ghost-btn" (click)="markAlumni()" [disabled]="busy || !selectedStudentId">
-          Mark alumni
-        </button>
-        <button type="button" class="ghost-btn" (click)="markDropout()" [disabled]="busy || !selectedStudentId">
-          Mark dropout
-        </button>
-      </div>
-    </section>
+          </p>
+          <div class="grid two">
+            <label>
+              Reason for leaving
+              <select [(ngModel)]="tcReason" name="tcReason">
+                @for (reason of tcReasonOptions; track reason) {
+                  <option [value]="reason">{{ reason }}</option>
+                }
+              </select>
+            </label>
+            <label>
+              Remarks (optional)
+              <input [(ngModel)]="tcRemarks" name="tcRemarks" placeholder="Any note for the certificate" />
+            </label>
+          </div>
+          <div class="actions">
+            <button
+              type="button"
+              class="ghost-btn"
+              (click)="previewTcClearance()"
+              [disabled]="busy || !selectedStudentId"
+            >
+              1. Check for pending dues
+            </button>
+            <button
+              type="button"
+              class="primary-btn"
+              (click)="issueTc()"
+              [disabled]="busy || !selectedStudentId || !clearance?.cleared"
+            >
+              2. Issue certificate
+            </button>
+          </div>
+          @if (clearance) {
+            <div class="clearance-box" [class.ok]="clearance.cleared" [class.blocked]="!clearance.cleared">
+              @if (clearance.cleared) {
+                <strong>✓ All clear</strong>
+                <p class="muted">No pending dues found. You can issue the certificate.</p>
+              } @else {
+                <strong>✕ Pending items found</strong>
+                <ul>
+                  @if (clearance.fees?.hasDues) {
+                    <li>Fee dues are pending</li>
+                  }
+                  @if (clearance.library?.hasOutstanding) {
+                    <li>Library books are not returned</li>
+                  }
+                  @if (clearance.blockReason) {
+                    <li>{{ clearance.blockReason }}</li>
+                  }
+                </ul>
+              }
+            </div>
+          }
+        </section>
 
-    <!-- Transfer certificate -->
-    <section class="panel task-card">
-      <h3>Transfer certificate (TC)</h3>
-      <p class="muted">
-        When a student leaves the school, first check that they have no pending dues, then issue the
-        certificate.
-        @if (selectedStudentId) {
-          This will be issued for <strong>{{ studentName(selectedStudentId) }}</strong>.
-        } @else {
-          Select the student in “Promote one student” above first.
-        }
-      </p>
-      <div class="grid two">
-        <label>
-          Reason for leaving
-          <select [(ngModel)]="tcReason" name="tcReason">
-            @for (reason of tcReasonOptions; track reason) {
-              <option [value]="reason">{{ reason }}</option>
-            }
-          </select>
-        </label>
-        <label>
-          Remarks (optional)
-          <input [(ngModel)]="tcRemarks" name="tcRemarks" placeholder="Any note for the certificate" />
-        </label>
-      </div>
-      <div class="actions">
-        <button
-          type="button"
-          class="ghost-btn"
-          (click)="previewTcClearance()"
-          [disabled]="busy || !selectedStudentId"
-        >
-          1. Check for pending dues
-        </button>
-        <button
-          type="button"
-          class="primary-btn"
-          (click)="issueTc()"
-          [disabled]="busy || !selectedStudentId || !clearance?.cleared"
-        >
-          2. Issue certificate
-        </button>
-      </div>
-      @if (clearance) {
-        <div class="clearance-box" [class.ok]="clearance.cleared" [class.blocked]="!clearance.cleared">
-          @if (clearance.cleared) {
-            <strong>✓ All clear</strong>
-            <p class="muted">No pending dues found. You can issue the certificate.</p>
+        <section class="advanced-block">
+          <h3>Recent activity (per-student events)</h3>
+          <p class="muted">
+            Flat event stream. Prefer the Migrations register above for batch history.
+          </p>
+          @if (!events.length) {
+            <p class="muted">Nothing has happened yet. Promotions and certificates will show up here.</p>
           } @else {
-            <strong>✕ Pending items found</strong>
-            <ul>
-              @if (clearance.fees?.hasDues) {
-                <li>Fee dues are pending</li>
-              }
-              @if (clearance.library?.hasOutstanding) {
-                <li>Library books are not returned</li>
-              }
-              @if (clearance.blockReason) {
-                <li>{{ clearance.blockReason }}</li>
+            <ul class="activity-list">
+              @for (e of events; track e.id) {
+                <li>
+                  <strong>{{ eventTitle(e) }}</strong>
+                  <span class="muted">
+                    {{ studentName(e.studentId) }} · {{ e.referenceNo }} · {{ e.createdAt | date: 'medium' }}
+                  </span>
+                  @if (e.hasDocument) {
+                    <button type="button" class="tiny" (click)="downloadEventPdf(e)">Download PDF</button>
+                  }
+                </li>
               }
             </ul>
           }
-        </div>
-      }
-    </section>
-
-    <!-- Recent activity -->
-    <section class="panel">
-      <h3>Recent activity</h3>
-      @if (!events.length) {
-        <p class="muted">Nothing has happened yet. Promotions and certificates will show up here.</p>
-      } @else {
-        <ul class="activity-list">
-          @for (e of events; track e.id) {
-            <li>
-              <strong>{{ eventTitle(e) }}</strong>
-              <span class="muted">
-                {{ studentName(e.studentId) }} · {{ e.referenceNo }} · {{ e.createdAt | date: 'medium' }}
-              </span>
-              @if (e.hasDocument) {
-                <button type="button" class="tiny" (click)="downloadEventPdf(e)">Download PDF</button>
-              }
-            </li>
-          }
-        </ul>
-      }
-    </section>
+        </section>
+      </div>
+    </details>
   }
 </section>

@@ -2,28 +2,37 @@ import { Component, Input, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ParentLoginService } from '../../core/parent-login.service';
-import { ParentLoginLink, buildParentLinkUrl, validateParentPassword } from '../../core/parent-login.util';
+import {
+  ParentLoginLink,
+  buildParentLinkUrl,
+  parentLinkActionLabel,
+  parentLinkKindLabel,
+  validateParentPassword,
+} from '../../core/parent-login.util';
 
-/** Per-parent sign-in actions: one-time link (shown once) and admin set-password. */
+/** Per-parent sign-in actions: one-time invite/reset link (shown once) and admin set-password. */
 @Component({
   selector: 'sf-parent-login-actions',
   standalone: true,
   imports: [CommonModule, FormsModule],
   template: `
     <div class="parent-login-actions">
-      <button type="button" class="btn" (click)="copyLink()" [disabled]="busy">
-        {{ busy && mode === 'link' ? 'Creating link…' : 'Copy invite link' }}
+      <button type="button" class="btn" (click)="copyLink()" [disabled]="busy || !username">
+        {{ busy && mode === 'link' ? 'Creating link…' : linkButtonLabel }}
       </button>
-      <button type="button" class="btn" (click)="togglePassword()" [disabled]="busy">Set password</button>
+      <button type="button" class="btn" (click)="togglePassword()" [disabled]="busy || !username">
+        Set password
+      </button>
 
       @if (link) {
-        <div class="login-box" role="region" aria-label="Invite link">
+        <div class="login-box" role="region" [attr.aria-label]="kindLabel">
           <p class="muted">
-            {{ link.kind === 'RESET' ? 'Password reset link' : 'Invite link' }} for
-            <strong>{{ username }}</strong>. Shown once; it works one time and expires
-            {{ link.expiresAt | date: 'medium' }}. {{ copied ? 'Copied to clipboard.' : '' }}
+            {{ kindLabel }} for <strong>{{ username }}</strong>. Shown once; it works one time and
+            expires {{ link.expiresAt | date: 'medium' }}. No plaintext password is generated —
+            the parent chooses a password from this link.
+            {{ copied ? 'Copied to clipboard.' : '' }}
           </p>
-          <input readonly [value]="linkUrl" (focus)="selectAll($event)" aria-label="Invite link" />
+          <input readonly [value]="linkUrl" (focus)="selectAll($event)" [attr.aria-label]="kindLabel" />
           <div class="row">
             <button type="button" class="btn" (click)="copyAgain()">Copy</button>
             <button type="button" class="btn" (click)="clearLink()">Done</button>
@@ -41,7 +50,10 @@ import { ParentLoginLink, buildParentLinkUrl, validateParentPassword } from '../
             Confirm password
             <input type="password" name="pw2" [(ngModel)]="confirm" autocomplete="new-password" required />
           </label>
-          <p class="muted">At least 8 characters with a letter and a digit. Not the mobile number.</p>
+          <p class="muted">
+            Admin set-password only (D11). At least 8 characters with a letter and a digit. Not the
+            mobile number.
+          </p>
           <div class="row">
             <button type="submit" class="btn primary" [disabled]="busy">
               {{ busy && mode === 'password' ? 'Saving…' : 'Save password' }}
@@ -75,6 +87,7 @@ import { ParentLoginLink, buildParentLinkUrl, validateParentPassword } from '../
         padding: 0.6rem 0.75rem;
         border: 1px solid color-mix(in srgb, var(--sf-menu) 25%, transparent);
         border-radius: var(--sf-radius);
+        background: color-mix(in srgb, var(--sf-surface, #fff) 94%, var(--sf-primary, #176b45) 6%);
       }
       .login-box input {
         width: 100%;
@@ -93,6 +106,8 @@ export class ParentLoginActionsComponent {
   private readonly parents = inject(ParentLoginService);
 
   @Input({ required: true }) username = '';
+  /** When true, the primary link action is labeled as a password reset (still /parent-logins/link). */
+  @Input() installed = false;
 
   busy = false;
   mode: 'link' | 'password' | '' = '';
@@ -105,12 +120,20 @@ export class ParentLoginActionsComponent {
   message = '';
   error = '';
 
+  get linkButtonLabel(): string {
+    return parentLinkActionLabel(this.installed);
+  }
+
+  get kindLabel(): string {
+    return parentLinkKindLabel(this.link?.kind);
+  }
+
   copyLink(): void {
-    if (this.busy) return;
+    if (this.busy || !this.username.trim()) return;
     this.reset();
     this.busy = true;
     this.mode = 'link';
-    this.parents.issueLink(this.username).subscribe({
+    this.parents.issueLink(this.username.trim()).subscribe({
       next: (link) => {
         this.busy = false;
         this.link = link;
@@ -139,6 +162,7 @@ export class ParentLoginActionsComponent {
     this.password = '';
     this.confirm = '';
     this.error = '';
+    this.message = '';
   }
 
   savePassword(): void {
@@ -156,14 +180,14 @@ export class ParentLoginActionsComponent {
     }
     this.busy = true;
     this.mode = 'password';
-    this.parents.setPassword(this.username, this.password).subscribe({
+    this.parents.setPassword(this.username.trim(), this.password).subscribe({
       next: () => {
         this.busy = false;
         this.password = '';
         this.confirm = '';
         this.showPassword = false;
         this.clearLink();
-        this.message = `Password set for ${this.username}. Earlier links no longer work.`;
+        this.message = `Password set for ${this.username}. Earlier invite/reset links no longer work.`;
       },
       error: (err) => {
         this.busy = false;

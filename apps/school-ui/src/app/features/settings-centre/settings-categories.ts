@@ -109,7 +109,7 @@ export const SETTINGS_CATEGORIES: SettingsCategoryDef[] = [
     'Organisation / campus / session', 'student aadhaar pen apaar samagra photo document guardian promotion transfer tc mask gender blood house category',
     ['Student Master', 'Student 360', 'Guardians', 'Certificates'],
     [
-      { label: 'Student Directory', route: '/admin/student-directory', feature: 'FEATURE_STUDENT_MASTER' },
+      { label: 'Directory', route: '/admin/student-directory', feature: 'FEATURE_STUDENT_MASTER' },
       { label: 'Promotions and transfers', route: '/admin/lifecycle' },
       { label: 'Privacy and consent', route: '/admin/privacy' },
     ],
@@ -178,7 +178,10 @@ export const SETTINGS_CATEGORIES: SettingsCategoryDef[] = [
   def('portals', 'Portals', 'What parents, students and teachers see in their portals.',
     'Organisation / campus / session', 'parent student teacher portal app toggle fee visibility report card publish',
     ['Parent portal', 'Student portal', 'Teacher portal'],
-    [{ label: 'App users', route: '/admin/app-users', feature: 'FEATURE_STUDENT_MASTER' }]),
+    [
+      { label: 'Parents', route: '/admin/parents', feature: 'FEATURE_STUDENT_MASTER' },
+      { label: 'App users', route: '/admin/app-users', feature: 'FEATURE_STUDENT_MASTER' },
+    ]),
   def('forms_fields', 'Forms and fields', 'Custom fields and the dynamic form builder.',
     'Organisation / campus / session', 'form field custom builder wizard tabs section',
     ['Admission form', 'Student form', 'Staff form'],

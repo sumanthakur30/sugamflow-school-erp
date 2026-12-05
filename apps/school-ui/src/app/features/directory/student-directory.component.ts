@@ -16,14 +16,17 @@ import {
   timeout,
 } from 'rxjs';
 import { ApiService, PageResult } from '../../core/api.service';
+import { AuthSessionService } from '../../core/auth-session.service';
+import { canManageStudents } from '../../core/student-access.util';
 import { TenantContextService } from '../../core/tenant-context.service';
 import { ModuleBootstrapService } from '../../core/module-bootstrap.service';
+import { bindDirectorySummary } from './directory-summary.util';
 import { ListToolbarComponent } from '../../shared/list-toolbar/list-toolbar.component';
 import { PhotoSrcDirective } from '../../shared/photo-src.directive';
 import { StudentBulkEditComponent } from './student-bulk-edit.component';
 import { ParentLoginActionsComponent } from '../parent-login/parent-login-actions.component';
 import { ParentLoginBulkComponent } from '../parent-login/parent-login-bulk.component';
-import { linkableParentUsernames } from '../../core/parent-login.util';
+import { findParentGenerateSecretKey, linkableParentUsernames } from '../../core/parent-login.util';
 import {
   ListSortOption,
   headerSortIndicator,
@@ -31,6 +34,16 @@ import {
   pageMeta,
   sortRows,
 } from '../../shared/list-toolbar/list-controls';
+import {
+  SfCellTemplateDirective,
+  SfColumn,
+  SfCrumb,
+  SfDataTableComponent,
+  SfFilterBarComponent,
+  SfKpiCardComponent,
+  SfPageHeaderComponent,
+  SfPaginationComponent,
+} from '../../shared/ui';
 
 @Component({
   selector: 'sf-student-directory',
@@ -44,6 +57,12 @@ import {
     StudentBulkEditComponent,
     ParentLoginActionsComponent,
     ParentLoginBulkComponent,
+    SfPageHeaderComponent,
+    SfKpiCardComponent,
+    SfFilterBarComponent,
+    SfDataTableComponent,
+    SfCellTemplateDirective,
+    SfPaginationComponent,
   ],
   templateUrl: './student-directory.component.html',
   styleUrls: [
@@ -55,17 +74,29 @@ import {
 })
 export class StudentDirectoryComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
+  private readonly auth = inject(AuthSessionService);
   private readonly route = inject(ActivatedRoute);
   private readonly tenantContext = inject(TenantContextService);
   private readonly modules = inject(ModuleBootstrapService);
   private readonly destroyRef = inject(DestroyRef);
+
+  /** SPM-9 / D12 — student writes + parent generate. */
+  get canManageStudents(): boolean {
+    return canManageStudents(this.auth.getRole(), this.auth.getPermissions());
+  }
   private campusReadySub?: Subscription;
   private readonly pageRequests$ = new Subject<number>();
   private readonly typedQuery$ = new Subject<string>();
   private lastSearchedQ = '';
 
+  readonly breadcrumbs: SfCrumb[] = [
+    { label: 'Students', link: '/admin/student-directory' },
+    { label: 'Directory' },
+  ];
+
   loading = true;
   searching = false;
+  summaryLoading = false;
   error = '';
   featureEnabled = false;
   columns: Array<{ key: string; label: string; visible?: boolean }> = [];
@@ -247,6 +278,82 @@ export class StudentDirectoryComponent implements OnInit, OnDestroy {
     return this.selectedIds.size;
   }
 
+  get activeFilterCount(): number {
+    return this.filterChips.length;
+  }
+
+  get summaryTotal(): number {
+    return Number(this.summary['total'] ?? 0);
+  }
+
+  get summaryActive(): number {
+    return Number(this.summary['active'] ?? 0);
+  }
+
+  get summaryInactive(): number {
+    return Number(this.summary['inactive'] ?? 0);
+  }
+
+  get summaryTcIssued(): number {
+    return Number(this.summary['tcIssued'] ?? 0);
+  }
+
+  get summaryNewAdmissions(): number {
+    return Number(this.summary['newAdmissions'] ?? 0);
+  }
+
+  get summaryBoys(): number {
+    return Number(this.summary['boys'] ?? 0);
+  }
+
+  get summaryGirls(): number {
+    return Number(this.summary['girls'] ?? 0);
+  }
+
+  get tableColumns(): SfColumn[] {
+    const cols: SfColumn[] = this.displayColumns.map((col) => ({
+      key: col.key,
+      label: col.label,
+      sortable: this.isSortableColumn(col.key),
+      format: (row: any) => this.cell(row, col.key),
+    }));
+    cols.push({ key: 'actions', label: 'Actions' });
+    return cols;
+  }
+
+  get emptyTableTitle(): string {
+    if (this.trashMode) return 'Trash is empty';
+    if (this.missingPhotoOnly) return 'Every student on this page has a photo';
+    return 'No students match filters';
+  }
+
+  get emptyTableMessage(): string {
+    if (this.trashMode) return 'Soft-deleted students will appear here.';
+    if (this.missingPhotoOnly) return 'Clear the missing-photos filter to see the full roster.';
+    return 'Try clearing filters or adding a student.';
+  }
+
+  summaryValue(key: string): string | number {
+    if (key === 'trash') {
+      return this.trashMode ? this.page.totalElements : '…';
+    }
+    const value = this.summary[key];
+    return value == null || value === '' ? 0 : (value as string | number);
+  }
+
+  isSummaryActive(kind: 'all' | 'active' | 'inactive' | 'tc' | 'new' | 'trash'): boolean {
+    if (kind === 'trash') return this.trashMode;
+    if (kind === 'all') return !this.status && !this.trashMode;
+    if (kind === 'active') return this.status === 'ACTIVE' && !this.trashMode;
+    if (kind === 'inactive') return this.status === 'INACTIVE' && !this.trashMode;
+    if (kind === 'tc') return this.status === 'TC_ISSUED' && !this.trashMode;
+    return false;
+  }
+
+  onPageChange(page: number): void {
+    this.search(page);
+  }
+
   reload(): void {
     this.loading = true;
     this.error = '';
@@ -287,9 +394,23 @@ export class StudentDirectoryComponent implements OnInit, OnDestroy {
   }
 
   loadSummary(): void {
+    this.summaryLoading = true;
     this.api.get<any>('/api/student/directory/summary').subscribe({
-      next: (s) => (this.summary = s || {}),
-      error: () => (this.summary = {}),
+      next: (s) => {
+        // D7 — only real summary fields; bindDirectorySummary never invents fee KPIs.
+        const bound = bindDirectorySummary(s || {});
+        this.summary = {
+          ...(s && typeof s === 'object' ? s : {}),
+          ...Object.fromEntries(
+            Object.entries(bound).filter(([, v]) => v != null),
+          ),
+        };
+        this.summaryLoading = false;
+      },
+      error: () => {
+        this.summary = {};
+        this.summaryLoading = false;
+      },
     });
   }
 
@@ -331,7 +452,7 @@ export class StudentDirectoryComponent implements OnInit, OnDestroy {
             hasNext: this.missingPhotoOnly ? false : p.hasNext,
           };
           this.rebuildClassSectionOptions();
-          this.selectedIds.clear();
+          this.selectedIds = new Set();
           return p;
         }),
         catchError((err) => {
@@ -585,20 +706,23 @@ export class StudentDirectoryComponent implements OnInit, OnDestroy {
   }
 
   toggleAll(checked: boolean): void {
-    this.selectedIds.clear();
+    const next = new Set<string>();
     if (checked) {
       for (const row of this.page.items) {
-        this.selectedIds.add(row.id);
+        next.add(row.id);
       }
     }
+    this.selectedIds = next;
   }
 
   toggleRow(id: string, checked: boolean): void {
+    const next = new Set(this.selectedIds);
     if (checked) {
-      this.selectedIds.add(id);
+      next.add(id);
     } else {
-      this.selectedIds.delete(id);
+      next.delete(id);
     }
+    this.selectedIds = next;
   }
 
   isSelected(id: string): boolean {
@@ -620,7 +744,7 @@ export class StudentDirectoryComponent implements OnInit, OnDestroy {
         next: (res) => {
           this.bulkBusy = false;
           this.statusMsg = `Updated ${res?.updated ?? 0} of ${res?.requested ?? 0} students`;
-          this.selectedIds.clear();
+          this.selectedIds = new Set();
           this.search(this.page.page);
         },
         error: (err) => {
@@ -659,9 +783,17 @@ export class StudentDirectoryComponent implements OnInit, OnDestroy {
       .subscribe({
         next: (res) => {
           this.bulkBusy = false;
+          const secretPath = findParentGenerateSecretKey(res);
+          if (secretPath) {
+            this.error = `Generate response included a secret field (${secretPath}). Passwords must never be returned — use invite/reset only.`;
+            this.parentPreview = null;
+            return;
+          }
           this.parentPreview = res;
           if (!dryRun) {
-            this.statusMsg = `Created ${res?.created ?? 0} parent account(s)`;
+            const created = res?.created ?? 0;
+            const linked = res?.linked ?? 0;
+            this.statusMsg = `Created ${created} parent account(s); linked ${linked} child(ren). Invite links are ready below — no passwords were generated.`;
           }
         },
         error: (err) => {

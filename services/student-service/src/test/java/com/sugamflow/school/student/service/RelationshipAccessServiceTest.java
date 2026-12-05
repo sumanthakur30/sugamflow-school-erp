@@ -93,6 +93,47 @@ class RelationshipAccessServiceTest {
     assertFalse(scope.allowsAdmissionNo("ADM-2"));
   }
 
+  /** SPM-4: generate stamps username/userId/authUsername — portal must resolve all three. */
+  @Test
+  void parentSeesChildrenAfterGenerateIdentityStamp() {
+    StudentRecordEntity linked =
+        student(
+            "ADM-10",
+            "5-B",
+            List.of(
+                Map.of(
+                    "fullName",
+                    "Mr Rao",
+                    "relation",
+                    "Father",
+                    "userId",
+                    "parent-9876543210",
+                    "username",
+                    "parent-9876543210",
+                    "authUsername",
+                    "parent-9876543210")));
+    StudentRecordEntity unlinked =
+        student(
+            "ADM-11",
+            "5-B",
+            List.of(Map.of("fullName", "Other", "relation", "Mother", "mobile", "9000000000")));
+    when(repository.findByOrganizationIdAndBranchIdAndAcademicSessionIdAndDeletedAtIsNullOrderByUpdatedAtDesc(
+            any(), any(), any()))
+        .thenReturn(List.of(linked, unlinked));
+
+    AccessScope byUsername =
+        service.resolve(new TenantScope("NAT-01", "main", "2025-26", "parent-9876543210", "PARENT"));
+    assertEquals(1, byUsername.studentIds().size());
+    assertTrue(byUsername.allowsStudentId(linked.getId().toString()));
+    assertFalse(byUsername.allowsStudentId(unlinked.getId().toString()));
+
+    AccessScope orgSuffixed =
+        service.resolve(
+            new TenantScope("NAT-01", "main", "2025-26", "parent-9876543210_NAT-01", "PARENT"));
+    assertEquals(1, orgSuffixed.studentIds().size());
+    assertTrue(orgSuffixed.allowsAdmissionNo("ADM-10"));
+  }
+
   @Test
   void parentWithoutLinksGetsEmptyScope() {
     when(repository.findByOrganizationIdAndBranchIdAndAcademicSessionIdAndDeletedAtIsNullOrderByUpdatedAtDesc(

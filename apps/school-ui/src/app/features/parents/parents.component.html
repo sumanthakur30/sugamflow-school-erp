@@ -1,0 +1,252 @@
+<div class="page parents-page">
+  <sf-page-header
+    title="Parents"
+    subtitle="One parent login, many children — generate accounts from Directory, then invite, reset, link, or merge here."
+    [breadcrumbs]="breadcrumbs"
+  >
+    <a class="btn secondary" routerLink="/admin/student-directory">Directory</a>
+    <a class="btn secondary" routerLink="/admin/app-users">App users</a>
+    <button type="button" class="btn secondary" (click)="load()" [disabled]="loading">Refresh</button>
+  </sf-page-header>
+
+  @if (error) {
+    <p class="error panel" role="alert">{{ error }}</p>
+  }
+  @if (statusMsg) {
+    <p class="status panel" role="status" aria-live="polite">{{ statusMsg }}</p>
+  }
+
+  <div class="kpi-grid" aria-label="Parents summary">
+    <sf-kpi-card label="Parents" [value]="totalParents" hint="Directory PARENT logins" />
+    <sf-kpi-card label="With children" [value]="linkedParents" hint="At least one linked student" />
+    <sf-kpi-card label="Need invite" [value]="needsInviteCount" hint="Directory only — not signed in yet" />
+    <sf-kpi-card label="Conflicts" [value]="conflictCount" hint="Duplicate mobile or overlapping kids" />
+  </div>
+
+  <sf-filter-bar>
+    <form class="filter-grid" (ngSubmit)="search()">
+      <label>
+        Search
+        <input
+          name="q"
+          [(ngModel)]="query"
+          placeholder="Name, mobile, username, admission…"
+          autocomplete="off"
+        />
+      </label>
+      <div class="filter-apply">
+        <button type="submit" class="btn primary" [disabled]="loading">Search</button>
+        <button type="button" class="btn secondary" (click)="clearSearch()" [disabled]="loading">Clear</button>
+      </div>
+    </form>
+  </sf-filter-bar>
+
+  @if (selectedCount) {
+    <section class="panel bulk-invite-panel" aria-label="Bulk invite">
+      <div class="bulk-invite-head">
+        <div>
+          <h3>Bulk invite / reset</h3>
+          <p class="muted">
+            {{ selectedCount }} parent(s) selected. Issues one-time links via platform accounts —
+            no plaintext passwords.
+          </p>
+        </div>
+        <button type="button" class="btn secondary" (click)="clearSelection()" [disabled]="busy">
+          Clear selection
+        </button>
+      </div>
+      <sf-parent-login-bulk
+        [usernames]="selectedUsernames"
+        label="Copy invite links for selected"
+      />
+    </section>
+  }
+
+  @if (conflicts.length) {
+    <section class="panel conflict-panel" aria-label="Merge conflicts">
+      <h3>Merge conflicts</h3>
+      <p class="muted">
+        Same mobile or overlapping children across more than one PARENT username. Keep one login and
+        move the links.
+      </p>
+      <ul class="conflict-list">
+        @for (c of conflicts; track c.type + (c.mobile || c.admissionNo || '') + c.usernames.join(',')) {
+          <li>
+            <strong>{{ c.type === 'DUPLICATE_MOBILE' ? 'Duplicate mobile' : 'Overlapping children' }}</strong>
+            @if (c.mobile) {
+              <span>· {{ c.mobile }}</span>
+            }
+            @if (c.admissionNo) {
+              <span>· {{ c.admissionNo }}</span>
+            }
+            <span class="muted"> — {{ c.usernames.join(', ') }}</span>
+            <button
+              type="button"
+              class="btn secondary"
+              (click)="mergeKeep = c.usernames[0]; mergeDiscard = c.usernames[1] || ''; mergeAccounts()"
+              [disabled]="busy || c.usernames.length < 2"
+            >
+              Merge into {{ c.usernames[0] }}
+            </button>
+          </li>
+        }
+      </ul>
+    </section>
+  }
+
+  <section class="panel">
+    <sf-data-table
+      [columns]="columns"
+      [rows]="rows"
+      [loading]="loading"
+      trackKey="username"
+      emptyTitle="No parents yet"
+      emptyMessage="Generate parent accounts from Student Directory (select students → Generate parent accounts)."
+      [selectable]="true"
+      [selectedIds]="selectedIds"
+      (selectionChange)="toggleRow($event.id, $event.checked)"
+      (selectAllChange)="toggleAll($event)"
+      (rowClick)="openParent($event)"
+      [rowClickable]="true"
+    >
+      <ng-template sfCell="parent" let-row>
+        <div class="parent-cell">
+          <strong>{{ row.displayName || row.username }}</strong>
+          <span class="muted">Username: {{ row.username }}</span>
+          @if (row.mergeConflict) {
+            <span class="conflict-chip">Conflict</span>
+          }
+        </div>
+      </ng-template>
+      <ng-template sfCell="contact" let-row>
+        {{ row.mobile || '—' }}
+      </ng-template>
+      <ng-template sfCell="childrenCount" let-row>
+        {{ row.childrenCount || 0 }}
+      </ng-template>
+      <ng-template sfCell="status" let-row>
+        @if (row.installed) {
+          <span class="status-chip status-chip--ok">Signed in</span>
+        } @else {
+          <span class="status-chip status-chip--invite">Needs invite</span>
+        }
+      </ng-template>
+      <ng-template sfCell="actions" let-row>
+        <button
+          type="button"
+          class="btn secondary"
+          (click)="openParent(row); $event.stopPropagation()"
+        >
+          Manage
+        </button>
+      </ng-template>
+    </sf-data-table>
+  </section>
+
+  @if (selected) {
+    <section class="panel detail-panel" aria-label="Parent children">
+      <div class="detail-head">
+        <div>
+          <h3>{{ selected.displayName || selected.username }}</h3>
+          <p class="muted">
+            {{ selected.username }}
+            @if (selected.mobile) {
+              · {{ selected.mobile }}
+            }
+            · Created {{ formatCreated(selected) }}
+            ·
+            @if (selected.installed) {
+              Signed in
+            } @else {
+              Needs invite
+            }
+          </p>
+        </div>
+        <button type="button" class="btn secondary" (click)="closeDetail()">Close</button>
+      </div>
+
+      <div class="account-ux" aria-label="Invite and reset">
+        <h4>Account access</h4>
+        <p class="muted">
+          Invite or reset with a one-time link, or set a password as admin. Generate never returns a
+          plaintext password.
+        </p>
+        <sf-parent-login-actions
+          [username]="selected.username"
+          [installed]="!!selected.installed"
+        />
+      </div>
+
+      <h4>Linked children ({{ selected.childrenCount || 0 }})</h4>
+      @if (selected.children.length) {
+        <ul class="child-cards">
+          @for (child of selected.children; track child.id || child.admissionNo) {
+            <li class="child-card">
+              <div>
+                <strong>{{ child.fullName || child.admissionNo || 'Student' }}</strong>
+                <span class="muted">
+                  {{ child.admissionNo }}
+                  @if (child.classSection) {
+                    · {{ child.classSection }}
+                  }
+                  @if (child.status) {
+                    · {{ child.status }}
+                  }
+                </span>
+              </div>
+              <div class="child-actions">
+                @if (child.id) {
+                  <a class="btn secondary" [routerLink]="['/admin/students', child.id, '360']">360</a>
+                }
+                @if (canManageStudents) {
+                  <button
+                    type="button"
+                    class="btn secondary"
+                    (click)="unlinkChild(child.admissionNo)"
+                    [disabled]="busy || !child.admissionNo"
+                  >
+                    Unlink
+                  </button>
+                }
+              </div>
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="muted">No children linked yet. Link by admission number or re-run generate from Directory.</p>
+      }
+
+      @if (canManageStudents) {
+        <form class="link-row" (ngSubmit)="linkChildren()">
+          <label>
+            Link students
+            <input
+              name="linkAdmissionNos"
+              [(ngModel)]="linkAdmissionNos"
+              placeholder="Admission numbers, comma-separated"
+            />
+          </label>
+          <button type="submit" class="btn primary" [disabled]="busy">Link</button>
+        </form>
+      }
+
+      @if (canManageStudents && (selected.mergeConflict || conflicts.length)) {
+        <div class="merge-box">
+          <h4>Merge conflict</h4>
+          <p class="muted">Keep one PARENT username and move child links from the other.</p>
+          <div class="merge-fields">
+            <label>
+              Keep
+              <input name="mergeKeep" [(ngModel)]="mergeKeep" />
+            </label>
+            <label>
+              Discard
+              <input name="mergeDiscard" [(ngModel)]="mergeDiscard" />
+            </label>
+            <button type="button" class="btn" (click)="mergeAccounts()" [disabled]="busy">Merge</button>
+          </div>
+        </div>
+      }
+    </section>
+  }
+</div>

@@ -1,0 +1,331 @@
+<section class="promotion-wizard" aria-label="Promotion wizard">
+  @if (error) {
+    <p class="error panel" role="alert">{{ error }}</p>
+  }
+  @if (status) {
+    <p class="status panel" role="status">{{ status }}</p>
+  }
+
+  <sf-wizard
+    [steps]="steps"
+    [current]="stepIndex"
+    [canAdvance]="canAdvance"
+    [busy]="busy"
+    [finishLabel]="action === 'rollover' ? 'Confirm move' : 'Confirm promote'"
+    (back)="back()"
+    (next)="next()"
+  >
+    @switch (stepIndex) {
+      @case (0) {
+        <div class="wizard-step">
+          <h3>Sessions &amp; scope</h3>
+          <p class="muted">
+            Choose where students land and how broad this promotion is. You can refine the list in
+            the next step.
+          </p>
+
+          <div class="session-grid">
+            <label>
+              From session
+              <input [value]="fromSession || '—'" disabled aria-readonly="true" />
+              <span class="hint">Fixed to the session you are working in.</span>
+            </label>
+            <label>
+              To session
+              <select [(ngModel)]="toSession" name="toSession">
+                @if (fromSession) {
+                  <option [value]="fromSession">{{ fromSession }} (promote in place)</option>
+                }
+                @for (s of sessions; track sessionKey(s)) {
+                  @if (sessionKey(s) && sessionKey(s) !== fromSession) {
+                    <option [value]="sessionKey(s)">{{ sessionName(s) }}</option>
+                  }
+                }
+              </select>
+              <span class="hint">Where they land after promotion / year move.</span>
+            </label>
+          </div>
+
+          @if (action === 'rollover') {
+            <label class="check-line">
+              <input type="checkbox" [(ngModel)]="alsoPromote" name="alsoPromote" />
+              Also promote to the next class while moving year
+            </label>
+          }
+
+          <div class="scope-grid" role="listbox" aria-label="Promotion scope">
+            @for (card of scopeCards; track card.id) {
+              <button
+                type="button"
+                class="scope-card"
+                role="option"
+                [attr.aria-selected]="scope === card.id"
+                [class.selected]="scope === card.id"
+                (click)="selectScope(card.id)"
+              >
+                <strong>{{ card.title }}</strong>
+                <span>{{ card.description }}</span>
+              </button>
+            }
+          </div>
+
+          @if (scope === 'one_section') {
+            <label>
+              Section
+              <select [(ngModel)]="sectionLabel" name="sectionLabel">
+                <option value="" disabled>Select a section…</option>
+                @for (c of classOptions; track c) {
+                  <option [value]="c">{{ c }}</option>
+                }
+              </select>
+            </label>
+          }
+          @if (scope === 'one_class') {
+            <label>
+              Class
+              <select [(ngModel)]="className" name="className">
+                <option value="" disabled>Select a class…</option>
+                @for (c of parentClassNames; track c) {
+                  <option [value]="c">{{ c }}</option>
+                }
+              </select>
+            </label>
+          }
+          @if (scope === 'multi_class') {
+            <fieldset class="multi-class">
+              <legend>Classes / sections</legend>
+              <div class="chip-list">
+                @for (c of classOptions; track c) {
+                  <label class="chip">
+                    <input
+                      type="checkbox"
+                      [checked]="isMultiSelected(c)"
+                      (change)="toggleMultiClass(c, $any($event.target).checked)"
+                    />
+                    {{ c }}
+                  </label>
+                }
+              </div>
+            </fieldset>
+          }
+          @if (scope === 'custom') {
+            <label>
+              Student IDs
+              <textarea
+                [(ngModel)]="customIdsRaw"
+                name="customIdsRaw"
+                rows="3"
+                placeholder="Paste UUIDs separated by comma, space, or newline"
+              ></textarea>
+            </label>
+          }
+          @if (scope === 'single') {
+            @if (!singleStudentId) {
+              <sf-student-lookup
+                label="Find student"
+                placeholder="Name, admission no, roll no…"
+                [showFilters]="true"
+                [pageSize]="10"
+                (studentSelected)="selectSingle($event)"
+              />
+            } @else if (singleSummary) {
+              <div class="selected-student">
+                <div>
+                  <strong>{{ singleSummary.fullName }}</strong>
+                  <span class="muted">
+                    {{ singleSummary.admissionNo }} · {{ singleSummary.classSection }}
+                  </span>
+                </div>
+                <button type="button" class="ghost-btn" (click)="clearSingle()">Change</button>
+              </div>
+            }
+          }
+
+          <p class="muted preview-count">
+            {{ scopeCandidateIds.length }} student(s) match this scope so far.
+          </p>
+        </div>
+      }
+
+      @case (1) {
+        <div class="wizard-step">
+          <h3>Select students</h3>
+          <p class="muted">
+            Review who is included. Uncheck anyone who should stay behind.
+          </p>
+          <div class="select-toolbar">
+            <button type="button" class="ghost-btn" (click)="selectAllCandidates()">Select all</button>
+            <button type="button" class="ghost-btn" (click)="clearSelection()">Clear</button>
+            <span class="muted">{{ selectedIds.length }} selected</span>
+          </div>
+          @if (!scopeCandidateIds.length) {
+            <p class="muted">No students in scope. Go back and adjust the scope.</p>
+          } @else {
+            <div class="student-table-wrap">
+              <table class="student-table">
+                <thead>
+                  <tr>
+                    <th scope="col"></th>
+                    <th scope="col">Name</th>
+                    <th scope="col">Admission</th>
+                    <th scope="col">Class</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (s of scopeCandidateStudents; track s.id) {
+                    <tr>
+                      <td>
+                        <input
+                          type="checkbox"
+                          [checked]="isSelected(s.id)"
+                          (change)="toggleStudent(s.id, $any($event.target).checked)"
+                          [attr.aria-label]="'Include ' + s.fullName"
+                        />
+                      </td>
+                      <td>{{ s.fullName }}</td>
+                      <td>{{ s.admissionNo }}</td>
+                      <td>{{ s.classSection }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </div>
+      }
+
+      @case (2) {
+        <div class="wizard-step">
+          <h3>Class mapping</h3>
+          <p class="muted">
+            Confirm where each source class moves. Change a target only when you need an override.
+          </p>
+          @if (!mappingRows.length) {
+            <p class="muted">Select students first.</p>
+          } @else {
+            <div class="mapping-table-wrap">
+              <table class="mapping-table">
+                <thead>
+                  <tr>
+                    <th scope="col">From</th>
+                    <th scope="col">Students</th>
+                    <th scope="col">To</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of mappingRows; track row.from) {
+                    <tr [class.override]="row.override">
+                      <td>{{ row.from }}</td>
+                      <td>{{ row.studentCount }}</td>
+                      <td>
+                        <select
+                          [ngModel]="row.to"
+                          (ngModelChange)="setMappingTo(row.from, $event)"
+                          [name]="'map-' + row.from"
+                        >
+                          <option value="" disabled>Select…</option>
+                          @for (c of classOptions; track c) {
+                            <option [value]="c">{{ c }}</option>
+                          }
+                          @if (row.to && classOptions.indexOf(row.to) < 0) {
+                            <option [value]="row.to">{{ row.to }}</option>
+                          }
+                        </select>
+                        @if (row.override) {
+                          <span class="override-tag">Override</span>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </div>
+      }
+
+      @case (3) {
+        <div class="wizard-step">
+          <h3>Review</h3>
+          <p class="muted">What will change when you confirm.</p>
+          <dl class="review-dl">
+            <div>
+              <dt>Action</dt>
+              <dd>
+                @if (action === 'rollover') {
+                  Session rollover → {{ toSession }}
+                  @if (alsoPromote) {
+                    + promote
+                  }
+                } @else {
+                  Promote in {{ fromSession || 'current session' }}
+                }
+              </dd>
+            </div>
+            <div>
+              <dt>Scope</dt>
+              <dd>{{ scopeLabel }} · {{ selectedIds.length }} student(s)</dd>
+            </div>
+            <div>
+              <dt>Mappings</dt>
+              <dd>
+                <ul class="review-maps">
+                  @for (row of mappingRows; track row.from) {
+                    <li>
+                      {{ row.from }} → <strong>{{ row.to }}</strong>
+                      <span class="muted">({{ row.studentCount }})</span>
+                      @if (row.override) {
+                        <span class="override-tag">Override</span>
+                      }
+                    </li>
+                  }
+                </ul>
+              </dd>
+            </div>
+          </dl>
+          <details class="review-students">
+            <summary>Student list ({{ selectedIds.length }})</summary>
+            <ul>
+              @for (s of selectedStudents; track s.id) {
+                <li>{{ s.fullName }} · {{ s.admissionNo }} · {{ s.classSection }}</li>
+              }
+            </ul>
+          </details>
+        </div>
+      }
+
+      @case (4) {
+        <div class="wizard-step">
+          <h3>Confirm</h3>
+          @if (!canManageStudents) {
+            <p class="error" role="alert">
+              Promoting or moving students requires MANAGE_STUDENTS or an admin role.
+            </p>
+          }
+          @if (resultSummary) {
+            <p class="success-banner">{{ resultSummary }}</p>
+            <button type="button" class="ghost-btn" (click)="resetWizard()">Start another</button>
+          } @else {
+            <p>
+              Ready to
+              @if (action === 'rollover') {
+                move <strong>{{ selectedIds.length }}</strong> student(s) into
+                <strong>{{ toSession }}</strong>
+                @if (alsoPromote) {
+                  and promote them by the mapping above
+                }
+              } @else {
+                promote <strong>{{ selectedIds.length }}</strong> student(s)
+              }
+              using the existing lifecycle APIs.
+            </p>
+            <p class="muted">
+              Press <strong>{{ action === 'rollover' ? 'Confirm move' : 'Confirm promote' }}</strong>
+              to run. Legacy panel tools remain under Advanced if you need them.
+            </p>
+          }
+        </div>
+      }
+    }
+  </sf-wizard>
+</section>
