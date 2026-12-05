@@ -162,26 +162,58 @@ export class AdmissionFormSettingsComponent implements OnInit {
     const stamped = applyFieldFlags(this.liveForm, this.rows);
     const key = this.formKey;
 
-    this.api.get<FormVersionSummary[]>(`/api/forms/${encodeURIComponent(key)}/versions`).subscribe({
-      next: (versions) => {
-        const draft = (versions ?? []).find((v) => isDraftVersion(v));
-        if (draft) {
-          this.updateAndPublish(key, draft.version, stamped);
-          return;
-        }
-        this.api
-          .post<FormVersionSummary>(`/api/forms/${encodeURIComponent(key)}/versions`, {
-            changeNote: 'Admission Form Settings — field visibility',
-            layoutMode: stamped.layoutMode || 'SINGLE',
-            payload: stamped,
-          })
-          .subscribe({
-            next: (created) => this.updateAndPublish(key, created.version, stamped),
-            error: (err) => this.failSave(err),
-          });
-      },
-      error: (err) => this.failSave(err),
-    });
+    this.persistPrintHeader()
+      .pipe(
+        switchMap(() =>
+          this.api.get<FormVersionSummary[]>(`/api/forms/${encodeURIComponent(key)}/versions`),
+        ),
+      )
+      .subscribe({
+        next: (versions) => {
+          const draft = (versions ?? []).find((v) => isDraftVersion(v));
+          if (draft) {
+            this.updateAndPublish(key, draft.version, stamped);
+            return;
+          }
+          this.api
+            .post<FormVersionSummary>(`/api/forms/${encodeURIComponent(key)}/versions`, {
+              changeNote: 'Admission Form Settings — field visibility',
+              layoutMode: stamped.layoutMode || 'SINGLE',
+              payload: stamped,
+            })
+            .subscribe({
+              next: (created) => this.updateAndPublish(key, created.version, stamped),
+              error: (err) => this.failSave(err),
+            });
+        },
+        error: (err) => this.failSave(err),
+      });
+  }
+
+  private persistPrintHeader() {
+    return this.api.get<Record<string, unknown>>('/api/config/modules/printing').pipe(
+      catchError(() => of({} as Record<string, unknown>)),
+      switchMap((doc) => {
+        const settings =
+          doc?.['settings'] && typeof doc['settings'] === 'object'
+            ? { ...(doc['settings'] as Record<string, unknown>) }
+            : { ...(doc || {}) };
+        settings['admissionFormShowLogo'] = !!this.printHeader.admissionFormShowLogo;
+        settings['admissionFormShowWatermark'] = !!this.printHeader.admissionFormShowWatermark;
+        settings['admissionFormShowName'] = !!this.printHeader.admissionFormShowName;
+        settings['admissionFormShowAddress'] = !!this.printHeader.admissionFormShowAddress;
+        const body = {
+          ...doc,
+          moduleKey: 'printing',
+          settings,
+        };
+        return this.api.put<Record<string, unknown>>('/api/config/modules/printing', body).pipe(
+          catchError((err) => {
+            throw err;
+          }),
+        );
+      }),
+    );
   }
 
   private updateAndPublish(formKey: string, version: number, stamped: DynamicFormDefinition): void {
@@ -213,7 +245,7 @@ export class AdmissionFormSettingsComponent implements OnInit {
           this.liveForm = stamped;
           this.admissionBootstrap.invalidate();
           this.saveMessage.set(
-            `Published ${formKey} v${published.version ?? version}. Disabled fields stay hidden after the Admission desk uses the shared form engine.`,
+            `Published ${formKey} v${published.version ?? version}. Print header saved to Printing settings.`,
           );
         },
         error: (err) => this.failSave(err),

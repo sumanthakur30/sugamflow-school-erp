@@ -558,15 +558,57 @@ export class AdmissionComponent implements OnInit, OnDestroy {
     return this.firstAnswer(app, col.key);
   }
 
-  /** AM-8 will wire report-builder print; placeholder keeps Vedmarg action shape. */
-  printRowPlaceholder(_app: any, event?: Event): void {
+  /** AM-8 — open report-builder admission_form PDF in a print dialog. */
+  printAdmissionForm(app: any, event?: Event): void {
     event?.stopPropagation();
-    this.statusMsg = 'Admission form print will be enabled in a later update (AM-8).';
+    const id = String(app?.id || '').trim();
+    if (!id) return;
+    this.fetchAdmissionFormPdf(id, (blob) => {
+      const url = URL.createObjectURL(blob);
+      const win = window.open(url, '_blank');
+      if (!win) {
+        this.error = 'Pop-up blocked — allow pop-ups to print, or use Download.';
+        URL.revokeObjectURL(url);
+        return;
+      }
+      const revoke = () => URL.revokeObjectURL(url);
+      win.addEventListener('load', () => {
+        try {
+          win.focus();
+          win.print();
+        } finally {
+          setTimeout(revoke, 60_000);
+        }
+      });
+      // Fallback revoke if load never fires (some browsers).
+      setTimeout(revoke, 120_000);
+      this.statusMsg = 'Admission form opened for print';
+    });
   }
 
-  downloadRowPlaceholder(_app: any, event?: Event): void {
+  /** AM-8 — download report-builder admission_form PDF. */
+  downloadAdmissionForm(app: any, event?: Event): void {
     event?.stopPropagation();
-    this.statusMsg = 'Admission form download will be enabled in a later update (AM-8).';
+    const id = String(app?.id || '').trim();
+    if (!id) return;
+    this.fetchAdmissionFormPdf(id, (blob) => {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `admission-form-${id}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+      this.statusMsg = 'Admission form downloaded';
+    });
+  }
+
+  private fetchAdmissionFormPdf(id: string, onOk: (blob: Blob) => void): void {
+    this.error = '';
+    this.api.getBlob(`/api/admission/applications/${encodeURIComponent(id)}/admission-form`).subscribe({
+      next: (blob) => onOk(blob),
+      error: (err) =>
+        (this.error = err?.error?.message ?? 'Admission form PDF failed — check report-builder.'),
+    });
   }
 
   loadApplications(options?: { settleRetry?: boolean }): void {

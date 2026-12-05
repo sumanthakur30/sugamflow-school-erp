@@ -18,6 +18,7 @@ class PrintingVisibilityTest {
     assertEquals(
         "transferCertificate", PrintingVisibility.documentKeyForTemplate("transfer_certificate"));
     assertEquals("transferCertificate", PrintingVisibility.documentKeyForTemplate("bonafide"));
+    assertEquals("admissionForm", PrintingVisibility.documentKeyForTemplate("admission_form"));
   }
 
   @Test
@@ -32,6 +33,23 @@ class PrintingVisibilityTest {
     assertTrue(flags.showAddress());
     assertTrue(flags.showAffiliation());
     assertTrue(flags.showWatermark());
+    assertTrue(flags.showName());
+  }
+
+  @Test
+  void readsAdmissionFormShowNameInsteadOfAffiliation() {
+    PrintingVisibility.Flags flags =
+        PrintingVisibility.fromSettings(
+            "admission_form",
+            Map.of(
+                "admissionFormShowLogo", false,
+                "admissionFormShowName", false,
+                "admissionFormShowAddress", true,
+                "admissionFormShowWatermark", true));
+    assertFalse(flags.showLogo());
+    assertTrue(flags.showAddress());
+    assertFalse(flags.showName());
+    assertTrue(flags.showWatermark());
   }
 
   @Test
@@ -45,6 +63,9 @@ class PrintingVisibilityTest {
     assertEquals(
         PrintingVisibility.Role.AFFILIATION,
         PrintingVisibility.roleOf(Map.of("role", "affiliation")));
+    assertEquals(
+        PrintingVisibility.Role.NAME,
+        PrintingVisibility.roleOf(Map.of("role", "name", "text", "{{context.schoolName}}")));
 
     PrintingVisibility.Flags offLogo =
         new PrintingVisibility.Flags(false, true, true, false);

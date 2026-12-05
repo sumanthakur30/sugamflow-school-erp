@@ -128,6 +128,7 @@ public class ReportPdfRenderService {
       boolean hadLogo = false;
       boolean hadAddress = false;
       boolean hadAffiliation = false;
+      boolean hadName = false;
 
       for (Map<String, Object> el : elements) {
         PrintingVisibility.Role role = PrintingVisibility.roleOf(el);
@@ -140,6 +141,8 @@ public class ReportPdfRenderService {
           hadAddress = true;
         } else if (role == PrintingVisibility.Role.AFFILIATION) {
           hadAffiliation = true;
+        } else if (role == PrintingVisibility.Role.NAME) {
+          hadName = true;
         }
 
         String type = String.valueOf(el.getOrDefault("type", "text")).toLowerCase();
@@ -166,7 +169,17 @@ public class ReportPdfRenderService {
 
       if (!paperCr80) {
         drawPrintingChrome(
-            cb, data, flags, pageW, pageH, scaleX, scaleY, hadLogo, hadAddress, hadAffiliation);
+            cb,
+            data,
+            flags,
+            pageW,
+            pageH,
+            scaleX,
+            scaleY,
+            hadLogo,
+            hadAddress,
+            hadAffiliation,
+            hadName);
       }
   }
 
@@ -208,7 +221,8 @@ public class ReportPdfRenderService {
       float scaleY,
       boolean hadLogo,
       boolean hadAddress,
-      boolean hadAffiliation) {
+      boolean hadAffiliation,
+      boolean hadName) {
     float marginX = 40f * scaleX;
     float top = pageH - 28f * scaleY;
     if (flags.showLogo() && !hadLogo) {
@@ -224,8 +238,27 @@ public class ReportPdfRenderService {
         }
       }
     }
+    Font nameFont =
+        FontFactory.getFont(FontFactory.HELVETICA_BOLD, 11f * Math.max(scaleY, 0.7f), Color.DARK_GRAY);
     Font font = FontFactory.getFont(FontFactory.HELVETICA, 9f * Math.max(scaleY, 0.7f), Color.DARK_GRAY);
     float textX = marginX + (flags.showLogo() && !hadLogo ? 56f * scaleX : 0f);
+    float lineY = top - 10f * scaleY;
+    if (flags.showName() && !hadName) {
+      String schoolName = bindValue(data, "context.schoolName");
+      if (schoolName == null || schoolName.isBlank()) {
+        schoolName = bindValue(data, "context.organizationName");
+      }
+      if (schoolName != null && !schoolName.isBlank()) {
+        ColumnText.showTextAligned(
+            cb,
+            com.lowagie.text.Element.ALIGN_LEFT,
+            new Phrase(schoolName, nameFont),
+            textX,
+            lineY,
+            0);
+        lineY -= 14f * scaleY;
+      }
+    }
     if (flags.showAddress() && !hadAddress) {
       String address = bindValue(data, "context.schoolAddress");
       if (address == null || address.isBlank()) {
@@ -237,8 +270,9 @@ public class ReportPdfRenderService {
             com.lowagie.text.Element.ALIGN_LEFT,
             new Phrase(address, font),
             textX,
-            top - 10f * scaleY,
+            lineY,
             0);
+        lineY -= 14f * scaleY;
       }
     }
     if (flags.showAffiliation() && !hadAffiliation) {
@@ -249,7 +283,7 @@ public class ReportPdfRenderService {
             com.lowagie.text.Element.ALIGN_LEFT,
             new Phrase(affiliation, font),
             textX,
-            top - 24f * scaleY,
+            lineY,
             0);
       }
     }
@@ -273,7 +307,8 @@ public class ReportPdfRenderService {
         boolFlag(typed.get("showLogo"), true),
         boolFlag(typed.get("showAddress"), true),
         boolFlag(typed.get("showAffiliation"), true),
-        boolFlag(typed.get("showWatermark"), false));
+        boolFlag(typed.get("showWatermark"), false),
+        boolFlag(typed.get("showName"), true));
   }
 
   private static boolean boolFlag(Object raw, boolean defaultValue) {
