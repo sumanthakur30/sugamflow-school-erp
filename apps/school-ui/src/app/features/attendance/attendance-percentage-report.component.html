@@ -1,0 +1,71 @@
+<section class="page attendance-report">
+  <sf-page-header
+    title="Attendance Percentage Report"
+    subtitle="Present-day share per student for the selected class (last 180 roster days)."
+    [breadcrumbs]="breadcrumbs"
+  >
+    <a routerLink="/admin/attendance" class="btn ghost">Mark attendance</a>
+    <button type="button" class="btn primary" (click)="loadSummary()" [disabled]="busy() || !sectionId">
+      {{ busy() ? 'Loading…' : 'Refresh' }}
+    </button>
+  </sf-page-header>
+
+  @if (error()) {
+    <div class="notice error-notice" role="alert">{{ error() }}</div>
+  }
+
+  @if (loading()) {
+    <sf-skeleton [rows]="6" />
+  } @else {
+    <form class="panel filters" (ngSubmit)="loadSummary()">
+      <label>
+        Class / section
+        <select name="sectionId" [(ngModel)]="sectionId" (ngModelChange)="loadSummary()" required>
+          @for (section of sections; track section.id) {
+            <option [value]="section.id">{{ section.studentLabel || section.name || section.id }}</option>
+          }
+        </select>
+      </label>
+      <div class="filter-meta muted">
+        @if (from && to) {
+          <span>Window {{ from }} → {{ to }}</span>
+        }
+        <span>{{ rows.length }} student{{ rows.length === 1 ? '' : 's' }}</span>
+      </div>
+      <button type="submit" class="btn secondary" [disabled]="busy() || !sectionId">Apply</button>
+    </form>
+
+    @if (!sections.length) {
+      <div class="panel">No sections found for this campus.</div>
+    } @else if (busy()) {
+      <sf-skeleton [rows]="5" />
+    } @else if (!rows.length) {
+      <div class="panel">No attendance marks in the last 180 days for this section.</div>
+    } @else {
+      <div class="panel table-wrap">
+        <table class="pct-table">
+          <thead>
+            <tr>
+              <th>Admission</th>
+              <th>Student</th>
+              <th class="num">Present days</th>
+              <th class="num">Working days</th>
+              <th class="num">Percentage</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of rows; track row.studentId || row.admissionNo || $index) {
+              <tr [class.low]="row.percentage != null && row.percentage < 75">
+                <td>{{ row.admissionNo || '—' }}</td>
+                <td>{{ row.studentName || '—' }}</td>
+                <td class="num">{{ row.presentDays ?? '—' }}</td>
+                <td class="num">{{ row.workingDays ?? '—' }}</td>
+                <td class="num pct">{{ formatPercentage(row.percentage) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  }
+</section>
