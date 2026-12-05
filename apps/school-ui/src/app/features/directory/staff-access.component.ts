@@ -60,8 +60,89 @@ export class StaffAccessComponent implements OnInit {
   selected: StaffPermissions | null = null;
   draftPermissions: string[] = [];
 
+  teacherDefaults: string[] = [];
+  teacherDefaultsEnabled = true;
+  teacherDefaultsStatus = '';
+  teacherDefaultsSaving = false;
+
   ngOnInit(): void {
     this.reload();
+    this.loadTeacherDefaults();
+  }
+
+  private staffModuleDoc: Record<string, unknown> = {};
+
+  loadTeacherDefaults(): void {
+    this.http.get<any>(`${environment.apiBaseUrl}/api/config/modules/staff`).subscribe({
+      next: (res) => {
+        const doc = res?.data ?? res ?? {};
+        this.staffModuleDoc = doc;
+        const data = doc.settings ?? doc;
+        this.teacherDefaultsEnabled = data.applyTeacherDefaultsOnInvite !== false;
+        const list = data.defaultTeacherPermissions;
+        this.teacherDefaults = Array.isArray(list) && list.length
+          ? list.map((p: string) => String(p).toUpperCase())
+          : ['MANAGE_CUSTOMERS', 'MANAGE_ORDERS'];
+      },
+      error: () => {
+        this.teacherDefaults = ['MANAGE_CUSTOMERS', 'MANAGE_ORDERS'];
+      },
+    });
+  }
+
+  toggleTeacherDefault(code: string): void {
+    const upper = code.toUpperCase();
+    if (this.teacherDefaults.some((p) => p === upper)) {
+      this.teacherDefaults = this.teacherDefaults.filter((p) => p !== upper);
+    } else {
+      this.teacherDefaults = [...this.teacherDefaults, upper];
+    }
+  }
+
+  isTeacherDefaultOn(code: string): boolean {
+    return this.teacherDefaults.some((p) => p === code.toUpperCase());
+  }
+
+  saveTeacherDefaults(): void {
+    this.teacherDefaultsSaving = true;
+    this.teacherDefaultsStatus = '';
+    const prev =
+      this.staffModuleDoc['settings'] && typeof this.staffModuleDoc['settings'] === 'object'
+        ? { ...(this.staffModuleDoc['settings'] as Record<string, unknown>) }
+        : {};
+    const settings = {
+      ...prev,
+      applyTeacherDefaultsOnInvite: this.teacherDefaultsEnabled,
+      defaultTeacherPermissions: this.teacherDefaults,
+      teacherCanMarkAttendance: true,
+      teacherCanEnterMarks: true,
+      directoryEnabled: prev['directoryEnabled'] !== false,
+    };
+    this.http
+      .put(`${environment.apiBaseUrl}/api/config/modules/staff`, {
+        ...this.staffModuleDoc,
+        moduleKey: 'staff',
+        settings,
+      })
+      .subscribe({
+        next: (res) => {
+          this.staffModuleDoc = (res as any)?.data ?? res ?? this.staffModuleDoc;
+          this.teacherDefaultsSaving = false;
+          this.teacherDefaultsStatus =
+            'Default teacher permissions saved. New TEACHER invites can use Apply defaults.';
+        },
+        error: (err) => {
+          this.teacherDefaultsSaving = false;
+          this.error = err?.error?.message || 'Could not save teacher defaults.';
+        },
+      });
+  }
+
+  applyDefaultsToSelected(): void {
+    if (!this.selected || !this.teacherDefaults.length) {
+      return;
+    }
+    this.draftPermissions = [...this.teacherDefaults];
   }
 
   get filteredAccounts(): StaffAccount[] {

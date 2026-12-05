@@ -36,9 +36,29 @@ class PaymentGatewayRegistryTest {
     props.getPayment().setMode("simulate");
     PaymentGatewayRegistry registry =
         new PaymentGatewayRegistry(
-            props, new SimulatedPaymentAdapter(), new RazorpayPaymentAdapter(props, null));
+            props,
+            new SimulatedPaymentAdapter(),
+            new RazorpayPaymentAdapter(props, null),
+            new EasebuzzPaymentAdapter(props));
     assertEquals(
         "SIMULATED",
         registry.resolve(Map.of("adapter", "RAZORPAY")).adapterKey());
+  }
+
+  @Test
+  void easebuzzPreferredWhenConfiguredAndRequested() {
+    FeeProperties props = new FeeProperties();
+    props.getPayment().setMode("auto");
+    props.getPayment().getEasebuzz().setKey("eb_key");
+    props.getPayment().getEasebuzz().setSalt("eb_salt");
+    PaymentGatewayRegistry registry =
+        new PaymentGatewayRegistry(
+            props,
+            new SimulatedPaymentAdapter(),
+            new RazorpayPaymentAdapter(props, null),
+            new EasebuzzPaymentAdapter(props));
+    assertEquals(
+        "EASEBUZZ",
+        registry.resolve(Map.of("adapter", "EASEBUZZ")).adapterKey());
   }
 }

@@ -4,11 +4,25 @@
       <h2>Pending attendance</h2>
       <p>Class × date matrix — open a cell to mark the roster for that section and day.</p>
     </div>
-    <a routerLink="/admin/attendance">Mark attendance</a>
+    <div class="actions">
+      <button
+        type="button"
+        class="secondary"
+        (click)="runEscalation()"
+        [disabled]="escalating || loading"
+        [title]="pastCutoff ? 'Notify for unmarked sections past cutoff' : 'Still before cutoff'"
+      >
+        {{ escalating ? 'Escalating…' : 'Run auto-escalation' }}
+      </button>
+      <a routerLink="/admin/attendance">Mark attendance</a>
+    </div>
   </header>
 
   @if (error) {
     <div class="notice error-notice" role="alert">{{ error }}</div>
+  }
+  @if (status) {
+    <div class="notice success-notice" role="status">{{ status }}</div>
   }
 
   <form class="panel grid three" (ngSubmit)="reload()">
@@ -30,6 +44,12 @@
     <span><i class="swatch" style="background: #fde68a"></i> Draft</span>
     <span><i class="swatch" style="background: #bbf7d0"></i> Submitted / locked</span>
     <span class="muted">Unmarked: {{ unmarkedCount }} · Draft: {{ draftCount }} · Done: {{ submittedCount }}</span>
+    @if (lateCutoffTime) {
+      <span class="muted">
+        Cutoff {{ lateCutoffTime }} + {{ escalationMinutes }}m
+        · {{ pastCutoff ? 'Past cutoff' : 'Before cutoff' }}
+      </span>
+    }
   </div>
 
   @if (loading) {

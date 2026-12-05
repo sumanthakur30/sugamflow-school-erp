@@ -76,6 +76,7 @@ export function draftSaveBody(draft: {
   formKey?: unknown;
   validationRules?: unknown;
   conditionalVisibility?: unknown;
+  publicConfig?: unknown;
 }): Record<string, unknown> {
   const payload: Record<string, unknown> = {
     formKey: draft.formKey,
@@ -84,6 +85,16 @@ export function draftSaveBody(draft: {
     validationRules: draft.validationRules ?? [],
     conditionalVisibility: draft.conditionalVisibility ?? [],
     layoutMode: normalizeLayoutMode(draft.layoutMode),
+    publicConfig: draft.publicConfig ?? {
+      enabled: false,
+      slug: '',
+      leadSync: true,
+      createApplication: false,
+      paymentEnabled: false,
+      paymentGateway: 'SIMULATED',
+      paymentAmount: 0,
+      paymentLabel: 'Registration fee',
+    },
   };
   return {
     layoutMode: normalizeLayoutMode(draft.layoutMode),

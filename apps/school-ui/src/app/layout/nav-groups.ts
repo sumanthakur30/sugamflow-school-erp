@@ -116,6 +116,7 @@ const SLOTS: Array<[href: string, section: NavSectionId, label?: Label]> = [
   ['/admin/transport', 'transport', 'Transport'],
   ['/admin/hostel', 'hostel', 'Hostel'],
 
+  ['/admin/inventory', 'inventory', 'Inventory & Assets'],
   ['/admin/addons', 'inventory', 'Add-ons'],
   ['/admin/ops', 'inventory', 'Ops Depth'],
 

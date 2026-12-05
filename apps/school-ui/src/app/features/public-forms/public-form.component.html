@@ -1,0 +1,49 @@
+<section class="public-form">
+  <header>
+    <p class="brand">SugamFlow School</p>
+    <h1>{{ schema?.title || 'Registration form' }}</h1>
+    <p class="muted">Public form · {{ slug }}</p>
+  </header>
+
+  @if (loading) {
+    <p>Loading form…</p>
+  } @else if (error) {
+    <div class="notice error">{{ error }}</div>
+  } @else {
+    @if (status) {
+      <div class="notice ok">{{ status }}</div>
+    }
+
+    @if (!paymentIntent?.paid) {
+      <form (ngSubmit)="submit()">
+        @for (field of fields(); track field.key) {
+          <label>
+            {{ field.label }}
+            <input [(ngModel)]="answers[field.key]" [name]="field.key" />
+          </label>
+        }
+        @if (schema?.publicConfig?.paymentEnabled) {
+          <p class="pay-note">
+            Registration fee: ₹{{ schema.publicConfig.paymentAmount }}
+            via {{ schema.publicConfig.paymentGateway }}
+          </p>
+        }
+        <button type="submit" [disabled]="submitting">
+          {{ submitting ? 'Submitting…' : 'Submit' }}
+        </button>
+      </form>
+    }
+
+    @if (paymentIntent && !paymentIntent.paid) {
+      <div class="pay-box">
+        <h2>Complete payment</h2>
+        <p>Amount ₹{{ paymentIntent.amount }} · {{ paymentIntent.gateway }}</p>
+        @if (paymentIntent.gateway === 'SIMULATED') {
+          <button type="button" (click)="simulatePay()">Simulate payment</button>
+        } @else {
+          <p class="muted">Use the school {{ paymentIntent.gateway }} checkout to finish payment, then staff will see the paid lead.</p>
+        }
+      </div>
+    }
+  }
+</section>
