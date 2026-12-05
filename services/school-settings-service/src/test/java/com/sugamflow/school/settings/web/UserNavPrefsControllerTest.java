@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.sugamflow.school.common.security.ConfigWriteGuard;
 import com.sugamflow.school.common.tenant.TenantFilter;
 import com.sugamflow.school.settings.config.ConfigWriteGuardConfig;
+import com.sugamflow.school.settings.dashboard.DashboardSummaryService;
 import com.sugamflow.school.settings.model.AcademicSessionOption;
 import com.sugamflow.school.settings.model.UserNavPrefs;
 import com.sugamflow.school.settings.service.SettingsConfigService;
@@ -26,13 +27,15 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 class UserNavPrefsControllerTest {
 
   private SettingsConfigService store;
+  private DashboardSummaryService dashboardSummary;
   private MockMvc mvc;
 
   @BeforeEach
   void setUp() {
     store = mock(SettingsConfigService.class);
+    dashboardSummary = mock(DashboardSummaryService.class);
     mvc =
-        MockMvcBuilders.standaloneSetup(new UiConfigController(store))
+        MockMvcBuilders.standaloneSetup(new UiConfigController(store, dashboardSummary))
             .addFilters(new TenantFilter())
             .addInterceptors(ConfigWriteGuardConfig.guard(true))
             .build();

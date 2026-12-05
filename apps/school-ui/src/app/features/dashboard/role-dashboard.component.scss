@@ -253,13 +253,31 @@
   }
 }
 
-@media (max-width: 900px) {
+/* Mobile dashboard cards: 2×2 KPI strip and stacked action cards below 768px. */
+@media (max-width: 768px) {
   .metric-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
   }
 
   .dashboard-columns {
     grid-template-columns: 1fr;
+  }
+
+  .action-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .action-card {
+    min-height: 72px;
+  }
+
+  .exception-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .dashboard-page {
+    overflow-x: hidden;
   }
 }
 
@@ -267,14 +285,6 @@
   .dashboard-head {
     align-items: stretch;
     flex-direction: column;
-  }
-
-  .action-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .metric-grid {
-    gap: 0.6rem;
   }
 
   .metric-card {
@@ -294,6 +304,7 @@
     flex-wrap: nowrap;
     overflow-x: auto;
     padding-bottom: 0.25rem;
+    -webkit-overflow-scrolling: touch;
   }
 
   .quick-chip {
