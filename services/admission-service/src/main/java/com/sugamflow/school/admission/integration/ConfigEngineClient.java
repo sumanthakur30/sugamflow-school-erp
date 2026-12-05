@@ -114,6 +114,35 @@ public class ConfigEngineClient {
                 properties.getIntegrations().getFormsBaseUrl() + "/api/forms/" + formKey, scope));
   }
 
+  /** Tenant + platform form definitions (for public slug resolution). */
+  @SuppressWarnings("unchecked")
+  public List<Map<String, Object>> listForms(TenantScope scope) {
+    try {
+      Map<String, Object> envelope =
+          restClientBuilder
+              .build()
+              .get()
+              .uri(properties.getIntegrations().getFormsBaseUrl() + "/api/forms")
+              .headers(h -> applyTenant(h, scope))
+              .retrieve()
+              .body(MAP_TYPE);
+      if (envelope == null) {
+        return List.of();
+      }
+      Object data = envelope.get("data");
+      if (data instanceof List<?> list) {
+        return list.stream()
+            .filter(Map.class::isInstance)
+            .map(row -> (Map<String, Object>) row)
+            .toList();
+      }
+      return List.of();
+    } catch (Exception ex) {
+      log.warn("listForms failed: {}", ex.getMessage());
+      return List.of();
+    }
+  }
+
   public Map<String, Object> getWorkflow(TenantScope scope, String workflowKey) {
     String cacheKey = scope.organizationId() + "|workflow|" + workflowKey;
     return workflowCache.get(

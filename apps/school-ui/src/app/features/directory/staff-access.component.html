@@ -35,6 +35,40 @@
       </div>
     </div>
 
+    <div class="panel roles-panel">
+      <h3>Default teacher permissions</h3>
+      <p class="muted">
+        Baseline Read/Write scope applied to new teachers. Per-teacher overrides still work below.
+      </p>
+      <label class="toggle-row">
+        <input type="checkbox" [(ngModel)]="teacherDefaultsEnabled" name="teacherDefaultsEnabled" />
+        Apply defaults when inviting TEACHER role
+      </label>
+      <div class="perm-grid">
+        @for (opt of permissionOptions; track opt.code) {
+          <button
+            type="button"
+            class="perm-toggle"
+            [class.on]="isTeacherDefaultOn(opt.code)"
+            [disabled]="teacherDefaultsSaving"
+            (click)="toggleTeacherDefault(opt.code)"
+            [attr.aria-pressed]="isTeacherDefaultOn(opt.code)"
+          >
+            <strong>{{ opt.label }}</strong>
+            <small>{{ opt.hint }}</small>
+          </button>
+        }
+      </div>
+      <div class="editor-actions">
+        <button type="button" (click)="saveTeacherDefaults()" [disabled]="teacherDefaultsSaving">
+          {{ teacherDefaultsSaving ? 'Saving…' : 'Save teacher defaults' }}
+        </button>
+        @if (teacherDefaultsStatus) {
+          <span class="muted">{{ teacherDefaultsStatus }}</span>
+        }
+      </div>
+    </div>
+
     <div class="access-layout">
       <aside class="panel account-list">
         <h3>Staff logins</h3>
@@ -67,6 +101,11 @@
               <h3>{{ selected.name || selected.username }}</h3>
               <p>{{ selected.username }} · {{ selected.role }}</p>
             </div>
+            @if ((selected.role || '').toUpperCase() === 'TEACHER') {
+              <button type="button" class="secondary" (click)="applyDefaultsToSelected()">
+                Apply teacher defaults
+              </button>
+            }
           </div>
 
           <div class="perm-grid">

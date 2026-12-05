@@ -1,0 +1,133 @@
+.inventory-page {
+  .actions {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  .kpi-strip {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin: 1rem 0;
+  }
+
+  .kpi {
+    background: var(--sf-surface, #fff);
+    border: 1px solid var(--sf-border, #e2e8f0);
+    border-radius: 8px;
+    padding: 0.75rem 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+
+    strong {
+      font-size: 1.35rem;
+    }
+
+    span {
+      color: var(--sf-muted, #64748b);
+      font-size: 0.85rem;
+    }
+
+    &.warn strong {
+      color: #b45309;
+    }
+  }
+
+  .tabs {
+    display: flex;
+    gap: 0.35rem;
+    margin-bottom: 0.75rem;
+
+    button {
+      border: 1px solid var(--sf-border, #e2e8f0);
+      background: #fff;
+      border-radius: 999px;
+      padding: 0.35rem 0.9rem;
+      cursor: pointer;
+
+      &.active {
+        background: #0f172a;
+        color: #fff;
+        border-color: #0f172a;
+      }
+    }
+  }
+
+  .panel-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+
+  .panel {
+    background: #fff;
+    border: 1px solid var(--sf-border, #e2e8f0);
+    border-radius: 8px;
+    padding: 1rem;
+    margin-bottom: 0.75rem;
+
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+      margin-bottom: 0.55rem;
+      font-size: 0.9rem;
+    }
+
+    input,
+    select {
+      padding: 0.4rem 0.55rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+    }
+  }
+
+  .form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem 0.75rem;
+  }
+
+  .data-table {
+    width: 100%;
+    border-collapse: collapse;
+
+    th,
+    td {
+      text-align: left;
+      padding: 0.55rem 0.4rem;
+      border-bottom: 1px solid #e2e8f0;
+      font-size: 0.92rem;
+    }
+
+    tr.low td {
+      background: #fffbeb;
+    }
+  }
+
+  .badge {
+    margin-left: 0.35rem;
+    font-size: 0.7rem;
+    background: #fef3c7;
+    color: #92400e;
+    border-radius: 4px;
+    padding: 0.1rem 0.35rem;
+  }
+
+  .linkish {
+    border: 0;
+    background: transparent;
+    color: #1d4ed8;
+    cursor: pointer;
+  }
+
+  @media (max-width: 900px) {
+    .kpi-strip,
+    .panel-grid,
+    .form-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+}

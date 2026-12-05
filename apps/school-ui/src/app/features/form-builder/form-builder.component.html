@@ -105,6 +105,55 @@
             Title
             <input [(ngModel)]="draft.title" name="title" />
           </label>
+        </div>
+
+        <div class="subpanel">
+          <h4>Public form &amp; payment</h4>
+          <p class="muted">
+            Share
+            <code>/public/forms/{{ draft.publicConfig?.slug || draft.formKey || 'slug' }}?organizationId=…</code>
+          </p>
+          <div class="grid two">
+            <label class="toggle">
+              <span>Enable public link</span>
+              <input type="checkbox" [(ngModel)]="draft.publicConfig.enabled" name="publicEnabled" />
+            </label>
+            <label>
+              Public slug
+              <input [(ngModel)]="draft.publicConfig.slug" name="publicSlug" placeholder="grade-1-open" />
+            </label>
+            <label class="toggle">
+              <span>Sync admission lead</span>
+              <input type="checkbox" [(ngModel)]="draft.publicConfig.leadSync" name="leadSync" />
+            </label>
+            <label class="toggle">
+              <span>Create application</span>
+              <input type="checkbox" [(ngModel)]="draft.publicConfig.createApplication" name="createApplication" />
+            </label>
+            <label class="toggle">
+              <span>Collect payment</span>
+              <input type="checkbox" [(ngModel)]="draft.publicConfig.paymentEnabled" name="paymentEnabled" />
+            </label>
+            <label>
+              Gateway
+              <select [(ngModel)]="draft.publicConfig.paymentGateway" name="paymentGateway">
+                <option value="SIMULATED">SIMULATED</option>
+                <option value="RAZORPAY">RAZORPAY</option>
+                <option value="EASEBUZZ">EASEBUZZ</option>
+              </select>
+            </label>
+            <label>
+              Amount (INR)
+              <input type="number" [(ngModel)]="draft.publicConfig.paymentAmount" name="paymentAmount" />
+            </label>
+            <label>
+              Payment label
+              <input [(ngModel)]="draft.publicConfig.paymentLabel" name="paymentLabel" />
+            </label>
+          </div>
+        </div>
+
+        <div class="grid two">
           <label>
             Layout
             <select [(ngModel)]="draft.layoutMode" name="layoutMode" [disabled]="!isNew && !editingDraft && selectedVersion != null && !isDraftVersion(currentVersion)">

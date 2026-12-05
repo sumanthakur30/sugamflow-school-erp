@@ -202,6 +202,7 @@ export const TOP_NAV: NavGroup[] = [
       icon: 'building',
       items: [
         { path: '/admin/library', label: 'Library', feature: 'FEATURE_LIBRARY' },
+        { path: '/admin/inventory', label: 'Inventory & Assets', feature: 'FEATURE_INVENTORY' },
         { path: '/admin/hostel', label: 'Hostel', feature: 'FEATURE_HOSTEL' },
         { path: '/admin/transport', label: 'Transport', feature: 'FEATURE_TRANSPORT' },
         { path: '/admin/addons', label: 'Add-ons' },
