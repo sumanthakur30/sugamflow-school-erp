@@ -29,12 +29,17 @@ public class NotificationController {
 
   @GetMapping("/events")
   public ApiResponse<List<String>> events() {
-    return ApiResponse.ok(NotificationTemplateService.EVENTS);
+    return ApiResponse.ok(service.eventKeys());
+  }
+
+  @GetMapping("/events/catalog")
+  public ApiResponse<List<Map<String, Object>>> eventCatalog() {
+    return ApiResponse.ok(service.eventCatalog());
   }
 
   @GetMapping("/channels")
   public ApiResponse<List<String>> channels() {
-    return ApiResponse.ok(NotificationTemplateService.CHANNELS);
+    return ApiResponse.ok(service.channelKeys());
   }
 
   @GetMapping("/routing")

@@ -15,7 +15,11 @@ import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.common.tenant.TenantScope;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -118,6 +122,122 @@ public class AttendanceRosterService {
     result.put("session", session == null ? null : sessionToMap(session));
     result.put("students", students);
     return result;
+  }
+
+  /**
+   * Class × date pending attendance matrix. Cells are NONE / DRAFT / SUBMITTED / LOCKED.
+   * Unmarked (NONE) sections are listed first for one-click jump into the roster.
+   */
+  @Transactional(readOnly = true)
+  public Map<String, Object> pendingGrid(LocalDate from, LocalDate to) {
+    TenantScope scope = TenantContext.require();
+    LocalDate end = to == null ? LocalDate.now() : to;
+    LocalDate start = from == null ? end.minusDays(6) : from;
+    if (start.isAfter(end)) {
+      LocalDate swap = start;
+      start = end;
+      end = swap;
+    }
+    if (start.plusDays(31).isBefore(end)) {
+      throw new AttendanceException("VALIDATION", "Pending grid range cannot exceed 31 days");
+    }
+
+    List<Map<String, Object>> sections = academic.listSections(scope);
+    List<LocalDate> dates = new ArrayList<>();
+    for (LocalDate cursor = start; !cursor.isAfter(end); cursor = cursor.plusDays(1)) {
+      dates.add(cursor);
+    }
+
+    String branch = scope.branchId() == null ? "" : scope.branchId().trim();
+    String session = scope.academicSessionId() == null ? "" : scope.academicSessionId().trim();
+    List<AttendanceSessionEntity> found =
+        sessions.findDailySessionsInRange(
+            scope.organizationId(),
+            branch,
+            branch.isBlank(),
+            session,
+            session.isBlank(),
+            start,
+            end);
+    Map<String, AttendanceSessionEntity> byKey = new HashMap<>();
+    for (AttendanceSessionEntity row : found) {
+      if (row.getSectionId() == null || row.getAttendanceDate() == null) {
+        continue;
+      }
+      byKey.put(row.getSectionId() + "|" + row.getAttendanceDate(), row);
+    }
+
+    Map<String, Object> settings = moduleSettings(engines.getModuleSettings(scope, "attendance"));
+    String cutoff = stringOr(settings.get("lateCutoffTime"), "09:15");
+    int escalationMinutes = intOr(settings.get("escalationMinutes"), 30);
+    boolean pastCutoff = isPastCutoff(cutoff, escalationMinutes);
+
+    List<Map<String, Object>> rows = new ArrayList<>();
+    List<Map<String, Object>> pending = new ArrayList<>();
+    int unmarked = 0;
+    int draft = 0;
+    int submitted = 0;
+    for (Map<String, Object> section : sections) {
+      UUID sectionId = parseUuid(section.get("id"));
+      if (sectionId == null) {
+        continue;
+      }
+      String label =
+          stringOr(
+              section.get("label"),
+              stringOr(
+                  section.get("name"),
+                  stringOr(section.get("classSection"), sectionId.toString())));
+      Map<String, Object> row = new LinkedHashMap<>();
+      row.put("sectionId", sectionId.toString());
+      row.put("sectionLabel", label);
+      row.put("className", section.get("className"));
+      row.put("sectionName", section.get("sectionName"));
+      Map<String, Object> cells = new LinkedHashMap<>();
+      for (LocalDate day : dates) {
+        AttendanceSessionEntity sessionRow = byKey.get(sectionId + "|" + day);
+        String cellStatus = cellStatus(sessionRow);
+        Map<String, Object> cell = new LinkedHashMap<>();
+        cell.put("status", cellStatus);
+        cell.put("sessionId", sessionRow == null ? null : sessionRow.getId());
+        cell.put(
+            "rosterPath",
+            "/admin/attendance?sectionId=" + sectionId + "&date=" + day);
+        cells.put(day.toString(), cell);
+        if ("NONE".equals(cellStatus)) {
+          unmarked++;
+          if (day.equals(LocalDate.now()) || day.isBefore(LocalDate.now())) {
+            Map<String, Object> jump = new LinkedHashMap<>();
+            jump.put("sectionId", sectionId.toString());
+            jump.put("sectionLabel", label);
+            jump.put("date", day.toString());
+            jump.put("rosterPath", cell.get("rosterPath"));
+            pending.add(jump);
+          }
+        } else if ("DRAFT".equals(cellStatus)) {
+          draft++;
+        } else {
+          submitted++;
+        }
+      }
+      row.put("cells", cells);
+      rows.add(row);
+    }
+
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("from", start.toString());
+    out.put("to", end.toString());
+    out.put("dates", dates.stream().map(LocalDate::toString).toList());
+    out.put("sections", rows);
+    out.put("pending", pending);
+    out.put("unmarkedCount", unmarked);
+    out.put("draftCount", draft);
+    out.put("submittedCount", submitted);
+    out.put("lateCutoffTime", cutoff);
+    out.put("escalationMinutes", escalationMinutes);
+    out.put("pastCutoff", pastCutoff);
+    out.put("totalSections", sections.size());
+    return out;
   }
 
   /** Campus-level today summary for the role dashboard aggregator. */
@@ -674,5 +794,55 @@ public class AttendanceRosterService {
       if (v != null && !v.isBlank()) return v;
     }
     return null;
+  }
+
+  private static String cellStatus(AttendanceSessionEntity session) {
+    if (session == null || session.getStatus() == null || session.getStatus().isBlank()) {
+      return "NONE";
+    }
+    String status = session.getStatus().trim().toUpperCase(Locale.ROOT);
+    if ("LOCKED".equals(status)) {
+      return "LOCKED";
+    }
+    if ("SUBMITTED".equals(status) || "MARKED".equals(status) || "COMPLETE".equals(status)) {
+      return "SUBMITTED";
+    }
+    if ("DRAFT".equals(status)) {
+      return "DRAFT";
+    }
+    return status;
+  }
+
+  private static boolean isPastCutoff(String cutoff, int escalationMinutes) {
+    try {
+      LocalTime cut = LocalTime.parse(cutoff, DateTimeFormatter.ofPattern("H:mm"));
+      LocalTime now = LocalTime.now(ZoneId.of("Asia/Kolkata"));
+      return !now.isBefore(cut.plusMinutes(Math.max(0, escalationMinutes)));
+    } catch (Exception ex) {
+      return false;
+    }
+  }
+
+  @SuppressWarnings("unchecked")
+  private static Map<String, Object> moduleSettings(Map<String, Object> module) {
+    if (module == null) {
+      return Map.of();
+    }
+    Object settings = module.get("settings");
+    if (settings instanceof Map<?, ?> map) {
+      return (Map<String, Object>) map;
+    }
+    return module;
+  }
+
+  private static int intOr(Object raw, int fallback) {
+    if (raw == null) {
+      return fallback;
+    }
+    try {
+      return Integer.parseInt(String.valueOf(raw).trim());
+    } catch (Exception ex) {
+      return fallback;
+    }
   }
 }

@@ -40,4 +40,15 @@ public class CampusDeskController {
       @PathVariable("id") UUID id, @RequestBody Map<String, Object> body) {
     return ApiResponse.ok(service.updateStatus(id, body));
   }
+
+  @PostMapping("/items/{id}/otp/send")
+  public ApiResponse<Map<String, Object>> sendOtp(@PathVariable("id") UUID id) {
+    return ApiResponse.ok(service.sendGatePassOtp(id));
+  }
+
+  @PostMapping("/items/{id}/otp/verify")
+  public ApiResponse<Map<String, Object>> verifyOtp(
+      @PathVariable("id") UUID id, @RequestBody Map<String, Object> body) {
+    return ApiResponse.ok(service.verifyGatePassOtp(id, body == null ? Map.of() : body));
+  }
 }
