@@ -40,6 +40,7 @@ public class StudentDocumentService {
   public static final String TYPE_ID_CARD = "ID_CARD";
   public static final String TYPE_BONAFIDE = "BONAFIDE";
   public static final String TYPE_CHARACTER = "CHARACTER_CERTIFICATE";
+  public static final String TYPE_TRANSFER = "TRANSFER_CERTIFICATE";
 
   private final StudentDocumentRepository documents;
   private final StudentRecordRepository students;
@@ -241,6 +242,110 @@ public class StudentDocumentService {
     }
     entity.setMeta(meta);
     return toDto(documents.save(entity));
+  }
+
+  /**
+   * CM-4: Allocate series number + verification token for a lifecycle TC render, then persist the
+   * issued PDF into {@code student_document} after render succeeds.
+   */
+  public TransferIssuePrep prepareTransferIssue() {
+    TenantScope scope = TenantContext.require();
+    String token = UUID.randomUUID().toString().replace("-", "");
+    String verifyUrl = publicVerifyUrl(token);
+    String referenceNo = numberSeries.allocateForDocumentType(TYPE_TRANSFER);
+    return new TransferIssuePrep(referenceNo, token, verifyUrl);
+  }
+
+  @Transactional
+  public Map<String, Object> persistTransferCertificate(
+      StudentRecordEntity student,
+      String templateKey,
+      TransferIssuePrep prep,
+      Map<String, Object> rendered,
+      Map<String, Object> tcMeta) {
+    TenantScope scope = TenantContext.require();
+    if (student == null || prep == null || rendered == null || rendered.get("contentBase64") == null) {
+      throw new StudentException("VALIDATION", "Transfer certificate PDF is required to persist");
+    }
+    Instant now = Instant.now();
+    StudentDocumentEntity entity = new StudentDocumentEntity();
+    entity.setId(UUID.randomUUID());
+    entity.setOrganizationId(scope.organizationId());
+    entity.setBranchId(
+        student.getBranchId() != null && !student.getBranchId().isBlank()
+            ? student.getBranchId()
+            : scope.branchId());
+    entity.setAcademicSessionId(
+        student.getAcademicSessionId() != null && !student.getAcademicSessionId().isBlank()
+            ? student.getAcademicSessionId()
+            : scope.academicSessionId());
+    entity.setStudentId(student.getId());
+    entity.setAdmissionNo(student.getAdmissionNo());
+    entity.setDocumentType(TYPE_TRANSFER);
+    entity.setTemplateKey(
+        templateKey == null || templateKey.isBlank() ? "transfer_certificate" : templateKey.trim());
+    entity.setReferenceNo(prep.referenceNo());
+    entity.setVerificationToken(prep.verificationToken());
+    entity.setStatus("ISSUED");
+    entity.setFileName(String.valueOf(rendered.getOrDefault("fileName", entity.getTemplateKey() + ".pdf")));
+    entity.setContentType(String.valueOf(rendered.getOrDefault("contentType", "application/pdf")));
+    entity.setContentBase64(String.valueOf(rendered.get("contentBase64")));
+    Object bytes = rendered.get("byteLength");
+    entity.setByteLength(bytes instanceof Number n ? n.intValue() : null);
+    entity.setIssuedBy(scope.userId());
+    entity.setIssuedAt(now);
+    Map<String, Object> meta = new LinkedHashMap<>();
+    meta.put("verifyUrl", prep.verifyUrl());
+    Map<String, Object> answers = student.getAnswers() != null ? student.getAnswers() : Map.of();
+    meta.put("studentName", stringOr(answers.get("fullName"), student.getAdmissionNo()));
+    meta.put(
+        "classSection",
+        stringOr(
+            answers.get("classApplied"),
+            stringOr(answers.get("classSection"), "")));
+    if (tcMeta != null) {
+      if (tcMeta.get("leavingDate") != null) {
+        meta.put("leavingDate", String.valueOf(tcMeta.get("leavingDate")));
+      }
+      if (tcMeta.get("reason") != null) {
+        meta.put("reason", String.valueOf(tcMeta.get("reason")));
+      }
+      if (tcMeta.get("remarks") != null) {
+        meta.put("remarks", String.valueOf(tcMeta.get("remarks")));
+      }
+    }
+    entity.setMeta(meta);
+    return toDto(documents.save(entity));
+  }
+
+  /**
+   * Parent/student mine: latest ISSUED document for an admission + type (includes PDF payload).
+   */
+  @Transactional(readOnly = true)
+  public Map<String, Object> latestIssuedForAdmission(String admissionNo, String documentType) {
+    TenantScope scope = TenantContext.require();
+    String admission = admissionNo == null ? "" : admissionNo.trim();
+    if (admission.isBlank()) {
+      throw new StudentException("VALIDATION", "admissionNo is required");
+    }
+    String type = normalizeMineType(documentType);
+    AccessScope access = vaultAccess.resolve(scope);
+    if (access.restricted()
+        && !vaultAccess.allowsStudent(access, null, admission)) {
+      throw new StudentException("NOT_FOUND", "Document not found");
+    }
+    StudentDocumentEntity entity =
+        documents
+            .findFirstByOrganizationIdAndAdmissionNoAndDocumentTypeAndStatusOrderByIssuedAtDesc(
+                scope.organizationId(), admission, type, "ISSUED")
+            .orElse(null);
+    if (entity == null) {
+      return null;
+    }
+    Map<String, Object> out = toDto(entity);
+    out.put("contentBase64", entity.getContentBase64());
+    out.put("source", "student_document");
+    return out;
   }
 
   /** Issued documents whose expiry still matches the document rule. */
@@ -481,6 +586,29 @@ public class StudentDocumentService {
     };
   }
 
+  private static String normalizeMineType(String raw) {
+    if (raw == null || raw.isBlank()) {
+      throw new StudentException("VALIDATION", "document type is required");
+    }
+    String lower = raw.trim().toLowerCase(Locale.ROOT).replace('-', '_');
+    return switch (lower) {
+      case "id_card", "id", "student_id", "idcard" -> TYPE_ID_CARD;
+      case "transfer_certificate", "migration_certificate", "transfer", "tc" -> TYPE_TRANSFER;
+      case "bonafide", "bonafide_certificate" -> TYPE_BONAFIDE;
+      case "character_certificate", "character" -> TYPE_CHARACTER;
+      default -> {
+        String upper = lower.toUpperCase(Locale.ROOT);
+        if (TYPE_ID_CARD.equals(upper)
+            || TYPE_TRANSFER.equals(upper)
+            || TYPE_BONAFIDE.equals(upper)
+            || TYPE_CHARACTER.equals(upper)) {
+          yield upper;
+        }
+        throw new StudentException("VALIDATION", "Unsupported mine document type: " + raw);
+      }
+    };
+  }
+
   private static String templateFor(String type, Object override) {
     if (override != null && !String.valueOf(override).isBlank()) {
       return String.valueOf(override).trim();
@@ -489,9 +617,12 @@ public class StudentDocumentService {
       case TYPE_ID_CARD -> "id_card";
       case TYPE_BONAFIDE -> "bonafide";
       case TYPE_CHARACTER -> "character_certificate";
+      case TYPE_TRANSFER -> "transfer_certificate";
       default -> throw new StudentException("VALIDATION", "Unknown document type: " + type);
     };
   }
+
+  public record TransferIssuePrep(String referenceNo, String verificationToken, String verifyUrl) {}
 
   private String publicVerifyUrl(String token) {
     String base = properties.getIntegrations().getPublicUiBaseUrl();

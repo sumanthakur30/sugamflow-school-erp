@@ -19,4 +19,8 @@ public interface StudentDocumentRepository extends JpaRepository<StudentDocument
 
   List<StudentDocumentEntity> findTop200ByOrganizationIdAndStatusOrderByIssuedAtDesc(
       String organizationId, String status);
+
+  Optional<StudentDocumentEntity>
+      findFirstByOrganizationIdAndAdmissionNoAndDocumentTypeAndStatusOrderByIssuedAtDesc(
+          String organizationId, String admissionNo, String documentType, String status);
 }
