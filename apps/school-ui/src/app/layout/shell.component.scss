@@ -59,6 +59,26 @@
   color: #0f172a;
 }
 
+.icon-btn.approval-bell {
+  position: relative;
+}
+
+.approval-count {
+  position: absolute;
+  top: -0.2rem;
+  right: -0.2rem;
+  min-width: 1.1rem;
+  height: 1.1rem;
+  padding: 0 0.25rem;
+  border-radius: 999px;
+  background: var(--sf-error, #b91c1c);
+  color: #fff;
+  font-size: 0.65rem;
+  font-weight: 700;
+  line-height: 1.1rem;
+  text-align: center;
+}
+
 .context-brand {
   display: inline-flex;
   align-items: center;

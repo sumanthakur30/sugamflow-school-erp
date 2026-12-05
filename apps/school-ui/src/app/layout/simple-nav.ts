@@ -60,6 +60,7 @@ export function buildSimpleNav(
   };
 
   push('/admin/dashboard', 'Home');
+  push('/admin/approvals', 'Approvals');
   if (!push('/admin/student-directory', 'Students')) {
     push('/admin/students', 'Students');
   }

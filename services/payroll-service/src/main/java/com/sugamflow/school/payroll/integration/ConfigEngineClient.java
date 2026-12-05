@@ -2,6 +2,7 @@ package com.sugamflow.school.payroll.integration;
 
 import com.sugamflow.school.common.tenant.TenantScope;
 import com.sugamflow.school.common.tenant.TenantHeaders;
+import com.sugamflow.school.common.workflow.WorkflowRuntimeBridge;
 import com.sugamflow.school.payroll.config.PayrollProperties;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -23,10 +24,37 @@ public class ConfigEngineClient {
 
   private final RestClient.Builder restClientBuilder;
   private final PayrollProperties properties;
+  private final WorkflowRuntimeBridge workflowRuntime;
 
   public ConfigEngineClient(RestClient.Builder restClientBuilder, PayrollProperties properties) {
     this.restClientBuilder = restClientBuilder;
     this.properties = properties;
+    this.workflowRuntime =
+        new WorkflowRuntimeBridge(
+            restClientBuilder, () -> properties.getIntegrations().getWorkflowsBaseUrl());
+  }
+
+  public Map<String, Object> startWorkflowRuntime(
+      TenantScope scope,
+      String workflowKey,
+      String entityType,
+      String entityId,
+      String title,
+      String callbackUrl,
+      Map<String, Object> context) {
+    return workflowRuntime.start(
+        scope, workflowKey, entityType, entityId, title, callbackUrl, context);
+  }
+
+  public Map<String, Object> syncWorkflowRuntime(
+      TenantScope scope,
+      String workflowKey,
+      String entityType,
+      String entityId,
+      String action,
+      String remarks) {
+    return workflowRuntime.syncDecision(
+        scope, workflowKey, entityType, entityId, action, remarks);
   }
 
   public boolean isFeatureEnabled(TenantScope scope, String flag) {

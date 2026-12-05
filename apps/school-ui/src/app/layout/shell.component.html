@@ -80,6 +80,20 @@
             }
           </div>
         }
+        @if (approvalsVisible()) {
+          <a
+            class="icon-btn approval-bell"
+            routerLink="/admin/approvals"
+            (click)="goNav('/admin/approvals', $event)"
+            aria-label="Approval inbox"
+            title="Approval inbox"
+          >
+            <sf-icon name="check" [size]="18" />
+            @if (approvalPending() > 0) {
+              <span class="approval-count" aria-hidden="true">{{ approvalPending() > 99 ? '99+' : approvalPending() }}</span>
+            }
+          </a>
+        }
         @if (noticesVisible()) {
           <a
             class="icon-btn"
