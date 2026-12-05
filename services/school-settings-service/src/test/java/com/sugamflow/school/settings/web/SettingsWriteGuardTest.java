@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -13,8 +14,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.sugamflow.school.common.security.ConfigWriteGuard;
 import com.sugamflow.school.common.tenant.TenantFilter;
 import com.sugamflow.school.settings.config.ConfigWriteGuardConfig;
+import com.sugamflow.school.settings.integration.AttendanceBiometricSyncClient;
 import com.sugamflow.school.settings.integration.AuditClient;
+import com.sugamflow.school.settings.model.ModuleSettings;
 import com.sugamflow.school.settings.service.SettingsConfigService;
+import java.util.LinkedHashMap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -31,9 +35,15 @@ class SettingsWriteGuardTest {
   void setUp() {
     store = mock(SettingsConfigService.class);
     AuditClient audit = mock(AuditClient.class);
+    ModuleSettings empty = new ModuleSettings();
+    empty.setSettings(new LinkedHashMap<>());
+    empty.setDisableMode("HIDE_NAV_READ_HISTORY");
+    when(store.getModule(any(), any(), any(), any())).thenReturn(empty);
+    when(store.saveModule(any())).thenAnswer(inv -> inv.getArgument(0));
     mvc =
         MockMvcBuilders.standaloneSetup(
-                new ModuleSettingsController(store, audit), new MenuController(store, audit))
+                new ModuleSettingsController(store, audit, mock(AttendanceBiometricSyncClient.class)),
+                new MenuController(store, audit))
             .addFilters(new TenantFilter())
             .addInterceptors(ConfigWriteGuardConfig.guard(true))
             .build();

@@ -36,16 +36,12 @@ class PendingAttendanceGridRulesTest {
   }
 
   @Test
-  void pastCutoffUsesEscalationMinutes() throws Exception {
-    Method method =
-        AttendanceRosterService.class.getDeclaredMethod(
-            "isPastCutoff", String.class, int.class);
-    method.setAccessible(true);
+  void pastCutoffUsesEscalationMinutes() {
     LocalTime now = LocalTime.now(ZoneId.of("Asia/Kolkata"));
     String early = now.minusHours(2).withSecond(0).withNano(0).toString().substring(0, 5);
     String late = now.plusHours(2).withSecond(0).withNano(0).toString().substring(0, 5);
-    assertTrue((Boolean) method.invoke(null, early, 0));
-    assertFalse((Boolean) method.invoke(null, late, 0));
+    assertTrue(PendingAttendanceEscalationRules.isPastCutoff(early, 0));
+    assertFalse(PendingAttendanceEscalationRules.isPastCutoff(late, 0));
   }
 
   private static Object newSession(String status) throws Exception {

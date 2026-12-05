@@ -13,9 +13,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.sugamflow.school.common.tenant.TenantFilter;
 import com.sugamflow.school.settings.config.ConfigWriteGuardConfig;
+import com.sugamflow.school.settings.integration.AttendanceBiometricSyncClient;
 import com.sugamflow.school.settings.integration.AuditClient;
 import com.sugamflow.school.settings.model.ModuleSettings;
 import com.sugamflow.school.settings.service.SettingsConfigService;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,9 +39,15 @@ class SettingsControlCentreControllerTest {
     audit = mock(AuditClient.class);
     when(store.peekModulePayload(any(), any(), any(), any())).thenReturn(Optional.empty());
     when(store.peekModulePayload(any(), any(), any())).thenReturn(Optional.empty());
+    ModuleSettings empty = new ModuleSettings();
+    empty.setSettings(new LinkedHashMap<>());
+    empty.setDisableMode("HIDE_NAV_READ_HISTORY");
+    when(store.getModule(any(), any(), any(), any())).thenReturn(empty);
+    when(store.saveModule(any())).thenAnswer(inv -> inv.getArgument(0));
     mvc =
         MockMvcBuilders.standaloneSetup(
-                new SettingsControlCentreController(store), new ModuleSettingsController(store, audit))
+                new SettingsControlCentreController(store),
+                new ModuleSettingsController(store, audit, mock(AttendanceBiometricSyncClient.class)))
             .addFilters(new TenantFilter())
             .addInterceptors(ConfigWriteGuardConfig.guard(true))
             .build();
