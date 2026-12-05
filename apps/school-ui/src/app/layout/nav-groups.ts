@@ -62,6 +62,7 @@ const SLOTS: Array<[href: string, section: NavSectionId, label?: Label]> = [
 
   ['/admin/leads', 'admissions', 'Enquiries'],
   ['/admin/admission', 'admissions', 'Applications'],
+  ['/admin/admission/form-settings', 'admissions', 'Form Settings'],
 
   ['/admin/student-directory', 'students', 'Students'],
   ['/admin/students?add=1', 'students', 'Add student'],

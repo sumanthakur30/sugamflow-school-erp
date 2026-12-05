@@ -77,6 +77,7 @@ export function draftSaveBody(draft: {
   validationRules?: unknown;
   conditionalVisibility?: unknown;
   publicConfig?: unknown;
+  listColumns?: unknown;
 }): Record<string, unknown> {
   const payload: Record<string, unknown> = {
     formKey: draft.formKey,
@@ -96,6 +97,9 @@ export function draftSaveBody(draft: {
       paymentLabel: 'Registration fee',
     },
   };
+  if (draft.listColumns !== undefined) {
+    payload['listColumns'] = draft.listColumns ?? [];
+  }
   return {
     layoutMode: normalizeLayoutMode(draft.layoutMode),
     changeNote: draft.changeNote ?? null,
