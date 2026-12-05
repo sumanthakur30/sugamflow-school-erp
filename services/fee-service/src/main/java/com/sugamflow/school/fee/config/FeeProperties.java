@@ -28,6 +28,7 @@ public class FeeProperties {
   public static class Payment {
     private String mode = "simulate";
     private final Razorpay razorpay = new Razorpay();
+    private final Easebuzz easebuzz = new Easebuzz();
 
     public String getMode() {
       return mode;
@@ -39,6 +40,10 @@ public class FeeProperties {
 
     public Razorpay getRazorpay() {
       return razorpay;
+    }
+
+    public Easebuzz getEasebuzz() {
+      return easebuzz;
     }
 
     public static class Razorpay {
@@ -68,6 +73,54 @@ public class FeeProperties {
 
       public void setWebhookSecret(String webhookSecret) {
         this.webhookSecret = webhookSecret;
+      }
+    }
+
+    public static class Easebuzz {
+      private String key = "";
+      private String salt = "";
+      private String env = "test";
+      private String successUrl = "https://school.sugamflow.com/public/forms/payment/success";
+      private String failureUrl = "https://school.sugamflow.com/public/forms/payment/failure";
+
+      public String getKey() {
+        return key;
+      }
+
+      public void setKey(String key) {
+        this.key = key;
+      }
+
+      public String getSalt() {
+        return salt;
+      }
+
+      public void setSalt(String salt) {
+        this.salt = salt;
+      }
+
+      public String getEnv() {
+        return env;
+      }
+
+      public void setEnv(String env) {
+        this.env = env;
+      }
+
+      public String getSuccessUrl() {
+        return successUrl;
+      }
+
+      public void setSuccessUrl(String successUrl) {
+        this.successUrl = successUrl;
+      }
+
+      public String getFailureUrl() {
+        return failureUrl;
+      }
+
+      public void setFailureUrl(String failureUrl) {
+        this.failureUrl = failureUrl;
       }
     }
   }

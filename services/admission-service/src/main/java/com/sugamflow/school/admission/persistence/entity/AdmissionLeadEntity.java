@@ -5,7 +5,11 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.UUID;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "admission_lead")
@@ -67,6 +71,25 @@ public class AdmissionLeadEntity {
 
   @Column(name = "updated_at", nullable = false)
   private Instant updatedAt = Instant.now();
+
+  @Column(name = "form_key", length = 128)
+  private String formKey;
+
+  @Column(name = "source_slug", length = 64)
+  private String sourceSlug;
+
+  @Column(name = "payment_status", length = 32)
+  private String paymentStatus;
+
+  @Column(name = "payment_ref", length = 128)
+  private String paymentRef;
+
+  @Column(name = "payment_gateway", length = 32)
+  private String paymentGateway;
+
+  @JdbcTypeCode(SqlTypes.JSON)
+  @Column(nullable = false, columnDefinition = "jsonb")
+  private Map<String, Object> answers = new LinkedHashMap<>();
 
   public UUID getId() {
     return id;
@@ -218,5 +241,53 @@ public class AdmissionLeadEntity {
 
   public void setUpdatedAt(Instant updatedAt) {
     this.updatedAt = updatedAt;
+  }
+
+  public String getFormKey() {
+    return formKey;
+  }
+
+  public void setFormKey(String formKey) {
+    this.formKey = formKey;
+  }
+
+  public String getSourceSlug() {
+    return sourceSlug;
+  }
+
+  public void setSourceSlug(String sourceSlug) {
+    this.sourceSlug = sourceSlug;
+  }
+
+  public String getPaymentStatus() {
+    return paymentStatus;
+  }
+
+  public void setPaymentStatus(String paymentStatus) {
+    this.paymentStatus = paymentStatus;
+  }
+
+  public String getPaymentRef() {
+    return paymentRef;
+  }
+
+  public void setPaymentRef(String paymentRef) {
+    this.paymentRef = paymentRef;
+  }
+
+  public String getPaymentGateway() {
+    return paymentGateway;
+  }
+
+  public void setPaymentGateway(String paymentGateway) {
+    this.paymentGateway = paymentGateway;
+  }
+
+  public Map<String, Object> getAnswers() {
+    return answers;
+  }
+
+  public void setAnswers(Map<String, Object> answers) {
+    this.answers = answers == null ? new LinkedHashMap<>() : answers;
   }
 }

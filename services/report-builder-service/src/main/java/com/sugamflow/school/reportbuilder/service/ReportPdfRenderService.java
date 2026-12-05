@@ -130,12 +130,87 @@ public class ReportPdfRenderService {
           case "box" -> drawBox(cb, el, x, yPdf - h, w, h);
           case "image" -> drawImage(cb, el, data, x, yPdf - h, w, h);
           case "qr" -> drawQr(cb, el, data, x, yPdf - h, w, h, scale);
+          case "table", "grid" -> drawTable(cb, el, data, x, yPdf - h, w, h, scaleY);
           case "id-fields", "idfields" -> drawIdFields(cb, el, data, x, yPdf, w, h, scaleY);
           case "heading", "text", "field" ->
               drawText(cb, el, data, x, yPdf - h * 0.25f, w, h, scaleY);
           default -> drawText(cb, el, data, x, yPdf - h * 0.25f, w, h, scaleY);
         }
       }
+  }
+
+  /** Multi-row marksheet / ledger grid bound to a list path such as marks.rows. */
+  @SuppressWarnings("unchecked")
+  private void drawTable(
+      PdfContentByte cb,
+      Map<String, Object> el,
+      Map<String, Object> data,
+      float x,
+      float y,
+      float w,
+      float h,
+      float scaleY) {
+    List<Map<String, Object>> columns = ReportTableElementRules.columns(el.get("columns"));
+    if (columns.isEmpty()) {
+      drawBox(cb, el, x, y, w, h);
+      return;
+    }
+    List<Map<String, Object>> rows =
+        ReportTableElementRules.resolveRows(data, String.valueOf(el.getOrDefault("rowsBind", "marks.rows")));
+    boolean header = !Boolean.FALSE.equals(el.get("header"));
+    int rowCount = rows.size() + (header ? 1 : 0);
+    if (rowCount <= 0) {
+      drawBox(cb, el, x, y, w, h);
+      return;
+    }
+    float rowH = h / rowCount;
+    float fontSize = floatOr(el.get("fontSize"), 9f) * Math.max(scaleY, 0.7f);
+    Font headerFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, fontSize, Font.BOLD, Color.BLACK);
+    Font bodyFont = FontFactory.getFont(FontFactory.HELVETICA, fontSize, Font.NORMAL, Color.DARK_GRAY);
+    float colSum = 0f;
+    for (Map<String, Object> col : columns) {
+      colSum += floatOr(col.get("width"), w / columns.size());
+    }
+    cb.saveState();
+    cb.setColorStroke(colorOr(el.get("borderColor"), Color.GRAY));
+    cb.setLineWidth(Math.max(0.4f, floatOr(el.get("borderWidth"), 0.6f)));
+    cb.rectangle(x, y, w, h);
+    cb.stroke();
+    float cursorY = y + h;
+    for (int r = 0; r < rowCount; r++) {
+      cursorY -= rowH;
+      if (r < rowCount - 1) {
+        cb.moveTo(x, cursorY);
+        cb.lineTo(x + w, cursorY);
+        cb.stroke();
+      }
+      boolean isHeader = header && r == 0;
+      Map<String, Object> row =
+          isHeader ? Map.of() : rows.get(header ? r - 1 : r);
+      float cursorX = x;
+      for (Map<String, Object> col : columns) {
+        float colW = floatOr(col.get("width"), w / columns.size()) / Math.max(colSum, 1f) * w;
+        String text =
+            isHeader
+                ? String.valueOf(col.getOrDefault("label", col.getOrDefault("key", "")))
+                : ReportTableElementRules.cellValue(row, String.valueOf(col.getOrDefault("key", "")));
+        Font font = isHeader ? headerFont : bodyFont;
+        ColumnText.showTextAligned(
+            cb,
+            com.lowagie.text.Element.ALIGN_LEFT,
+            new Phrase(text == null ? "" : text, font),
+            cursorX + 3f,
+            cursorY + rowH * 0.28f,
+            0);
+        cursorX += colW;
+        if (cursorX < x + w - 1f) {
+          cb.moveTo(cursorX, cursorY);
+          cb.lineTo(cursorX, cursorY + rowH);
+          cb.stroke();
+        }
+      }
+    }
+    cb.restoreState();
   }
 
   private void drawLine(PdfContentByte cb, Map<String, Object> el, float x, float y, float w) {

@@ -15,9 +15,6 @@ import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.common.tenant.TenantScope;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalTime;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -814,13 +811,7 @@ public class AttendanceRosterService {
   }
 
   private static boolean isPastCutoff(String cutoff, int escalationMinutes) {
-    try {
-      LocalTime cut = LocalTime.parse(cutoff, DateTimeFormatter.ofPattern("H:mm"));
-      LocalTime now = LocalTime.now(ZoneId.of("Asia/Kolkata"));
-      return !now.isBefore(cut.plusMinutes(Math.max(0, escalationMinutes)));
-    } catch (Exception ex) {
-      return false;
-    }
+    return PendingAttendanceEscalationRules.isPastCutoff(cutoff, escalationMinutes);
   }
 
   @SuppressWarnings("unchecked")

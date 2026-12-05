@@ -65,6 +65,11 @@ export const routes: Routes = [
       import('./features/verify/document-verify.component').then((m) => m.DocumentVerifyComponent),
   },
   {
+    path: 'public/forms/:slug',
+    loadComponent: () =>
+      import('./features/public-forms/public-form.component').then((m) => m.PublicFormComponent),
+  },
+  {
     path: 'parent',
     canActivate: [authGuard, featureGuard],
     loadComponent: () =>
@@ -420,6 +425,13 @@ export const routes: Routes = [
         data: { feature: 'FEATURE_TRANSPORT' },
         loadComponent: () =>
           import('./features/transport/transport.component').then((m) => m.TransportComponent),
+      },
+      {
+        path: 'admin/inventory',
+        canActivate: [featureGuard],
+        data: { feature: 'FEATURE_INVENTORY' },
+        loadComponent: () =>
+          import('./features/inventory/inventory.component').then((m) => m.InventoryComponent),
       },
       {
         path: 'admin/addons',

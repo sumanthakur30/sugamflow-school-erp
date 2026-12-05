@@ -14,6 +14,9 @@ public interface AdmissionLeadRepository
 
   Optional<AdmissionLeadEntity> findByIdAndOrganizationId(UUID id, String organizationId);
 
+  Optional<AdmissionLeadEntity> findByOrganizationIdAndPaymentRef(
+      String organizationId, String paymentRef);
+
   boolean existsByOrganizationIdAndExampleSeedTrue(String organizationId);
 
   @Query(

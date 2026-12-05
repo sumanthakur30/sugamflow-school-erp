@@ -1,26 +1,30 @@
 package com.sugamflow.school.fee.payment;
 
 import com.sugamflow.school.fee.config.FeeProperties;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import org.springframework.stereotype.Component;
 
-/** Resolves SIMULATED vs RAZORPAY from provider definition + fee.payment.mode. */
+/** Resolves SIMULATED / RAZORPAY / EASEBUZZ from provider definition + fee.payment.mode. */
 @Component
 public class PaymentGatewayRegistry {
 
   private final FeeProperties properties;
   private final SimulatedPaymentAdapter simulated;
   private final RazorpayPaymentAdapter razorpay;
+  private final EasebuzzPaymentAdapter easebuzz;
 
   public PaymentGatewayRegistry(
       FeeProperties properties,
       SimulatedPaymentAdapter simulated,
-      RazorpayPaymentAdapter razorpay) {
+      RazorpayPaymentAdapter razorpay,
+      EasebuzzPaymentAdapter easebuzz) {
     this.properties = properties;
     this.simulated = simulated;
     this.razorpay = razorpay;
+    this.easebuzz = easebuzz;
   }
 
   public PaymentGatewayAdapter resolve(Map<String, Object> providerDefinition) {
@@ -32,16 +36,23 @@ public class PaymentGatewayRegistry {
         providerDefinition == null
             ? "SIMULATED"
             : normalize(String.valueOf(providerDefinition.getOrDefault("adapter", "SIMULATED")));
+    if ("easebuzz".equals(adapter) && easebuzz.isConfigured()) {
+      return easebuzz;
+    }
     if ("razorpay".equals(adapter) && razorpay.isConfigured()) {
       return razorpay;
     }
-    // Force razorpay mode without keys → still fail closed at createOrder; prefer simulated when
-    // mode=auto and keys missing.
     if ("auto".equals(mode) || mode.isBlank()) {
+      if ("easebuzz".equals(adapter) && easebuzz.isConfigured()) {
+        return easebuzz;
+      }
       if ("razorpay".equals(adapter) && razorpay.isConfigured()) {
         return razorpay;
       }
       return simulated;
+    }
+    if ("easebuzz".equals(mode) || "easebuzz".equals(adapter)) {
+      return easebuzz;
     }
     if ("razorpay".equals(mode) || "razorpay".equals(adapter)) {
       return razorpay;
@@ -51,6 +62,9 @@ public class PaymentGatewayRegistry {
 
   public PaymentGatewayAdapter byKey(String adapterKey) {
     String key = normalize(adapterKey);
+    if ("easebuzz".equals(key)) {
+      return easebuzz;
+    }
     if ("razorpay".equals(key)) {
       return razorpay;
     }
@@ -58,7 +72,15 @@ public class PaymentGatewayRegistry {
   }
 
   public List<String> availableAdapters() {
-    return razorpay.isConfigured() ? List.of("SIMULATED", "RAZORPAY") : List.of("SIMULATED");
+    List<String> out = new ArrayList<>();
+    out.add("SIMULATED");
+    if (razorpay.isConfigured()) {
+      out.add("RAZORPAY");
+    }
+    if (easebuzz.isConfigured()) {
+      out.add("EASEBUZZ");
+    }
+    return out;
   }
 
   private static String normalize(String raw) {

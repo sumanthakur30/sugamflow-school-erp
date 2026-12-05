@@ -28,6 +28,10 @@ export interface ReportElement {
   color?: string;
   quietZone?: number;
   z?: number;
+  /** Repeating table / marksheet grid */
+  rowsBind?: string;
+  columns?: Array<{ key: string; label: string; width?: number }>;
+  header?: boolean;
 }
 
 const SAMPLE_PHOTO_DATA_URL =
@@ -333,7 +337,7 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
       y,
       width: def?.defaultWidth ?? 280,
       height: def?.defaultHeight ?? 24,
-      fontSize: type === 'heading' ? 18 : 11,
+      fontSize: type === 'heading' ? 18 : type === 'table' || type === 'grid' ? 9 : 11,
       align: 'left',
       bold: type === 'heading',
       text:
@@ -353,6 +357,17 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
             ? 'student.photoDirectUrl'
             : undefined,
       objectFit: type === 'image' ? 'cover' : undefined,
+      rowsBind: type === 'table' || type === 'grid' ? 'marks.rows' : undefined,
+      columns:
+        type === 'table' || type === 'grid'
+          ? [
+              { key: 'subject', label: 'Subject', width: 180 },
+              { key: 'maxMarks', label: 'Max', width: 70 },
+              { key: 'marks', label: 'Marks', width: 70 },
+              { key: 'grade', label: 'Grade', width: 70 },
+            ]
+          : undefined,
+      header: type === 'table' || type === 'grid' ? true : undefined,
     };
     this.draft.elements = [...this.draft.elements, el];
     this.selectedId = el.id;

@@ -7,13 +7,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.lang.reflect.Method;
 import java.time.LocalDate;
 import java.time.LocalTime;
-import java.time.ZoneId;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /**
- * Reflective checks for pending-grid helpers so we do not widen AttendanceRosterService
- * visibility solely for tests.
+ * Pending-grid helpers: cellStatus via reflection; cutoff via EscalationRules (injectable now).
  */
 class PendingAttendanceGridRulesTest {
 
@@ -36,16 +34,17 @@ class PendingAttendanceGridRulesTest {
   }
 
   @Test
-  void pastCutoffUsesEscalationMinutes() throws Exception {
-    Method method =
-        AttendanceRosterService.class.getDeclaredMethod(
-            "isPastCutoff", String.class, int.class);
-    method.setAccessible(true);
-    LocalTime now = LocalTime.now(ZoneId.of("Asia/Kolkata"));
-    String early = now.minusHours(2).withSecond(0).withNano(0).toString().substring(0, 5);
-    String late = now.plusHours(2).withSecond(0).withNano(0).toString().substring(0, 5);
-    assertTrue((Boolean) method.invoke(null, early, 0));
-    assertFalse((Boolean) method.invoke(null, late, 0));
+  void pastCutoffUsesEscalationMinutes() {
+    // Fixed clock avoids LocalTime wraparound near midnight in Asia/Kolkata
+    // (now+2h → 00:xx makes "future" cutoff look past when compared as LocalTime).
+    assertTrue(
+        PendingAttendanceEscalationRules.isPastCutoff("08:00", 0, LocalTime.of(10, 0)));
+    assertFalse(
+        PendingAttendanceEscalationRules.isPastCutoff("18:00", 0, LocalTime.of(10, 0)));
+    assertFalse(
+        PendingAttendanceEscalationRules.isPastCutoff("08:00", 30, LocalTime.of(8, 20)));
+    assertTrue(
+        PendingAttendanceEscalationRules.isPastCutoff("08:00", 30, LocalTime.of(8, 45)));
   }
 
   private static Object newSession(String status) throws Exception {

@@ -1,0 +1,148 @@
+<section class="page inventory-page">
+  <header class="page-head">
+    <div>
+      <h2>Inventory &amp; Assets</h2>
+      <p>Track consumable stock, reorder levels, and tagged campus assets. Legacy Add-ons inventory notes remain available.</p>
+    </div>
+    <div class="actions">
+      <a routerLink="/admin/addons" class="secondary">Open Add-ons desk</a>
+      <button type="button" class="secondary" (click)="reload()" [disabled]="loading || saving">
+        {{ loading ? 'Loading…' : 'Reload' }}
+      </button>
+    </div>
+  </header>
+
+  @if (error) {
+    <div class="notice error-notice" role="alert">{{ error }}</div>
+  }
+  @if (status) {
+    <div class="notice success-notice" role="status">{{ status }}</div>
+  }
+
+  <div class="kpi-strip">
+    <div class="kpi"><strong>{{ summary['itemCount'] || 0 }}</strong><span>Items</span></div>
+    <div class="kpi"><strong>{{ summary['assetCount'] || 0 }}</strong><span>Assets</span></div>
+    <div class="kpi warn"><strong>{{ summary['lowStockCount'] || 0 }}</strong><span>Low stock</span></div>
+    <div class="kpi"><strong>{{ summary['inRepairCount'] || 0 }}</strong><span>In repair</span></div>
+  </div>
+
+  <div class="tabs">
+    <button type="button" [class.active]="tab === 'items'" (click)="select('items')">Stock items</button>
+    <button type="button" [class.active]="tab === 'assets'" (click)="select('assets')">Assets</button>
+  </div>
+
+  @if (tab === 'items') {
+    <div class="panel-grid">
+      <form class="panel" (ngSubmit)="saveItem()">
+        <h3>{{ itemDraft.id ? 'Edit item' : 'Add item' }}</h3>
+        <label>SKU <input [(ngModel)]="itemDraft.sku" name="sku" required /></label>
+        <label>Name <input [(ngModel)]="itemDraft.name" name="name" required /></label>
+        <label>Category <input [(ngModel)]="itemDraft.category" name="category" /></label>
+        <label>Unit <input [(ngModel)]="itemDraft.unit" name="unit" /></label>
+        <label>Reorder level <input type="number" [(ngModel)]="itemDraft.reorderLevel" name="reorderLevel" /></label>
+        <label>Location <input [(ngModel)]="itemDraft.location" name="location" /></label>
+        <label>Status
+          <select [(ngModel)]="itemDraft.status" name="status">
+            <option value="ACTIVE">ACTIVE</option>
+            <option value="INACTIVE">INACTIVE</option>
+            <option value="DISCONTINUED">DISCONTINUED</option>
+          </select>
+        </label>
+        <button type="submit" [disabled]="saving">Save item</button>
+      </form>
+
+      <form class="panel" (ngSubmit)="moveStock()">
+        <h3>Stock movement</h3>
+        <label>Item
+          <select [(ngModel)]="moveDraft.itemId" name="moveItem">
+            <option value="">Select…</option>
+            @for (item of items; track item.id) {
+              <option [value]="item.id">{{ item.sku }} — {{ item.name }}</option>
+            }
+          </select>
+        </label>
+        <label>Type
+          <select [(ngModel)]="moveDraft.movementType" name="movementType">
+            <option value="IN">IN</option>
+            <option value="OUT">OUT</option>
+            <option value="ISSUE">ISSUE</option>
+            <option value="RETURN">RETURN</option>
+            <option value="ADJUST">ADJUST (set qty)</option>
+          </select>
+        </label>
+        <label>Quantity <input type="number" min="0.01" step="0.01" [(ngModel)]="moveDraft.quantity" name="qty" /></label>
+        <label>Note <input [(ngModel)]="moveDraft.referenceNote" name="note" /></label>
+        <button type="submit" [disabled]="saving">Record movement</button>
+      </form>
+    </div>
+
+    <div class="panel">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>SKU</th><th>Name</th><th>Qty</th><th>Reorder</th><th>Status</th><th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of items; track row.id) {
+            <tr [class.low]="row.lowStock">
+              <td>{{ row.sku }}</td>
+              <td>{{ row.name }}</td>
+              <td>{{ row.quantity }} {{ row.unit }}</td>
+              <td>{{ row.reorderLevel }}</td>
+              <td>{{ row.status }}@if (row.lowStock) { <span class="badge">LOW</span> }</td>
+              <td><button type="button" class="linkish" (click)="editItem(row)">Edit</button></td>
+            </tr>
+          } @empty {
+            <tr><td colspan="6" class="muted">No stock items yet.</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  } @else {
+    <form class="panel" (ngSubmit)="saveAsset()">
+      <h3>{{ assetDraft.id ? 'Edit asset' : 'Add asset' }}</h3>
+      <div class="form-grid">
+        <label>Asset tag <input [(ngModel)]="assetDraft.assetTag" name="assetTag" required /></label>
+        <label>Name <input [(ngModel)]="assetDraft.name" name="assetName" required /></label>
+        <label>Category <input [(ngModel)]="assetDraft.category" name="assetCategory" /></label>
+        <label>Serial <input [(ngModel)]="assetDraft.serialNo" name="serialNo" /></label>
+        <label>Assigned to <input [(ngModel)]="assetDraft.assignedTo" name="assignedTo" /></label>
+        <label>Location <input [(ngModel)]="assetDraft.location" name="assetLocation" /></label>
+        <label>Condition <input [(ngModel)]="assetDraft.conditionLabel" name="condition" /></label>
+        <label>Status
+          <select [(ngModel)]="assetDraft.status" name="assetStatus">
+            <option value="IN_SERVICE">IN_SERVICE</option>
+            <option value="IN_REPAIR">IN_REPAIR</option>
+            <option value="RETIRED">RETIRED</option>
+            <option value="LOST">LOST</option>
+          </select>
+        </label>
+      </div>
+      <button type="submit" [disabled]="saving">Save asset</button>
+    </form>
+
+    <div class="panel">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Tag</th><th>Name</th><th>Assigned</th><th>Status</th><th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of assets; track row.id) {
+            <tr>
+              <td>{{ row.assetTag }}</td>
+              <td>{{ row.name }}</td>
+              <td>{{ row.assignedTo || '—' }}</td>
+              <td>{{ row.status }}</td>
+              <td><button type="button" class="linkish" (click)="editAsset(row)">Edit</button></td>
+            </tr>
+          } @empty {
+            <tr><td colspan="5" class="muted">No assets yet.</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>
