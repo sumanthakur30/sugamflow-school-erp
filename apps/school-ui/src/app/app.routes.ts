@@ -266,6 +266,15 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'admin/approvals',
+        canActivate: [featureGuard],
+        data: { roles: STAFF_DASHBOARD_ROLES },
+        loadComponent: () =>
+          import('./features/approvals/approval-inbox.component').then(
+            (m) => m.ApprovalInboxComponent,
+          ),
+      },
+      {
         path: 'admin/leads',
         canActivate: [featureGuard],
         data: { feature: 'FEATURE_ADMISSION' },

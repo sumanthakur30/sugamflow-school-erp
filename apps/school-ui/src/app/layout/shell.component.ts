@@ -167,6 +167,8 @@ export class ShellComponent implements OnInit {
     return spaces;
   });
   readonly noticesVisible = computed(() => this.itemsByHref().has('/admin/notifications'));
+  readonly approvalsVisible = computed(() => this.itemsByHref().has('/admin/approvals'));
+  readonly approvalPending = signal(0);
   readonly quickActions = computed(() => QUICK_ACTIONS.filter((action) => this.itemsByHref().has(action.needs)));
   readonly paletteEntries = computed<PaletteEntry[]>(() => {
     const pages: PaletteEntry[] = [];
@@ -247,6 +249,7 @@ export class ShellComponent implements OnInit {
       },
       error: () => this.refreshNav(),
     });
+    this.refreshApprovalBadge();
     this.router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe(() => {
       this.currentUrl.set(this.router.url);
       this.mobileNavOpen.set(false);
@@ -254,6 +257,18 @@ export class ShellComponent implements OnInit {
       this.expandActiveSection();
       const href = this.activeHref();
       if (href) this.prefs.recordVisit(href);
+      this.refreshApprovalBadge();
+    });
+  }
+
+  private refreshApprovalBadge(): void {
+    if (!this.auth.isLoggedIn()) {
+      this.approvalPending.set(0);
+      return;
+    }
+    this.api.get<{ pending?: number }>('/api/workflows/runtime/inbox/count').subscribe({
+      next: (row) => this.approvalPending.set(Number(row?.pending ?? 0)),
+      error: () => this.approvalPending.set(0),
     });
   }
 

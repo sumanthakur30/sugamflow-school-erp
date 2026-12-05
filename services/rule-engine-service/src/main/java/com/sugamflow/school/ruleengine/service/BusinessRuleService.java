@@ -80,6 +80,21 @@ public class BusinessRuleService {
     // Phase 20b — TC clearance (fee dues, library books) via rule engine.
     upsertSystem(sample("tc_fee_dues_block","IF Fee pending amount > 0 THEN Block TC","fees.pendingAmount","GT",0,"BLOCK_TC"));
     upsertSystem(sample("tc_library_books_block","IF Library outstanding books > 0 THEN Block TC","library.outstandingBooks","GT",0,"BLOCK_TC"));
+    // Slice 5 — fee concession conditional routing for workflow runtime.
+    upsertSystem(sample(
+        "fee_concession_over_15",
+        "IF Fee concession percent > 15 THEN Route to Principal",
+        "fees.concessionPercent",
+        "GT",
+        15,
+        "ROUTE_PRINCIPAL"));
+    upsertSystem(sample(
+        "fee_concession_upto_15",
+        "IF Fee concession percent <= 15 THEN Complete at Accountant",
+        "fees.concessionPercent",
+        "LTE",
+        15,
+        "ROUTE_ACCOUNTANT_COMPLETE"));
   }
 
   private void upsertSystem(Map<String,Object> rule){

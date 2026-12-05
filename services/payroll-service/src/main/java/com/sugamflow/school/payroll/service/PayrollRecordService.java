@@ -242,7 +242,16 @@ public class PayrollRecordService {
       intents.add(recordNotification(scope, entity, "PAYROLL_RULE_NOTIFY"));
     }
     entity.setNotificationIntents(intents);
-    return toDto(repository.save(entity));
+    PayrollRecordEntity saved = repository.save(entity);
+    engines.startWorkflowRuntime(
+        scope,
+        "expense_payroll",
+        "PAYROLL_RUN",
+        saved.getId().toString(),
+        "Payroll · " + saved.getId(),
+        null,
+        Map.of("workflowKey", workflowKey, "runType", runType == null ? "" : runType));
+    return toDto(saved);
   }
 
   @Transactional
@@ -465,32 +474,50 @@ public class PayrollRecordService {
     String comment = body.get("comment") != null ? String.valueOf(body.get("comment")) : null;
     PayrollRecordEntity entity = requireRecord(id, scope.organizationId());
 
-    return switch (action) {
-      case "CANCEL", "VOID_DRAFT" -> cancelDraft(entity, scope, comment);
-      case "REVERSE", "VOID" -> reverseApproved(entity, scope, comment);
-      case "MARK_PAID" -> markPaid(entity, scope, comment);
-      case "REJECT" -> {
-        assertWorkflowActionable(entity);
-        yield reject(entity, scope, comment);
-      }
-      case "REQUEST_INFO" -> {
-        assertWorkflowActionable(entity);
-        yield requestInfo(entity, scope, comment);
-      }
-      case "APPROVE" -> {
-        assertWorkflowActionable(entity);
-        Map<String, Object> workflow = engines.getWorkflow(scope, entity.getWorkflowKey());
-        if (workflow == null) {
-          throw new PayrollException(
-              "WORKFLOW_MISSING",
-              "Workflow definition not found: " + entity.getWorkflowKey());
-        }
-        yield approve(entity, scope, workflow, comment);
-      }
-      default -> throw new PayrollException(
-          "UNKNOWN_ACTION",
-          "Supported actions: APPROVE, REJECT, REQUEST_INFO, CANCEL, REVERSE, MARK_PAID");
-    };
+    Map<String, Object> result =
+        switch (action) {
+          case "CANCEL", "VOID_DRAFT" -> cancelDraft(entity, scope, comment);
+          case "REVERSE", "VOID" -> reverseApproved(entity, scope, comment);
+          case "MARK_PAID" -> markPaid(entity, scope, comment);
+          case "REJECT" -> {
+            assertWorkflowActionable(entity);
+            yield reject(entity, scope, comment);
+          }
+          case "REQUEST_INFO" -> {
+            assertWorkflowActionable(entity);
+            yield requestInfo(entity, scope, comment);
+          }
+          case "APPROVE" -> {
+            assertWorkflowActionable(entity);
+            Map<String, Object> workflow = engines.getWorkflow(scope, entity.getWorkflowKey());
+            if (workflow == null) {
+              throw new PayrollException(
+                  "WORKFLOW_MISSING",
+                  "Workflow definition not found: " + entity.getWorkflowKey());
+            }
+            yield approve(entity, scope, workflow, comment);
+          }
+          default -> throw new PayrollException(
+              "UNKNOWN_ACTION",
+              "Supported actions: APPROVE, REJECT, REQUEST_INFO, CANCEL, REVERSE, MARK_PAID");
+        };
+    String runtimeAction =
+        switch (action) {
+          case "REJECT" -> "REJECT";
+          case "REQUEST_INFO" -> "RETURN";
+          case "APPROVE" -> "APPROVE";
+          default -> null;
+        };
+    if (runtimeAction != null) {
+      engines.syncWorkflowRuntime(
+          scope,
+          "expense_payroll",
+          "PAYROLL_RUN",
+          entity.getId().toString(),
+          runtimeAction,
+          comment);
+    }
+    return result;
   }
 
   private void assertWorkflowActionable(PayrollRecordEntity entity) {

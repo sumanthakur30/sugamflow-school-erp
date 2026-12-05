@@ -260,7 +260,18 @@ public class FeeCollectionService {
     }
     entity.setAnswers(answers);
     entity.setUpdatedAt(Instant.now());
-    return toDto(repository.save(entity));
+    FeeCollectionEntity saved = repository.save(entity);
+    // Mirror refund into runtime history without opening a new inbox task.
+    engines.startWorkflowRuntime(
+        scope,
+        "fee_refund",
+        "FEE_REFUND",
+        saved.getId().toString(),
+        "Fee refund · " + saved.getId(),
+        null,
+        Map.of("amount", amount, "reason", reason == null ? "" : reason),
+        true);
+    return toDto(saved);
   }
 
   @Transactional(readOnly = true)

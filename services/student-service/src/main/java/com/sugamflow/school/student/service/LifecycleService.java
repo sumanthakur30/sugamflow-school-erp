@@ -225,6 +225,27 @@ public class LifecycleService {
                   "reason", reason));
       eventRepo.save(event);
       studentRepo.save(student);
+      boolean override =
+          explicitTarget != null
+              && !explicitTarget.isBlank()
+              && !explicitTarget.equals(mappings.get(fromClass));
+      engines.startWorkflowRuntime(
+          scope,
+          "promotion_override",
+          "PROMOTION",
+          event.getId().toString(),
+          (override ? "Promotion override · " : "Promotion · ") + student.getAdmissionNo(),
+          null,
+          Map.of(
+              "studentId",
+              studentId.toString(),
+              "fromClass",
+              fromClass,
+              "toClass",
+              toClass,
+              "override",
+              override),
+          true);
       Map<String, Object> row = new LinkedHashMap<>();
       row.put("studentId", student.getId().toString());
       row.put("admissionNo", student.getAdmissionNo());
@@ -409,6 +430,15 @@ public class LifecycleService {
         newEvent(scope, student, LifecycleCatalog.EVENT_TC, "COMPLETED", idempotencyKey, payload);
     eventRepo.save(event);
     studentRepo.save(student);
+    engines.startWorkflowRuntime(
+        scope,
+        "tc_withdrawal",
+        "TC_WITHDRAWAL",
+        event.getId().toString(),
+        "TC · " + studentId,
+        null,
+        Map.of("studentId", studentId.toString(), "reason", reason),
+        true);
 
     Map<String, Object> out = toEventDto(event);
     out.put("student", slimStudent(student, classField));

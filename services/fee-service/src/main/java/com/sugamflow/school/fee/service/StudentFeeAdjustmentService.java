@@ -134,6 +134,25 @@ public class StudentFeeAdjustmentService {
     }
     adjustments.save(row);
     audit(row, approvalRequired ? "CREATED" : "APPROVED", scope.userId(), reason);
+    if (approvalRequired) {
+      Map<String, Object> ctx = new LinkedHashMap<>();
+      ctx.put("concessionPercent", "PERCENT".equals(mode) ? value : null);
+      ctx.put("mode", mode);
+      ctx.put("admissionNo", admissionNo);
+      Map<String, Object> fees = new LinkedHashMap<>();
+      if ("PERCENT".equals(mode)) {
+        fees.put("concessionPercent", value);
+      }
+      ctx.put("fees", fees);
+      engines.startWorkflowRuntime(
+          scope,
+          "fee_concession",
+          "FEE_ADJUSTMENT",
+          row.getId(),
+          "Fee concession · " + admissionNo,
+          null,
+          ctx);
+    }
     return toDto(row);
   }
 
@@ -164,6 +183,13 @@ public class StudentFeeAdjustmentService {
     row.setUpdatedAt(Instant.now());
     adjustments.save(row);
     audit(row, status, scope.userId(), reason == null || reason.isBlank() ? row.getReason() : reason);
+    engines.syncWorkflowRuntime(
+        scope,
+        "fee_concession",
+        "FEE_ADJUSTMENT",
+        row.getId(),
+        "APPROVED".equals(status) ? "APPROVE" : "REJECT",
+        reason);
     return toDto(row);
   }
 
