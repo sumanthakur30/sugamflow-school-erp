@@ -59,6 +59,12 @@
   </dependencies>
   <build>
     <plugins>
+      <!-- Parent POM is not spring-boot-starter-parent; pin Surefire 3.x so JUnit 5 runs. -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <version>3.2.5</version>
+      </plugin>
       <plugin>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-maven-plugin</artifactId>
