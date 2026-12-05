@@ -111,6 +111,11 @@ export const SETTINGS_CATEGORIES: SettingsCategoryDef[] = [
     ['Student Master', 'Student 360', 'Guardians', 'Certificates'],
     [
       { label: 'Directory', route: '/admin/student-directory', feature: 'FEATURE_STUDENT_MASTER' },
+      {
+        label: 'Health & discipline',
+        route: '/admin/students/wellness',
+        feature: 'FEATURE_STUDENT_MASTER',
+      },
       { label: 'Promotions and transfers', route: '/admin/lifecycle' },
       { label: 'Privacy and consent', route: '/admin/privacy' },
     ],

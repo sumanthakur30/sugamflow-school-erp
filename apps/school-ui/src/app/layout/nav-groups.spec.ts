@@ -94,6 +94,17 @@ describe('15-group navigation', () => {
     expect(findActiveNav(sections, '/admin/admission/merit-seats')?.item.label).toBe('Merit & seats');
   });
 
+  it('places Health & discipline under Students (FP-3)', () => {
+    const sections = buildNavSections('small', catalog, catalog, all);
+    const students = sections.find((s) => s.id === 'students');
+    const studentLabels = students?.items.map((item) => item.label) ?? [];
+    expect(studentLabels).toContain('Directory');
+    expect(studentLabels).toContain('Health & discipline');
+    expect(findActiveNav(sections, '/admin/students/wellness')?.item.label).toBe(
+      'Health & discipline',
+    );
+  });
+
   it('hides portal previews, Student master alias, and Finance tab deep-links from the sidebar (FP-2a)', () => {
     const shown = labels(buildNavSections('small', catalog, catalog, all));
     for (const label of [

@@ -1,0 +1,214 @@
+.wellness-page {
+  .muted {
+    color: color-mix(in srgb, var(--sf-text) 68%, #64736a);
+    font-weight: 500;
+  }
+
+  .tiny {
+    display: block;
+    font-size: 0.75rem;
+    margin-top: 0.2rem;
+  }
+
+  .empty-hint {
+    margin: 0.35rem 0 0;
+    color: color-mix(in srgb, var(--sf-text) 72%, #64736a);
+  }
+
+  .summary-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+    gap: 0.85rem;
+  }
+
+  .summary-grid strong {
+    display: block;
+    font-size: 1.35rem;
+    margin-top: 0.15rem;
+    color: var(--sf-text);
+  }
+
+  .list-head h3 {
+    margin: 0 0 0.25rem;
+  }
+
+  .list-head p {
+    margin: 0;
+  }
+
+  .filter-form,
+  .create-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    align-items: flex-end;
+  }
+
+  .filter-form label,
+  .create-form label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    min-width: 8rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+
+  .filter-form .grow,
+  .create-form .grow {
+    flex: 1 1 14rem;
+  }
+
+  .create-form .full {
+    flex: 1 1 100%;
+  }
+
+  .filter-form input,
+  .filter-form select,
+  .create-form input,
+  .create-form select,
+  .create-form textarea,
+  .data-table input,
+  .data-table select,
+  .data-table textarea {
+    font: inherit;
+    padding: 0.45rem 0.6rem;
+    border-radius: var(--sf-radius);
+    border: 1px solid color-mix(in srgb, var(--sf-menu) 28%, transparent);
+    background: color-mix(in srgb, var(--sf-panel) 92%, #fff);
+    color: var(--sf-text);
+  }
+
+  .filter-actions,
+  .create-actions,
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    align-items: center;
+  }
+
+  .selected-student {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+    align-items: center;
+    width: 100%;
+    padding: 0.55rem 0.7rem;
+    border-radius: var(--sf-radius);
+    background: color-mix(in srgb, var(--sf-primary, #0f766e) 8%, var(--sf-panel));
+  }
+
+  .tiny-btn {
+    padding: 0.25rem 0.55rem;
+    font-size: 0.8rem;
+  }
+
+  .student-hits {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    border: 1px solid color-mix(in srgb, var(--sf-menu) 22%, transparent);
+    border-radius: var(--sf-radius);
+    overflow: hidden;
+  }
+
+  .student-hits button {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.1rem;
+    text-align: left;
+    padding: 0.55rem 0.75rem;
+    border: 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--sf-menu) 14%, transparent);
+    background: color-mix(in srgb, var(--sf-panel) 94%, #fff);
+    cursor: pointer;
+    color: var(--sf-text);
+  }
+
+  .student-hits li:last-child button {
+    border-bottom: 0;
+  }
+
+  .student-hits button:hover {
+    background: color-mix(in srgb, var(--sf-primary, #0f766e) 10%, #fff);
+  }
+
+  .table-wrap {
+    overflow-x: auto;
+  }
+
+  .data-table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .data-table th,
+  .data-table td {
+    text-align: left;
+    vertical-align: top;
+    padding: 0.7rem 0.55rem;
+    border-bottom: 1px solid color-mix(in srgb, var(--sf-menu) 16%, transparent);
+  }
+
+  .data-table th {
+    font-size: 0.78rem;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: color-mix(in srgb, var(--sf-text) 70%, #64736a);
+  }
+
+  .student-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    min-width: 9rem;
+  }
+
+  .tiny-link {
+    font-size: 0.78rem;
+    color: var(--sf-primary, #0f766e);
+  }
+
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.15rem 0.45rem;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    background: color-mix(in srgb, var(--sf-menu) 14%, #fff);
+    color: var(--sf-text);
+  }
+
+  .pill.warn {
+    background: color-mix(in srgb, #c2410c 16%, #fff);
+    color: #9a3412;
+  }
+
+  .pill.info {
+    background: color-mix(in srgb, #0f766e 16%, #fff);
+    color: #115e59;
+  }
+
+  .pill.ok {
+    background: color-mix(in srgb, #15803d 16%, #fff);
+    color: #166534;
+  }
+
+  .pill.muted {
+    background: color-mix(in srgb, #64748b 14%, #fff);
+    color: #475569;
+  }
+
+  @media (max-width: 720px) {
+    .data-table th:nth-child(4),
+    .data-table td:nth-child(4) {
+      display: none;
+    }
+  }
+}
