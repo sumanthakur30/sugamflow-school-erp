@@ -1,9 +1,12 @@
 export type FinanceTabKey = 'collection' | 'dues' | 'payments' | 'income-expense' | 'structure';
 
+/** Shell heading for the unified Finance Workspace (D3 / FF-2). */
+export const FINANCE_WORKSPACE_HEADING = 'Finance Workspace';
+
 export interface FinanceTab {
   key: FinanceTabKey;
   label: string;
-  /** Standalone page that already exists for this tab; it keeps working. */
+  /** Standalone page that already exists for this tab; redirects still land here. */
   legacyPath: string;
   feature: string;
   permissions?: string[];
