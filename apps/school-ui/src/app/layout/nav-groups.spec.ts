@@ -47,6 +47,7 @@ describe('15-group navigation', () => {
       'Enquiries',
       'Applications',
       'Form Settings',
+      'Merit & seats',
       'Promotion',
       'Notices',
       'Report designer',
@@ -80,6 +81,17 @@ describe('15-group navigation', () => {
     expect(findActiveNav(sections, '/admin/exam/report-cards')?.item.label).toBe('Report cards');
     expect(findActiveNav(sections, '/admin/exam?tab=student')?.item.label).toBe('Result approvals');
     expect(labels(buildNavSections('college', catalog, catalog, all))).toContain('Transcripts');
+  });
+
+  it('places Merit & seats under Admissions (FP-3)', () => {
+    const sections = buildNavSections('small', catalog, catalog, all);
+    const admissions = sections.find((s) => s.id === 'admissions');
+    const admissionLabels = admissions?.items.map((item) => item.label) ?? [];
+    expect(admissionLabels).toContain('Enquiries');
+    expect(admissionLabels).toContain('Applications');
+    expect(admissionLabels).toContain('Form Settings');
+    expect(admissionLabels).toContain('Merit & seats');
+    expect(findActiveNav(sections, '/admin/admission/merit-seats')?.item.label).toBe('Merit & seats');
   });
 
   it('hides portal previews, Student master alias, and Finance tab deep-links from the sidebar (FP-2a)', () => {

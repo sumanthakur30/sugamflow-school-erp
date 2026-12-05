@@ -296,6 +296,13 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'admin/admission/merit-seats',
+        canActivate: [featureGuard],
+        data: { feature: 'FEATURE_ADMISSION' },
+        loadComponent: () =>
+          import('./features/admission/merit-seat.component').then((m) => m.MeritSeatComponent),
+      },
+      {
         path: 'admin/admission',
         canActivate: [featureGuard],
         data: { feature: 'FEATURE_ADMISSION' },

@@ -1,0 +1,269 @@
+<div class="page merit-seat-page">
+  <sf-page-header
+    title="Merit & seat allocation"
+    subtitle="Rank applications by score, offer seats up to class capacity, and manage the waitlist."
+    [breadcrumbs]="breadcrumbs"
+  >
+    <a class="btn ghost" routerLink="/admin/admission">Applications</a>
+    <button type="button" class="btn ghost" [disabled]="loading() || busy()" (click)="reload()">
+      Refresh
+    </button>
+  </sf-page-header>
+
+  @if (error(); as err) {
+    <sf-error-banner [view]="err" (dismissed)="error.set(null)" />
+  }
+  @if (statusMsg()) {
+    <p class="status panel" role="status" aria-live="polite">{{ statusMsg() }}</p>
+  }
+
+  @if (loading()) {
+    <sf-skeleton [rows]="6" />
+  } @else {
+    <section class="panel pool-panel">
+      <div class="pool-head">
+        <div>
+          <h3>Seat pools</h3>
+          <p class="muted">
+            Capacity is per class label (matches application <code>classApplied</code>). Scores read
+            from form answers
+            @if (scoreKeys.length) {
+              ({{ scoreKeys.slice(0, 4).join(', ') }}…)
+            }
+            or an override you set here.
+          </p>
+        </div>
+      </div>
+
+      @if (pools.length) {
+        <div class="pool-chips" role="list">
+          @for (pool of pools; track pool.id) {
+            <button
+              type="button"
+              class="pool-chip"
+              role="listitem"
+              [class.active]="selectedClass === pool.classLabel"
+              (click)="selectClass(pool.classLabel)"
+            >
+              <strong>{{ pool.classLabel }}</strong>
+              <span
+                >{{ pool.allocated || 0 }}/{{ pool.capacity }} allocated ·
+                {{ pool.remaining ?? 0 }} open</span
+              >
+            </button>
+          }
+        </div>
+      } @else {
+        <p class="empty-hint">{{ emptyHint || 'No seat pools yet.' }}</p>
+      }
+
+      @if (canManage) {
+        <form class="pool-form" (ngSubmit)="savePool()">
+          <label>
+            Class label
+            <input
+              name="poolClass"
+              [(ngModel)]="poolClass"
+              placeholder="e.g. Nursery"
+              [disabled]="busy()"
+              required
+            />
+          </label>
+          <label>
+            Capacity
+            <input
+              name="poolCapacity"
+              type="number"
+              min="0"
+              step="1"
+              [(ngModel)]="poolCapacity"
+              [disabled]="busy()"
+              required
+            />
+          </label>
+          <button type="submit" class="btn primary" [disabled]="busy()">
+            {{ selectedPool && selectedPool.classLabel === poolClass.trim() ? 'Update pool' : 'Save pool' }}
+          </button>
+          @if (selectedPool) {
+            <button
+              type="button"
+              class="btn ghost danger-text"
+              [disabled]="busy()"
+              (click)="deleteSelectedPool()"
+            >
+              Delete pool
+            </button>
+          }
+        </form>
+      } @else {
+        <p class="muted">You can view ranks. Managing seats needs admission manage permission.</p>
+      }
+    </section>
+
+    @if (summary) {
+      <section class="kpi-row" aria-label="Seat summary">
+        <div class="kpi">
+          <span class="kpi-value">{{ summary.capacity }}</span>
+          <span class="kpi-label">Capacity</span>
+        </div>
+        <div class="kpi">
+          <span class="kpi-value">{{ summary.allocated }}</span>
+          <span class="kpi-label">Allocated</span>
+        </div>
+        <div class="kpi">
+          <span class="kpi-value">{{ summary.offered }}</span>
+          <span class="kpi-label">Offered</span>
+        </div>
+        <div class="kpi">
+          <span class="kpi-value">{{ summary.waitlisted }}</span>
+          <span class="kpi-label">Waitlisted</span>
+        </div>
+        <div class="kpi">
+          <span class="kpi-value">{{ summary.remaining }}</span>
+          <span class="kpi-label">Remaining</span>
+        </div>
+        <div class="kpi">
+          <span class="kpi-value">{{ summary.candidates }}</span>
+          <span class="kpi-label">Candidates</span>
+        </div>
+      </section>
+    }
+
+    <section class="panel">
+      <div class="list-head">
+        <div>
+          <h3>
+            @if (selectedClass) {
+              Merit list · {{ selectedClass }}
+            } @else {
+              Merit list
+            }
+          </h3>
+          <p class="muted">
+            Rank does not auto-approve admissions — use Applications to approve after a seat is
+            allocated.
+          </p>
+        </div>
+        @if (canManage && selectedPool) {
+          <button type="button" class="btn primary" [disabled]="busy()" (click)="rankAndFill()">
+            Rank & fill seats
+          </button>
+        }
+      </div>
+
+      @if (!selectedClass) {
+        <p class="empty-hint">Select or create a seat pool to see candidates.</p>
+      } @else if (!candidates.length) {
+        <p class="empty-hint">
+          No eligible applications for {{ selectedClass }} in this campus/session. Rejected
+          applications are excluded.
+        </p>
+      } @else {
+        <div class="table-wrap">
+          <table class="merit-table">
+            <thead>
+              <tr>
+                <th>Rank</th>
+                <th>Applicant</th>
+                <th>Mobile</th>
+                <th>Score</th>
+                <th>Seat</th>
+                <th>Application</th>
+                @if (canManage) {
+                  <th>Actions</th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of candidates; track row.applicationId) {
+                <tr>
+                  <td class="rank-cell">{{ row.rank ?? '—' }}</td>
+                  <td>
+                    <a [routerLink]="['/admin/admission']" [queryParams]="{ open: row.applicationId }">
+                      {{ row.fullName || 'Unnamed' }}
+                    </a>
+                  </td>
+                  <td>{{ row.mobile || '—' }}</td>
+                  <td>
+                    @if (canManage) {
+                      <div class="score-edit">
+                        <input
+                          type="text"
+                          inputmode="decimal"
+                          [(ngModel)]="scoreDrafts[row.applicationId]"
+                          [name]="'score-' + row.applicationId"
+                          [disabled]="busy()"
+                          aria-label="Merit score"
+                        />
+                        <button
+                          type="button"
+                          class="btn ghost compact"
+                          [disabled]="busy()"
+                          (click)="saveScore(row)"
+                        >
+                          Save
+                        </button>
+                      </div>
+                      @if (row.scoreSource) {
+                        <span class="muted tiny">from {{ row.scoreSource }}</span>
+                      }
+                    } @else {
+                      {{ scoreText(row.score) }}
+                      @if (row.scoreSource) {
+                        <span class="muted tiny">· {{ row.scoreSource }}</span>
+                      }
+                    }
+                  </td>
+                  <td>
+                    <span class="seat-pill" [class]="statusClass(row.seatStatus)">
+                      {{ row.seatStatusLabel || row.seatStatus || 'Pending' }}
+                    </span>
+                  </td>
+                  <td>
+                    <span class="muted">{{ row.applicationStatus || '—' }}</span>
+                  </td>
+                  @if (canManage) {
+                    <td class="actions">
+                      <button
+                        type="button"
+                        class="btn ghost compact"
+                        [disabled]="busy()"
+                        (click)="setStatus(row, 'OFFERED')"
+                      >
+                        Offer
+                      </button>
+                      <button
+                        type="button"
+                        class="btn ghost compact"
+                        [disabled]="busy()"
+                        (click)="setStatus(row, 'WAITLISTED')"
+                      >
+                        Waitlist
+                      </button>
+                      <button
+                        type="button"
+                        class="btn ghost compact"
+                        [disabled]="busy()"
+                        (click)="setStatus(row, 'ALLOCATED')"
+                      >
+                        Allocate
+                      </button>
+                      <button
+                        type="button"
+                        class="btn ghost compact"
+                        [disabled]="busy()"
+                        (click)="setStatus(row, 'DECLINED')"
+                      >
+                        Decline
+                      </button>
+                    </td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+  }
+</div>
