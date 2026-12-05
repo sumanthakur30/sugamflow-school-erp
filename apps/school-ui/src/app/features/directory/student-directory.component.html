@@ -6,6 +6,7 @@
   >
     <a class="btn" routerLink="/admin/students" [queryParams]="{ add: 1 }">Add student</a>
     <a class="btn secondary" routerLink="/admin/students">Student master</a>
+    <a class="btn secondary" routerLink="/admin/parents">Parents</a>
     <a class="btn secondary" routerLink="/admin/admission">Applications</a>
     <a class="btn secondary" routerLink="/admin/lifecycle">Promotion</a>
     <button
@@ -309,7 +310,7 @@
             {{ parentPreview.students }} student(s) in {{ parentPreview.households }} household(s):
             {{ parentPreview.created }} {{ parentPreview.dryRun ? 'to create' : 'created' }},
             {{ parentPreview.existing }} already exist, {{ parentPreview.conflicts }} username conflict(s).
-            Parents sign in after they open a one-time link or an admin sets a password; both are under App users too.
+            Children are linked on create (guardians identity stamped). Parents sign in after a one-time invite or admin set-password — see Parents desk and App users.
           </p>
           <ul class="parent-preview">
             @for (acc of parentPreview.accounts; track acc.username) {
