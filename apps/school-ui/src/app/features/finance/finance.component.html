@@ -8,6 +8,18 @@
       <div class="head-actions">
         <button type="button" class="secondary" (click)="printOverview()">Export PDF</button>
         <button type="button" class="secondary" (click)="exportOverview()">Export Excel</button>
+        <label class="session-scope">
+          <span class="muted">Session</span>
+          <select
+            [(ngModel)]="summarySessionId"
+            name="summarySessionId"
+            (ngModelChange)="onSummarySessionChange()"
+            aria-label="Fee summary academic session"
+          >
+            <option [ngValue]="currentSessionId">{{ currentSessionId || 'Current' }}</option>
+            <option [ngValue]="''">All sessions</option>
+          </select>
+        </label>
         <div class="range-switch" role="group" aria-label="Date range">
           <button type="button" [class.is-on]="range === 'year'" (click)="setRange('year')">Academic year</button>
           <button type="button" [class.is-on]="range === 'month'" (click)="setRange('month')">Month</button>
@@ -67,6 +79,9 @@
     </div>
   } @else {
     @if (tab === 'overview') {
+      <p class="session-chip" role="status">
+        KPI scope · <strong>{{ summarySessionLabel() }}</strong>
+      </p>
       <section class="exec-kpis" aria-label="Fee summary">
         <article class="exec-card">
           <div class="exec-card-top">
@@ -83,7 +98,7 @@
           </div>
           <div class="exec-value">{{ formatMoney(snapshot.totalCollected) }}</div>
           @if (feeSummary) {
-            <p class="exec-hint">Financial year to date</p>
+            <p class="exec-hint">Financial year to date · {{ summarySessionLabel() }}</p>
           }
           <svg class="spark" viewBox="0 0 88 32" aria-hidden="true">
             <polyline [attr.points]="sparkline()" />
@@ -92,6 +107,7 @@
         <article class="exec-card warn">
           <div class="exec-card-top"><span>Pending fees</span></div>
           <div class="exec-value">{{ formatMoney(snapshot.pendingFees) }}</div>
+          <p class="exec-hint">{{ summarySessionLabel() }}</p>
           <button type="button" class="text-link" (click)="setTab('collections')">View defaulters</button>
         </article>
         <article class="exec-card">
