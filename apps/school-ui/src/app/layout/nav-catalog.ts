@@ -125,8 +125,23 @@ export const TOP_NAV: NavGroup[] = [
         },
         { path: '/admin/attendance', label: 'Attendance', feature: 'FEATURE_ATTENDANCE' },
         {
+          path: '/admin/attendance/staff',
+          label: 'Staff attendance',
+          feature: 'FEATURE_ATTENDANCE',
+        },
+        {
           path: '/admin/attendance/pending',
           label: 'Pending attendance',
+          feature: 'FEATURE_ATTENDANCE',
+        },
+        {
+          path: '/admin/attendance/percentage',
+          label: 'Attendance percentage',
+          feature: 'FEATURE_ATTENDANCE',
+        },
+        {
+          path: '/admin/attendance/register',
+          label: 'Attendance register',
           feature: 'FEATURE_ATTENDANCE',
         },
         {

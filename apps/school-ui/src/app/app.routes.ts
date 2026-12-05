@@ -356,6 +356,33 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'admin/attendance/percentage',
+        canActivate: [featureGuard],
+        data: { feature: 'FEATURE_ATTENDANCE' },
+        loadComponent: () =>
+          import('./features/attendance/attendance-percentage-report.component').then(
+            (m) => m.AttendancePercentageReportComponent,
+          ),
+      },
+      {
+        path: 'admin/attendance/register',
+        canActivate: [featureGuard],
+        data: { feature: 'FEATURE_ATTENDANCE' },
+        loadComponent: () =>
+          import('./features/attendance/attendance-register-report.component').then(
+            (m) => m.AttendanceRegisterReportComponent,
+          ),
+      },
+      {
+        path: 'admin/attendance/staff',
+        canActivate: [featureGuard],
+        data: { feature: 'FEATURE_ATTENDANCE' },
+        loadComponent: () =>
+          import('./features/attendance/staff-attendance-page.component').then(
+            (m) => m.StaffAttendancePageComponent,
+          ),
+      },
+      {
         path: 'admin/devices',
         canActivate: [featureGuard],
         data: { feature: 'FEATURE_ATTENDANCE', roles: CAMPUS_ADMIN_ROLES },
