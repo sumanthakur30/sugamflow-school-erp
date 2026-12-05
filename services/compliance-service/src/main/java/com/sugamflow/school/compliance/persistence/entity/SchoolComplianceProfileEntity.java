@@ -1,6 +1,9 @@
 package com.sugamflow.school.compliance.persistence.entity;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -10,6 +13,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "school_compliance_profile")
@@ -87,11 +92,46 @@ public class SchoolComplianceProfileEntity {
   @Column(name = "infrastructure_notes", columnDefinition = "text")
   private String infrastructureNotes;
 
+  /** Tagline shown below the school name. */
+  @Column(name = "school_tagline", length = 255)
+  private String schoolTagline;
+
+  /** Header / top banner tagline (comma-separated phrases allowed). */
+  @Column(name = "header_tagline", columnDefinition = "text")
+  private String headerTagline;
+
+  @Column(name = "short_sms_name", length = 20)
+  private String shortSmsName;
+
+  @Column(name = "whatsapp_number", length = 30)
+  private String whatsappNumber;
+
+  @Column(name = "website_url", length = 255)
+  private String websiteUrl;
+
+  /** First month of the academic fee year (1–12). Shared with fee sessionStartMonth. */
+  @Column(name = "session_start_month", nullable = false)
+  private int sessionStartMonth = 4;
+
+  @JdbcTypeCode(SqlTypes.JSON)
+  @Column(name = "school_months", nullable = false, columnDefinition = "jsonb")
+  private List<Integer> schoolMonths = defaultSchoolMonths();
+
+  @Column(name = "session_start_date")
+  private LocalDate sessionStartDate;
+
+  @Column(name = "session_end_date")
+  private LocalDate sessionEndDate;
+
   @Column(name = "created_at", nullable = false)
   private Instant createdAt;
 
   @Column(name = "updated_at", nullable = false)
   private Instant updatedAt;
+
+  public static List<Integer> defaultSchoolMonths() {
+    return new ArrayList<>(List.of(4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3));
+  }
 
   @PrePersist
   void onCreate() {
@@ -291,6 +331,78 @@ public class SchoolComplianceProfileEntity {
 
   public void setInfrastructureNotes(String infrastructureNotes) {
     this.infrastructureNotes = infrastructureNotes;
+  }
+
+  public String getSchoolTagline() {
+    return schoolTagline;
+  }
+
+  public void setSchoolTagline(String schoolTagline) {
+    this.schoolTagline = schoolTagline;
+  }
+
+  public String getHeaderTagline() {
+    return headerTagline;
+  }
+
+  public void setHeaderTagline(String headerTagline) {
+    this.headerTagline = headerTagline;
+  }
+
+  public String getShortSmsName() {
+    return shortSmsName;
+  }
+
+  public void setShortSmsName(String shortSmsName) {
+    this.shortSmsName = shortSmsName;
+  }
+
+  public String getWhatsappNumber() {
+    return whatsappNumber;
+  }
+
+  public void setWhatsappNumber(String whatsappNumber) {
+    this.whatsappNumber = whatsappNumber;
+  }
+
+  public String getWebsiteUrl() {
+    return websiteUrl;
+  }
+
+  public void setWebsiteUrl(String websiteUrl) {
+    this.websiteUrl = websiteUrl;
+  }
+
+  public int getSessionStartMonth() {
+    return sessionStartMonth;
+  }
+
+  public void setSessionStartMonth(int sessionStartMonth) {
+    this.sessionStartMonth = sessionStartMonth;
+  }
+
+  public List<Integer> getSchoolMonths() {
+    return schoolMonths;
+  }
+
+  public void setSchoolMonths(List<Integer> schoolMonths) {
+    this.schoolMonths = schoolMonths;
+  }
+
+  public LocalDate getSessionStartDate() {
+    return sessionStartDate;
+  }
+
+  public void setSessionStartDate(LocalDate sessionStartDate) {
+    this.sessionStartDate = sessionStartDate;
+  }
+
+  public LocalDate getSessionEndDate() {
+    return sessionEndDate;
+  }
+
+  public void setSessionEndDate(LocalDate sessionEndDate) {
+    this.sessionEndDate = sessionEndDate;
   }
 
   public Instant getCreatedAt() {
