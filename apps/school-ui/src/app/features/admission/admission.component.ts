@@ -156,6 +156,8 @@ export class AdmissionComponent implements OnInit, OnDestroy {
   pageIndex = 0;
   pageSize = 50;
   searching = false;
+  /** Desktop inbox ACTIONS overflow menu (≤1366) — open row id, or null. */
+  openActionsId: string | null = null;
   page: PageResult<any> = {
     items: [],
     page: 0,
@@ -192,6 +194,10 @@ export class AdmissionComponent implements OnInit, OnDestroy {
 
   @HostListener('document:keydown.escape')
   onEscape(): void {
+    if (this.openActionsId) {
+      this.closeActionsMenu();
+      return;
+    }
     if (this.submitting) return;
     if (this.formOpen) {
       this.closeForm();
@@ -200,6 +206,46 @@ export class AdmissionComponent implements OnInit, OnDestroy {
     if (this.selected) {
       this.closeDetail();
     }
+  }
+
+  @HostListener('document:click')
+  onDocumentClick(): void {
+    if (this.openActionsId) {
+      this.closeActionsMenu();
+    }
+  }
+
+  toggleActionsMenu(app: { id?: unknown }, event?: Event): void {
+    event?.stopPropagation();
+    const id = app?.id != null ? String(app.id) : null;
+    if (!id) return;
+    this.openActionsId = this.openActionsId === id ? null : id;
+  }
+
+  closeActionsMenu(): void {
+    this.openActionsId = null;
+  }
+
+  runRowAction(
+    action: 'open' | 'edit' | 'print' | 'download',
+    app: any,
+    event?: Event,
+  ): void {
+    event?.stopPropagation();
+    this.closeActionsMenu();
+    if (action === 'open') {
+      this.openView(app);
+      return;
+    }
+    if (action === 'edit') {
+      this.openEdit(app, event);
+      return;
+    }
+    if (action === 'print') {
+      this.printAdmissionForm(app, event);
+      return;
+    }
+    this.downloadAdmissionForm(app, event);
   }
 
   openForm(): void {
@@ -635,6 +681,7 @@ export class AdmissionComponent implements OnInit, OnDestroy {
     const settleRetry = !!options?.settleRetry;
     this.searching = true;
     this.error = '';
+    this.closeActionsMenu();
     // Drop any previous tenant's rows immediately so the UI never flashes mixed data.
     this.clearApplicationsList();
     this.listLoadSub?.unsubscribe();
@@ -893,6 +940,7 @@ export class AdmissionComponent implements OnInit, OnDestroy {
   }
 
   select(app: any): void {
+    this.closeActionsMenu();
     this.openView(app);
   }
 

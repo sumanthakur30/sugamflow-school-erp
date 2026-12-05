@@ -465,6 +465,7 @@
                 @for (col of listColumns; track col.key) {
                   <th
                     class="list-th"
+                    [class.col-status]="col.kind === 'status'"
                     [class.sortable-heading]="col.sortable && isSortableColumn(col.key)"
                     [class.active-sort]="sortBy === col.key"
                     [attr.aria-sort]="
@@ -525,6 +526,7 @@
                       [class.mono]="col.kind === 'meta' && (col.key === 'mobile' || col.key === 'admissionNo' || col.key === 'rollNo')"
                       [class.col-mobile]="col.key === 'mobile'"
                       [class.col-class]="col.key === 'classApplied' || col.key === 'classGrade'"
+                      [class.col-status]="col.kind === 'status'"
                       [class.muted-cell]="col.kind === 'updatedAt'"
                       [class.col-updated]="col.kind === 'updatedAt'"
                     >
@@ -543,7 +545,7 @@
                     </td>
                   }
                   <td class="col-actions" (click)="$event.stopPropagation()">
-                    <div class="action-btns">
+                    <div class="action-btns action-btns--inline">
                       <button type="button" class="row-action" (click)="openView(app)">Open</button>
                       @if (canEditApp(app)) {
                         <button type="button" class="row-action" (click)="openEdit(app, $event)">Edit</button>
@@ -566,6 +568,60 @@
                       >
                         Download
                       </button>
+                    </div>
+                    <div
+                      class="action-overflow"
+                      [class.open]="openActionsId === app.id"
+                    >
+                      <button
+                        type="button"
+                        class="row-action-more"
+                        title="More actions"
+                        aria-label="More actions"
+                        aria-haspopup="menu"
+                        [attr.aria-expanded]="openActionsId === app.id"
+                        (click)="toggleActionsMenu(app, $event)"
+                      >
+                        ⋯
+                      </button>
+                      @if (openActionsId === app.id) {
+                        <div class="action-menu" role="menu">
+                          <button
+                            type="button"
+                            role="menuitem"
+                            class="action-menu-item"
+                            (click)="runRowAction('open', app, $event)"
+                          >
+                            Open
+                          </button>
+                          @if (canEditApp(app)) {
+                            <button
+                              type="button"
+                              role="menuitem"
+                              class="action-menu-item"
+                              (click)="runRowAction('edit', app, $event)"
+                            >
+                              Edit
+                            </button>
+                          }
+                          <button
+                            type="button"
+                            role="menuitem"
+                            class="action-menu-item"
+                            (click)="runRowAction('print', app, $event)"
+                          >
+                            Print
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            class="action-menu-item"
+                            (click)="runRowAction('download', app, $event)"
+                          >
+                            Download
+                          </button>
+                        </div>
+                      }
                     </div>
                   </td>
                 </tr>
