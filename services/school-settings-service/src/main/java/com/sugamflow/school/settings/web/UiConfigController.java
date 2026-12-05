@@ -4,8 +4,11 @@ import com.sugamflow.school.common.api.ApiResponse;
 import com.sugamflow.school.common.security.PersonaRoles;
 import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.common.tenant.TenantScope;
+import com.sugamflow.school.settings.model.AcademicSessionOption;
 import com.sugamflow.school.settings.model.UiScreenConfig;
+import com.sugamflow.school.settings.model.UserNavPrefs;
 import com.sugamflow.school.settings.service.SettingsConfigService;
+import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -36,6 +39,25 @@ public class UiConfigController {
       @PathVariable("screenKey") String screenKey, @RequestBody UiScreenConfig body) {
     body.setScreenKey(screenKey);
     return ApiResponse.ok(store.saveScreen(TenantContext.require().organizationId(), body));
+  }
+
+  /** Signed-in user's pinned favorites and recently visited pages (Customise Menu). */
+  @GetMapping("/nav-prefs")
+  public ApiResponse<UserNavPrefs> navPrefs() {
+    TenantScope scope = TenantContext.require();
+    return ApiResponse.ok(store.getUserNavPrefs(scope.organizationId(), scope.userId()));
+  }
+
+  @PutMapping("/nav-prefs")
+  public ApiResponse<UserNavPrefs> saveNavPrefs(@RequestBody UserNavPrefs body) {
+    TenantScope scope = TenantContext.require();
+    return ApiResponse.ok(store.saveUserNavPrefs(scope.organizationId(), scope.userId(), body));
+  }
+
+  /** Academic session list for the top-bar switcher (merges with lifecycle rows in the UI). */
+  @GetMapping("/academic-sessions")
+  public ApiResponse<List<AcademicSessionOption>> academicSessions() {
+    return ApiResponse.ok(store.listAcademicSessions(TenantContext.require()));
   }
 
   @GetMapping("/roles/{roleCode}/dashboard")
