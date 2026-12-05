@@ -53,9 +53,12 @@ function pick(
       continue;
     }
     if (configuredSession && configuredSession === session) score += 10;
+    // Case-insensitive key tie-break — same as fee-service FeeStructureMatcher.
     const better =
       score > bestScore ||
-      (score === bestScore && !!best && candidate.definitionKey.localeCompare(best.definitionKey) < 0);
+      (score === bestScore &&
+        !!best &&
+        candidate.definitionKey.localeCompare(best.definitionKey, undefined, { sensitivity: 'accent' }) < 0);
     if (better) {
       bestScore = score;
       best = candidate;
