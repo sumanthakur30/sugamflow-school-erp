@@ -30,8 +30,11 @@ describe('15-group navigation', () => {
       'Finance Workspace',
       'Attendance',
       'Exams',
+      'Report cards',
+      'Result approvals',
       'Staff',
       'Messages',
+      'WhatsApp',
       'Reports',
       'Settings',
       'Board export',
@@ -45,6 +48,7 @@ describe('15-group navigation', () => {
       'Enquiries',
       'Applications',
       'Form Settings',
+      'Merit & seats',
       'Promotion',
       'Notices',
       'Report designer',
@@ -65,6 +69,51 @@ describe('15-group navigation', () => {
     ]) {
       expect(shown).toContain(label);
     }
+  });
+
+  it('places report cards and result approvals under Examinations (FP-3)', () => {
+    const sections = buildNavSections('small', catalog, catalog, all);
+    const exams = sections.find((s) => s.id === 'exams');
+    const examLabels = exams?.items.map((item) => item.label) ?? [];
+    expect(examLabels).toContain('Exams');
+    expect(examLabels).toContain('Report cards');
+    expect(examLabels).toContain('Result approvals');
+    expect(examLabels).toContain('Admit Cards');
+    expect(findActiveNav(sections, '/admin/exam/report-cards')?.item.label).toBe('Report cards');
+    expect(findActiveNav(sections, '/admin/exam?tab=student')?.item.label).toBe('Result approvals');
+    expect(labels(buildNavSections('college', catalog, catalog, all))).toContain('Transcripts');
+  });
+
+  it('places Merit & seats under Admissions (FP-3)', () => {
+    const sections = buildNavSections('small', catalog, catalog, all);
+    const admissions = sections.find((s) => s.id === 'admissions');
+    const admissionLabels = admissions?.items.map((item) => item.label) ?? [];
+    expect(admissionLabels).toContain('Enquiries');
+    expect(admissionLabels).toContain('Applications');
+    expect(admissionLabels).toContain('Form Settings');
+    expect(admissionLabels).toContain('Merit & seats');
+    expect(findActiveNav(sections, '/admin/admission/merit-seats')?.item.label).toBe('Merit & seats');
+  });
+
+  it('places Health & discipline under Students (FP-3)', () => {
+    const sections = buildNavSections('small', catalog, catalog, all);
+    const students = sections.find((s) => s.id === 'students');
+    const studentLabels = students?.items.map((item) => item.label) ?? [];
+    expect(studentLabels).toContain('Directory');
+    expect(studentLabels).toContain('Health & discipline');
+    expect(findActiveNav(sections, '/admin/students/wellness')?.item.label).toBe(
+      'Health & discipline',
+    );
+  });
+
+  it('places WhatsApp under Communication (FP-3)', () => {
+    const sections = buildNavSections('small', catalog, catalog, all);
+    const comms = sections.find((s) => s.id === 'comms');
+    const commsLabels = comms?.items.map((item) => item.label) ?? [];
+    expect(commsLabels).toContain('Messages');
+    expect(commsLabels).toContain('WhatsApp');
+    expect(commsLabels).toContain('Notices');
+    expect(findActiveNav(sections, '/admin/whatsapp')?.item.label).toBe('WhatsApp');
   });
 
   it('hides portal previews, Student master alias, and Finance tab deep-links from the sidebar (FP-2a)', () => {

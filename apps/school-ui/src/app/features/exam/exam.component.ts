@@ -27,6 +27,7 @@ import {
 } from '../../shared/student-lookup';
 import { ExamBulkComponent } from './exam-bulk.component';
 import { ExamDateSheetComponent } from './date-sheet.component';
+import { ExamListTab, parseExamListTab } from './exam-list-tab';
 
 @Component({
   selector: 'sf-exam',
@@ -76,7 +77,7 @@ export class ExamComponent implements OnInit, OnDestroy {
   formOpen = false;
   bulkOpen = false;
   /** Class progress and one-student workflow are separate lists. */
-  listTab: 'sheets' | 'class' | 'student' = 'sheets';
+  listTab: ExamListTab = 'sheets';
   actionComment = '';
   submitting = false;
   private submitLocked = false;
@@ -161,12 +162,27 @@ export class ExamComponent implements OnInit, OnDestroy {
 
   closeForm(): void {
     if (this.submitting) return;
-    void this.router.navigate([], { relativeTo: this.route, queryParams: {} });
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { tab: 'student' },
+    });
   }
 
   closeDetail(): void {
     this.actionComment = '';
-    void this.router.navigate([], { relativeTo: this.route, queryParams: {} });
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { tab: 'student' },
+    });
+  }
+
+  setListTab(tab: ExamListTab): void {
+    this.listTab = tab;
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { tab },
+      replaceUrl: true,
+    });
   }
 
   private syncFromRoute(params: import('@angular/router').ParamMap): void {
@@ -182,6 +198,11 @@ export class ExamComponent implements OnInit, OnDestroy {
     const { mode, id } = parseListViewParams(params);
     if (mode === 'new' || mode === 'detail') {
       this.listTab = 'student';
+    } else {
+      const tab = parseExamListTab(params.get('tab'));
+      if (tab) {
+        this.listTab = tab;
+      }
     }
     if (mode === 'new') {
       this.formOpen = true;

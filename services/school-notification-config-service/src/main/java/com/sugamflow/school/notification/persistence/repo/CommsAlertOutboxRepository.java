@@ -14,6 +14,9 @@ public interface CommsAlertOutboxRepository extends JpaRepository<CommsAlertOutb
 
   List<CommsAlertOutboxEntity> findByAnnouncementIdOrderByCreatedAtAsc(UUID announcementId);
 
+  List<CommsAlertOutboxEntity> findByOrganizationIdAndChannelOrderByCreatedAtDesc(
+      String organizationId, String channel, Pageable pageable);
+
   Optional<CommsAlertOutboxEntity> findByAnnouncementIdAndChannelAndRecipient(
       UUID announcementId, String channel, String recipient);
 

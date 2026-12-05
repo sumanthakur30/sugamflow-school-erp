@@ -60,12 +60,14 @@ const SLOTS: Array<[href: string, section: NavSectionId, label?: Label]> = [
   ['/admin/leads', 'admissions', 'Enquiries'],
   ['/admin/admission', 'admissions', 'Applications'],
   ['/admin/admission/form-settings', 'admissions', 'Form Settings'],
+  ['/admin/admission/merit-seats', 'admissions', 'Merit & seats'],
 
   ['/admin/student-directory', 'students', 'Directory'],
   ['/admin/students?add=1', 'students', 'Add student'],
   // Legacy alias kept for active-route highlight / redirects; not shown in default catalog (D3).
   ['/admin/students', 'students', 'Directory'],
   ['/admin/parents', 'students', 'Parents'],
+  ['/admin/students/wellness', 'students', 'Health & discipline'],
   ['/admin/lifecycle', 'students', 'Promotion'],
   ['/admin/gate-pass', 'students', 'Gate pass'],
   ['/admin/id-cards', 'students', 'ID Cards'],
@@ -93,6 +95,12 @@ const SLOTS: Array<[href: string, section: NavSectionId, label?: Label]> = [
   ['/admin/offline', 'attendance', 'Offline attendance'],
 
   ['/admin/exam', 'exams', (p) => (p === 'coaching' ? 'Tests' : p === 'college' ? 'Results' : 'Exams')],
+  [
+    '/admin/exam/report-cards',
+    'exams',
+    (p) => (p === 'college' ? 'Transcripts' : 'Report cards'),
+  ],
+  ['/admin/exam?tab=student', 'exams', 'Result approvals'],
   ['/admin/reports?template=admit_card', 'exams', 'Admit Cards'],
 
   // One sidebar item; tabs live in-page on Finance Workspace (D4).
@@ -110,6 +118,7 @@ const SLOTS: Array<[href: string, section: NavSectionId, label?: Label]> = [
   ['/admin/app-users', 'hr', 'App users'],
 
   ['/admin/comms', 'comms', 'Messages'],
+  ['/admin/whatsapp', 'comms', 'WhatsApp'],
   ['/admin/notifications', 'comms', 'Notices'],
   ['/admin/website-cms', 'comms', 'Website CMS'],
   ['/admin/support/new', 'comms', 'Report issue'],

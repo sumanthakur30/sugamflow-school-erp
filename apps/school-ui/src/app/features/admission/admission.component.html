@@ -413,11 +413,14 @@
         <h2>Applications</h2>
         <p>Search, review, and process admission applications.</p>
       </div>
-      @if (featureEnabled && !loading && canManageAdmissions) {
+      @if (featureEnabled && !loading) {
         <div class="head-actions">
-          <button type="button" class="ghost" (click)="downloadRegister('PDF')">Print register</button>
-          <button type="button" class="ghost" (click)="downloadRegister('EXCEL')">Export Excel</button>
-          <button type="button" class="primary" (click)="openForm()">+ New Application</button>
+          <a class="ghost" routerLink="/admin/admission/merit-seats">Merit &amp; seats</a>
+          @if (canManageAdmissions) {
+            <button type="button" class="ghost" (click)="downloadRegister('PDF')">Print register</button>
+            <button type="button" class="ghost" (click)="downloadRegister('EXCEL')">Export Excel</button>
+            <button type="button" class="primary" (click)="openForm()">+ New Application</button>
+          }
         </div>
       }
     </header>

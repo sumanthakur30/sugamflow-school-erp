@@ -38,6 +38,11 @@ export const TOP_NAV: NavGroup[] = [
           roles: ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN', 'PRINCIPAL'],
         },
         {
+          path: '/admin/admission/merit-seats',
+          label: 'Merit & seats',
+          feature: 'FEATURE_ADMISSION',
+        },
+        {
           path: '/admin/student-directory',
           label: 'Directory',
           feature: 'FEATURE_STUDENT_MASTER',
@@ -51,6 +56,11 @@ export const TOP_NAV: NavGroup[] = [
         {
           path: '/admin/parents',
           label: 'Parents',
+          feature: 'FEATURE_STUDENT_MASTER',
+        },
+        {
+          path: '/admin/students/wellness',
+          label: 'Health & discipline',
           feature: 'FEATURE_STUDENT_MASTER',
         },
         {
@@ -162,6 +172,17 @@ export const TOP_NAV: NavGroup[] = [
           roles: ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN', 'PRINCIPAL'],
         },
         { path: '/admin/exam', label: 'Exam / Gradebook', feature: 'FEATURE_EXAM' },
+        {
+          path: '/admin/exam/report-cards',
+          label: 'Report cards',
+          feature: 'FEATURE_EXAM',
+        },
+        {
+          path: '/admin/exam',
+          queryParams: { tab: 'student' },
+          label: 'Result approvals',
+          feature: 'FEATURE_EXAM',
+        },
         { path: '/admin/lms', label: 'LMS', feature: 'FEATURE_LMS' },
         { path: '/admin/classroom', label: 'Classroom', feature: 'FEATURE_LMS' },
         {
@@ -220,6 +241,12 @@ export const TOP_NAV: NavGroup[] = [
       icon: 'chat',
       items: [
         { path: '/admin/comms', label: 'Comms Hub', feature: 'FEATURE_COMMS_HUB', roles: ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN', 'PRINCIPAL'] },
+        {
+          path: '/admin/whatsapp',
+          label: 'WhatsApp',
+          feature: 'FEATURE_COMMS_HUB',
+          roles: ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN', 'PRINCIPAL'],
+        },
         { path: '/admin/notifications', label: 'Notifications' },
       ],
     },

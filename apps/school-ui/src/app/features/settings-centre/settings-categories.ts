@@ -96,6 +96,7 @@ export const SETTINGS_CATEGORIES: SettingsCategoryDef[] = [
     ['Admission desk', 'Student Master', 'Family messages'],
     [
       { label: 'Admission', route: '/admin/admission', feature: 'FEATURE_ADMISSION' },
+      { label: 'Merit & seats', route: '/admin/admission/merit-seats', feature: 'FEATURE_ADMISSION' },
       { label: 'Admission number set-up', route: '/admin/settings/setup' },
       {
         label: 'Admission Form Settings',
@@ -110,6 +111,11 @@ export const SETTINGS_CATEGORIES: SettingsCategoryDef[] = [
     ['Student Master', 'Student 360', 'Guardians', 'Certificates'],
     [
       { label: 'Directory', route: '/admin/student-directory', feature: 'FEATURE_STUDENT_MASTER' },
+      {
+        label: 'Health & discipline',
+        route: '/admin/students/wellness',
+        feature: 'FEATURE_STUDENT_MASTER',
+      },
       { label: 'Promotions and transfers', route: '/admin/lifecycle' },
       { label: 'Privacy and consent', route: '/admin/privacy' },
     ],
@@ -126,7 +132,15 @@ export const SETTINGS_CATEGORIES: SettingsCategoryDef[] = [
     { roles: ['TEACHER'], permissions: ['MARK_ATTENDANCE'] }),
   def('exam', 'Exams', 'Result approval messages, grading bands and marks lock rules.', 'Organisation / campus / session',
     'exam marks grade band result publish approve report card passing maxMarks', ['Exam desk', 'Report cards', 'Parent portal'],
-    [{ label: 'Exam / Gradebook', route: '/admin/exam', feature: 'FEATURE_EXAM' }],
+    [
+      { label: 'Exam / Gradebook', route: '/admin/exam', feature: 'FEATURE_EXAM' },
+      { label: 'Report cards', route: '/admin/exam/report-cards', feature: 'FEATURE_EXAM' },
+      {
+        label: 'Result approvals',
+        route: '/admin/exam?tab=student',
+        feature: 'FEATURE_EXAM',
+      },
+    ],
     { roles: ['TEACHER'], permissions: ['ENTER_MARKS', 'PUBLISH_RESULTS'] }),
   def('fee', 'Fees', 'Primary fee settings: currency, GST, late fees, reminders, scholarships and demand bills. Use Module Settings only for advanced raw keys.',
     'Organisation / campus / session', 'fee gst late fine scholarship discount reminder demand currency receipt hostel transport',
@@ -147,9 +161,10 @@ export const SETTINGS_CATEGORIES: SettingsCategoryDef[] = [
     ],
     { permissions: ['MANAGE_STAFF', 'MANAGE_PAYROLL'] }),
   def('communication', 'Communication', 'Message providers, templates and automatic triggers.', 'Organisation / campus',
-    'sms email whatsapp push template trigger notification provider birthday defaulter', ['Comms Hub', 'Notifications'],
+    'sms email whatsapp push template trigger notification provider birthday defaulter', ['Comms Hub', 'WhatsApp', 'Notifications'],
     [
       { label: 'Comms Hub', route: '/admin/comms', feature: 'FEATURE_COMMS_HUB' },
+      { label: 'WhatsApp', route: '/admin/whatsapp', feature: 'FEATURE_COMMS_HUB' },
       { label: 'Notifications', route: '/admin/notifications' },
     ]),
   def('library', 'Library', 'Library masters and approval messages.', 'Organisation / campus / session',

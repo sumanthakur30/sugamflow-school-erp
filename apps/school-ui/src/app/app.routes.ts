@@ -296,6 +296,13 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'admin/admission/merit-seats',
+        canActivate: [featureGuard],
+        data: { feature: 'FEATURE_ADMISSION' },
+        loadComponent: () =>
+          import('./features/admission/merit-seat.component').then((m) => m.MeritSeatComponent),
+      },
+      {
         path: 'admin/admission',
         canActivate: [featureGuard],
         data: { feature: 'FEATURE_ADMISSION' },
@@ -417,6 +424,15 @@ export const routes: Routes = [
           import('./features/offline/offline.component').then((m) => m.OfflineComponent),
       },
       {
+        path: 'admin/exam/report-cards',
+        canActivate: [featureGuard],
+        data: { feature: 'FEATURE_EXAM' },
+        loadComponent: () =>
+          import('./features/portals/teacher-report-cards.component').then(
+            (m) => m.TeacherReportCardsComponent,
+          ),
+      },
+      {
         path: 'admin/exam',
         canActivate: [featureGuard],
         data: { feature: 'FEATURE_EXAM' },
@@ -516,6 +532,13 @@ export const routes: Routes = [
           import('./features/directory/udise-export.component').then((m) => m.UdiseExportComponent),
       },
       {
+        path: 'admin/students/wellness',
+        canActivate: [featureGuard],
+        data: { feature: 'FEATURE_STUDENT_MASTER' },
+        loadComponent: () =>
+          import('./features/students/wellness.component').then((m) => m.WellnessComponent),
+      },
+      {
         path: 'admin/students/:id/360',
         canActivate: [featureGuard],
         data: { feature: 'FEATURE_STUDENT_MASTER' },
@@ -544,6 +567,15 @@ export const routes: Routes = [
         data: { feature: 'FEATURE_COMMS_HUB', roles: CAMPUS_ADMIN_ROLES },
         loadComponent: () =>
           import('./features/comms/comms-hub.component').then((m) => m.CommsHubComponent),
+      },
+      {
+        path: 'admin/whatsapp',
+        canActivate: [featureGuard],
+        data: { feature: 'FEATURE_COMMS_HUB', roles: CAMPUS_ADMIN_ROLES },
+        loadComponent: () =>
+          import('./features/comms/whatsapp-console.component').then(
+            (m) => m.WhatsAppConsoleComponent,
+          ),
       },
       {
         path: 'admin/staff-directory/add',

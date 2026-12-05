@@ -129,4 +129,30 @@ public interface AdmissionApplicationRepository extends JpaRepository<AdmissionA
       @Param("session") String session,
       @Param("sessionBlank") boolean sessionBlank,
       @Param("mobile") String mobile);
+
+  /** Applications for a class label (merit desk). Excludes REJECTED. */
+  @Query(
+      value =
+          """
+          SELECT * FROM admission_application a
+          WHERE a.organization_id = :org
+            AND (:branchBlank = true OR a.branch_id = :branch)
+            AND (:sessionBlank = true OR a.academic_session_id = :session)
+            AND upper(coalesce(a.status, '')) <> 'REJECTED'
+            AND (
+              :classBlank = true
+              OR lower(coalesce(a.answers->>'classApplied', '')) = lower(cast(:classLabel as text))
+              OR lower(coalesce(a.answers->>'classAppliedFor', '')) = lower(cast(:classLabel as text))
+            )
+          ORDER BY a.created_at ASC
+          """,
+      nativeQuery = true)
+  List<AdmissionApplicationEntity> findEligibleForMerit(
+      @Param("org") String org,
+      @Param("branch") String branch,
+      @Param("branchBlank") boolean branchBlank,
+      @Param("session") String session,
+      @Param("sessionBlank") boolean sessionBlank,
+      @Param("classLabel") String classLabel,
+      @Param("classBlank") boolean classBlank);
 }
