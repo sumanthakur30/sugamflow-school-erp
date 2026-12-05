@@ -1,9 +1,15 @@
 import { Component, OnInit, Type, inject, signal } from '@angular/core';
 import { CommonModule, NgComponentOutlet } from '@angular/common';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { AuthSessionService } from '../../core/auth-session.service';
 import { EntitlementsService } from '../../core/entitlements.service';
-import { FinanceTab, FinanceTabKey, resolveFinanceTab, visibleFinanceTabs } from './finance-workspace.util';
+import {
+  FINANCE_WORKSPACE_HEADING,
+  FinanceTab,
+  FinanceTabKey,
+  resolveFinanceTab,
+  visibleFinanceTabs,
+} from './finance-workspace.util';
 
 const LOADERS: Record<FinanceTabKey, () => Promise<Type<unknown>>> = {
   collection: () => import('../fee/fee.component').then((m) => m.FeeComponent),
@@ -17,11 +23,11 @@ const LOADERS: Record<FinanceTabKey, () => Promise<Type<unknown>>> = {
 @Component({
   selector: 'sf-finance-workspace',
   standalone: true,
-  imports: [CommonModule, NgComponentOutlet, RouterLink],
+  imports: [CommonModule, NgComponentOutlet],
   template: `
     <section class="fw">
       <header class="fw-head">
-        <h2>Finance</h2>
+        <h2>{{ heading }}</h2>
         <p>Collections, dues, payments, income and expense, and standard fees in one place.</p>
       </header>
 
@@ -40,11 +46,6 @@ const LOADERS: Record<FinanceTabKey, () => Promise<Type<unknown>>> = {
             </button>
           }
         </nav>
-        @if (active(); as tab) {
-          <p class="fw-legacy">
-            Opens the same screen as <a [routerLink]="tab.legacyPath">{{ tab.legacyPath }}</a>.
-          </p>
-        }
         @if (component(); as c) {
           <ng-container *ngComponentOutlet="c" />
         } @else if (loadFailed()) {
@@ -91,11 +92,6 @@ const LOADERS: Record<FinanceTabKey, () => Promise<Type<unknown>>> = {
         color: var(--sf-primary, #176b45);
         border-bottom-color: var(--sf-primary, #176b45);
       }
-      .fw-legacy {
-        margin: 0;
-        font-size: 0.78rem;
-        color: #66756d;
-      }
       .fw-error {
         color: #b42318;
       }
@@ -103,6 +99,7 @@ const LOADERS: Record<FinanceTabKey, () => Promise<Type<unknown>>> = {
   ],
 })
 export class FinanceWorkspaceComponent implements OnInit {
+  readonly heading = FINANCE_WORKSPACE_HEADING;
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly auth = inject(AuthSessionService);
