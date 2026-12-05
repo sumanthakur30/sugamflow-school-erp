@@ -42,23 +42,33 @@ public class CertificateTypeService {
               "Exit",
               "transfer_certificate",
               "TC"),
-          new SeedSpec("id_card", "ID Card", "Identity", "id_card", "ID"));
+          new SeedSpec("id_card", "ID Card", "Identity", "id_card", "ID"),
+          new SeedSpec("staff_id_card", "Staff ID Card", "Identity", "staff_id_card", "ID"));
 
   private final CertificateTypeRepository repo;
   private final ReportTemplateService templates;
   private final ConfigEngineClient engines;
+  private final CertificateTypeThumbnailRenderer thumbnails;
 
   public CertificateTypeService(
       CertificateTypeRepository repo,
       ReportTemplateService templates,
-      ConfigEngineClient engines) {
+      ConfigEngineClient engines,
+      CertificateTypeThumbnailRenderer thumbnails) {
     this.repo = repo;
     this.templates = templates;
     this.engines = engines;
+    this.thumbnails = thumbnails;
   }
 
   @Transactional
   public Map<String, Object> list(String q, String status, int page, int size) {
+    return list(q, status, null, page, size);
+  }
+
+  /** Optional {@code category} filter (e.g. Identity for the ID Cards desk). */
+  @Transactional
+  public Map<String, Object> list(String q, String status, String category, int page, int size) {
     TenantScope scope = TenantContext.require();
     requireFeature(scope);
     String org = scope.organizationId();
@@ -66,11 +76,15 @@ public class CertificateTypeService {
 
     String query = q == null ? "" : q.trim().toLowerCase(Locale.ROOT);
     String statusFilter = normalizeStatusFilter(status);
+    String categoryFilter = normalizeCategoryFilter(category);
 
     List<CertificateTypeEntity> all = repo.findByOrganizationIdOrderByUpdatedAtDesc(org);
     List<CertificateTypeEntity> filtered = new ArrayList<>();
     for (CertificateTypeEntity row : all) {
       if (statusFilter != null && !statusFilter.equalsIgnoreCase(row.getStatus())) {
+        continue;
+      }
+      if (categoryFilter != null && !categoryFilter.equalsIgnoreCase(row.getCategory())) {
         continue;
       }
       if (!query.isEmpty() && !matchesQuery(row, query)) {
@@ -85,6 +99,7 @@ public class CertificateTypeService {
     int to = Math.min(from + pageSize, filtered.size());
     List<Map<String, Object>> items = new ArrayList<>();
     for (CertificateTypeEntity row : filtered.subList(from, to)) {
+      ensureThumbnail(org, row);
       items.add(toDto(row));
     }
 
@@ -137,7 +152,12 @@ public class CertificateTypeService {
       templateKey = typeKey;
     }
 
-    ensureTemplateExists(org, templateKey, title);
+    String cloneFrom =
+        normalizeKey(
+            stringOr(
+                body.get("cloneFromTemplateKey"),
+                stringOr(body.get("cloneFrom"), "")));
+    ensureTemplateExists(org, templateKey, title, cloneFrom);
 
     Instant now = Instant.now();
     CertificateTypeEntity row = new CertificateTypeEntity();
@@ -148,7 +168,11 @@ public class CertificateTypeService {
     row.setCategory(category.trim().isEmpty() ? "Other" : category.trim());
     row.setStatus(status);
     row.setTemplateKey(templateKey);
-    row.setThumbnailBase64(blankToNull(stringOr(body.get("thumbnailBase64"), "")));
+    String providedThumb = blankToNull(stringOr(body.get("thumbnailBase64"), ""));
+    row.setThumbnailBase64(
+        providedThumb != null
+            ? providedThumb
+            : generateThumbnail(org, templateKey, cloneFrom));
     row.setNumberingSeriesId(blankToNull(stringOr(body.get("numberingSeriesId"), "")));
     row.setCreatedAt(now);
     row.setUpdatedAt(now);
@@ -243,18 +267,72 @@ public class CertificateTypeService {
       row.setStatus(STATUS_PUBLISHED);
       row.setTemplateKey(seed.templateKey());
       row.setNumberingSeriesId(seed.prefix()); // CM-3 series_key (BNF/CHR/TC/ID)
+      row.setThumbnailBase64(generateThumbnail(org, seed.templateKey()));
       row.setCreatedAt(now);
       row.setUpdatedAt(now);
       repo.save(row);
     }
   }
 
+  /** Lazy backfill for pre-IC-2 rows (and Identity clones) missing a design thumb. */
+  private void ensureThumbnail(String org, CertificateTypeEntity row) {
+    if (row == null || (row.getThumbnailBase64() != null && !row.getThumbnailBase64().isBlank())) {
+      return;
+    }
+    String thumb = generateThumbnail(org, row.getTemplateKey());
+    if (thumb == null) {
+      return;
+    }
+    row.setThumbnailBase64(thumb);
+    row.setUpdatedAt(Instant.now());
+    repo.save(row);
+  }
+
+  private String generateThumbnail(String org, String templateKey) {
+    return generateThumbnail(org, templateKey, "");
+  }
+
+  private String generateThumbnail(String org, String templateKey, String fallbackTemplateKey) {
+    if (templateKey == null || templateKey.isBlank()) {
+      return null;
+    }
+    try {
+      Map<String, Object> template = templates.get(org, templateKey);
+      if ((template == null || template.isEmpty())
+          && fallbackTemplateKey != null
+          && !fallbackTemplateKey.isBlank()) {
+        template = templates.get(org, fallbackTemplateKey);
+      }
+      if (template == null || template.isEmpty()) {
+        return null;
+      }
+      return thumbnails.renderBase64Png(template);
+    } catch (RuntimeException ex) {
+      return null;
+    }
+  }
+
   private void ensureTemplateExists(String org, String templateKey, String title) {
+    ensureTemplateExists(org, templateKey, title, "");
+  }
+
+  /**
+   * Ensures a report_template row exists for {@code templateKey}. When {@code cloneFrom} is set and
+   * that template exists, its layout is copied (Identity ID card clones use {@code id_card}).
+   */
+  private void ensureTemplateExists(
+      String org, String templateKey, String title, String cloneFrom) {
     Map<String, Object> existing = templates.get(org, templateKey);
     if (existing != null) {
       return;
     }
-    Map<String, Object> base = templates.get(org, "certificate");
+    Map<String, Object> base = null;
+    if (cloneFrom != null && !cloneFrom.isBlank()) {
+      base = templates.get(org, cloneFrom);
+    }
+    if (base == null) {
+      base = templates.get(org, "certificate");
+    }
     Map<String, Object> payload = new LinkedHashMap<>();
     if (base != null) {
       payload.putAll(base);
@@ -284,6 +362,13 @@ public class CertificateTypeService {
     payload.put("name", title);
     payload.put("organizationId", org);
     templates.save(org, templateKey, payload);
+  }
+
+  private static String normalizeCategoryFilter(String category) {
+    if (category == null || category.isBlank() || "ALL".equalsIgnoreCase(category.trim())) {
+      return null;
+    }
+    return category.trim();
   }
 
   private CertificateTypeEntity requireOwned(String org, String typeKey) {

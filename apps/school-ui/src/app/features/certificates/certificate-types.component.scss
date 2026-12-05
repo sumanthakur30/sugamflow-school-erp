@@ -54,9 +54,10 @@
   }
 
   .thumb {
-    width: 56px;
-    height: 40px;
-    object-fit: cover;
+    width: 72px;
+    height: 46px;
+    object-fit: contain;
+    object-position: center;
     border-radius: 4px;
     border: 1px solid var(--sf-border, #dce4df);
     background: #f7faf8;

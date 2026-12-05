@@ -23,18 +23,21 @@ public class ReportTemplateService {
   private final ReportTabularExportService tabularExportService;
   private final ConfigEngineClient engines;
   private final PrintingContextEnricher printingContext;
+  private final CertificateTypeThumbnailSync thumbnailSync;
 
   public ReportTemplateService(
       ReportTemplateRepository repo,
       ReportPdfRenderService pdfRenderService,
       ReportTabularExportService tabularExportService,
       ConfigEngineClient engines,
-      PrintingContextEnricher printingContext) {
+      PrintingContextEnricher printingContext,
+      CertificateTypeThumbnailSync thumbnailSync) {
     this.repo = repo;
     this.pdfRenderService = pdfRenderService;
     this.tabularExportService = tabularExportService;
     this.engines = engines;
     this.printingContext = printingContext;
+    this.thumbnailSync = thumbnailSync;
   }
 
   @Transactional
@@ -102,7 +105,10 @@ public class ReportTemplateService {
     e.setTemplateKey(key);
     e.setPayload(normalized);
     e.setUpdatedAt(Instant.now());
-    return normalizeTemplate(repo.save(e).getPayload());
+    Map<String, Object> saved = normalizeTemplate(repo.save(e).getPayload());
+    // IC-2: refresh Identity/certificate design thumbs for this template overlay.
+    thumbnailSync.syncFromTemplate(org, key, saved);
+    return saved;
   }
 
   @Transactional
@@ -154,10 +160,15 @@ public class ReportTemplateService {
           "Unsupported format: " + format + " (provide data.columns + data.rows for EXCEL/CSV)");
     }
     List<Map<String, Object>> records = recordPages(body);
+    Map<String, Object> rendered;
     if (records != null) {
-      return pdfRenderService.renderMany(template, printingContext.enrichAll(key, records));
+      rendered = pdfRenderService.renderMany(template, printingContext.enrichAll(key, records));
+    } else {
+      rendered = pdfRenderService.render(template, printingContext.enrich(key, data));
     }
-    return pdfRenderService.render(template, printingContext.enrich(key, data));
+    // IC-2: keep desk thumbs current when staff preview/render a design.
+    thumbnailSync.syncFromTemplate(org, key, template);
+    return rendered;
   }
 
   @Transactional
@@ -234,6 +245,7 @@ public class ReportTemplateService {
           List.of(
               "certificate",
               "id_card",
+              "staff_id_card",
               "admit_card",
               "fee_receipt",
               "salary_slip",
@@ -267,6 +279,7 @@ public class ReportTemplateService {
     ensureFeeReceiptEnriched();
     ensureTransferCertificateEnriched();
     ensureStudentDocumentTemplates();
+    ensureTemplate("staff_id_card");
     ensureCollegeDocumentTemplates();
   }
 
@@ -354,6 +367,9 @@ public class ReportTemplateService {
     }
     if ("id_card".equals(key)) {
       return idCardTemplate();
+    }
+    if ("staff_id_card".equals(key) || "teacher_id_card".equals(key)) {
+      return staffIdCardTemplate();
     }
     if ("admit_card".equals(key)) {
       return admitCardTemplate();
@@ -654,15 +670,25 @@ public class ReportTemplateService {
     return certificateTemplate(key, title, body);
   }
 
-  /** Replace seeded ID cards that are still the old A4 block. Leave a saved CR80 design alone. */
+  /**
+   * Keep the global id_card seed current (CR80 + optional barcode). Org overlays that already
+   * use CR80 are left alone so custom designs are not overwritten. Pre-CR80 A4 leftovers migrate.
+   */
   private void refreshIdCardTemplates(Map<String, Object> canonical) {
     boolean hasGlobal = false;
     for (ReportTemplateEntity row : repo.findByTemplateKey("id_card")) {
+      String payload = String.valueOf(row.getPayload());
       if (row.getOrganizationId() == null) {
         hasGlobal = true;
-      }
-      String payload = String.valueOf(row.getPayload());
-      if (payload.contains("cr80-v7")) {
+        // Upgrade stock global seed when barcode companion or CR80-v8 is missing.
+        if (payload.contains("cr80-v8") && payload.contains("\"type\":\"barcode\"")) {
+          continue;
+        }
+      } else if (payload.contains("CR80")
+          || payload.contains("cr80-v7")
+          || payload.contains("cr80-v8")
+          || payload.contains("\"type\":\"barcode\"")) {
+        // Leave org-customized CR80 / barcode designs alone.
         continue;
       }
       Map<String, Object> copy = new LinkedHashMap<>(canonical);
@@ -771,7 +797,7 @@ public class ReportTemplateService {
     Map<String, Object> t = new LinkedHashMap<>();
     t.put("templateKey", "id_card");
     t.put("name", "Student ID Card");
-    t.put("layoutVersion", "cr80-v7");
+    t.put("layoutVersion", "cr80-v8");
     t.put("layout", Map.of("width", 324, "height", 204, "units", "px", "paper", "CR80"));
     t.put(
         "elements",
@@ -820,6 +846,7 @@ public class ReportTemplateService {
                 "borderWidth", 1,
                 "borderColor", "#E2E8F0",
                 "borderRadius", 6),
+            // QR verify path unchanged (D6) — linear barcode is an optional companion.
             styled(
                 element("qr", "{{context.verifyUrl}}", 258, 74, 8, 48, 48),
                 "z", 3, "bind", "context.verifyUrl", "quietZone", 4),
@@ -828,11 +855,125 @@ public class ReportTemplateService {
                 "z", 3, "align", "center", "color", "#1E293B"),
             styled(element("box", "", 0, 156, 0, 324, 48), "z", 1, "fillColor", "#F4F7FB", "borderWidth", 0),
             styled(
-                element("text", "Issued  {{context.issuedAt}}", 8, 164, 7, 140, 12),
+                element("text", "Issued  {{context.issuedAt}}", 8, 160, 7, 140, 10),
                 "z", 2, "color", "#1E293B"),
             styled(
-                element("text", "Valid  {{context.expiresAt}}", 8, 188, 7, 140, 12),
+                element("barcode", "{{student.admissionNo}}", 8, 172, 8, 148, 26),
+                "z",
+                3,
+                "bind",
+                "student.admissionNo",
+                "format",
+                "CODE_128",
+                "quietZone",
+                2),
+            styled(element("line", "", 168, 176, 6, 70, 2), "z", 2, "color", "#334155", "borderWidth", 0.8),
+            styled(
+                element("text", "Principal", 156, 186, 6, 94, 12),
+                "z", 2, "align", "center", "color", "#334155"),
+            styled(
+                element("box", "", 286, 164, 0, 26, 26),
+                "z", 2,
+                "fillColor", "#FFFFFF",
+                "borderWidth", 1,
+                "borderColor", "#94A3B8",
+                "borderRadius", 13),
+            styled(
+                element("text", "Seal", 286, 171, 6, 26, 12),
+                "z", 3, "align", "center", "color", "#334155"),
+            styled(
+                element("box", "", 1, 1, 0, 322, 202),
+                "z", 9,
+                "borderWidth", 1.25,
+                "borderColor", "#C5D0DC",
+                "borderRadius", 10)));
+    t.put("charts", List.of());
+    t.put("filters", List.of());
+    t.put("calculatedFields", List.of());
+    t.put("schedule", Map.of("enabled", false, "channels", List.of("EMAIL")));
+    return normalizeTemplate(t);
+  }
+
+  /** IC-5 CR80 staff/teacher card — same spine as student id_card; binds employee.* . */
+  private Map<String, Object> staffIdCardTemplate() {
+    Map<String, Object> t = new LinkedHashMap<>();
+    t.put("templateKey", "staff_id_card");
+    t.put("name", "Staff ID Card");
+    t.put("layoutVersion", "cr80-staff-v1");
+    t.put("layout", Map.of("width", 324, "height", 204, "units", "px", "paper", "CR80"));
+    t.put(
+        "elements",
+        List.of(
+            styled(element("box", "", 0, 0, 0, 324, 204), "z", 0, "fillColor", "#FFFFFF", "borderWidth", 0),
+            styled(element("box", "", 0, 0, 0, 324, 36), "z", 1, "fillColor", "#1B4D3E", "borderWidth", 0),
+            styled(
+                element("image", "{{context.logoUrl}}", 6, 5, 8, 26, 26),
+                "z", 2,
+                "bind", "context.logoUrl",
+                "fillColor", "#FFFFFF",
+                "borderRadius", 4,
+                "borderWidth", 0,
+                "objectFit", "cover"),
+            styled(
+                element("heading", "{{context.organizationName}}", 38, 5, 10, 278, 14),
+                "z", 2, "bold", true, "color", "#FFFFFF"),
+            styled(
+                element(
+                    "text",
+                    "{{context.branchName}}  ·  {{context.sessionLabel}}",
+                    38,
+                    20,
+                    7,
+                    278,
+                    12),
+                "z", 2, "color", "#E2E8F0"),
+            styled(
+                element("image", "{{employee.photoDirectUrl}}", 8, 42, 8, 48, 64),
+                "z", 2,
+                "bind", "employee.photoDirectUrl",
+                "objectFit", "cover",
+                "borderWidth", 1,
+                "borderColor", "#CBD5E1",
+                "borderRadius", 4),
+            styled(
+                element("text", "{{employee.fullName}}", 62, 52, 11, 180, 14),
+                "z", 2, "bold", true, "color", "#0F172A"),
+            styled(
+                element("text", "{{employee.designation}}", 62, 70, 9, 180, 14),
                 "z", 2, "color", "#1E293B"),
+            styled(
+                element("text", "{{employee.department}}", 62, 88, 9, 180, 14),
+                "z", 2, "color", "#1E293B"),
+            styled(
+                element("text", "Emp  {{employee.employeeNo}}", 62, 106, 9, 180, 14),
+                "z", 2, "color", "#1E293B"),
+            styled(
+                element("box", "", 250, 68, 0, 66, 68),
+                "z", 2,
+                "fillColor", "#FFFFFF",
+                "borderWidth", 1,
+                "borderColor", "#E2E8F0",
+                "borderRadius", 6),
+            styled(
+                element("qr", "{{context.verifyUrl}}", 258, 74, 8, 48, 48),
+                "z", 3, "bind", "context.verifyUrl", "quietZone", 4),
+            styled(
+                element("text", "Scan to verify", 250, 122, 7, 66, 12),
+                "z", 3, "align", "center", "color", "#1E293B"),
+            styled(element("box", "", 0, 156, 0, 324, 48), "z", 1, "fillColor", "#F4F7FB", "borderWidth", 0),
+            styled(
+                element("text", "Issued  {{context.issuedAt}}", 8, 160, 7, 140, 10),
+                "z", 2, "color", "#1E293B"),
+            styled(
+                element("barcode", "{{employee.employeeNo}}", 8, 172, 8, 148, 26),
+                "z",
+                3,
+                "bind",
+                "employee.employeeNo",
+                "format",
+                "CODE_128",
+                "quietZone",
+                2),
             styled(element("line", "", 168, 176, 6, 70, 2), "z", 2, "color", "#334155", "borderWidth", 0.8),
             styled(
                 element("text", "Principal", 156, 186, 6, 94, 12),
