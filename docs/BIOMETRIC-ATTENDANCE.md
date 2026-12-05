@@ -72,6 +72,20 @@ JWT required. Staff write roles only.
 
 `FIRST_LAST` (default), `DEVICE_STATUS`, `GATE` (device direction `IN` or `OUT`), `TIME_SPLIT`. Late is after school start plus grace. Early departure is an out before school end. Half day is when both punches exist and working minutes are below the configured threshold. Early departure is stored on the biometric day and mapped to roster `PRESENT` with a remark, because the class roster statuses stay the existing five values.
 
+## School-day settings sync (D1) — AS-2
+
+`module_settings.attendance` is the school-day source of truth for punch and half-day thresholds. Biometric rules keep punch-mode / device-only fields.
+
+| Module settings key | `biometric_rule` column | Notes |
+|---------------------|-------------------------|-------|
+| `punchInTime` (`HH:mm`) | `school_start` | Sync on attendance settings save (AS-2) |
+| `punchOutTime` (`HH:mm`) | `school_end` | Sync on attendance settings save (AS-2) |
+| `halfDayThresholdMinutes` | `half_day_minutes` | Working-minutes model for punches (D2) |
+| `markLateAfter` / `lateCutoffTime` | _(not a biometric column)_ | Roster + pending escalation; biometric late still uses `school_start` + `grace_minutes` |
+| `punchOutMinGapMinutes` | _(AS-2)_ | No biometric column yet |
+
+Until AS-2 lands, admins may still edit times on `/admin/biometric` Rules; those values are not overwritten by module settings.
+
 ## Operators
 
 School UI: Academics → Biometric Attendance (`/admin/biometric`).
