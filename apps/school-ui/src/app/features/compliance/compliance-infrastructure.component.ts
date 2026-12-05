@@ -8,11 +8,12 @@ import {
   InfrastructureAsset,
   InfrastructureSummary,
 } from './compliance-api.service';
+import { ComplianceSubnavComponent } from './compliance-subnav.component';
 
 @Component({
   selector: 'sf-compliance-infrastructure',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, RouterLink],
+  imports: [CommonModule, ReactiveFormsModule, RouterLink, ComplianceSubnavComponent],
   styleUrls: ['../../shared/admin-page.scss'],
   template: `
     <section class="page">
@@ -22,7 +23,6 @@ import {
           <p>Classrooms, labs, toilets, safety and other CBSE facility inventory.</p>
         </div>
         <div style="display: flex; gap: 0.5rem">
-          <a routerLink="/admin/compliance" class="btn">Dashboard</a>
           <a class="btn" routerLink="/admin/compliance/documents" [queryParams]="{ docType: 'BUILDING_SAFETY' }">
             Building certificate
           </a>
@@ -31,6 +31,7 @@ import {
           </a>
         </div>
       </div>
+      <sf-compliance-subnav />
 
       @if (error) {
         <div class="panel" style="border-color: #c45c5c"><p>{{ error }}</p></div>
