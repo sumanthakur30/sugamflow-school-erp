@@ -4,6 +4,7 @@ import {
   HostListener,
   OnDestroy,
   OnInit,
+  ViewChild,
   inject,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -24,6 +25,24 @@ import {
   pageMeta,
 } from '../../shared/list-toolbar/list-controls';
 import { parseListViewParams } from '../../shared/list-toolbar/list-view-route';
+import {
+  DynamicAnswers,
+  DynamicFormComponent,
+  DynamicFormDefinition,
+  blankAnswersFromDefinition,
+  compactAnswers,
+  flattenFields,
+  mergeAnswers,
+} from '../../shared/dynamic-form';
+import {
+  classAppliedLabel,
+  isClassAppliedKey,
+  isClassPartKey,
+  parseClassLabel,
+  resolveFormVersion,
+  toAdmissionRuntimeDefinition,
+  toDynamicFormDefinition,
+} from './admission-dynamic-form.util';
 
 type FormField = {
   key: string;
@@ -32,12 +51,20 @@ type FormField = {
   mandatory: boolean;
   options: string[];
   sectionId: string;
+  enabled?: boolean;
 };
 
 @Component({
   selector: 'sf-admission',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, ListToolbarComponent, ListPagerComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    RouterLink,
+    ListToolbarComponent,
+    ListPagerComponent,
+    DynamicFormComponent,
+  ],
   templateUrl: './admission.component.html',
   styleUrls: [
     '../../shared/admin-page.scss',
@@ -57,6 +84,8 @@ export class AdmissionComponent implements OnInit, OnDestroy {
   private routeSub?: Subscription;
   private bootstrapSub?: Subscription;
 
+  @ViewChild(DynamicFormComponent) dynamicForm?: DynamicFormComponent;
+
   loading = true;
   error = '';
   statusMsg = '';
@@ -64,10 +93,15 @@ export class AdmissionComponent implements OnInit, OnDestroy {
   /** True when bootstrap failed for a non-feature reason (form/workflow missing, etc.). */
   bootstrapBlocked = false;
   formKey = 'admission_form';
+  formVersion: number | null = null;
   workflowKey = 'admission';
+  /** Full form definition (AM-4 → sf-dynamic-form). */
+  formDefinition: DynamicFormDefinition | null = null;
+  /** Runtime definition with class-picker fields hidden. */
+  runtimeDefinition: DynamicFormDefinition | null = null;
   fields: FormField[] = [];
   formSections: Array<{ id: string; title: string }> = [];
-  answers: Record<string, unknown> = {};
+  answers: DynamicAnswers = {};
   fieldErrors: Record<string, string> = {};
   readonly houseOptions = ['Red', 'Blue', 'Green', 'Yellow'];
   /** Grade 1–10 + section letters for Class Applied picker. */
@@ -247,21 +281,18 @@ export class AdmissionComponent implements OnInit, OnDestroy {
 
   private populateAnswersFromApp(app: any): void {
     this.fieldErrors = {};
-    this.resetAnswers();
     const src = (app?.answers ?? {}) as Record<string, unknown>;
-    for (const f of this.fields) {
-      if (src[f.key] !== undefined && src[f.key] !== null) {
-        this.answers[f.key] = src[f.key];
-      }
-    }
-    // Carry any extra keys used by class picker / enrollment
+    this.answers = mergeAnswers(flattenFields(this.formDefinition?.sections), src);
     for (const [k, v] of Object.entries(src)) {
       if (this.answers[k] === undefined) {
-        this.answers[k] = v;
+        this.answers[k] = v as any;
       }
     }
+    if (app?.formVersion != null) {
+      this.formVersion = resolveFormVersion(null, app.formVersion) ?? this.formVersion;
+    }
     const parsed =
-      this.parseClassLabel(String(src['classApplied'] ?? '')) ||
+      parseClassLabel(String(src['classApplied'] ?? '')) ||
       (src['classGrade'] && src['sectionLetter']
         ? { grade: String(src['classGrade']), section: String(src['sectionLetter']) }
         : null);
@@ -291,11 +322,18 @@ export class AdmissionComponent implements OnInit, OnDestroy {
     return k === 'age' || k === 'ageyears' || k.endsWith('ageyears');
   }
 
-  onAnswerChange(field: FormField): void {
-    this.clearFieldError(field.key);
-    if (this.isDobKey(field.key)) {
-      this.syncAgeFromDob();
-    }
+  onDynamicAnswersChange(next: DynamicAnswers): void {
+    this.answers = next;
+    this.syncAgeFromDob();
+  }
+
+  onDynamicErrorsChange(errors: Record<string, string>): void {
+    this.fieldErrors = { ...errors };
+  }
+
+  /** Class Applied is still host-owned (grade × section picker). */
+  showClassPicker(): boolean {
+    return this.fields.some((f) => isClassAppliedKey(f.key) && f.enabled !== false);
   }
 
   /**
@@ -309,14 +347,14 @@ export class AdmissionComponent implements OnInit, OnDestroy {
 
     const raw = String(this.answers[dobKey] ?? '').trim();
     if (!raw) {
-      this.answers[ageKey] = '';
+      this.answers = { ...this.answers, [ageKey]: '' };
       this.clearFieldError(ageKey);
       return;
     }
 
     const age = this.ageYearsFromDob(raw);
     if (age == null) {
-      this.answers[ageKey] = '';
+      this.answers = { ...this.answers, [ageKey]: '' };
       this.fieldErrors = {
         ...this.fieldErrors,
         [dobKey]: 'Enter a valid date of birth',
@@ -324,7 +362,7 @@ export class AdmissionComponent implements OnInit, OnDestroy {
       return;
     }
 
-    this.answers[ageKey] = age;
+    this.answers = { ...this.answers, [ageKey]: age };
     this.clearFieldError(dobKey);
     this.clearFieldError(ageKey);
   }
@@ -363,7 +401,15 @@ export class AdmissionComponent implements OnInit, OnDestroy {
   }
 
   sectionFields(sectionId: string): FormField[] {
-    return this.fields.filter((f) => f.sectionId === sectionId);
+    // Detail view: skip disabled fields unless the stored application already has a value.
+    return this.fields.filter((f) => {
+      if (f.sectionId !== sectionId) return false;
+      if (f.enabled === false) {
+        const v = this.selected?.answers?.[f.key];
+        return v != null && String(v).trim() !== '' && v !== false;
+      }
+      return true;
+    });
   }
 
   applicantFields(): FormField[] {
@@ -443,16 +489,24 @@ export class AdmissionComponent implements OnInit, OnDestroy {
   private applyBootstrap(boot: any): void {
     this.featureEnabled = !!boot.featureEnabled;
     this.bootstrapBlocked = false;
-    this.formKey = boot.formKey;
+    this.formKey = boot.formKey || 'admission_form';
     this.workflowKey = boot.workflowKey;
+    this.formVersion = resolveFormVersion(boot.form, boot.formVersion);
+    this.formDefinition = toDynamicFormDefinition(boot.form, {
+      formKey: this.formKey,
+      formVersion: this.formVersion,
+    });
+    this.runtimeDefinition = toAdmissionRuntimeDefinition(this.formDefinition, {
+      houseOptions: this.houseOptions,
+    });
     this.fields = this.extractFields(boot.form);
     this.formSections = this.extractSections(boot.form);
     const visible = this.visibleFormSections();
     this.activeFormSectionId = visible[0]?.id || '';
-    for (const f of this.fields) {
-      if (this.answers[f.key] === undefined) {
-        this.answers[f.key] = f.type === 'CHECKBOX' ? false : '';
-      }
+    if (!Object.keys(this.answers || {}).length) {
+      this.answers = blankAnswersFromDefinition(this.formDefinition);
+    } else {
+      this.answers = mergeAnswers(flattenFields(this.formDefinition.sections), this.answers);
     }
   }
 
@@ -645,6 +699,7 @@ export class AdmissionComponent implements OnInit, OnDestroy {
 
     const payload = {
       formKey: this.formKey,
+      formVersion: this.formVersion,
       workflowKey: this.workflowKey,
       answers,
       documents: this.paperName
@@ -951,7 +1006,7 @@ export class AdmissionComponent implements OnInit, OnDestroy {
     const raw = this.formatAnswer(app?.answers?.classApplied ?? app?.answers?.classSection);
     if (raw === '—') return '—';
 
-    const parsed = this.parseClassLabel(raw);
+    const parsed = parseClassLabel(raw);
     if (parsed) {
       return this.classAppliedLabel(parsed.grade, parsed.section);
     }
@@ -1065,22 +1120,7 @@ export class AdmissionComponent implements OnInit, OnDestroy {
   }
 
   isClassField(key: string): boolean {
-    const normalized = key.replace(/[^a-z0-9]/gi, '').toLowerCase();
-    return normalized === 'classapplied' || normalized === 'classsection' || normalized === 'class';
-  }
-
-  isDropdownField(key: string): boolean {
-    return key === 'house';
-  }
-
-  dropdownOptions(field: FormField): string[] {
-    if (field.options?.length) {
-      return field.options;
-    }
-    if (field.key === 'house') {
-      return this.houseOptions;
-    }
-    return [];
+    return isClassAppliedKey(key);
   }
 
   selectClassGrade(grade: string): void {
@@ -1097,14 +1137,12 @@ export class AdmissionComponent implements OnInit, OnDestroy {
   }
 
   classAppliedLabel(grade = this.classGrade, section = this.classSectionLetter): string {
-    if (!grade || !section) {
-      return '';
-    }
-    return `Grade ${grade}-${section}`;
+    return classAppliedLabel(grade, section);
   }
 
   private syncClassAppliedAnswer(): void {
     const label = this.classAppliedLabel();
+    this.answers = { ...this.answers };
     for (const f of this.fields) {
       if (!this.isClassField(f.key)) continue;
       this.answers[f.key] = label;
@@ -1119,19 +1157,13 @@ export class AdmissionComponent implements OnInit, OnDestroy {
 
   /** Grade/section part keys are written by the class picker — hide as standalone inputs. */
   isClassPartField(key: string): boolean {
-    const normalized = key.replace(/[^a-z0-9]/gi, '').toLowerCase();
-    return (
-      normalized === 'classgrade' ||
-      normalized === 'grade' ||
-      normalized === 'sectionletter' ||
-      normalized === 'section' ||
-      normalized === 'sectionname'
-    );
+    return isClassPartKey(key);
   }
 
   private resetClassPicker(): void {
     this.classGrade = '';
     this.classSectionLetter = '';
+    this.answers = { ...this.answers };
     for (const f of this.fields) {
       if (this.isClassField(f.key)) {
         this.answers[f.key] = '';
@@ -1146,7 +1178,7 @@ export class AdmissionComponent implements OnInit, OnDestroy {
         const letters = new Set(this.defaultSections);
         for (const s of sections ?? []) {
           const label = String(s.studentLabel || '').trim();
-          const parsed = this.parseClassLabel(label);
+          const parsed = parseClassLabel(label);
           if (parsed) {
             grades.add(parsed.grade);
             letters.add(parsed.section);
@@ -1168,14 +1200,6 @@ export class AdmissionComponent implements OnInit, OnDestroy {
     });
   }
 
-  private parseClassLabel(label: string): { grade: string; section: string } | null {
-    const m = label.match(/^(?:grade\s*)?(\d{1,2})\s*[-–]?\s*([A-Za-z])$/i);
-    if (!m) return null;
-    const grade = String(Number(m[1]));
-    if (Number(grade) < 1 || Number(grade) > 12) return null;
-    return { grade, section: m[2].toUpperCase() };
-  }
-
   currentRole(): string {
     return (this.auth.getRole() || '').toUpperCase();
   }
@@ -1185,67 +1209,44 @@ export class AdmissionComponent implements OnInit, OnDestroy {
     this.syncAgeFromDob();
 
     const errors: Record<string, string> = {};
+
+    // Host-owned class picker (hidden from sf-dynamic-form).
+    if (this.showClassPicker()) {
+      const classField = this.fields.find((f) => isClassAppliedKey(f.key) && f.enabled !== false);
+      if (classField?.mandatory && !this.classAppliedLabel()) {
+        const message = `${classField.label} is required`;
+        errors[classField.key] = message;
+        errors['classApplied'] = message;
+      }
+    }
+
+    const engineOk = this.dynamicForm?.runValidation() ?? true;
+    if (this.dynamicForm) {
+      Object.assign(errors, this.dynamicForm.errors || {});
+    }
+
+    // Extra DOB / age range checks kept from the desk UX.
     for (const f of this.fields) {
+      if (f.enabled === false) continue;
       const raw = this.answers[f.key];
-      if (f.type === 'CHECKBOX') {
-        if (f.mandatory && !raw) {
-          errors[f.key] = `${f.label} is required`;
-        }
-        continue;
-      }
-      if (f.type === 'IMAGE') {
-        const preview = raw == null ? '' : String(raw).trim();
-        if (f.mandatory && !preview.startsWith('data:image/')) {
-          errors[f.key] = `${f.label} is required`;
-        }
-        continue;
-      }
       const value = raw == null ? '' : String(raw).trim();
-      if (f.mandatory && !value) {
-        errors[f.key] = `${f.label} is required`;
-        continue;
-      }
       if (!value) continue;
-      if (f.type === 'EMAIL' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
-        errors[f.key] = 'Enter a valid email address';
-      }
-      if (this.isDobKey(f.key) || f.type === 'DATE') {
-        if (this.isDobKey(f.key)) {
-          const age = this.ageYearsFromDob(value);
-          if (age == null) {
-            errors[f.key] = 'Enter a valid date of birth (not in the future)';
-          }
+      if (this.isDobKey(f.key)) {
+        const age = this.ageYearsFromDob(value);
+        if (age == null) {
+          errors[f.key] = 'Enter a valid date of birth (not in the future)';
         }
       }
-      if (f.type === 'NUMBER') {
+      if (f.type === 'NUMBER' && this.isAgeKey(f.key)) {
         const n = Number(value);
-        if (Number.isNaN(n)) {
-          errors[f.key] = `${f.label} must be a number`;
-        } else if (this.isAgeKey(f.key) && (n < 3 || n > 25)) {
+        if (!Number.isNaN(n) && (n < 3 || n > 25)) {
           errors[f.key] = 'Age must be between 3 and 25';
         }
       }
-                  if (
-                    f.type === 'PHONE' ||
-                    f.key === 'mobile' ||
-                    f.key === 'guardianMobile' ||
-                    f.key.toLowerCase().includes('mobile') ||
-                    f.key.toLowerCase().includes('phone')
-                  ) {
-                    const digits = value.replace(/\D/g, '');
-                    if (digits.length < 10) {
-                      errors[f.key] = 'Enter a valid 10-digit mobile number';
-                    }
-                  }
-                  if (f.key === 'aadhaar' || f.key === 'aadhaarNumber') {
-                    const digits = value.replace(/\D/g, '');
-                    if (digits && digits.length !== 12) {
-                      errors[f.key] = 'Aadhaar must be exactly 12 digits';
-                    }
-                  }
     }
+
     this.fieldErrors = errors;
-    return Object.keys(errors).length === 0;
+    return engineOk && Object.keys(errors).length === 0;
   }
 
   private fingerprint(answers: Record<string, unknown>): string {
@@ -1299,12 +1300,14 @@ export class AdmissionComponent implements OnInit, OnDestroy {
   }
 
   useSuggestions(): void {
+    const next = { ...this.answers };
     for (const [key, value] of Object.entries(this.suggestions)) {
-      const current = this.answers[key];
+      const current = next[key];
       if (current == null || String(current).trim() === '') {
-        this.answers[key] = value;
+        next[key] = value;
       }
     }
+    this.answers = next;
     this.suggestionNote = 'Suggestions copied into empty fields. Submit the application to store them with the paper.';
   }
 
@@ -1313,11 +1316,7 @@ export class AdmissionComponent implements OnInit, OnDestroy {
     this.paperType = '';
     this.suggestions = {};
     this.suggestionNote = '';
-    const next: Record<string, unknown> = {};
-    for (const f of this.fields) {
-      next[f.key] = f.type === 'CHECKBOX' ? false : '';
-    }
-    this.answers = next;
+    this.answers = blankAnswersFromDefinition(this.formDefinition);
     this.fieldErrors = {};
     this.classGrade = '';
     this.classSectionLetter = '';
@@ -1325,10 +1324,13 @@ export class AdmissionComponent implements OnInit, OnDestroy {
 
   private normalizeAnswers(): Record<string, unknown> {
     this.syncAgeFromDob();
-    const out: Record<string, unknown> = {};
-    for (const f of this.fields) {
-      let v = this.answers[f.key];
-      if (f.type === 'NUMBER' && v !== '' && v != null) {
+    this.syncClassAppliedAnswer();
+    const fields = flattenFields(this.formDefinition?.sections);
+    const compacted = compactAnswers(fields, this.answers);
+    const out: Record<string, unknown> = { ...compacted };
+    for (const f of fields) {
+      let v = out[f.key] ?? this.answers[f.key];
+      if (f.type === 'NUMBER' && v !== '' && v != null && v !== undefined) {
         v = Number(v);
       }
       if (f.type === 'CHECKBOX') {
@@ -1340,7 +1342,9 @@ export class AdmissionComponent implements OnInit, OnDestroy {
       if ((f.key === 'aadhaar' || f.key === 'aadhaarNumber') && typeof v === 'string') {
         v = v.replace(/\D/g, '');
       }
-      out[f.key] = v;
+      if (v !== undefined) {
+        out[f.key] = v;
+      }
     }
     // Always persist grade/section parts even if form keys were added after answers init.
     if (this.classGrade) out['classGrade'] = this.classGrade;
@@ -1376,6 +1380,7 @@ export class AdmissionComponent implements OnInit, OnDestroy {
           mandatory: !!field.mandatory,
           options,
           sectionId,
+          enabled: field?.enabled !== false,
         });
       }
     });

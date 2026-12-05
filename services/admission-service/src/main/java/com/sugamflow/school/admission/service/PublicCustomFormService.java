@@ -5,6 +5,7 @@ import com.sugamflow.school.admission.lead.LeadStatus;
 import com.sugamflow.school.admission.persistence.entity.AdmissionLeadEntity;
 import com.sugamflow.school.admission.persistence.repo.AdmissionLeadRepository;
 import com.sugamflow.school.admission.web.AdmissionException;
+import com.sugamflow.school.common.form.FormAnswerValidator;
 import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.common.tenant.TenantScope;
 import java.math.BigDecimal;
@@ -47,6 +48,9 @@ public class PublicCustomFormService {
       out.put("organizationId", scope.organizationId());
       out.put("branchId", scope.branchId());
       out.put("formKey", String.valueOf(form.getOrDefault("formKey", "")));
+      out.put("formVersion", FormAnswerValidator.resolveFormVersion(null, form));
+      out.put("layoutMode", form.getOrDefault("layoutMode", "SINGLE"));
+      out.put("conditionalVisibility", form.getOrDefault("conditionalVisibility", List.of()));
       out.put("slug", publicConfig.get("slug"));
       out.put("title", form.getOrDefault("title", form.getOrDefault("name", "Registration form")));
       out.put("sections", form.getOrDefault("sections", List.of()));
@@ -77,6 +81,11 @@ public class PublicCustomFormService {
       if (rawAnswers instanceof Map<?, ?> map) {
         map.forEach((k, v) -> answers.put(String.valueOf(k), v));
       }
+      FormAnswerValidator.Result validation = FormAnswerValidator.validate(form, answers);
+      if (!validation.ok()) {
+        throw new AdmissionException("VALIDATION", validation.firstMessage());
+      }
+      Integer formVersion = FormAnswerValidator.resolveFormVersion(body, form);
       String studentName =
           firstNonBlank(
               string(body.get("studentName")),
@@ -146,6 +155,7 @@ public class PublicCustomFormService {
       Map<String, Object> out = new LinkedHashMap<>();
       out.put("ok", true);
       out.put("formKey", formKey);
+      out.put("formVersion", formVersion);
       out.put("slug", slug);
       out.put("lead", leadDto);
       out.put("paymentIntent", paymentIntent);
@@ -190,6 +200,8 @@ public class PublicCustomFormService {
     applyBody.put("email", result.get("email"));
     applyBody.put("classApplied", result.get("classApplied"));
     applyBody.put("answers", result.get("answers"));
+    applyBody.put("formKey", result.get("formKey"));
+    applyBody.put("formVersion", result.get("formVersion"));
     applyBody.put("message", "Submitted via public form " + result.get("slug"));
     Map<String, Object> application = applications.submitFromWebsite(applyBody);
     if (result.get("lead") instanceof Map<?, ?> leadMap && leadMap.get("id") != null) {
