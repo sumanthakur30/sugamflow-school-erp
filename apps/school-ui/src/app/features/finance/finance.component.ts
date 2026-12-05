@@ -1,7 +1,7 @@
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subscription, forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { ApiService } from '../../core/api.service';
@@ -10,6 +10,7 @@ import { DailyLanguageService } from '../../core/daily-language.service';
 import { TenantContextService } from '../../core/tenant-context.service';
 import { isDemoOrganization } from '../../core/tenant-context.util';
 import { ModuleBootstrapService } from '../../core/module-bootstrap.service';
+import { resolveFinanceInnerTab } from './finance-inner-tab';
 import { ListToolbarComponent } from '../../shared/list-toolbar/list-toolbar.component';
 import { ListPagerComponent } from '../../shared/list-toolbar/list-pager.component';
 import { ListSortOption, sortRows } from '../../shared/list-toolbar/list-controls';
@@ -83,10 +84,12 @@ export class FinanceComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthSessionService);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   private readonly tenantContext = inject(TenantContextService);
   private readonly modules = inject(ModuleBootstrapService);
   readonly language = inject(DailyLanguageService);
   private campusReadySub?: Subscription;
+  private finTabSub?: Subscription;
 
   loading = true;
   error = '';
@@ -266,6 +269,11 @@ export class FinanceComponent implements OnInit, OnDestroy {
     this.currentSessionId = this.auth.getSessionId();
     this.summarySessionId = this.currentSessionId;
     this.campusReadySub = this.tenantContext.whenCampusReady().subscribe(() => this.reload());
+    // Standard fees deep-link: ?tab=payments&fin=structures opens the Structures editor (FF-4).
+    this.finTabSub = this.route.queryParamMap.subscribe((params) => {
+      const inner = resolveFinanceInnerTab(params.get('fin'));
+      if (inner) this.setTab(inner);
+    });
   }
 
   onSummarySessionChange(): void {
@@ -278,6 +286,7 @@ export class FinanceComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.campusReadySub?.unsubscribe();
+    this.finTabSub?.unsubscribe();
   }
 
   setTab(id: FinanceTab): void {
