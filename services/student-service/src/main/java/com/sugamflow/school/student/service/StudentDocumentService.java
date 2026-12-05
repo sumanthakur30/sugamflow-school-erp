@@ -5,6 +5,7 @@ import com.sugamflow.school.common.api.PageResult;
 import com.sugamflow.school.common.security.AccessScope;
 import com.sugamflow.school.common.security.BranchAccess;
 import com.sugamflow.school.common.security.PersonaRoles;
+import com.sugamflow.school.common.security.SchoolPermissions;
 import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.common.tenant.TenantScope;
 import com.sugamflow.school.student.config.StudentProperties;
@@ -102,6 +103,7 @@ public class StudentDocumentService {
       Integer page,
       Integer size) {
     TenantScope scope = TenantContext.require();
+    requireManageCertificates(scope);
     AccessScope access = vaultAccess.resolve(scope);
     PageQuery pq = PageQuery.of(page, size);
 
@@ -164,11 +166,7 @@ public class StudentDocumentService {
   @Transactional
   public Map<String, Object> issue(UUID studentId, Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
-    try {
-      PersonaRoles.requireStaffWrite(scope);
-    } catch (SecurityException ex) {
-      throw new StudentException("FORBIDDEN", ex.getMessage());
-    }
+    requireManageCertificates(scope);
     StudentRecordEntity student = requireStudent(studentId, scope.organizationId());
     try {
       BranchAccess.requireEntityBranch(scope, student.getBranchId());
@@ -416,14 +414,35 @@ public class StudentDocumentService {
     return decodePdf(entity);
   }
 
+  /** CM-6 Certificates dashboard: issued-by-type, revoked total, expiring preview. */
+  @Transactional(readOnly = true)
+  public Map<String, Object> dashboard() {
+    TenantScope scope = TenantContext.require();
+    requireManageCertificates(scope);
+    String org = scope.organizationId();
+    long issuedTotal = documents.countByOrganizationIdAndStatus(org, "ISSUED");
+    long revokedTotal = documents.countByOrganizationIdAndStatus(org, "REVOKED");
+    List<Map<String, Object>> issuedByType = new ArrayList<>();
+    for (Object[] row : documents.countByOrganizationIdAndStatusGroupByDocumentType(org, "ISSUED")) {
+      Map<String, Object> item = new LinkedHashMap<>();
+      item.put("documentType", row[0] == null ? "" : String.valueOf(row[0]));
+      item.put("count", row[1] instanceof Number n ? n.longValue() : 0L);
+      issuedByType.add(item);
+    }
+    List<Map<String, Object>> expiring = expiring();
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("issuedTotal", issuedTotal);
+    out.put("revokedTotal", revokedTotal);
+    out.put("expiringCount", expiring.size());
+    out.put("issuedByType", issuedByType);
+    out.put("expiring", expiring);
+    return out;
+  }
+
   @Transactional
   public Map<String, Object> revoke(UUID documentId, Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
-    try {
-      PersonaRoles.requireStaffWrite(scope);
-    } catch (SecurityException ex) {
-      throw new StudentException("FORBIDDEN", ex.getMessage());
-    }
+    requireManageCertificates(scope);
     StudentDocumentEntity entity =
         documents
             .findByIdAndOrganizationId(documentId, scope.organizationId())
@@ -468,6 +487,14 @@ public class StudentDocumentService {
             ? "Document is authentic and currently valid."
             : "Document was revoked and is no longer valid.");
     return out;
+  }
+
+  private static void requireManageCertificates(TenantScope scope) {
+    try {
+      SchoolPermissions.requireManageCertificates(scope);
+    } catch (SecurityException ex) {
+      throw new StudentException("FORBIDDEN", ex.getMessage());
+    }
   }
 
   private StudentRecordEntity requireStudent(UUID studentId, String org) {
