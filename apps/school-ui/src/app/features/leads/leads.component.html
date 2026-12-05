@@ -83,18 +83,19 @@
           <th>Scheduled At</th>
           <th>Status</th>
           <th>Remark</th>
+          <th>Actions</th>
         </tr>
       </thead>
       <tbody>
         @if (loading) {
           @for (row of [1, 2, 3, 4, 5]; track row) {
             <tr>
-              <td colspan="9"><div class="sk"></div><div class="sk"></div></td>
+              <td colspan="10"><div class="sk"></div><div class="sk"></div></td>
             </tr>
           }
         } @else if (items.length === 0) {
           <tr>
-            <td colspan="9">
+            <td colspan="10">
               No leads match this view.
               @if (canManageAdmissions) {
                 <button type="button" class="secondary tiny" (click)="loadExample()">Load sample leads</button>
@@ -155,6 +156,24 @@
                   }
                 </div>
               </td>
+              <td>
+                @if (canConvert(lead)) {
+                  <button
+                    type="button"
+                    class="secondary tiny"
+                    (click)="convert(lead)"
+                    [disabled]="convertingId === lead.id"
+                  >
+                    {{
+                      convertingId === lead.id
+                        ? 'Converting…'
+                        : lead.applicationId
+                          ? 'Open application'
+                          : 'Convert to application'
+                    }}
+                  </button>
+                }
+              </td>
             </tr>
           }
         }
@@ -201,6 +220,16 @@
         </div>
         <div class="actions">
           <button type="submit" [disabled]="saving">{{ saving ? 'Saving…' : 'Save' }}</button>
+          @if (editingId) {
+            <button
+              type="button"
+              class="secondary"
+              (click)="convertEditing()"
+              [disabled]="saving || !!convertingId"
+            >
+              {{ convertingId === editingId ? 'Converting…' : 'Convert to application' }}
+            </button>
+          }
           <button type="button" class="secondary" (click)="closeForm()" [disabled]="saving">Cancel</button>
         </div>
       </form>
