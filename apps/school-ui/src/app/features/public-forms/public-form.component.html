@@ -1,26 +1,31 @@
 <section class="public-form">
   <header>
     <p class="brand">SugamFlow School</p>
-    <h1>{{ schema?.title || 'Registration form' }}</h1>
+    <h1>{{ schema?.title || formDefinition?.title || 'Registration form' }}</h1>
     <p class="muted">Public form · {{ slug }}</p>
   </header>
 
   @if (loading) {
     <p>Loading form…</p>
-  } @else if (error) {
+  } @else if (error && !formDefinition) {
     <div class="notice error">{{ error }}</div>
   } @else {
     @if (status) {
       <div class="notice ok">{{ status }}</div>
     }
+    @if (error) {
+      <div class="notice error">{{ error }}</div>
+    }
 
     @if (!paymentIntent?.paid) {
       <form (ngSubmit)="submit()">
-        @for (field of fields(); track field.key) {
-          <label>
-            {{ field.label }}
-            <input [(ngModel)]="answers[field.key]" [name]="field.key" />
-          </label>
+        @if (formDefinition) {
+          <sf-dynamic-form
+            [definition]="formDefinition"
+            [answers]="answers"
+            [disabled]="submitting"
+            (answersChange)="onAnswersChange($event)"
+          />
         }
         @if (schema?.publicConfig?.paymentEnabled) {
           <p class="pay-note">

@@ -10,6 +10,7 @@ import com.sugamflow.school.admission.persistence.repo.AdmissionApplicationRepos
 import com.sugamflow.school.admission.web.AdmissionException;
 import com.sugamflow.school.common.api.PageQuery;
 import com.sugamflow.school.common.api.PageResult;
+import com.sugamflow.school.common.form.FormAnswerValidator;
 import com.sugamflow.school.common.security.PersonaRoles;
 import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.common.tenant.TenantScope;
@@ -84,6 +85,7 @@ public class AdmissionApplicationService {
     out.put("featureEnabled", true);
     out.put("module", module);
     out.put("formKey", formKey);
+    out.put("formVersion", FormAnswerValidator.resolveFormVersion(null, form));
     out.put("workflowKey", workflowKey);
     out.put("form", form);
     out.put("workflow", workflow);
@@ -271,9 +273,13 @@ public class AdmissionApplicationService {
     if (form == null) {
       throw new AdmissionException("FORM_MISSING", "Form definition not found: " + formKey);
     }
-    validateMandatory(form, answers);
+    validateAnswers(form, answers);
 
     entity.setFormKey(formKey);
+    Integer formVersion = FormAnswerValidator.resolveFormVersion(body, form);
+    if (formVersion != null) {
+      entity.setFormVersion(formVersion);
+    }
     entity.setAnswers(answers);
     if (body.get("documents") instanceof List<?> docs) {
       @SuppressWarnings("unchecked")
@@ -321,7 +327,7 @@ public class AdmissionApplicationService {
     if (form == null) {
       throw new AdmissionException("FORM_MISSING", "Form definition not found: " + formKey);
     }
-    validateMandatory(form, answers);
+    validateAnswers(form, answers);
     refuseOpenDuplicate(scope, stringOr(answers.get("mobile"), ""));
 
     Map<String, Object> workflow = engines.getWorkflow(scope, workflowKey);
@@ -346,6 +352,7 @@ public class AdmissionApplicationService {
     entity.setBranchId(scope.branchId());
     entity.setAcademicSessionId(scope.academicSessionId());
     entity.setFormKey(formKey);
+    entity.setFormVersion(FormAnswerValidator.resolveFormVersion(body, form));
     entity.setWorkflowKey(workflowKey);
     entity.setStatus("IN_PROGRESS");
     entity.setCurrentStepSequence(first.sequence());
@@ -523,6 +530,7 @@ public class AdmissionApplicationService {
       entity.setBranchId(scope.branchId());
       entity.setAcademicSessionId(scope.academicSessionId());
       entity.setFormKey(formKey);
+      entity.setFormVersion(FormAnswerValidator.resolveFormVersion(body, form));
       entity.setWorkflowKey(workflowKey);
       entity.setStatus("IN_PROGRESS");
       entity.setCurrentStepSequence(first.sequence());
@@ -1174,44 +1182,11 @@ public class AdmissionApplicationService {
     return fallback;
   }
 
-  @SuppressWarnings("unchecked")
-  private void validateMandatory(Map<String, Object> form, Map<String, Object> answers) {
-    Object sectionsObj = form.get("sections");
-    if (!(sectionsObj instanceof List<?> sections)) {
-      return;
-    }
-    for (Object sectionObj : sections) {
-      if (!(sectionObj instanceof Map<?, ?> section)) {
-        continue;
-      }
-      Object fieldsObj = section.get("fields");
-      if (!(fieldsObj instanceof List<?> fields)) {
-        continue;
-      }
-      for (Object fieldObj : fields) {
-        if (!(fieldObj instanceof Map<?, ?> field)) {
-          continue;
-        }
-        if (!Boolean.TRUE.equals(field.get("mandatory"))) {
-          continue;
-        }
-        String key = String.valueOf(field.get("key"));
-        Object value = answers.get(key);
-        Object typeRaw = field.get("type");
-        String type =
-            String.valueOf(typeRaw == null ? "TEXTBOX" : typeRaw).toUpperCase(Locale.ROOT);
-        Object label = field.get("label");
-        String labelText = label != null ? String.valueOf(label) : key;
-        if ("CHECKBOX".equals(type)) {
-          if (!Boolean.TRUE.equals(value) && !"true".equalsIgnoreCase(String.valueOf(value))) {
-            throw new AdmissionException("VALIDATION", "Mandatory field missing: " + labelText);
-          }
-          continue;
-        }
-        if (value == null || String.valueOf(value).isBlank()) {
-          throw new AdmissionException("VALIDATION", "Mandatory field missing: " + labelText);
-        }
-      }
+  /** AM-4: mandatory + EMAIL/PHONE/NUMBER/DATE (+ enabled / show-when). */
+  private void validateAnswers(Map<String, Object> form, Map<String, Object> answers) {
+    FormAnswerValidator.Result result = FormAnswerValidator.validate(form, answers);
+    if (!result.ok()) {
+      throw new AdmissionException("VALIDATION", result.firstMessage());
     }
   }
 
@@ -1342,6 +1317,7 @@ public class AdmissionApplicationService {
     dto.put("branchId", e.getBranchId());
     dto.put("academicSessionId", e.getAcademicSessionId());
     dto.put("formKey", e.getFormKey());
+    dto.put("formVersion", e.getFormVersion());
     dto.put("workflowKey", e.getWorkflowKey());
     dto.put("status", e.getStatus());
     dto.put("statusLabel", statusLabel(e.getStatus()));
