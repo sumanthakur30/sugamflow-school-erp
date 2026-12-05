@@ -405,14 +405,16 @@ button.items-preview {
   border-radius: 999px;
   border: 1px solid var(--sf-border, #e2e8f0);
   background: var(--sf-surface-muted, #f8fafc);
-  color: var(--sf-text-muted, #475569);
+  color: var(--sf-on-surface-pill, var(--sf-text, #26352e));
   font-size: 0.72rem;
   line-height: 1.3;
   white-space: nowrap;
 }
 
 .fee-pill--head {
-  color: inherit;
+  /* Never inherit button --sf-on-button white (items-preview is a <button>). */
+  color: var(--sf-on-surface-pill, var(--sf-text, #26352e));
+  font-weight: 700;
 }
 
 .items-preview:hover .items-preview__primary {

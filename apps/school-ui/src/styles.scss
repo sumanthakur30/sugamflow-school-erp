@@ -9,6 +9,8 @@
   --sf-on-button: #ffffff;
   --sf-text: #26352e;
   --sf-text-muted: #64736a;
+  /* Labels on light surface chips/pills — never inherit --sf-on-button white. */
+  --sf-on-surface-pill: #26352e;
   --sf-warning: #92400e;
   --sf-success: #166534;
   --sf-error: #991b1b;
