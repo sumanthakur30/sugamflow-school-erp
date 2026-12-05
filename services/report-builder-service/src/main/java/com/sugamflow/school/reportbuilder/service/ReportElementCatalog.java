@@ -240,6 +240,10 @@ public final class ReportElementCatalog {
     context.put("offerLetterUrl", "https://example.local/offer.pdf");
     context.put("feeReceiptUrl", "https://example.local/receipt.pdf");
     context.put("verifyUrl", "https://example.local/verify/document/demo-token");
+    context.put("logoUrl", "");
+    context.put("schoolAddress", "12 MG Road, Bengaluru");
+    context.put("affiliation", "CBSE Aff. 123456");
+    context.put("watermarkText", "Demo School");
     Map<String, Object> data = new LinkedHashMap<>();
     data.put("student", student);
     data.put("application", application);
@@ -247,6 +251,80 @@ public final class ReportElementCatalog {
     data.put("marks", marks);
     data.put("document", Map.of("type", "BONAFIDE", "referenceNo", "BNF-2025-26-0001"));
     data.put("context", context);
+    data.put(
+        "tc",
+        Map.of(
+            "leavingDate",
+            "31 Mar 2026",
+            "reason",
+            "Parent transfer",
+            "remarks",
+            "All dues cleared",
+            "issuedAt",
+            "16 Jul 2026"));
     return data;
+  }
+
+  /**
+   * CM-5 designer token picker: flat bind paths from {@link #samplePreviewData()} (scalars only;
+   * list roots like marks.rows stay as table binds).
+   */
+  public static List<Map<String, Object>> fieldTokens() {
+    List<Map<String, Object>> out = new java.util.ArrayList<>();
+    collectTokens("", samplePreviewData(), out);
+    // Prefer stable order for the palette.
+    out.sort(
+        (a, b) ->
+            String.valueOf(a.get("path")).compareToIgnoreCase(String.valueOf(b.get("path"))));
+    return List.copyOf(out);
+  }
+
+  @SuppressWarnings("unchecked")
+  private static void collectTokens(String prefix, Object node, List<Map<String, Object>> out) {
+    if (!(node instanceof Map<?, ?> map)) {
+      return;
+    }
+    for (Map.Entry<?, ?> e : map.entrySet()) {
+      String key = String.valueOf(e.getKey());
+      String path = prefix.isEmpty() ? key : prefix + "." + key;
+      Object value = e.getValue();
+      if (value instanceof Map<?, ?> nested) {
+        collectTokens(path, nested, out);
+      } else if (value instanceof List<?>) {
+        Map<String, Object> token = new LinkedHashMap<>();
+        token.put("path", path);
+        token.put("label", humanize(path));
+        token.put("group", groupOf(path));
+        token.put("kind", "list");
+        out.add(token);
+      } else {
+        Map<String, Object> token = new LinkedHashMap<>();
+        token.put("path", path);
+        token.put("label", humanize(path));
+        token.put("group", groupOf(path));
+        token.put("kind", "field");
+        token.put("sample", value == null ? "" : String.valueOf(value));
+        out.add(token);
+      }
+    }
+  }
+
+  private static String groupOf(String path) {
+    int dot = path.indexOf('.');
+    return dot < 0 ? path : path.substring(0, dot);
+  }
+
+  private static String humanize(String path) {
+    int dot = path.lastIndexOf('.');
+    String leaf = dot < 0 ? path : path.substring(dot + 1);
+    StringBuilder sb = new StringBuilder();
+    for (int i = 0; i < leaf.length(); i++) {
+      char c = leaf.charAt(i);
+      if (i > 0 && Character.isUpperCase(c) && Character.isLowerCase(leaf.charAt(i - 1))) {
+        sb.append(' ');
+      }
+      sb.append(i == 0 ? Character.toUpperCase(c) : c);
+    }
+    return sb.toString().replace('_', ' ');
   }
 }

@@ -303,6 +303,34 @@
               Bind path
               <input [(ngModel)]="selected.bind" name="bind" placeholder="student.name" />
             </label>
+            <div class="token-picker">
+              <div class="token-picker-head">
+                <span>Field tokens</span>
+                <input
+                  type="search"
+                  [(ngModel)]="tokenFilter"
+                  name="tokenFilter"
+                  placeholder="Search tokens"
+                  aria-label="Search field tokens"
+                />
+              </div>
+              <div class="token-list" role="listbox" aria-label="Insert field token">
+                @for (token of filteredFieldTokens; track token.path) {
+                  <button
+                    type="button"
+                    class="token-chip"
+                    (click)="applyFieldToken(token)"
+                    [title]="token.path + (token.sample ? ' · ' + token.sample : '')"
+                  >
+                    <span class="token-label">{{ token.label }}</span>
+                    <span class="token-path">{{ token.path }}</span>
+                  </button>
+                } @empty {
+                  <p class="muted">No tokens match.</p>
+                }
+              </div>
+              <p class="muted">Click a token to set bind and insert the placeholder.</p>
+            </div>
             <div class="grid two">
               <label>
                 X

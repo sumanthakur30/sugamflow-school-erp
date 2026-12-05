@@ -37,6 +37,28 @@ public class ConfigEngineClient {
     return body != null && Boolean.TRUE.equals(body.get("enabled"));
   }
 
+  /** Full module_settings envelope for a module key (includes nested {@code settings} map). */
+  public Map<String, Object> getModuleSettings(TenantScope scope, String moduleKey) {
+    String base = properties.getIntegrations().getSettingsBaseUrl();
+    if (base == null || base.isBlank() || moduleKey == null || moduleKey.isBlank()) {
+      return Map.of();
+    }
+    Map<String, Object> body =
+        get(base.replaceAll("/$", "") + "/api/config/modules/" + moduleKey, scope);
+    return body != null ? body : Map.of();
+  }
+
+  /** Design Studio theme (branding logo / watermark URLs, school name). */
+  public Map<String, Object> getDesignTheme(TenantScope scope) {
+    String base = properties.getIntegrations().getSettingsBaseUrl();
+    if (base == null || base.isBlank()) {
+      return Map.of();
+    }
+    Map<String, Object> body =
+        get(base.replaceAll("/$", "") + "/api/config/design-studio/theme", scope);
+    return body != null ? body : Map.of();
+  }
+
   private Map<String, Object> get(String url, TenantScope scope) {
     try {
       Map<String, Object> envelope =
