@@ -241,6 +241,12 @@ export const TOP_NAV: NavGroup[] = [
       icon: 'chat',
       items: [
         { path: '/admin/comms', label: 'Comms Hub', feature: 'FEATURE_COMMS_HUB', roles: ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN', 'PRINCIPAL'] },
+        {
+          path: '/admin/whatsapp',
+          label: 'WhatsApp',
+          feature: 'FEATURE_COMMS_HUB',
+          roles: ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN', 'PRINCIPAL'],
+        },
         { path: '/admin/notifications', label: 'Notifications' },
       ],
     },

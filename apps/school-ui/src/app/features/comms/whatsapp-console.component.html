@@ -1,0 +1,415 @@
+<div class="page whatsapp-page">
+  <sf-page-header
+    title="WhatsApp automation"
+    subtitle="Templates, event automations, campaigns, and delivery logs — using the school notification stack (no second messaging system)."
+    [breadcrumbs]="breadcrumbs"
+  >
+    <a class="btn ghost" routerLink="/admin/comms">Messages</a>
+    <a class="btn ghost" routerLink="/admin/notifications">Notices</a>
+    <button type="button" class="btn ghost" [disabled]="loading() || busy()" (click)="reload()">
+      Refresh
+    </button>
+  </sf-page-header>
+
+  @if (error(); as err) {
+    <sf-error-banner [view]="err" (dismissed)="error.set(null)" />
+  }
+  @if (statusMsg()) {
+    <p class="status panel" role="status" aria-live="polite">{{ statusMsg() }}</p>
+  }
+
+  @if (loading()) {
+    <sf-skeleton [rows]="7" />
+  } @else {
+    @if (deliveryNote) {
+      <p class="muted delivery-note">{{ deliveryNote }}</p>
+    }
+
+    <nav class="view-tabs" aria-label="WhatsApp console sections">
+      <button type="button" [class.active]="view === 'overview'" (click)="selectView('overview')">Overview</button>
+      <button type="button" [class.active]="view === 'templates'" (click)="selectView('templates')">
+        Templates ({{ templates.length }})
+      </button>
+      <button type="button" [class.active]="view === 'automations'" (click)="selectView('automations')">
+        Automations
+      </button>
+      <button type="button" [class.active]="view === 'campaigns'" (click)="selectView('campaigns')">
+        Campaigns ({{ campaigns.length }})
+      </button>
+      <button type="button" [class.active]="view === 'logs'" (click)="selectView('logs')">
+        Delivery logs ({{ logs.length }})
+      </button>
+      <button type="button" [class.active]="view === 'preview'" (click)="selectView('preview')">
+        Preview (dry-run)
+      </button>
+    </nav>
+
+    @if (view === 'overview') {
+      <section class="panel summary-panel" aria-label="WhatsApp summary">
+        <div class="summary-grid">
+          <button type="button" class="summary-tile" (click)="selectView('templates')">
+            <span class="muted">Templates with WhatsApp</span>
+            <strong>{{ summary?.templates ?? templates.length }}</strong>
+          </button>
+          <button type="button" class="summary-tile" (click)="selectView('automations')">
+            <span class="muted">Automations on</span>
+            <strong>{{ summary?.automationsOn ?? 0 }}</strong>
+          </button>
+          <button type="button" class="summary-tile" (click)="selectView('campaigns')">
+            <span class="muted">Campaigns</span>
+            <strong>{{ summary?.campaigns ?? campaigns.length }}</strong>
+          </button>
+          <button type="button" class="summary-tile" (click)="selectView('logs')">
+            <span class="muted">Sent / failed logs</span>
+            <strong>{{ summary?.logsSent ?? 0 }} / {{ summary?.logsFailed ?? 0 }}</strong>
+          </button>
+        </div>
+        @if (emptyHint) {
+          <p class="empty-hint">{{ emptyHint }}</p>
+        } @else {
+          <p class="muted tip">
+            Use <strong>Preview (dry-run)</strong> to render templates without sending. Publish campaigns only when the
+            provider is configured — CI and verification stay list/dry-run only.
+          </p>
+        }
+      </section>
+    }
+
+    @if (view === 'templates') {
+      <section class="panel">
+        <div class="list-head">
+          <div>
+            <h3>WhatsApp templates</h3>
+            <p class="muted">Templates whose channel list includes WHATSAPP (school + platform).</p>
+          </div>
+        </div>
+        <form class="filter-form" (ngSubmit)="$event.preventDefault()">
+          <label>
+            Search
+            <input type="search" name="templateQ" [(ngModel)]="templateQ" placeholder="Name, event, body…" />
+          </label>
+          <label>
+            Event
+            <select name="templateEvent" [(ngModel)]="templateEvent">
+              <option value="">All</option>
+              @for (ev of events; track ev) {
+                <option [value]="ev">{{ ev }}</option>
+              }
+            </select>
+          </label>
+        </form>
+        @if (!filteredTemplates.length) {
+          <p class="empty-hint">
+            No WhatsApp templates yet. Enable WhatsApp on an event under Automations, or add WHATSAPP to a template via
+            Notices routing.
+          </p>
+        } @else {
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Event</th>
+                  <th>Intent</th>
+                  <th>Channels</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (tpl of filteredTemplates; track tpl.id || tpl.intent || tpl.name) {
+                  <tr>
+                    <td>
+                      <strong>{{ tpl.name || tpl.id || 'Template' }}</strong>
+                      @if (tpl.subject) {
+                        <span class="tiny muted">{{ tpl.subject }}</span>
+                      }
+                    </td>
+                    <td>{{ tpl.event || '—' }}</td>
+                    <td>{{ tpl.intent || '—' }}</td>
+                    <td>{{ channelsLabel(tpl.channels) }}</td>
+                    <td>
+                      <button type="button" class="btn ghost compact" (click)="useTemplateForPreview(tpl)">
+                        Preview
+                      </button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+    }
+
+    @if (view === 'automations') {
+      <section class="panel">
+        <div class="list-head">
+          <div>
+            <h3>Event automations</h3>
+            <p class="muted">Toggle WhatsApp on school notification events. In-app stays available when an event is on.</p>
+          </div>
+        </div>
+        <form class="filter-form" (ngSubmit)="$event.preventDefault()">
+          <label>
+            Search
+            <input type="search" name="automationQ" [(ngModel)]="automationQ" placeholder="Event…" />
+          </label>
+          <label class="checkbox">
+            <input type="checkbox" name="automationOnlyOn" [(ngModel)]="automationOnlyOn" />
+            WhatsApp on only
+          </label>
+        </form>
+        @if (!filteredAutomations.length) {
+          <p class="empty-hint">No automation rows match these filters.</p>
+        } @else {
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Event</th>
+                  <th>Channels</th>
+                  <th>Source</th>
+                  <th>WhatsApp</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of filteredAutomations; track row.event) {
+                  <tr>
+                    <td>
+                      <strong>{{ row.event }}</strong>
+                      <span class="tiny muted">{{ row.templateCount || 0 }} template(s)</span>
+                    </td>
+                    <td>{{ channelsLabel(row.channels) }}</td>
+                    <td>{{ row.source || '—' }}</td>
+                    <td>
+                      <button
+                        type="button"
+                        class="btn compact"
+                        [class.ghost]="!row.whatsappEnabled"
+                        [disabled]="busy() || row.enabled === false"
+                        (click)="toggleAutomation(row, !row.whatsappEnabled)"
+                      >
+                        {{ row.whatsappEnabled ? 'On — turn off' : 'Off — turn on' }}
+                      </button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+    }
+
+    @if (view === 'campaigns') {
+      <section class="panel compose-panel">
+        <div class="list-head">
+          <div>
+            <h3>Queue WhatsApp campaign</h3>
+            <p class="muted">
+              Uses the existing Comms announcements API (channel=WHATSAPP). This can deliver to guardians when a live
+              provider is configured — prefer Preview for verification.
+            </p>
+          </div>
+        </div>
+        <form class="create-form" (ngSubmit)="publishCampaign()">
+          <label class="grow">
+            Title
+            <input type="text" name="draftTitle" [(ngModel)]="draftTitle" maxlength="160" [disabled]="busy()" />
+          </label>
+          <label>
+            Audience
+            <select name="draftAudience" [(ngModel)]="draftAudience" [disabled]="busy()">
+              @for (aud of audiences; track aud) {
+                <option [value]="aud">{{ aud }}</option>
+              }
+            </select>
+          </label>
+          <label class="full">
+            Message
+            <textarea name="draftBody" rows="4" [(ngModel)]="draftBody" [disabled]="busy()"></textarea>
+          </label>
+          <div class="form-actions">
+            <button type="submit" [disabled]="!canPublishCampaign">
+              {{ busy() ? 'Queuing…' : 'Queue WhatsApp campaign' }}
+            </button>
+            <a class="btn ghost" routerLink="/admin/comms">Open Messages hub</a>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel">
+        <div class="list-head">
+          <div>
+            <h3>Recent WhatsApp campaigns</h3>
+            <p class="muted">Announcements published with channel WHATSAPP.</p>
+          </div>
+        </div>
+        <form class="filter-form" (ngSubmit)="$event.preventDefault()">
+          <label>
+            Search
+            <input type="search" name="campaignQ" [(ngModel)]="campaignQ" placeholder="Title or body…" />
+          </label>
+          <label>
+            Status
+            <select name="campaignStatus" [(ngModel)]="campaignStatus">
+              <option value="">All</option>
+              <option value="SENT">SENT</option>
+              <option value="QUEUED">QUEUED</option>
+              <option value="PARTIAL_FAILED">PARTIAL_FAILED</option>
+              <option value="FAILED">FAILED</option>
+            </select>
+          </label>
+        </form>
+        @if (!filteredCampaigns.length) {
+          <p class="empty-hint">No WhatsApp campaigns yet. Queue one above or publish from Messages with channel WhatsApp.</p>
+        } @else {
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Title</th>
+                  <th>Audience</th>
+                  <th>Status</th>
+                  <th>Created</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (c of filteredCampaigns; track c.id || c.title) {
+                  <tr>
+                    <td>
+                      <strong>{{ c.title }}</strong>
+                      @if (c.body) {
+                        <span class="tiny muted">{{ c.body }}</span>
+                      }
+                    </td>
+                    <td>{{ c.audience || '—' }}</td>
+                    <td><span [class]="statusClass(c.status)">{{ c.status || '—' }}</span></td>
+                    <td>{{ formatWhen(c.createdAt) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+    }
+
+    @if (view === 'logs') {
+      <section class="panel">
+        <div class="list-head">
+          <div>
+            <h3>Delivery logs</h3>
+            <p class="muted">Per-recipient WhatsApp outbox rows (recipients masked). List-only — no resend from this desk.</p>
+          </div>
+        </div>
+        <form class="filter-form" (ngSubmit)="$event.preventDefault()">
+          <label>
+            Search
+            <input type="search" name="logQ" [(ngModel)]="logQ" placeholder="Recipient, guardian, error…" />
+          </label>
+          <label>
+            Status
+            <select name="logStatus" [(ngModel)]="logStatus">
+              <option value="">All</option>
+              <option value="SENT">SENT</option>
+              <option value="PENDING">PENDING</option>
+              <option value="FAILED">FAILED</option>
+            </select>
+          </label>
+        </form>
+        @if (!filteredLogs.length) {
+          <p class="empty-hint">No WhatsApp delivery rows yet. Logs appear after a WhatsApp campaign fans out.</p>
+        } @else {
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>When</th>
+                  <th>Recipient</th>
+                  <th>Guardian</th>
+                  <th>Status</th>
+                  <th>Attempts</th>
+                  <th>Error</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (log of filteredLogs; track log.id) {
+                  <tr>
+                    <td>{{ formatWhen(log.sentAt || log.createdAt) }}</td>
+                    <td>{{ log.recipient || '—' }}</td>
+                    <td>{{ log.guardianName || '—' }}</td>
+                    <td><span [class]="statusClass(log.status)">{{ log.status || '—' }}</span></td>
+                    <td>{{ log.attempts ?? 0 }}</td>
+                    <td class="error-cell">{{ log.lastError || '—' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+    }
+
+    @if (view === 'preview') {
+      <section class="panel">
+        <div class="list-head">
+          <div>
+            <h3>Template preview (dry-run)</h3>
+            <p class="muted">Renders subject/body with sample variables. Never queues or sends WhatsApp.</p>
+          </div>
+        </div>
+        <form class="create-form" (ngSubmit)="runPreview()">
+          <label>
+            Event
+            <select name="previewEvent" [(ngModel)]="previewEvent" [disabled]="busy()">
+              @for (ev of events; track ev) {
+                <option [value]="ev">{{ ev }}</option>
+              }
+            </select>
+          </label>
+          <label class="grow">
+            Intent / template id
+            <input
+              type="text"
+              name="previewIntent"
+              [(ngModel)]="previewIntent"
+              placeholder="e.g. FEE_APPROVED"
+              [disabled]="busy()"
+            />
+          </label>
+          <label>
+            Sample student
+            <input type="text" name="previewStudent" [(ngModel)]="previewStudent" [disabled]="busy()" />
+          </label>
+          <label>
+            Sample guardian
+            <input type="text" name="previewGuardian" [(ngModel)]="previewGuardian" [disabled]="busy()" />
+          </label>
+          <div class="form-actions">
+            <button type="submit" [disabled]="busy()">
+              {{ busy() ? 'Rendering…' : 'Run dry-run preview' }}
+            </button>
+          </div>
+        </form>
+
+        @if (previewResult) {
+          <div class="preview-result" role="region" aria-label="Preview result">
+            <p class="muted">
+              <span [class]="previewResult.dryRun !== false ? 'pill ok' : 'pill danger'">
+                {{ previewResult.dryRun !== false ? 'Dry-run' : 'Not dry-run' }}
+              </span>
+              · sent={{ previewResult.sent === true }}
+              · resolved={{ previewResult.resolved === true }}
+            </p>
+            <h4>{{ previewResult.subject || '(no subject)' }}</h4>
+            <pre>{{ previewResult.rendered || '(empty body)' }}</pre>
+            @if (previewResult.note) {
+              <p class="muted">{{ previewResult.note }}</p>
+            }
+          </div>
+        }
+      </section>
+    }
+  }
+</div>

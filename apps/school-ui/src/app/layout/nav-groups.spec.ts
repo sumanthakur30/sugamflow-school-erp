@@ -34,6 +34,7 @@ describe('15-group navigation', () => {
       'Result approvals',
       'Staff',
       'Messages',
+      'WhatsApp',
       'Reports',
       'Settings',
       'Board export',
@@ -103,6 +104,16 @@ describe('15-group navigation', () => {
     expect(findActiveNav(sections, '/admin/students/wellness')?.item.label).toBe(
       'Health & discipline',
     );
+  });
+
+  it('places WhatsApp under Communication (FP-3)', () => {
+    const sections = buildNavSections('small', catalog, catalog, all);
+    const comms = sections.find((s) => s.id === 'comms');
+    const commsLabels = comms?.items.map((item) => item.label) ?? [];
+    expect(commsLabels).toContain('Messages');
+    expect(commsLabels).toContain('WhatsApp');
+    expect(commsLabels).toContain('Notices');
+    expect(findActiveNav(sections, '/admin/whatsapp')?.item.label).toBe('WhatsApp');
   });
 
   it('hides portal previews, Student master alias, and Finance tab deep-links from the sidebar (FP-2a)', () => {

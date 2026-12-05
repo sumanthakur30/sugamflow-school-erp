@@ -29,6 +29,7 @@ const adminRoutes = [
   '/admin/students',
   '/admin/import',
   '/admin/comms',
+  '/admin/whatsapp',
   '/admin/staff-directory',
   '/admin/lifecycle',
   '/admin/academic',
