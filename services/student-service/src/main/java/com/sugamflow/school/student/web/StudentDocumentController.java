@@ -3,6 +3,8 @@ package com.sugamflow.school.student.web;
 import com.sugamflow.school.common.api.ApiResponse;
 import com.sugamflow.school.common.api.PageResult;
 import com.sugamflow.school.student.service.StudentDocumentService;
+import com.sugamflow.school.student.service.StudentDocumentService.BulkIssuePlan;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -63,6 +65,27 @@ public class StudentDocumentController {
       @RequestParam(required = false) String templateKey) {
     String documentType = type != null && !type.isBlank() ? type : templateKey;
     return ApiResponse.ok(service.latestIssuedForAdmission(admissionNo, documentType));
+  }
+
+  /**
+   * CM-7 sync bulk issue (≤80). Each student uses {@link StudentDocumentService#issue} in its own
+   * transaction so partial failures still persist successful rows.
+   */
+  @PostMapping("/documents/bulk-issue")
+  public ApiResponse<Map<String, Object>> bulkIssue(@RequestBody Map<String, Object> body) {
+    BulkIssuePlan plan = service.beginBulkIssue(body);
+    List<Map<String, Object>> issued = new ArrayList<>();
+    List<Map<String, Object>> failures = new ArrayList<>();
+    for (UUID studentId : plan.studentIds()) {
+      try {
+        issued.add(service.issue(studentId, plan.issueBody()));
+      } catch (StudentException ex) {
+        failures.add(service.bulkFailure(studentId, ex));
+      } catch (RuntimeException ex) {
+        failures.add(service.bulkFailure(studentId, ex));
+      }
+    }
+    return ApiResponse.ok(service.finishBulkIssue(plan, issued, failures));
   }
 
   @GetMapping("/students/{id}/documents")

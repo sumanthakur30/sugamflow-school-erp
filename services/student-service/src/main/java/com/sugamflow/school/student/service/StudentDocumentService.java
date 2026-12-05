@@ -42,6 +42,8 @@ public class StudentDocumentService {
   public static final String TYPE_BONAFIDE = "BONAFIDE";
   public static final String TYPE_CHARACTER = "CHARACTER_CERTIFICATE";
   public static final String TYPE_TRANSFER = "TRANSFER_CERTIFICATE";
+  /** CM-7 sync bulk issue cap (D4). Async school-wide jobs stay deferred. */
+  public static final int MAX_BULK_ISSUE = 80;
 
   private final StudentDocumentRepository documents;
   private final StudentRecordRepository students;
@@ -167,6 +169,89 @@ public class StudentDocumentService {
   public Map<String, Object> issue(UUID studentId, Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
     requireManageCertificates(scope);
+    return issueOne(scope, studentId, body == null ? Map.of() : body);
+  }
+
+  /**
+   * CM-7: validate bulk request (permission, type, ≤{@link #MAX_BULK_ISSUE} ids). Controller issues
+   * each student via {@link #issue} so every row gets its own transaction and series allocate.
+   */
+  public BulkIssuePlan beginBulkIssue(Map<String, Object> body) {
+    TenantScope scope = TenantContext.require();
+    requireManageCertificates(scope);
+    Map<String, Object> raw = body == null ? Map.of() : body;
+    String type = normalizeType(String.valueOf(raw.getOrDefault("type", "")));
+    String templateKey = templateFor(type, raw.get("templateKey"));
+    List<UUID> studentIds = parseBulkStudentIds(raw.get("studentIds"));
+    if (studentIds.isEmpty()) {
+      throw new StudentException("VALIDATION", "studentIds is required");
+    }
+    if (studentIds.size() > MAX_BULK_ISSUE) {
+      throw new StudentException(
+          "VALIDATION",
+          "Bulk issue is limited to "
+              + MAX_BULK_ISSUE
+              + " students at a time ("
+              + studentIds.size()
+              + " selected). Narrow the selection.");
+    }
+    Map<String, Object> issueBody = new LinkedHashMap<>();
+    issueBody.put("type", type);
+    issueBody.put("templateKey", templateKey);
+    String expiresAt = stringOr(raw.get("expiresAt"), "");
+    if (!expiresAt.isBlank()) {
+      issueBody.put("expiresAt", expiresAt);
+    }
+    return new BulkIssuePlan(type, templateKey, List.copyOf(studentIds), Map.copyOf(issueBody));
+  }
+
+  public Map<String, Object> bulkFailure(UUID studentId, RuntimeException ex) {
+    Map<String, Object> row = new LinkedHashMap<>();
+    row.put("studentId", studentId == null ? null : studentId.toString());
+    if (studentId != null) {
+      try {
+        TenantScope scope = TenantContext.require();
+        students
+            .findByIdAndOrganizationId(studentId, scope.organizationId())
+            .ifPresent(
+                student -> {
+                  row.put("admissionNo", student.getAdmissionNo());
+                  Map<String, Object> summary =
+                      StudentRecordService.toIdentitySummary(studentAnswersDto(student));
+                  row.put("studentName", stringOr(summary.get("fullName"), ""));
+                });
+      } catch (RuntimeException ignored) {
+        // keep failure row minimal
+      }
+    }
+    if (ex instanceof StudentException se) {
+      row.put("code", se.getCode());
+      row.put("message", se.getMessage());
+    } else {
+      row.put("code", "ERROR");
+      row.put(
+          "message",
+          ex.getMessage() == null || ex.getMessage().isBlank() ? "Issue failed" : ex.getMessage());
+    }
+    return row;
+  }
+
+  public Map<String, Object> finishBulkIssue(
+      BulkIssuePlan plan, List<Map<String, Object>> issued, List<Map<String, Object>> failures) {
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("type", plan.type());
+    out.put("templateKey", plan.templateKey());
+    out.put("requested", plan.studentIds().size());
+    out.put("issuedCount", issued == null ? 0 : issued.size());
+    out.put("failureCount", failures == null ? 0 : failures.size());
+    out.put("maxBatch", MAX_BULK_ISSUE);
+    out.put("issued", issued == null ? List.of() : issued);
+    out.put("failures", failures == null ? List.of() : failures);
+    return out;
+  }
+
+  private Map<String, Object> issueOne(
+      TenantScope scope, UUID studentId, Map<String, Object> body) {
     StudentRecordEntity student = requireStudent(studentId, scope.organizationId());
     try {
       BranchAccess.requireEntityBranch(scope, student.getBranchId());
@@ -241,6 +326,27 @@ public class StudentDocumentService {
     entity.setMeta(meta);
     return toDto(documents.save(entity));
   }
+
+  static List<UUID> parseBulkStudentIds(Object raw) {
+    if (!(raw instanceof List<?> list) || list.isEmpty()) {
+      return List.of();
+    }
+    LinkedHashMap<UUID, Boolean> unique = new LinkedHashMap<>();
+    for (Object item : list) {
+      if (item == null) {
+        continue;
+      }
+      try {
+        unique.putIfAbsent(UUID.fromString(String.valueOf(item).trim()), Boolean.TRUE);
+      } catch (IllegalArgumentException ex) {
+        throw new StudentException("VALIDATION", "Invalid studentId: " + item);
+      }
+    }
+    return List.copyOf(unique.keySet());
+  }
+
+  public record BulkIssuePlan(
+      String type, String templateKey, List<UUID> studentIds, Map<String, Object> issueBody) {}
 
   /**
    * CM-4: Allocate series number + verification token for a lifecycle TC render, then persist the
