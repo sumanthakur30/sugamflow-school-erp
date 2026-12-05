@@ -42,7 +42,8 @@ public class CertificateTypeService {
               "Exit",
               "transfer_certificate",
               "TC"),
-          new SeedSpec("id_card", "ID Card", "Identity", "id_card", "ID"));
+          new SeedSpec("id_card", "ID Card", "Identity", "id_card", "ID"),
+          new SeedSpec("staff_id_card", "Staff ID Card", "Identity", "staff_id_card", "ID"));
 
   private final CertificateTypeRepository repo;
   private final ReportTemplateService templates;

@@ -537,6 +537,17 @@
       <button type="button" role="menuitem" class="staff-row-menu__item staff-row-menu__item--primary linkish" (click)="startEdit(openMenuRow)">
         Edit Staff
       </button>
+      @if (canManageCertificates) {
+        <button
+          type="button"
+          role="menuitem"
+          class="staff-row-menu__item linkish"
+          [disabled]="idCardBusyId === openMenuRow.id"
+          (click)="issueIdCard(openMenuRow)"
+        >
+          {{ idCardBusyId === openMenuRow.id ? 'Issuing ID…' : 'Issue ID card' }}
+        </button>
+      }
       <button type="button" role="menuitem" class="staff-row-menu__item linkish" (click)="viewStaff(openMenuRow)">
         View Staff Profile
       </button>

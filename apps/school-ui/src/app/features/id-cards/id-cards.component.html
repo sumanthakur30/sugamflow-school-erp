@@ -1,4 +1,4 @@
-<section class="page id-cards-page" (click)="closeStudentsMenu()">
+<section class="page id-cards-page" (click)="closeAudienceMenus()">
   <sf-page-header
     title="ID Cards"
     subtitle="Identity designs on the shared Report & Certificate Designer. Issue and download reuse the certificate register — no second PDF stack."
@@ -141,21 +141,21 @@
                     <button
                       type="button"
                       class="tiny menu-trigger"
-                      (click)="toggleStudentsMenu(row, $event)"
-                      [attr.aria-expanded]="openStudentsMenu === row.id"
+                      (click)="toggleAudienceMenu(row, 'students', $event)"
+                      [attr.aria-expanded]="isAudienceMenuOpen(row, 'students')"
                     >
                       Download or View
                     </button>
-                    @if (openStudentsMenu === row.id) {
+                    @if (isAudienceMenuOpen(row, 'students')) {
                       <div class="menu" role="menu">
-                        <button type="button" role="menuitem" (click)="scrollToIssued()">
-                          View issued ID cards
+                        <button type="button" role="menuitem" (click)="scrollToIssued('STUDENT')">
+                          View issued student cards
                         </button>
                         <a
                           role="menuitem"
                           routerLink="/admin/certificates"
-                          [queryParams]="{ type: 'ID_CARD' }"
-                          (click)="closeStudentsMenu()"
+                          [queryParams]="{ type: 'ID_CARD', subjectType: 'STUDENT' }"
+                          (click)="closeAudienceMenus()"
                         >
                           Open register
                         </a>
@@ -164,7 +164,7 @@
                             role="menuitem"
                             routerLink="/admin/reports"
                             [queryParams]="designerQuery(row)"
-                            (click)="closeStudentsMenu()"
+                            (click)="closeAudienceMenus()"
                           >
                             Bulk issue in designer
                           </a>
@@ -173,8 +173,80 @@
                     }
                   </div>
                 </td>
-                <td class="muted">—</td>
-                <td class="muted">—</td>
+                <td class="col-students" (click)="$event.stopPropagation()">
+                  <div class="menu-wrap">
+                    <button
+                      type="button"
+                      class="tiny menu-trigger"
+                      (click)="toggleAudienceMenu(row, 'teacher', $event)"
+                      [attr.aria-expanded]="isAudienceMenuOpen(row, 'teacher')"
+                    >
+                      Download or View
+                    </button>
+                    @if (isAudienceMenuOpen(row, 'teacher')) {
+                      <div class="menu" role="menu">
+                        <button type="button" role="menuitem" (click)="scrollToIssued('STAFF')">
+                          View issued staff cards
+                        </button>
+                        <a
+                          role="menuitem"
+                          routerLink="/admin/staff-directory"
+                          [queryParams]="staffDirectoryQuery('TEACHER')"
+                          (click)="closeAudienceMenus()"
+                        >
+                          Open teachers
+                        </a>
+                        @if (canManageCertificates) {
+                          <a
+                            role="menuitem"
+                            routerLink="/admin/reports"
+                            [queryParams]="staffBulkQuery(row, 'TEACHER')"
+                            (click)="closeAudienceMenus()"
+                          >
+                            Bulk via designer
+                          </a>
+                        }
+                      </div>
+                    }
+                  </div>
+                </td>
+                <td class="col-students" (click)="$event.stopPropagation()">
+                  <div class="menu-wrap">
+                    <button
+                      type="button"
+                      class="tiny menu-trigger"
+                      (click)="toggleAudienceMenu(row, 'employee', $event)"
+                      [attr.aria-expanded]="isAudienceMenuOpen(row, 'employee')"
+                    >
+                      Download or View
+                    </button>
+                    @if (isAudienceMenuOpen(row, 'employee')) {
+                      <div class="menu" role="menu">
+                        <button type="button" role="menuitem" (click)="scrollToIssued('STAFF')">
+                          View issued staff cards
+                        </button>
+                        <a
+                          role="menuitem"
+                          routerLink="/admin/staff-directory"
+                          [queryParams]="staffDirectoryQuery('NON_TEACHING')"
+                          (click)="closeAudienceMenus()"
+                        >
+                          Open employees
+                        </a>
+                        @if (canManageCertificates) {
+                          <a
+                            role="menuitem"
+                            routerLink="/admin/reports"
+                            [queryParams]="staffBulkQuery(row, 'NON_TEACHING')"
+                            (click)="closeAudienceMenus()"
+                          >
+                            Bulk via designer
+                          </a>
+                        }
+                      </div>
+                    }
+                  </div>
+                </td>
                 <td class="muted">{{ formatWhen(row.createdAt) }}</td>
                 <td class="col-actions">
                   <a
@@ -219,11 +291,41 @@
       <div>
         <h3>Issued ID cards</h3>
         <p class="muted">
-          School-wide <code>ID_CARD</code> register (CM-2). Download needs MANAGE_CERTIFICATES (or campus
-          admin).
+          School-wide <code>ID_CARD</code> register (CM-2 / IC-5). Filter by student or staff subject.
+          Download needs MANAGE_CERTIFICATES.
         </p>
+        <div class="subject-tabs" role="tablist">
+          <button
+            type="button"
+            class="tiny"
+            [class.active]="issuedSubject === ''"
+            (click)="setIssuedSubject('')"
+          >
+            All
+          </button>
+          <button
+            type="button"
+            class="tiny"
+            [class.active]="issuedSubject === 'STUDENT'"
+            (click)="setIssuedSubject('STUDENT')"
+          >
+            Students
+          </button>
+          <button
+            type="button"
+            class="tiny"
+            [class.active]="issuedSubject === 'STAFF'"
+            (click)="setIssuedSubject('STAFF')"
+          >
+            Staff
+          </button>
+        </div>
       </div>
-      <a class="btn secondary" routerLink="/admin/certificates" [queryParams]="{ type: 'ID_CARD' }">
+      <a
+        class="btn secondary"
+        routerLink="/admin/certificates"
+        [queryParams]="{ type: 'ID_CARD', subjectType: issuedSubject || undefined }"
+      >
         Full register
       </a>
     </div>
@@ -261,7 +363,7 @@
           <thead>
             <tr>
               <th class="col-num">#</th>
-              <th>Student</th>
+              <th>Holder</th>
               <th>Reference</th>
               <th>Status</th>
               <th>Issued</th>
@@ -273,12 +375,10 @@
               <tr>
                 <td class="col-num muted">{{ issuedPageIndex * issuedPageSize + i + 1 }}</td>
                 <td>
-                  <strong>{{ doc.studentName || 'Student' }}</strong>
+                  <strong>{{ issuedDisplayName(doc) }}</strong>
                   <div class="muted meta">
-                    {{ doc.admissionNo || '—' }}
-                    @if (doc.classSection) {
-                      · {{ doc.classSection }}
-                    }
+                    {{ doc.subjectType === 'STAFF' ? 'Staff' : 'Student' }} ·
+                    {{ issuedDisplayMeta(doc) }}
                   </div>
                 </td>
                 <td>

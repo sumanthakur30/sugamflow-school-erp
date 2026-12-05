@@ -28,8 +28,16 @@ public class StudentDocumentEntity {
   @Column(name = "academic_session_id", length = 64)
   private String academicSessionId;
 
-  @Column(name = "student_id", nullable = false)
+  /** Nullable for STAFF subjects (IC-5); still set for STUDENT rows. */
+  @Column(name = "student_id")
   private UUID studentId;
+
+  /** STUDENT (default) or STAFF — shared issue/verify/numbering spine. */
+  @Column(name = "subject_type", nullable = false, length = 16)
+  private String subjectType = "STUDENT";
+
+  @Column(name = "subject_id")
+  private UUID subjectId;
 
   @Column(name = "admission_no", length = 64)
   private String admissionNo;
@@ -117,6 +125,22 @@ public class StudentDocumentEntity {
 
   public void setStudentId(UUID studentId) {
     this.studentId = studentId;
+  }
+
+  public String getSubjectType() {
+    return subjectType;
+  }
+
+  public void setSubjectType(String subjectType) {
+    this.subjectType = subjectType;
+  }
+
+  public UUID getSubjectId() {
+    return subjectId;
+  }
+
+  public void setSubjectId(UUID subjectId) {
+    this.subjectId = subjectId;
   }
 
   public String getAdmissionNo() {

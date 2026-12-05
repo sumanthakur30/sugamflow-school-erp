@@ -173,12 +173,13 @@ class CertificateTypeServiceTest {
     Map<String, Object> page = service.list(null, null, 0, 10);
     @SuppressWarnings("unchecked")
     List<Map<String, Object>> items = (List<Map<String, Object>>) page.get("items");
-    assertEquals(4, page.get("totalElements"));
-    assertEquals(4, items.size());
+    assertEquals(5, page.get("totalElements"));
+    assertEquals(5, items.size());
     assertTrue(items.stream().anyMatch(i -> "bonafide".equals(i.get("typeKey"))));
     assertTrue(items.stream().anyMatch(i -> "character_certificate".equals(i.get("typeKey"))));
     assertTrue(items.stream().anyMatch(i -> "transfer_certificate".equals(i.get("typeKey"))));
     assertTrue(items.stream().anyMatch(i -> "id_card".equals(i.get("typeKey"))));
+    assertTrue(items.stream().anyMatch(i -> "staff_id_card".equals(i.get("typeKey"))));
     assertTrue(
         items.stream()
             .allMatch(i -> CertificateTypeService.STATUS_PUBLISHED.equals(i.get("status"))));
@@ -215,10 +216,10 @@ class CertificateTypeServiceTest {
             .findFirst()
             .orElseThrow();
 
-    assertEquals(4, aPage.get("totalElements"));
-    assertEquals(4, bPage.get("totalElements"));
+    assertEquals(5, aPage.get("totalElements"));
+    assertEquals(5, bPage.get("totalElements"));
     assertNotEquals(aBonafideId, bBonafideId);
-    assertEquals(8, store.size());
+    assertEquals(10, store.size());
   }
 
   @Test
@@ -245,7 +246,7 @@ class CertificateTypeServiceTest {
     service.archive("bonafide");
     List<Map<String, Object>> issueable = service.listIssueable();
     assertTrue(issueable.stream().noneMatch(i -> "bonafide".equals(i.get("typeKey"))));
-    assertEquals(3, issueable.size());
+    assertEquals(4, issueable.size());
   }
 
   @Test
@@ -258,7 +259,7 @@ class CertificateTypeServiceTest {
     assertEquals("character_certificate", items.get(0).get("typeKey"));
 
     Map<String, Object> paged = service.list(null, null, 0, 2);
-    assertEquals(4, paged.get("totalElements"));
+    assertEquals(5, paged.get("totalElements"));
     assertEquals(2, ((List<?>) paged.get("items")).size());
     assertEquals(0, paged.get("page"));
     assertEquals(2, paged.get("size"));
@@ -318,11 +319,12 @@ class CertificateTypeServiceTest {
   void listFiltersByIdentityCategory() {
     service.list(null, null, 0, 10);
     Map<String, Object> page = service.list(null, null, "Identity", 0, 10);
-    assertEquals(1, page.get("totalElements"));
+    assertEquals(2, page.get("totalElements"));
     @SuppressWarnings("unchecked")
     List<Map<String, Object>> items = (List<Map<String, Object>>) page.get("items");
-    assertEquals("id_card", items.get(0).get("typeKey"));
-    assertEquals("Identity", items.get(0).get("category"));
+    assertTrue(items.stream().anyMatch(i -> "id_card".equals(i.get("typeKey"))));
+    assertTrue(items.stream().anyMatch(i -> "staff_id_card".equals(i.get("typeKey"))));
+    assertTrue(items.stream().allMatch(i -> "Identity".equals(i.get("category"))));
   }
 
   @Test
