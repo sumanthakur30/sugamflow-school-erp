@@ -4,6 +4,19 @@
 .health[data-health='ERROR'] { color: #9b1c1c; }
 .health[data-health='SYNCING'] { color: #1d4e89; }
 
+/* Inactive biometric tabs: readable text on surface (not white-on-light). */
+.chip-list button.chip {
+  background: var(--sf-panel, #fff);
+  color: var(--sf-text, #26352e);
+  border: 1px solid var(--sf-border, #dce4df);
+}
+
+.chip-list button.chip.ok {
+  background: color-mix(in srgb, var(--sf-primary, #176b45) 14%, #fff);
+  color: var(--sf-primary, #176b45);
+  border-color: color-mix(in srgb, var(--sf-primary, #176b45) 45%, transparent);
+}
+
 .device-row {
   display: flex;
   justify-content: space-between;

@@ -12,6 +12,7 @@ import {
   EventType,
   Occurrence,
   TYPE_COLOR,
+  academicYearFor,
   addDays,
   isoDate,
   occurrencesInRange,
@@ -68,9 +69,9 @@ export class SchoolCalendarComponent implements OnInit {
   readonly colors = TYPE_COLOR;
   readonly hours = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
 
-  cursor = new Date(2026, 9, 9);
+  cursor = new Date();
   view: ViewMode = 'month';
-  year = '2026-27';
+  year = academicYearFor(new Date());
   search = '';
   classFilter = '';
   enabled: Record<string, boolean> = Object.fromEntries(CALENDARS.map((row) => [row.id, true]));

@@ -1,5 +1,11 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { ModuleBootstrapService } from './module-bootstrap.service';
+import {
+  RUNTIME_NAV_BOOTSTRAP,
+  isNavPathUnhealthyIn,
+} from './module-runtime-health.util';
+
+export { RUNTIME_NAV_BOOTSTRAP } from './module-runtime-health.util';
 
 /**
  * Tracks modules whose bootstrap is unreachable (503 / network) so nav can
@@ -12,8 +18,18 @@ export class ModuleRuntimeHealthService {
 
   readonly unhealthy = computed(() => this.unhealthyPaths());
 
+  /** Bootstrap URLs currently marked unreachable. */
+  bootstrapProbePaths(): string[] {
+    return Object.values(RUNTIME_NAV_BOOTSTRAP);
+  }
+
   isUnhealthy(path: string): boolean {
     return this.unhealthyPaths().has(path);
+  }
+
+  /** True when a nav/deep-link desk path should be hidden (D7). */
+  isNavPathUnhealthy(navPath: string): boolean {
+    return isNavPathUnhealthyIn(navPath, this.unhealthyPaths());
   }
 
   markHealthy(path: string): void {

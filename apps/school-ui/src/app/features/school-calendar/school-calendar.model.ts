@@ -79,6 +79,14 @@ export const TYPE_COLOR: Record<EventType, string> = {
 
 export const ACADEMIC_YEARS = ['2025-26', '2026-27', '2027-28'];
 
+/** Indian academic year label (Apr–Mar) for the given date. */
+export function academicYearFor(date: Date = new Date()): string {
+  const year = date.getFullYear();
+  const start = date.getMonth() >= 3 ? year : year - 1;
+  const label = `${start}-${String(start + 1).slice(-2)}`;
+  return ACADEMIC_YEARS.includes(label) ? label : ACADEMIC_YEARS[1] || label;
+}
+
 export function seedEvents(): CalEvent[] {
   const now = new Date().toISOString();
   const base = {

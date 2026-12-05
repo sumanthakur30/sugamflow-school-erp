@@ -87,12 +87,6 @@ export class ShellComponent implements OnInit {
   readonly themeService = inject(ThemeService);
   readonly offlineQueue = inject(OfflineQueueService);
 
-  /** Nav paths hidden when the matching bootstrap is unreachable (D7 hide-on-fail). */
-  private static readonly RUNTIME_NAV_BOOTSTRAP: Record<string, string> = {
-    '/admin/library': '/api/library/bootstrap',
-    '/admin/hostel': '/api/hostel/bootstrap',
-  };
-
   readonly theme$ = this.themeService.theme$;
   readonly online$ = this.offlineQueue.isOnline$;
   readonly offlineItems$ = this.offlineQueue.items$;
@@ -263,7 +257,7 @@ export class ShellComponent implements OnInit {
     this.presets.preset$.subscribe(() => this.refreshNav());
     this.entitlements.load().subscribe(() => {
       this.refreshNav();
-      this.runtimeHealth.probe(Object.values(ShellComponent.RUNTIME_NAV_BOOTSTRAP));
+      this.runtimeHealth.probe(this.runtimeHealth.bootstrapProbePaths());
     });
     this.api.get<SavedMenuNode[]>('/api/config/menus').subscribe({
       next: (menus) => {
@@ -351,8 +345,7 @@ export class ShellComponent implements OnInit {
         return item.path === '/teacher' || item.path === '/admin/dashboard';
       }
       if (!this.entitlements.isEnabled(item.feature)) return false;
-      const bootstrapPath = ShellComponent.RUNTIME_NAV_BOOTSTRAP[item.path];
-      if (bootstrapPath && this.runtimeHealth.isUnhealthy(bootstrapPath)) {
+      if (this.runtimeHealth.isNavPathUnhealthy(item.path)) {
         return false;
       }
       if (item.roles?.length) {

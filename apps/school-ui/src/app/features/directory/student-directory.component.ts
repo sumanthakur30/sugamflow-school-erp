@@ -37,7 +37,6 @@ import {
 import {
   SfCellTemplateDirective,
   SfColumn,
-  SfCrumb,
   SfDataTableComponent,
   SfFilterBarComponent,
   SfKpiCardComponent,
@@ -88,11 +87,6 @@ export class StudentDirectoryComponent implements OnInit, OnDestroy {
   private readonly pageRequests$ = new Subject<number>();
   private readonly typedQuery$ = new Subject<string>();
   private lastSearchedQ = '';
-
-  readonly breadcrumbs: SfCrumb[] = [
-    { label: 'Students', link: '/admin/student-directory' },
-    { label: 'Directory' },
-  ];
 
   loading = true;
   searching = false;
