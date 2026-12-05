@@ -1,5 +1,6 @@
 package com.sugamflow.school.student.service;
 
+import com.sugamflow.school.common.security.AccessScope;
 import com.sugamflow.school.common.security.BranchAccess;
 import com.sugamflow.school.common.security.PersonaRoles;
 import com.sugamflow.school.common.tenant.TenantContext;
@@ -63,16 +64,19 @@ public class StudentAttachmentService {
   private final StudentRecordRepository students;
   private final ConfigEngineClient engines;
   private final AttachmentUrlSigner urlSigner;
+  private final StudentVaultAccess vaultAccess;
 
   public StudentAttachmentService(
       StudentAttachmentRepository attachments,
       StudentRecordRepository students,
       ConfigEngineClient engines,
-      AttachmentUrlSigner urlSigner) {
+      AttachmentUrlSigner urlSigner,
+      StudentVaultAccess vaultAccess) {
     this.attachments = attachments;
     this.students = students;
     this.engines = engines;
     this.urlSigner = urlSigner;
+    this.vaultAccess = vaultAccess;
   }
 
   @Transactional(readOnly = true)
@@ -80,9 +84,15 @@ public class StudentAttachmentService {
     TenantScope scope = TenantContext.require();
     StudentRecordEntity student = requireStudent(studentId, scope.organizationId());
     requireBranch(scope, student);
+    AccessScope access = vaultAccess.resolve(scope);
+    if (!vaultAccess.allows(access, student, true)) {
+      throw new StudentException("NOT_FOUND", "Student not found");
+    }
+    boolean photosOnly = !vaultAccess.allows(access, student, false);
     return attachments
         .findByOrganizationIdAndStudentIdOrderByCreatedAtDesc(scope.organizationId(), studentId)
         .stream()
+        .filter(a -> !photosOnly || PHOTO_TYPES.contains(a.getAttachmentType()))
         .map(this::toDto)
         .toList();
   }
@@ -228,6 +238,7 @@ public class StudentAttachmentService {
             .orElseThrow(() -> new StudentException("NOT_FOUND", "Attachment not found"));
     StudentRecordEntity student = requireStudent(entity.getStudentId(), scope.organizationId());
     requireBranch(scope, student);
+    requireReadable(scope, entity, student);
     return decodeContent(entity);
   }
 
@@ -238,6 +249,7 @@ public class StudentAttachmentService {
   @Transactional(readOnly = true)
   public Map<String, Object> signedPhotoUrls(Collection<?> rawIds) {
     TenantScope scope = TenantContext.require();
+    AccessScope access = vaultAccess.resolve(scope);
     Set<UUID> ids = new LinkedHashSet<>();
     if (rawIds != null) {
       for (Object raw : rawIds) {
@@ -266,7 +278,9 @@ public class StudentAttachmentService {
           .forEach(s -> byId.put(s.getId(), s));
       for (StudentAttachmentEntity a : rows) {
         StudentRecordEntity student = byId.get(a.getStudentId());
-        if (student == null || !branchAllows(scope, student)) {
+        if (student == null
+            || !branchAllows(scope, student)
+            || !vaultAccess.allows(access, student, true)) {
           continue;
         }
         AttachmentUrlSigner.SignedUrl signed = urlSigner.sign(a.getId(), scope.organizationId());
@@ -368,9 +382,21 @@ public class StudentAttachmentService {
   @Transactional(readOnly = true)
   public StudentAttachmentEntity require(UUID attachmentId) {
     TenantScope scope = TenantContext.require();
-    return attachments
-        .findByIdAndOrganizationId(attachmentId, scope.organizationId())
-        .orElseThrow(() -> new StudentException("NOT_FOUND", "Attachment not found"));
+    StudentAttachmentEntity entity =
+        attachments
+            .findByIdAndOrganizationId(attachmentId, scope.organizationId())
+            .orElseThrow(() -> new StudentException("NOT_FOUND", "Attachment not found"));
+    requireReadable(
+        scope, entity, requireStudent(entity.getStudentId(), scope.organizationId()));
+    return entity;
+  }
+
+  private void requireReadable(
+      TenantScope scope, StudentAttachmentEntity entity, StudentRecordEntity student) {
+    boolean photo = PHOTO_TYPES.contains(entity.getAttachmentType());
+    if (!vaultAccess.allows(vaultAccess.resolve(scope), student, photo)) {
+      throw new StudentException("NOT_FOUND", "Attachment not found");
+    }
   }
 
   private Map<String, Object> toDto(StudentAttachmentEntity e) {

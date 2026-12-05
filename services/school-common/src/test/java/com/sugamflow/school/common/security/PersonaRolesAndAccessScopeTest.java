@@ -30,11 +30,26 @@ class PersonaRolesAndAccessScopeTest {
   }
 
   @Test
-  void accessScopeMatchesAnswersByAdmissionOrClass() {
-    AccessScope scope = AccessScope.of("PARENT", Set.of(), Set.of("ADM-9"), Set.of("8-a"));
+  void teacherScopeMatchesAnswersByAdmissionOrClass() {
+    AccessScope scope = AccessScope.of("TEACHER", Set.of(), Set.of("ADM-9"), Set.of("8-a"));
     assertTrue(scope.allowsAnswers(Map.of("admissionNo", "ADM-9")));
     assertTrue(scope.allowsAnswers(Map.of("classSection", "8-A")));
-    assertFalse(scope.allowsAnswers(Map.of("admissionNo", "ADM-1")));
+    assertFalse(scope.allowsAnswers(Map.of("admissionNo", "ADM-1", "classSection", "9-B")));
+    assertTrue(scope.allowsStudentDto(Map.of("studentId", "s-2", "classSection", "8-A")));
     assertTrue(AccessScope.elevated().allowsAnswers(Map.of("admissionNo", "anything")));
+  }
+
+  @Test
+  void parentScopeNeverMatchesClassmatesByClass() {
+    AccessScope scope = AccessScope.of("PARENT", Set.of("s-1"), Set.of("ADM-9"), Set.of("8-a"));
+    assertTrue(scope.allowsAnswers(Map.of("admissionNo", "ADM-9", "classSection", "8-A")));
+    assertTrue(scope.allowsStudentDto(Map.of("studentId", "s-1", "classSection", "8-A")));
+    assertFalse(scope.allowsAnswers(Map.of("classSection", "8-A")));
+    assertFalse(scope.allowsAnswers(Map.of("admissionNo", "ADM-1", "classSection", "8-A")));
+    assertFalse(
+        scope.allowsStudentDto(
+            Map.of("id", "s-2", "admissionNo", "ADM-1", "answers", Map.of("classSection", "8-A"))));
+    assertFalse(
+        scope.allowsStudentDto(Map.of("studentId", "s-2", "admissionNo", "ADM-1", "classSection", "8-A")));
   }
 }

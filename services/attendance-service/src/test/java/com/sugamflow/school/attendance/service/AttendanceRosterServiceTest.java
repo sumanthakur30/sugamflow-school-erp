@@ -261,4 +261,33 @@ class AttendanceRosterServiceTest {
         .thenReturn(List.of());
     assertEquals(0, service.myMarks().size());
   }
+
+  @Test
+  void exceptionsListOnlyShowsParentsLinkedChildren() {
+    TenantContext.set(new TenantScope("demo-school", "main", "2025-26", "parent-1", "PARENT"));
+    UUID childId = UUID.randomUUID();
+    when(studentAccess.resolve(any()))
+        .thenReturn(AccessScope.of("PARENT", List.of(childId.toString()), List.of("ADM-1"), List.of("8-a")));
+    when(marks.findTop2000ByOrganizationIdAndMarkedAtAfterOrderByMarkedAtDesc(eq("demo-school"), any()))
+        .thenReturn(
+            List.of(
+                absentMark(childId, "ADM-1", "Asha"),
+                absentMark(UUID.randomUUID(), "ADM-2", "Classmate"),
+                absentMark(null, "ADM-3", "Other")));
+
+    List<Map<String, Object>> rows = service.exceptions();
+
+    assertEquals(1, rows.size());
+    assertEquals("ADM-1", rows.get(0).get("admissionNo"));
+  }
+
+  private static AttendanceMarkEntity absentMark(UUID studentId, String admissionNo, String name) {
+    AttendanceMarkEntity mark = new AttendanceMarkEntity();
+    mark.setId(UUID.randomUUID());
+    mark.setStudentId(studentId);
+    mark.setAdmissionNo(admissionNo);
+    mark.setStudentName(name);
+    mark.setStatus("ABSENT");
+    return mark;
+  }
 }

@@ -7,6 +7,7 @@ import com.sugamflow.school.attendance.persistence.entity.AttendanceDeviceEventE
 import com.sugamflow.school.attendance.persistence.repo.AttendanceDeviceEventRepository;
 import com.sugamflow.school.attendance.persistence.repo.AttendanceDeviceRepository;
 import com.sugamflow.school.attendance.web.AttendanceException;
+import com.sugamflow.school.common.security.SchoolPermissions;
 import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.common.tenant.TenantScope;
 import java.time.Instant;
@@ -45,6 +46,7 @@ public class DeviceAdapterService {
   @Transactional(readOnly = true)
   public Map<String, Object> bootstrap() {
     TenantScope scope = TenantContext.require();
+    SchoolPermissions.requireAttendanceOperator(scope);
     requireAttendance(scope);
     Map<String, Object> module = moduleSettings(scope);
     Map<String, Object> settings = settingsMap(module);
@@ -78,6 +80,7 @@ public class DeviceAdapterService {
   @Transactional(readOnly = true)
   public List<Map<String, Object>> listDevices() {
     TenantScope scope = TenantContext.require();
+    SchoolPermissions.requireAttendanceOperator(scope);
     requireAttendance(scope);
     return deviceRepo.findByOrganizationIdOrderByUpdatedAtDesc(scope.organizationId()).stream()
         .map(this::toDeviceMap)
@@ -87,6 +90,7 @@ public class DeviceAdapterService {
   @Transactional
   public Map<String, Object> registerDevice(Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
+    SchoolPermissions.requireAttendanceDeviceAdmin(scope);
     requireAttendance(scope);
     String adapterType =
         String.valueOf(body.getOrDefault("adapterType", "")).trim().toUpperCase(Locale.ROOT);
@@ -128,6 +132,7 @@ public class DeviceAdapterService {
   @Transactional
   public Map<String, Object> updateDevice(String id, Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
+    SchoolPermissions.requireAttendanceDeviceAdmin(scope);
     requireAttendance(scope);
     AttendanceDeviceEntity e = requireDevice(id, scope.organizationId());
     if (body.get("name") != null) {
@@ -148,6 +153,7 @@ public class DeviceAdapterService {
   @Transactional(readOnly = true)
   public List<Map<String, Object>> listEvents(String deviceId) {
     TenantScope scope = TenantContext.require();
+    SchoolPermissions.requireAttendanceOperator(scope);
     requireAttendance(scope);
     List<AttendanceDeviceEventEntity> events;
     if (deviceId != null && !deviceId.isBlank()) {
@@ -163,6 +169,7 @@ public class DeviceAdapterService {
   @Transactional
   public Map<String, Object> ingest(String deviceId, Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
+    SchoolPermissions.requireAttendanceOperator(scope);
     requireAttendance(scope);
     AttendanceDeviceEntity device = requireDevice(deviceId, scope.organizationId());
     if (!"ACTIVE".equalsIgnoreCase(device.getStatus())) {
@@ -232,6 +239,7 @@ public class DeviceAdapterService {
   @Transactional
   public Map<String, Object> simulate(String deviceId) {
     TenantScope scope = TenantContext.require();
+    SchoolPermissions.requireAttendanceDeviceAdmin(scope);
     AttendanceDeviceEntity device = requireDevice(deviceId, scope.organizationId());
     Map<String, Object> sample = new LinkedHashMap<>();
     sample.put("externalUserId", "ADM-1001");

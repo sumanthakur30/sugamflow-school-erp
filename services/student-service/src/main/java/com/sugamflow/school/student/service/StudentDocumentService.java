@@ -1,5 +1,6 @@
 package com.sugamflow.school.student.service;
 
+import com.sugamflow.school.common.security.AccessScope;
 import com.sugamflow.school.common.security.BranchAccess;
 import com.sugamflow.school.common.security.PersonaRoles;
 import com.sugamflow.school.common.tenant.TenantContext;
@@ -44,18 +45,21 @@ public class StudentDocumentService {
   private final StudentAttachmentRepository attachments;
   private final ConfigEngineClient engines;
   private final StudentProperties properties;
+  private final StudentVaultAccess vaultAccess;
 
   public StudentDocumentService(
       StudentDocumentRepository documents,
       StudentRecordRepository students,
       StudentAttachmentRepository attachments,
       ConfigEngineClient engines,
-      StudentProperties properties) {
+      StudentProperties properties,
+      StudentVaultAccess vaultAccess) {
     this.documents = documents;
     this.students = students;
     this.attachments = attachments;
     this.engines = engines;
     this.properties = properties;
+    this.vaultAccess = vaultAccess;
   }
 
   @Transactional(readOnly = true)
@@ -66,6 +70,9 @@ public class StudentDocumentService {
       BranchAccess.requireEntityBranch(scope, student.getBranchId());
     } catch (SecurityException ex) {
       throw new StudentException("FORBIDDEN", ex.getMessage());
+    }
+    if (!vaultAccess.allows(vaultAccess.resolve(scope), student, false)) {
+      throw new StudentException("NOT_FOUND", "Student not found");
     }
     return documents
         .findByOrganizationIdAndStudentIdOrderByIssuedAtDesc(scope.organizationId(), studentId)
@@ -167,6 +174,7 @@ public class StudentDocumentService {
   @Transactional(readOnly = true)
   public List<Map<String, Object>> expiring() {
     TenantScope scope = TenantContext.require();
+    AccessScope access = vaultAccess.resolve(scope);
     LocalDate today = LocalDate.now(ZoneId.of("Asia/Kolkata"));
     List<Map<String, Object>> rows = new ArrayList<>();
     for (StudentDocumentEntity entity :
@@ -174,6 +182,12 @@ public class StudentDocumentService {
             scope.organizationId(), "ISSUED")) {
       if (rows.size() >= 25) {
         break;
+      }
+      if (!vaultAccess.allowsStudent(
+          access,
+          entity.getStudentId() == null ? null : entity.getStudentId().toString(),
+          entity.getAdmissionNo())) {
+        continue;
       }
       Object raw = entity.getMeta() == null ? null : entity.getMeta().get("expiresAt");
       if (raw == null || String.valueOf(raw).isBlank()) {
@@ -213,6 +227,14 @@ public class StudentDocumentService {
         documents
             .findByIdAndOrganizationId(documentId, scope.organizationId())
             .orElseThrow(() -> new StudentException("NOT_FOUND", "Document not found"));
+    AccessScope access = vaultAccess.resolve(scope);
+    if (access.restricted()
+        && !vaultAccess.allowsStudent(
+            access,
+            entity.getStudentId() == null ? null : entity.getStudentId().toString(),
+            entity.getAdmissionNo())) {
+      throw new StudentException("NOT_FOUND", "Document not found");
+    }
     return decodePdf(entity);
   }
 

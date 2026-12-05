@@ -183,6 +183,7 @@ public class GradebookService {
   @Transactional(readOnly = true)
   public Map<String, Object> gradebook(UUID examDefinitionId) {
     TenantScope scope = TenantContext.require();
+    denyPortalReadOnly(scope);
     ExamDefinitionEntity exam = requireDefinition(examDefinitionId, scope.organizationId());
     if (PersonaRoles.isTeacher(scope.roleCode())) {
       requireSubjectAccess(scope, exam.getSectionId(), exam.getSubjectId());
@@ -258,6 +259,7 @@ public class GradebookService {
   @Transactional(readOnly = true)
   public Map<String, Object> sectionGrid(UUID sectionId) {
     TenantScope scope = TenantContext.require();
+    denyPortalReadOnly(scope);
     if (sectionId == null) {
       throw new ExamException("VALIDATION", "sectionId is required");
     }
@@ -568,6 +570,7 @@ public class GradebookService {
   @Transactional(readOnly = true)
   public List<Map<String, Object>> history(UUID examDefinitionId, UUID studentId, String admissionNo) {
     TenantScope scope = TenantContext.require();
+    denyPortalReadOnly(scope);
     ExamDefinitionEntity exam = requireDefinition(examDefinitionId, scope.organizationId());
     if (PersonaRoles.isTeacher(scope.roleCode())) {
       requireSubjectAccess(scope, exam.getSectionId(), exam.getSubjectId());
@@ -689,6 +692,12 @@ public class GradebookService {
       }
     }
     return out;
+  }
+
+  private static void denyPortalReadOnly(TenantScope scope) {
+    if (PersonaRoles.isPortalReadOnly(scope.roleCode())) {
+      throw new SecurityException("Use /api/exam/marks/published for portal marks");
+    }
   }
 
   private Map<String, Object> transition(UUID id, String status) {

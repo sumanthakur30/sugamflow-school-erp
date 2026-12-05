@@ -5,7 +5,9 @@ import com.sugamflow.school.common.security.PersonaRoles;
 import com.sugamflow.school.common.tenant.TenantScope;
 import com.sugamflow.school.student.integration.AcademicClient;
 import com.sugamflow.school.student.integration.StaffClient;
+import com.sugamflow.school.student.persistence.entity.AppUserEntity;
 import com.sugamflow.school.student.persistence.entity.StudentRecordEntity;
+import com.sugamflow.school.student.persistence.repo.AppUserRepository;
 import com.sugamflow.school.student.persistence.repo.StudentRecordRepository;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -13,13 +15,18 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Resolves which students a PARENT / TEACHER may see. Fail-closed: restricted personas with no
- * links get an empty scope.
+ * Resolves which students a PARENT / STUDENT / TEACHER may see. Fail-closed: restricted personas
+ * with no links get an empty scope.
+ *
+ * <p>A STUDENT login is linked to exactly one student record through the staff-managed app-user
+ * directory: an {@code app_user} row with role STUDENT whose {@code username} is the login and whose
+ * {@code subjectRef} is the student's admission number.
  */
 @Service
 public class RelationshipAccessService {
@@ -29,14 +36,17 @@ public class RelationshipAccessService {
   private final StudentRecordRepository repository;
   private final StaffClient staffClient;
   private final AcademicClient academicClient;
+  private final AppUserRepository appUsers;
 
   public RelationshipAccessService(
       StudentRecordRepository repository,
       StaffClient staffClient,
-      AcademicClient academicClient) {
+      AcademicClient academicClient,
+      AppUserRepository appUsers) {
     this.repository = repository;
     this.staffClient = staffClient;
     this.academicClient = academicClient;
+    this.appUsers = appUsers;
   }
 
   @Transactional(readOnly = true)
@@ -53,8 +63,87 @@ public class RelationshipAccessService {
     if (PersonaRoles.isTeacher(scope.roleCode())) {
       return resolveTeacher(scope);
     }
-    // STUDENT persona: no self-link model yet — fail closed.
+    if (PersonaRoles.isStudent(scope.roleCode())) {
+      return resolveStudent(scope);
+    }
     return AccessScope.empty(PersonaRoles.normalize(scope.roleCode()));
+  }
+
+  private AccessScope resolveStudent(TenantScope scope) {
+    String user = scope.userId();
+    String org = scope.organizationId();
+    if (user == null || user.isBlank() || org == null || org.isBlank()) {
+      return AccessScope.empty("STUDENT");
+    }
+    Optional<AppUserEntity> account = findStudentAccount(org, user.trim());
+    if (account.isEmpty()) {
+      return AccessScope.empty("STUDENT");
+    }
+    String admissionNo = singleAdmissionNo(account.get().getSubjectRef());
+    if (admissionNo == null) {
+      return AccessScope.empty("STUDENT");
+    }
+    Optional<StudentRecordEntity> record =
+        repository.findByOrganizationIdAndAdmissionNoIgnoreCaseAndDeletedAtIsNull(org, admissionNo);
+    if (record.isEmpty()) {
+      return AccessScope.empty("STUDENT");
+    }
+    StudentRecordEntity e = record.get();
+    Set<String> studentIds = new LinkedHashSet<>();
+    Set<String> classSections = new LinkedHashSet<>();
+    if (e.getId() != null) {
+      studentIds.add(e.getId().toString());
+    }
+    addClass(classSections, e.getAnswers());
+    return AccessScope.of("STUDENT", studentIds, List.of(e.getAdmissionNo()), classSections);
+  }
+
+  /**
+   * The login is the directory username, or the username scoped with this organization
+   * ({@code <username>_<organizationId>}), which is how auth issues the token subject. Only the
+   * caller's own organization suffix is accepted; nothing else is stripped.
+   */
+  private Optional<AppUserEntity> findStudentAccount(String org, String user) {
+    List<String> candidates = loginCandidates(org, user);
+    for (String candidate : candidates) {
+      Optional<AppUserEntity> found = appUsers.findByOrganizationIdAndUsernameIgnoreCase(org, candidate);
+      if (found.isPresent() && PersonaRoles.isStudent(found.get().getRoleCode())) {
+        return found;
+      }
+    }
+    return Optional.empty();
+  }
+
+  /**
+   * The token user id as issued, plus the same id with the caller's own {@code _<organizationId>}
+   * suffix removed. No other part of the id is ever stripped, and another organization's suffix
+   * yields no extra candidate.
+   */
+  static List<String> loginCandidates(String org, String user) {
+    List<String> candidates = new ArrayList<>();
+    if (user == null || user.isBlank()) {
+      return candidates;
+    }
+    String id = user.trim();
+    candidates.add(id);
+    if (org != null && !org.isBlank()) {
+      String suffix = "_" + org.trim();
+      if (id.length() > suffix.length() && id.toLowerCase(Locale.ROOT).endsWith(suffix.toLowerCase(Locale.ROOT))) {
+        candidates.add(id.substring(0, id.length() - suffix.length()));
+      }
+    }
+    return candidates;
+  }
+
+  private static String singleAdmissionNo(String subjectRef) {
+    if (subjectRef == null) {
+      return null;
+    }
+    String value = subjectRef.trim();
+    if (value.isEmpty() || value.matches(".*[,;|\\s].*")) {
+      return null;
+    }
+    return value;
   }
 
   private AccessScope resolveParent(TenantScope scope) {
@@ -67,7 +156,7 @@ public class RelationshipAccessService {
     Set<String> classSections = new LinkedHashSet<>();
 
     for (StudentRecordEntity e : loadOrgStudents(scope)) {
-      if (!guardianMatches(e.getAnswers(), user)) {
+      if (!guardianMatches(e.getAnswers(), user, scope.organizationId())) {
         continue;
       }
       if (e.getId() != null) {
@@ -122,8 +211,11 @@ public class RelationshipAccessService {
     // structure is populated.
     for (Map<String, Object> staff : staffClient.listStaff(scope, 500)) {
       Map<String, Object> answers = answersOf(staff);
-      if (!identityMatches(asString(answers.get("authUsername")), user)
-          && !identityMatches(asString(staff.get("authUsername")), user)) {
+      if (!staffIdentityMatches(
+          asString(answers.get("authUsername")),
+          asString(staff.get("authUsername")),
+          scope.organizationId(),
+          user)) {
         continue;
       }
       out.addAll(classList(answers.get("assignedClassSections")));
@@ -134,6 +226,21 @@ public class RelationshipAccessService {
       }
     }
     return out;
+  }
+
+  /**
+   * A legacy staff record matches the token user when its stored username equals the token user
+   * id, or equals it once the caller's own {@code _<org>} suffix is removed. Another
+   * organization's suffix is never stripped.
+   */
+  static boolean staffIdentityMatches(
+      String answersAuthUsername, String staffAuthUsername, String org, String userId) {
+    for (String login : loginCandidates(org, userId)) {
+      if (identityMatches(answersAuthUsername, login) || identityMatches(staffAuthUsername, login)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private List<StudentRecordEntity> loadOrgStudents(TenantScope scope) {
@@ -147,8 +254,15 @@ public class RelationshipAccessService {
     return repository.findByOrganizationIdAndDeletedAtIsNullOrderByUpdatedAtDesc(scope.organizationId());
   }
 
-  @SuppressWarnings("unchecked")
   static boolean guardianMatches(Map<String, Object> answers, String userId) {
+    return guardianMatches(answers, userId, null);
+  }
+
+  /**
+   * A guardian matches when the token user id equals the stored identity exactly, or equals it
+   * once the caller's own {@code _<org>} suffix is removed.
+   */
+  static boolean guardianMatches(Map<String, Object> answers, String userId, String org) {
     if (answers == null || userId == null || userId.isBlank()) {
       return false;
     }
@@ -160,37 +274,30 @@ public class RelationshipAccessService {
       if (!(item instanceof Map<?, ?> g)) {
         continue;
       }
-      if (identityMatches(asString(g.get("userId")), userId)
-          || identityMatches(asString(g.get("authUsername")), userId)
-          || identityMatches(asString(g.get("username")), userId)) {
-        return true;
+      for (String login : loginCandidates(org, userId)) {
+        if (identityMatches(asString(g.get("userId")), login)
+            || identityMatches(asString(g.get("authUsername")), login)
+            || identityMatches(asString(g.get("username")), login)) {
+          return true;
+        }
       }
     }
     return false;
   }
 
-  /** Match full scoped username or bare local part (before last underscore shop suffix). */
+  /**
+   * Two identities match only when they are equal once trimmed and lower-cased. Nothing is
+   * stripped here, so {@code ravi_kumar} never matches {@code ravi_sharma}; the caller's own
+   * organization suffix is handled by {@link #loginCandidates}.
+   */
   static boolean identityMatches(String candidate, String userId) {
-    if (candidate == null || candidate.isBlank() || userId == null || userId.isBlank()) {
-      return false;
-    }
-    String a = candidate.trim();
-    String b = userId.trim();
-    if (a.equalsIgnoreCase(b)) {
-      return true;
-    }
-    String aLocal = localPart(a);
-    String bLocal = localPart(b);
-    return aLocal.equalsIgnoreCase(b) || bLocal.equalsIgnoreCase(a) || aLocal.equalsIgnoreCase(bLocal);
+    String a = normalizeIdentity(candidate);
+    String b = normalizeIdentity(userId);
+    return !a.isEmpty() && a.equals(b);
   }
 
-  private static String localPart(String username) {
-    int idx = username.lastIndexOf('_');
-    if (idx <= 0) {
-      return username;
-    }
-    // Prefer strip of shop suffix when present (admin_NAT-01 -> admin)
-    return username.substring(0, idx);
+  private static String normalizeIdentity(String identity) {
+    return identity == null ? "" : identity.trim().toLowerCase(Locale.ROOT);
   }
 
   @SuppressWarnings("unchecked")

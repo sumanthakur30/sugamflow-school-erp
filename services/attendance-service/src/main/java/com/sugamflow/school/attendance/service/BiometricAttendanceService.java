@@ -26,7 +26,7 @@ import com.sugamflow.school.attendance.persistence.repo.BiometricEnrollmentRepos
 import com.sugamflow.school.attendance.persistence.repo.BiometricEventRepository;
 import com.sugamflow.school.attendance.persistence.repo.BiometricRuleRepository;
 import com.sugamflow.school.attendance.web.AttendanceException;
-import com.sugamflow.school.common.security.PersonaRoles;
+import com.sugamflow.school.common.security.SchoolPermissions;
 import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.common.tenant.TenantScope;
 import java.time.Duration;
@@ -509,7 +509,7 @@ public class BiometricAttendanceService {
 
   @Transactional
   public Map<String, Object> registerDevice(Map<String, Object> body, String ip) {
-    TenantScope scope = requireWrite();
+    TenantScope scope = requireDeviceAdmin();
     String serial = required(body, "serialNumber");
     if (devices.findBySerialNumber(serial).isPresent()) {
       throw new AttendanceException("VALIDATION", "Serial number is already registered");
@@ -540,7 +540,7 @@ public class BiometricAttendanceService {
 
   @Transactional
   public Map<String, Object> updateDevice(String id, Map<String, Object> body, String ip) {
-    TenantScope scope = requireWrite();
+    TenantScope scope = requireDeviceAdmin();
     AttendanceDeviceEntity device = requireDevice(scope, id);
     String before = device.getStatus();
     fillDevice(device, body);
@@ -555,7 +555,7 @@ public class BiometricAttendanceService {
 
   @Transactional
   public Map<String, Object> deactivate(String id, String ip) {
-    TenantScope scope = requireWrite();
+    TenantScope scope = requireDeviceAdmin();
     AttendanceDeviceEntity device = requireDevice(scope, id);
     device.setStatus("DISABLED");
     device.setUpdatedAt(Instant.now());
@@ -566,7 +566,7 @@ public class BiometricAttendanceService {
 
   @Transactional
   public Map<String, Object> regenerateKey(String id, String ip) {
-    TenantScope scope = requireWrite();
+    TenantScope scope = requireDeviceAdmin();
     AttendanceDeviceEntity device = requireDevice(scope, id);
     String key = DeviceSecrets.newKey();
     device.setCredentialHash(DeviceSecrets.hash(key));
@@ -581,7 +581,7 @@ public class BiometricAttendanceService {
 
   @Transactional
   public Map<String, Object> revokeKey(String id, String ip) {
-    TenantScope scope = requireWrite();
+    TenantScope scope = requireDeviceAdmin();
     AttendanceDeviceEntity device = requireDevice(scope, id);
     device.setCredentialHash(null);
     device.setCredentialPrefix(null);
@@ -594,7 +594,7 @@ public class BiometricAttendanceService {
 
   @Transactional(readOnly = true)
   public List<Map<String, Object>> listDevices(String branch, String type, String status, String location) {
-    TenantScope scope = TenantContext.require();
+    TenantScope scope = requireOperator();
     Instant now = Instant.now();
     List<Map<String, Object>> out = new ArrayList<>();
     for (AttendanceDeviceEntity device : devices.findByOrganizationIdOrderByUpdatedAtDesc(scope.organizationId())) {
@@ -646,7 +646,7 @@ public class BiometricAttendanceService {
 
   @Transactional(readOnly = true)
   public List<Map<String, Object>> live(int limit) {
-    TenantScope scope = TenantContext.require();
+    TenantScope scope = requireOperator();
     List<Map<String, Object>> out = new ArrayList<>();
     for (BiometricEventEntity event : events.findTop200ByOrganizationIdOrderByReceivedAtDesc(scope.organizationId())) {
       if (out.size() >= Math.max(1, Math.min(limit, 50))) {
@@ -707,7 +707,7 @@ public class BiometricAttendanceService {
 
   @Transactional(readOnly = true)
   public List<Map<String, Object>> listEnrollments(String query) {
-    TenantScope scope = TenantContext.require();
+    TenantScope scope = requireOperator();
     String needle = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
     List<Map<String, Object>> out = new ArrayList<>();
     for (BiometricEnrollmentEntity entity :
@@ -725,7 +725,7 @@ public class BiometricAttendanceService {
 
   @Transactional(readOnly = true)
   public List<Map<String, Object>> listEvents(String status) {
-    TenantScope scope = TenantContext.require();
+    TenantScope scope = requireOperator();
     List<BiometricEventEntity> rows =
         status == null || status.isBlank()
             ? events.findTop200ByOrganizationIdOrderByReceivedAtDesc(scope.organizationId())
@@ -755,7 +755,7 @@ public class BiometricAttendanceService {
 
   @Transactional
   public Map<String, Object> saveRule(Map<String, Object> body) {
-    TenantScope scope = requireWrite();
+    TenantScope scope = requireDeviceAdmin();
     String branch = text(body.get("branchId"));
     if (branch == null) {
       branch = scope.branchId() == null ? "" : scope.branchId();
@@ -806,14 +806,14 @@ public class BiometricAttendanceService {
 
   @Transactional(readOnly = true)
   public Map<String, Object> getRule() {
-    TenantScope scope = TenantContext.require();
+    TenantScope scope = requireOperator();
     String branch = scope.branchId() == null ? "" : scope.branchId();
     return ruleMap(ruleForOrg(scope.organizationId(), branch));
   }
 
   @Transactional
   public Map<String, Object> queueCommand(String deviceId, Map<String, Object> body, String ip) {
-    TenantScope scope = requireWrite();
+    TenantScope scope = requireDeviceAdmin();
     AttendanceDeviceEntity device = requireDevice(scope, deviceId);
     String action = upper(required(body, "action"), "");
     boolean dangerous = "REBOOT".equals(action) || "CLEAR_LOG".equals(action);
@@ -892,7 +892,7 @@ public class BiometricAttendanceService {
 
   @Transactional(readOnly = true)
   public String rangeCsv(LocalDate from, LocalDate to, String personType) {
-    TenantScope scope = TenantContext.require();
+    TenantScope scope = requireOperator();
     StringBuilder csv =
         new StringBuilder("person,code,type,class,date,in,out,status,lateMinutes,earlyMinutes,workingMinutes\n");
     String type = personType == null || personType.isBlank() ? "STUDENT" : personType.toUpperCase(Locale.ROOT);
@@ -916,7 +916,7 @@ public class BiometricAttendanceService {
 
   @Transactional(readOnly = true)
   public String dailyCsv(LocalDate date) {
-    TenantScope scope = TenantContext.require();
+    TenantScope scope = requireOperator();
     StringBuilder csv = new StringBuilder("person,type,class,in,out,status,lateMinutes,earlyMinutes\n");
     for (BiometricDayEntity day :
         days.findByOrganizationIdAndAttendanceDateOrderByDisplayNameAsc(scope.organizationId(), date)) {
@@ -934,7 +934,7 @@ public class BiometricAttendanceService {
 
   @Transactional(readOnly = true)
   public Map<String, Object> summary(LocalDate date) {
-    TenantScope scope = TenantContext.require();
+    TenantScope scope = requireOperator();
     int present = 0;
     int absent = 0;
     int late = 0;
@@ -1181,8 +1181,18 @@ public class BiometricAttendanceService {
   }
 
   private TenantScope requireWrite() {
+    return requireOperator();
+  }
+
+  private TenantScope requireOperator() {
     TenantScope scope = TenantContext.require();
-    PersonaRoles.requireStaffWrite(scope);
+    SchoolPermissions.requireAttendanceOperator(scope);
+    return scope;
+  }
+
+  private TenantScope requireDeviceAdmin() {
+    TenantScope scope = TenantContext.require();
+    SchoolPermissions.requireAttendanceDeviceAdmin(scope);
     return scope;
   }
 

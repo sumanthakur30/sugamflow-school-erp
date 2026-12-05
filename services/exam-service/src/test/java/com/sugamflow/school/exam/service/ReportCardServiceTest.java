@@ -197,6 +197,44 @@ class ReportCardServiceTest {
     assertEquals("Half yearly", missing.get(0).get("exam"));
   }
 
+  @Test
+  void parentReportCardsExcludeClassmates() {
+    TenantContext.set(new TenantScope("demo-school", "main", "2025-26", "parent-1", "PARENT"));
+    UUID sectionId = UUID.randomUUID();
+    UUID mathId = UUID.randomUUID();
+    UUID mathDef = UUID.randomUUID();
+    UUID ashaId = UUID.randomUUID();
+    UUID rohanId = UUID.randomUUID();
+    when(studentAccess.resolve(any()))
+        .thenReturn(
+            com.sugamflow.school.common.security.AccessScope.of(
+                "PARENT", List.of(ashaId.toString()), List.of("ADM-1"), List.of("grade 8-a")));
+    ExamDefinitionEntity math = def(mathDef, sectionId, mathId, "100");
+    when(definitions.findByOrganizationIdAndStatusOrderByUpdatedAtDesc("demo-school", "PUBLISHED"))
+        .thenReturn(List.of(math));
+    when(definitions.findByOrganizationIdAndSectionIdAndTermKeyAndStatusOrderByNameAsc(
+            "demo-school", sectionId, "TERM1", "PUBLISHED"))
+        .thenReturn(List.of(math));
+    when(academic.getSection(any(), eq(sectionId.toString())))
+        .thenReturn(Map.of("studentLabel", "Grade 8-A"));
+    when(academic.listSubjects(any()))
+        .thenReturn(List.of(Map.of("id", mathId.toString(), "name", "Mathematics")));
+    when(marks.findByExamDefinitionIdOrderByStudentNameAsc(mathDef))
+        .thenReturn(List.of(mark(ashaId, "80"), mark(rohanId, "60")));
+    when(directory.listByClassSection(any(), eq("Grade 8-A"), anyInt()))
+        .thenReturn(
+            List.of(
+                Map.of("id", ashaId.toString(), "admissionNo", "ADM-1", "fullName", "Asha"),
+                Map.of("id", rohanId.toString(), "admissionNo", "ADM-2", "fullName", "Rohan")));
+
+    List<Map<String, Object>> cards = service.myReportCards(null);
+
+    assertEquals(1, cards.size());
+    @SuppressWarnings("unchecked")
+    Map<String, Object> student = (Map<String, Object>) cards.get(0).get("student");
+    assertEquals("Asha", student.get("studentName"));
+  }
+
   private static ExamMarkEntity mark(UUID studentId, String obtained) {
     ExamMarkEntity entity = new ExamMarkEntity();
     entity.setStudentId(studentId);

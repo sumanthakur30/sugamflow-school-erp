@@ -328,6 +328,9 @@ public class StudentRecordService {
     TenantScope scope = TenantContext.require();
     requireFeature(scope);
     StudentRecordEntity student = requireStudent(id, scope.organizationId());
+    if (!relationshipAccess.resolve(scope).allowsStudentDto(toDto(student))) {
+      throw new StudentException("NOT_FOUND", "Student not found");
+    }
     String status =
         stringOr(body == null ? null : body.get("apaarConsent"), "")
             .trim()
@@ -1592,6 +1595,10 @@ public class StudentRecordService {
             .findByOrganizationIdAndAdmissionNoIgnoreCaseAndDeletedAtIsNull(
                 scope.organizationId(), admissionNo.trim())
             .orElseThrow(() -> new StudentException("NOT_FOUND", "Student not found"));
+    AccessScope access = relationshipAccess.resolve(scope);
+    if (!access.allowsStudentDto(toDto(entity))) {
+      throw new StudentException("NOT_FOUND", "Student not found");
+    }
     Map<String, Object> answers = entity.getAnswers() == null ? Map.of() : entity.getAnswers();
     List<String> admissionNos = new ArrayList<>();
     Object raw = answers.get("siblingAdmissionNos");
@@ -1610,7 +1617,9 @@ public class StudentRecordService {
     for (String no : admissionNos) {
       repository
           .findByOrganizationIdAndAdmissionNoIgnoreCaseAndDeletedAtIsNull(scope.organizationId(), no)
-          .ifPresent(row -> students.add(toDto(row)));
+          .map(this::toDto)
+          .filter(access::allowsStudentDto)
+          .ifPresent(students::add);
     }
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("householdId", answers.get("householdId"));

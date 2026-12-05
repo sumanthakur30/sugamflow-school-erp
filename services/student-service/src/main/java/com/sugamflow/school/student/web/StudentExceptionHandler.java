@@ -15,4 +15,10 @@ public class StudentExceptionHandler {
     return ResponseEntity.status(HttpStatus.BAD_REQUEST)
         .body(new ApiResponse<>(false, Map.of("code", ex.getCode()), ex.getMessage()));
   }
+
+  @ExceptionHandler(SecurityException.class)
+  public ResponseEntity<ApiResponse<Map<String, String>>> handleSecurity(SecurityException ex) {
+    return ResponseEntity.status(HttpStatus.FORBIDDEN)
+        .body(new ApiResponse<>(false, Map.of("code", "FORBIDDEN"), ex.getMessage()));
+  }
 }

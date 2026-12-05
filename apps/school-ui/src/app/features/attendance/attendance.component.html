@@ -252,16 +252,18 @@
         >
           Workflow records
         </button>
-        <button
-          type="button"
-          role="tab"
-          class="mode-tab"
-          [class.active]="viewMode === 'staff'"
-          [attr.aria-selected]="viewMode === 'staff'"
-          (click)="viewMode = 'staff'"
-        >
-          Staff
-        </button>
+        @if (staffTabVisible) {
+          <button
+            type="button"
+            role="tab"
+            class="mode-tab"
+            [class.active]="viewMode === 'staff'"
+            [attr.aria-selected]="viewMode === 'staff'"
+            (click)="viewMode = 'staff'"
+          >
+            Staff
+          </button>
+        }
       </div>
       </details>
 
@@ -270,7 +272,7 @@
           title="Class roster"
           subtitle="Choose a class and date, mark present, absent, late, leave, or half day, then save or submit."
         />
-      } @else if (viewMode === 'staff') {
+      } @else if (viewMode === 'staff' && staffTabVisible) {
         <sf-staff-attendance />
       } @else {
       <section class="panel inbox-panel">

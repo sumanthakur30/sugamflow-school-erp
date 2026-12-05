@@ -3,6 +3,7 @@ package com.sugamflow.school.attendance.service;
 import com.sugamflow.school.attendance.persistence.entity.StaffAttendanceMonthEntity;
 import com.sugamflow.school.attendance.persistence.repo.StaffAttendanceMonthRepository;
 import com.sugamflow.school.attendance.web.AttendanceException;
+import com.sugamflow.school.common.security.SchoolPermissions;
 import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.common.tenant.TenantScope;
 import java.time.Instant;
@@ -33,6 +34,7 @@ public class StaffAttendanceService {
   @Transactional(readOnly = true)
   public Map<String, Object> sheet(String yearMonth) {
     TenantScope scope = TenantContext.require();
+    SchoolPermissions.requireAttendanceOperator(scope);
     String month = requireMonth(yearMonth);
     return repository
         .findByOrganizationIdAndBranchIdAndYearMonth(
@@ -44,6 +46,7 @@ public class StaffAttendanceService {
   @Transactional
   public Map<String, Object> saveDay(String yearMonth, Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
+    SchoolPermissions.requireAttendanceOperator(scope);
     String month = requireMonth(yearMonth);
     String date = body == null ? null : String.valueOf(body.get("date")).trim();
     if (date == null || date.isBlank() || "null".equals(date) || !date.startsWith(month)) {
@@ -124,6 +127,7 @@ public class StaffAttendanceService {
   @Transactional
   public Map<String, Object> submit(String yearMonth) {
     TenantScope scope = TenantContext.require();
+    SchoolPermissions.requireAttendanceOperator(scope);
     String month = requireMonth(yearMonth);
     StaffAttendanceMonthEntity entity =
         repository
