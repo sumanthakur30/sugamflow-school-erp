@@ -78,13 +78,13 @@ JWT required. Staff write roles only.
 
 | Module settings key | `biometric_rule` column | Notes |
 |---------------------|-------------------------|-------|
-| `punchInTime` (`HH:mm`) | `school_start` | Sync on attendance settings save (AS-2) |
-| `punchOutTime` (`HH:mm`) | `school_end` | Sync on attendance settings save (AS-2) |
+| `punchInTime` (`HH:mm`) | `school_start` | Synced on `PUT /api/config/modules/attendance` via attendance-service rules API |
+| `punchOutTime` (`HH:mm`) | `school_end` | Same |
 | `halfDayThresholdMinutes` | `half_day_minutes` | Working-minutes model for punches (D2) |
 | `markLateAfter` / `lateCutoffTime` | _(not a biometric column)_ | Roster + pending escalation; biometric late still uses `school_start` + `grace_minutes` |
-| `punchOutMinGapMinutes` | _(AS-2)_ | No biometric column yet |
+| `punchOutMinGapMinutes` | _(future)_ | No biometric column yet |
 
-Until AS-2 lands, admins may still edit times on `/admin/biometric` Rules; those values are not overwritten by module settings.
+Editing times on `/admin/biometric` Rules still works; the next attendance module settings save overwrites `school_start` / `school_end` / `half_day_minutes` per D1.
 
 ## Operators
 

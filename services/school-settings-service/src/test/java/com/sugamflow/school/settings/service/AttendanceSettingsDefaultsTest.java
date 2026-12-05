@@ -68,6 +68,16 @@ class AttendanceSettingsDefaultsTest {
   }
 
   @Test
+  void normalizeOnSaveForcesLateAliasesEqual() {
+    Map<String, Object> settings = new LinkedHashMap<>();
+    settings.put("markLateAfter", "08:00");
+    settings.put("lateCutoffTime", "09:15");
+    SettingsConfigService.normalizeAttendanceLateAliasOnSave(settings);
+    assertEquals("08:00", settings.get("markLateAfter"));
+    assertEquals("08:00", settings.get("lateCutoffTime"));
+  }
+
+  @Test
   void upgradesLegacySmsEmailChannelsOnly() {
     Map<String, Object> legacy = new LinkedHashMap<>();
     legacy.put("rosterNotificationChannels", List.of("SMS", "EMAIL"));

@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.sugamflow.school.attendance.integration.AcademicClient;
+import com.sugamflow.school.attendance.integration.ConfigEngineClient;
 import com.sugamflow.school.attendance.integration.StudentAccessClient;
 import com.sugamflow.school.attendance.integration.StudentDirectoryClient;
 import com.sugamflow.school.attendance.persistence.entity.AttendanceMarkEntity;
@@ -41,6 +42,7 @@ class AttendanceRosterServiceTest {
   @Mock private AcademicClient academic;
   @Mock private StudentAccessClient studentAccess;
   @Mock private AttendanceAlertService alerts;
+  @Mock private ConfigEngineClient engines;
   @InjectMocks private AttendanceRosterService service;
 
   @AfterEach
@@ -55,6 +57,8 @@ class AttendanceRosterServiceTest {
     UUID studentId = UUID.randomUUID();
     UUID sessionId = UUID.randomUUID();
     LocalDate date = LocalDate.of(2026, 7, 17);
+    when(engines.getModuleSettings(any(), eq("attendance")))
+        .thenReturn(Map.of("settings", Map.of("enableAttendanceRules", false)));
 
     when(academic.getSection(any(), eq(sectionId.toString())))
         .thenReturn(Map.of("studentLabel", "Grade 8-A", "name", "A"));
@@ -129,6 +133,8 @@ class AttendanceRosterServiceTest {
     TenantContext.set(new TenantScope("demo-school", "main", "2025-26", "admin", "SHOP_OWNER"));
     UUID sectionId = UUID.randomUUID();
     LocalDate date = LocalDate.of(2026, 7, 17);
+    when(engines.getModuleSettings(any(), eq("attendance")))
+        .thenReturn(Map.of("settings", Map.of("enableAttendanceRules", false)));
 
     when(sessions.findByOrganizationIdAndSectionIdAndAttendanceDateAndPeriodIdIsNull(
             "demo-school", sectionId, date))
@@ -178,6 +184,8 @@ class AttendanceRosterServiceTest {
     UUID otherId = UUID.randomUUID();
     LocalDate date = LocalDate.of(2026, 11, 21);
     List<AttendanceMarkEntity> saved = new java.util.ArrayList<>();
+    when(engines.getModuleSettings(any(), eq("attendance")))
+        .thenReturn(Map.of("settings", Map.of("enableAttendanceRules", false)));
 
     when(sessions.findByOrganizationIdAndSectionIdAndAttendanceDateAndPeriodIdIsNull(
             "demo-school", sectionId, date))
@@ -274,6 +282,7 @@ class AttendanceRosterServiceTest {
                 absentMark(childId, "ADM-1", "Asha"),
                 absentMark(UUID.randomUUID(), "ADM-2", "Classmate"),
                 absentMark(null, "ADM-3", "Other")));
+    when(engines.evaluateRules(any(), any())).thenReturn(List.of("NOTIFY_ABSENT"));
 
     List<Map<String, Object>> rows = service.exceptions();
 

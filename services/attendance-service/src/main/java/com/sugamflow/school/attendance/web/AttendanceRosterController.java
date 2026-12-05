@@ -1,6 +1,7 @@
 package com.sugamflow.school.attendance.web;
 
 import com.sugamflow.school.attendance.service.AttendanceRosterService;
+import com.sugamflow.school.attendance.service.AutoAbsentService;
 import com.sugamflow.school.attendance.service.LowAttendanceFigures;
 import com.sugamflow.school.attendance.service.PendingAttendanceEscalationService;
 import com.sugamflow.school.common.api.ApiResponse;
@@ -24,11 +25,15 @@ public class AttendanceRosterController {
 
   private final AttendanceRosterService service;
   private final PendingAttendanceEscalationService escalations;
+  private final AutoAbsentService autoAbsent;
 
   public AttendanceRosterController(
-      AttendanceRosterService service, PendingAttendanceEscalationService escalations) {
+      AttendanceRosterService service,
+      PendingAttendanceEscalationService escalations,
+      AutoAbsentService autoAbsent) {
     this.service = service;
     this.escalations = escalations;
+    this.autoAbsent = autoAbsent;
   }
 
   @GetMapping("/roster")
@@ -75,6 +80,12 @@ public class AttendanceRosterController {
   @PostMapping("/roster/pending-escalation/run")
   public ApiResponse<Map<String, Object>> runPendingEscalation() {
     return ApiResponse.ok(escalations.runForCurrentTenant());
+  }
+
+  /** Mark unmarked students/staff absent after configured clock times (current tenant). */
+  @PostMapping("/roster/auto-absent/run")
+  public ApiResponse<Map<String, Object>> runAutoAbsent() {
+    return ApiResponse.ok(autoAbsent.runForCurrentTenant());
   }
 
   @GetMapping("/roster/register")
