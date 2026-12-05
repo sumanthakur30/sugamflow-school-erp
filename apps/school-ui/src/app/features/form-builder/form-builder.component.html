@@ -137,9 +137,9 @@
             <label>
               Gateway
               <select [(ngModel)]="draft.publicConfig.paymentGateway" name="paymentGateway">
-                <option value="SIMULATED">SIMULATED</option>
-                <option value="RAZORPAY">RAZORPAY</option>
-                <option value="EASEBUZZ">EASEBUZZ</option>
+                @for (g of gateways; track g.value) {
+                  <option [value]="g.value">{{ g.label }}</option>
+                }
               </select>
             </label>
             <label>
