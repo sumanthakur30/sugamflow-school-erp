@@ -169,7 +169,18 @@ public class CampusDeskService {
     Instant now = Instant.now();
     entity.setCreatedAt(now);
     entity.setUpdatedAt(now);
-    return toDto(repository.save(entity));
+    CampusDeskItemEntity saved = repository.save(entity);
+    if ("LEAVE".equals(normalized) && "PENDING".equalsIgnoreCase(saved.getStatus())) {
+      engines.startWorkflowRuntime(
+          scope,
+          "leave",
+          "LEAVE_REQUEST",
+          saved.getId().toString(),
+          "Leave · " + (saved.getSubjectName() == null ? saved.getId() : saved.getSubjectName()),
+          null,
+          Map.of("kind", "LEAVE", "subjectRef", saved.getSubjectRef() == null ? "" : saved.getSubjectRef()));
+    }
+    return toDto(saved);
   }
 
   @Transactional
@@ -205,7 +216,21 @@ public class CampusDeskService {
       advanceLeave(scope, entity);
     }
     entity.setUpdatedAt(Instant.now());
-    return toDto(repository.save(entity));
+    CampusDeskItemEntity saved = repository.save(entity);
+    if ("LEAVE".equals(saved.getKind())) {
+      String runtimeAction =
+          switch (saved.getStatus()) {
+            case "APPROVED" -> "APPROVE";
+            case "REJECTED" -> "REJECT";
+            case "RETURNED", "INFO_REQUESTED" -> "RETURN";
+            default -> null;
+          };
+      if (runtimeAction != null) {
+        engines.syncWorkflowRuntime(
+            scope, "leave", "LEAVE_REQUEST", saved.getId().toString(), runtimeAction, note);
+      }
+    }
+    return toDto(saved);
   }
 
   /** @return an existing pass when {@code clientRequestId} was already saved */

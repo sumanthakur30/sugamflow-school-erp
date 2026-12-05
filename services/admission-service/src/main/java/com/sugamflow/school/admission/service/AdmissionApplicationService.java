@@ -380,7 +380,16 @@ public class AdmissionApplicationService {
       entity.setDocuments(AdmissionPaper.attach(entity.getDocuments(), incoming));
     }
 
-    return toDto(repository.save(entity));
+    AdmissionApplicationEntity saved = repository.save(entity);
+    engines.startWorkflowRuntime(
+        scope,
+        saved.getWorkflowKey(),
+        "ADMISSION_APPLICATION",
+        saved.getId().toString(),
+        "Admission · " + saved.getId(),
+        null,
+        Map.of("formKey", saved.getFormKey()));
+    return toDto(saved);
   }
 
   /** Suggested fields from an uploaded paper. This does not create an application or a student. */
@@ -569,14 +578,32 @@ public class AdmissionApplicationService {
           "WORKFLOW_MISSING", "Workflow definition not found: " + entity.getWorkflowKey());
     }
 
-    return switch (action) {
-      case "REJECT" -> reject(entity, scope, comment);
-      case "REQUEST_INFO" -> requestInfo(entity, scope, comment);
-      case "RESUME" -> resume(entity, scope, comment);
-      case "APPROVE" -> approve(entity, scope, workflow, comment);
-      default -> throw new AdmissionException(
-          "UNKNOWN_ACTION", "Supported actions: APPROVE, REJECT, REQUEST_INFO, RESUME");
-    };
+    Map<String, Object> result =
+        switch (action) {
+          case "REJECT" -> reject(entity, scope, comment);
+          case "REQUEST_INFO" -> requestInfo(entity, scope, comment);
+          case "RESUME" -> resume(entity, scope, comment);
+          case "APPROVE" -> approve(entity, scope, workflow, comment);
+          default -> throw new AdmissionException(
+              "UNKNOWN_ACTION", "Supported actions: APPROVE, REJECT, REQUEST_INFO, RESUME");
+        };
+    String runtimeAction =
+        switch (action) {
+          case "REJECT" -> "REJECT";
+          case "REQUEST_INFO" -> "RETURN";
+          case "APPROVE" -> "APPROVE";
+          default -> null;
+        };
+    if (runtimeAction != null) {
+      engines.syncWorkflowRuntime(
+          scope,
+          entity.getWorkflowKey(),
+          "ADMISSION_APPLICATION",
+          entity.getId().toString(),
+          runtimeAction,
+          comment);
+    }
+    return result;
   }
 
   private Map<String, Object> reject(

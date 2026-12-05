@@ -42,6 +42,7 @@ public class WorkflowDefinitionService {
 
   @Transactional
   public void ensureDefaults(){
+    // Legacy operational workflows (unchanged keys).
     upsertSystem("admission", defaultAdmission());
     upsertSystem("leave", defaultLeave());
     upsertSystem("fee", defaultFee());
@@ -52,6 +53,13 @@ public class WorkflowDefinitionService {
     upsertSystem("transport", defaultTransport());
     upsertSystem("payroll", defaultPayroll());
     upsertSystem("cbse_compliance", defaultCbseCompliance());
+    // Slice 5 — 8 core institutional approval flows (additive keys).
+    upsertSystem("fee_concession", defaultFeeConcession());
+    upsertSystem("fee_refund", defaultFeeRefund());
+    upsertSystem("tc_withdrawal", defaultTcWithdrawal());
+    upsertSystem("exam_result", defaultExamResult());
+    upsertSystem("promotion_override", defaultPromotionOverride());
+    upsertSystem("expense_payroll", defaultExpensePayroll());
   }
 
   private void upsertSystem(String key, Map<String,Object> payload){
@@ -179,6 +187,84 @@ public class WorkflowDefinitionService {
       step(3,"Management","MANAGEMENT",72),
       step(4,"Lock & Export","COMPLIANCE_OFFICER",24),
       step(5,"Submit / Archive","SYSTEM",0)));
+    wf.put("autoApproveRules", List.of()); wf.put("rejectRules", List.of());
+    wf.put("escalationRules", List.of()); wf.put("notificationRules", List.of());
+    return wf;
+  }
+
+  private Map<String,Object> defaultFeeConcession(){
+    Map<String,Object> wf=new LinkedHashMap<>();
+    wf.put("workflowKey","fee_concession"); wf.put("name","Fee Concession / Waiver Approval");
+    wf.put("steps", List.of(
+      step(1,"Accountant review","ACCOUNTANT",24),
+      step(2,"Principal (over 15%)","PRINCIPAL",48),
+      step(3,"Completed","SYSTEM",0)));
+    wf.put("autoApproveRules", List.of(Map.of(
+        "when","fees.concessionPercent <= 15","then","ROUTE_ACCOUNTANT_COMPLETE")));
+    wf.put("rejectRules", List.of()); wf.put("escalationRules", List.of());
+    wf.put("notificationRules", List.of());
+    wf.put("routingHint","Rule engine: >15% → PRINCIPAL; <=15% may complete at ACCOUNTANT");
+    return wf;
+  }
+
+  private Map<String,Object> defaultFeeRefund(){
+    Map<String,Object> wf=new LinkedHashMap<>();
+    wf.put("workflowKey","fee_refund"); wf.put("name","Fee Refund / Receipt Void");
+    wf.put("steps", List.of(
+      step(1,"Accounts","ACCOUNTANT",24),
+      step(2,"Principal","PRINCIPAL",48),
+      step(3,"Completed","SYSTEM",0)));
+    wf.put("autoApproveRules", List.of()); wf.put("rejectRules", List.of());
+    wf.put("escalationRules", List.of()); wf.put("notificationRules", List.of());
+    return wf;
+  }
+
+  private Map<String,Object> defaultTcWithdrawal(){
+    Map<String,Object> wf=new LinkedHashMap<>();
+    wf.put("workflowKey","tc_withdrawal"); wf.put("name","TC & Student Withdrawal");
+    wf.put("steps", List.of(
+      step(1,"Clearance desk","RECEPTION",48),
+      step(2,"Accounts clearance","ACCOUNTANT",48),
+      step(3,"Principal","PRINCIPAL",72),
+      step(4,"Completed","SYSTEM",0)));
+    wf.put("autoApproveRules", List.of()); wf.put("rejectRules", List.of());
+    wf.put("escalationRules", List.of()); wf.put("notificationRules", List.of());
+    return wf;
+  }
+
+  private Map<String,Object> defaultExamResult(){
+    Map<String,Object> wf=new LinkedHashMap<>();
+    wf.put("workflowKey","exam_result"); wf.put("name","Exam Result Publish & Marks Correction");
+    wf.put("steps", List.of(
+      step(1,"Teacher entry","TEACHER",24),
+      step(2,"Exam coordinator","EXAM_COORDINATOR",48),
+      step(3,"Principal publish","PRINCIPAL",48),
+      step(4,"Completed","SYSTEM",0)));
+    wf.put("autoApproveRules", List.of()); wf.put("rejectRules", List.of());
+    wf.put("escalationRules", List.of()); wf.put("notificationRules", List.of());
+    return wf;
+  }
+
+  private Map<String,Object> defaultPromotionOverride(){
+    Map<String,Object> wf=new LinkedHashMap<>();
+    wf.put("workflowKey","promotion_override"); wf.put("name","Promotion / Detention Override");
+    wf.put("steps", List.of(
+      step(1,"Class teacher","TEACHER",24),
+      step(2,"Principal","PRINCIPAL",48),
+      step(3,"Completed","SYSTEM",0)));
+    wf.put("autoApproveRules", List.of()); wf.put("rejectRules", List.of());
+    wf.put("escalationRules", List.of()); wf.put("notificationRules", List.of());
+    return wf;
+  }
+
+  private Map<String,Object> defaultExpensePayroll(){
+    Map<String,Object> wf=new LinkedHashMap<>();
+    wf.put("workflowKey","expense_payroll"); wf.put("name","Expense / Purchase / Payroll Approval");
+    wf.put("steps", List.of(
+      step(1,"Submitter desk","ACCOUNTANT",24),
+      step(2,"Principal","PRINCIPAL",48),
+      step(3,"Management","MANAGEMENT",72),
+      step(4,"Completed","SYSTEM",0)));
     wf.put("autoApproveRules", List.of()); wf.put("rejectRules", List.of());
     wf.put("escalationRules", List.of()); wf.put("notificationRules", List.of());
     return wf;

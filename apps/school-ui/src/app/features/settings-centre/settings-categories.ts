@@ -178,8 +178,9 @@ export const SETTINGS_CATEGORIES: SettingsCategoryDef[] = [
     [{ label: 'Form Builder', route: '/admin/forms', feature: 'FEATURE_FORM_BUILDER' }],
     { ownerAdminOnly: true }),
   def('workflows_rules', 'Workflows and rules', 'Approval workflows and automation rules.', 'Organisation / campus',
-    'workflow approval rule automation sla condition', ['Admission', 'Leave', 'Fee concessions'],
+    'workflow approval rule automation sla condition inbox', ['Admission', 'Leave', 'Fee concessions', 'Approval Inbox'],
     [
+      { label: 'Approval Inbox', route: '/admin/approvals' },
       { label: 'Workflows', route: '/admin/workflows', feature: 'FEATURE_WORKFLOW_BUILDER' },
       { label: 'Automation rules', route: '/admin/rules', feature: 'FEATURE_RULE_ENGINE' },
     ],

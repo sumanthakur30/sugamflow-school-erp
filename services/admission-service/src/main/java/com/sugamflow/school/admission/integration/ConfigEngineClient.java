@@ -4,6 +4,7 @@ import com.sugamflow.school.admission.config.AdmissionProperties;
 import com.sugamflow.school.common.cache.TtlCache;
 import com.sugamflow.school.common.tenant.TenantScope;
 import com.sugamflow.school.common.tenant.TenantHeaders;
+import com.sugamflow.school.common.workflow.WorkflowRuntimeBridge;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,10 +29,37 @@ public class ConfigEngineClient {
 
   private final RestClient.Builder restClientBuilder;
   private final AdmissionProperties properties;
+  private final WorkflowRuntimeBridge workflowRuntime;
 
   public ConfigEngineClient(RestClient.Builder restClientBuilder, AdmissionProperties properties) {
     this.restClientBuilder = restClientBuilder;
     this.properties = properties;
+    this.workflowRuntime =
+        new WorkflowRuntimeBridge(
+            restClientBuilder, () -> properties.getIntegrations().getWorkflowsBaseUrl());
+  }
+
+  public Map<String, Object> startWorkflowRuntime(
+      TenantScope scope,
+      String workflowKey,
+      String entityType,
+      String entityId,
+      String title,
+      String callbackUrl,
+      Map<String, Object> context) {
+    return workflowRuntime.start(
+        scope, workflowKey, entityType, entityId, title, callbackUrl, context);
+  }
+
+  public Map<String, Object> syncWorkflowRuntime(
+      TenantScope scope,
+      String workflowKey,
+      String entityType,
+      String entityId,
+      String action,
+      String remarks) {
+    return workflowRuntime.syncDecision(
+        scope, workflowKey, entityType, entityId, action, remarks);
   }
 
   private final TtlCache<String, Boolean> featureFlagCache = TtlCache.forConfig();

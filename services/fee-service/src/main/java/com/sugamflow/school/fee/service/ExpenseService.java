@@ -5,6 +5,7 @@ import com.sugamflow.school.common.api.PageResult;
 import com.sugamflow.school.common.security.PersonaRoles;
 import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.common.tenant.TenantScope;
+import com.sugamflow.school.fee.integration.ConfigEngineClient;
 import com.sugamflow.school.fee.persistence.entity.ExpenseRecordEntity;
 import com.sugamflow.school.fee.persistence.repo.ExpenseRecordRepository;
 import com.sugamflow.school.fee.web.FeeException;
@@ -45,9 +46,11 @@ public class ExpenseService {
           "Miscellaneous");
 
   private final ExpenseRecordRepository repository;
+  private final ConfigEngineClient engines;
 
-  public ExpenseService(ExpenseRecordRepository repository) {
+  public ExpenseService(ExpenseRecordRepository repository, ConfigEngineClient engines) {
     this.repository = repository;
+    this.engines = engines;
   }
 
   @Transactional(readOnly = true)
@@ -100,7 +103,21 @@ public class ExpenseService {
     if (e.getVoucherNo() == null || e.getVoucherNo().isBlank()) {
       e.setVoucherNo("EXP-" + e.getId().toString().substring(0, 8).toUpperCase());
     }
-    return toDto(repository.save(e));
+    ExpenseRecordEntity saved = repository.save(e);
+    boolean needsApproval = "PENDING".equalsIgnoreCase(saved.getStatus());
+    Map<String, Object> expenseCtx = new LinkedHashMap<>();
+    expenseCtx.put("amount", saved.getAmount() == null ? BigDecimal.ZERO : saved.getAmount());
+    expenseCtx.put("status", saved.getStatus() == null ? "" : saved.getStatus());
+    engines.startWorkflowRuntime(
+        scope,
+        "expense_payroll",
+        "EXPENSE",
+        saved.getId().toString(),
+        "Expense · " + saved.getVoucherNo(),
+        null,
+        expenseCtx,
+        !needsApproval);
+    return toDto(saved);
   }
 
   @Transactional
