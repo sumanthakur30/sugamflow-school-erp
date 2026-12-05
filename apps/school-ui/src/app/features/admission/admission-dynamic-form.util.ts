@@ -94,7 +94,8 @@ function normalizeField(field: any): DynamicFormField {
     helpText: field?.helpText ?? null,
     placeholder: field?.placeholder ?? null,
     enabled: field?.enabled !== false,
-    showInListing: field?.showInListing !== false,
+    // D7 / AM-5: listing is opt-in (catalog + Form Settings stamp true explicitly).
+    showInListing: field?.showInListing === true,
     showOnPrint: field?.showOnPrint !== false,
     showInReports: field?.showInReports,
     showOnIdCard: field?.showOnIdCard,
