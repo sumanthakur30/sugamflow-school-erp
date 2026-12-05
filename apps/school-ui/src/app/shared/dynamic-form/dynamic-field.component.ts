@@ -165,7 +165,12 @@ import { defaultRendererId } from './field-type-registry';
           </div>
         }
         @case ('attachment') {
-          <input type="file" [disabled]="disabled" (change)="onFile($event, false)" />
+          <div class="df-file">
+            @if (attachmentName) {
+              <span class="df-file-name">Attached: {{ attachmentName }}</span>
+            }
+            <input type="file" [disabled]="disabled" (change)="onFile($event, true)" />
+          </div>
         }
         @case ('signature') {
           <div class="df-file">
@@ -251,6 +256,10 @@ import { defaultRendererId } from './field-type-registry';
         flex-direction: column;
         gap: 6px;
       }
+      .df-file-name {
+        font-size: 0.85rem;
+        color: #344054;
+      }
     `,
   ],
 })
@@ -285,6 +294,19 @@ export class DynamicFieldComponent {
   get imagePreview(): string {
     const t = this.text;
     return t.startsWith('data:image/') ? t : '';
+  }
+
+  /** AM-7 — show file name for data-URL or plain name markers. */
+  get attachmentName(): string {
+    const t = this.text;
+    if (!t) return '';
+    if (t.startsWith('data:') && t.includes(';base64,')) {
+      const mt = t.slice(5, t.indexOf(';')).toLowerCase();
+      if (mt.includes('pdf')) return 'document.pdf';
+      if (mt.startsWith('image/')) return 'image';
+      return 'file';
+    }
+    return t;
   }
 
   emit(next: DynamicFormValue): void {

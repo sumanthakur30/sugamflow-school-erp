@@ -31,6 +31,14 @@ class CoreFieldCatalogTest {
     assertTrue(keys.contains("fatherName"));
     assertTrue(keys.contains("admissionNo"));
     assertTrue(keys.contains("documentsComplete"));
+    assertTrue(keys.contains("studentPhoto"));
+    assertTrue(keys.contains("birthCertificate"));
+    assertTrue(keys.contains("aadhaarCard"));
+
+    Map<String, Object> photo = CoreFieldCatalog.find("studentPhoto").orElseThrow();
+    assertEquals("IMAGE", photo.get("type"));
+    assertEquals("Documents", photo.get("group"));
+    assertEquals(true, photo.get("defaultMandatory"));
 
     Map<String, Object> fullName = CoreFieldCatalog.find("fullName").orElseThrow();
     assertEquals(true, fullName.get("defaultEnabled"));

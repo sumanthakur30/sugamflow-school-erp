@@ -84,13 +84,63 @@ public final class CoreFieldCatalog {
             false,
             false,
             false));
-    // Checklist
+    // Documents checklist (AM-7) — attachment fields; documentsComplete is derived at approve/submit
+    out.add(
+        def(
+            "studentPhoto",
+            "Student Photograph",
+            "IMAGE",
+            "Documents",
+            "image",
+            true,
+            true,
+            false));
+    out.add(
+        def(
+            "birthCertificate",
+            "Birth Certificate",
+            "ATTACHMENT",
+            "Documents",
+            "attachment",
+            true,
+            true,
+            false));
+    out.add(
+        def(
+            "aadhaarCard",
+            "Aadhaar Card",
+            "ATTACHMENT",
+            "Documents",
+            "attachment",
+            true,
+            false,
+            false));
+    out.add(
+        def(
+            "transferCertificate",
+            "Transfer Certificate",
+            "ATTACHMENT",
+            "Documents",
+            "attachment",
+            true,
+            false,
+            false));
+    out.add(
+        def(
+            "addressProof",
+            "Address Proof",
+            "ATTACHMENT",
+            "Documents",
+            "attachment",
+            true,
+            false,
+            false));
     out.add(
         def(
             "documentsComplete",
             "Documents Complete",
             "CHECKBOX",
-            "Checklist",
+            "Documents",
             "checkbox",
             true,
             false,

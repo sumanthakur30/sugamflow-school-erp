@@ -147,6 +147,75 @@ class AdmissionApplicationServiceTest {
   }
 
   @Test
+  void approveBlockedWhenRequiredChecklistDocumentsMissing() {
+    TenantContext.set(new TenantScope("demo-school", "main", "2025-26", "owner", "SHOP_OWNER"));
+    AdmissionApplicationEntity entity = openApplication("RECEPTION");
+    when(repository.findByIdAndOrganizationId(appId, "demo-school")).thenReturn(Optional.of(entity));
+    when(engines.isFeatureEnabled(any(), eq("FEATURE_ADMISSION"))).thenReturn(true);
+    when(engines.getWorkflow(any(), eq("admission"))).thenReturn(simpleWorkflow());
+    when(engines.getForm(any(), eq("admission_form"))).thenReturn(admissionFormWithChecklist());
+
+    AdmissionException ex =
+        assertThrows(
+            AdmissionException.class,
+            () -> service.act(appId, Map.of("action", "APPROVE", "comment", "ok")));
+    assertEquals("DOCUMENTS_INCOMPLETE", ex.getCode());
+    assertTrue(ex.getMessage().toLowerCase().contains("birth"));
+    verify(repository, never()).save(any());
+  }
+
+  @Test
+  void submitHarvestsChecklistDocumentsIntoJsonb() {
+    TenantContext.set(
+        new TenantScope(
+            "demo-school",
+            "main",
+            "2025-26",
+            "owner",
+            "ADMIN",
+            Set.of(SchoolPermissions.MANAGE_ADMISSIONS)));
+    when(engines.isFeatureEnabled(any(), eq("FEATURE_ADMISSION"))).thenReturn(true);
+    when(engines.getModuleSettings(any(), eq("admission")))
+        .thenReturn(
+            Map.of(
+                "settings",
+                Map.of("enabled", true, "formKey", "admission_form", "workflowKey", "admission")));
+    when(engines.getForm(any(), eq("admission_form"))).thenReturn(admissionFormWithChecklist());
+    when(engines.getWorkflow(any(), eq("admission"))).thenReturn(simpleWorkflow());
+    when(engines.evaluateRules(any(), any())).thenReturn(List.of());
+    when(engines.previewNotification(any(), any(), any(), any())).thenReturn(Map.of());
+    when(engines.startWorkflowRuntime(any(), any(), any(), any(), any(), any(), any()))
+        .thenReturn(Map.of());
+    when(repository.findOpenByMobile(any(), any(), any(Boolean.class), any(), any(Boolean.class), any()))
+        .thenReturn(List.of());
+    when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+    Map<String, Object> dto =
+        service.submit(
+            Map.of(
+                "answers",
+                Map.of(
+                    "fullName", "Asha",
+                    "age", 8,
+                    "mobile", "9999900001",
+                    "classApplied", "III",
+                    "studentPhoto", "data:image/png;base64,aW1n",
+                    "birthCertificate", "data:application/pdf;base64,cGRm"),
+                "documents",
+                List.of()));
+
+    @SuppressWarnings("unchecked")
+    List<Map<String, Object>> docs = (List<Map<String, Object>>) dto.get("documents");
+    assertTrue(
+        docs.stream()
+            .anyMatch(
+                d ->
+                    "CHECKLIST_DOC".equals(String.valueOf(d.get("type")))
+                        && "birthCertificate".equals(String.valueOf(d.get("fieldKey")))));
+    assertEquals(true, ((Map<?, ?>) dto.get("answers")).get("documentsComplete"));
+  }
+
+  @Test
   void resumeMovesInfoRequestedBackToInProgress() {
     TenantContext.set(new TenantScope("demo-school", "main", "2025-26", "owner", "ADMIN"));
     AdmissionApplicationEntity entity = openApplication("PRINCIPAL");
@@ -440,5 +509,49 @@ class AdmissionApplicationServiceTest {
                         "CHECKBOX",
                         "mandatory",
                         true)))));
+  }
+
+  private static Map<String, Object> admissionFormWithChecklist() {
+    return Map.of(
+        "sections",
+        List.of(
+            Map.of(
+                "fields",
+                List.of(
+                    Map.of("key", "fullName", "label", "Full Name", "type", "TEXTBOX", "mandatory", true),
+                    Map.of("key", "age", "label", "Age", "type", "NUMBER", "mandatory", true),
+                    Map.of("key", "mobile", "label", "Mobile", "type", "PHONE", "mandatory", true),
+                    Map.of("key", "classApplied", "label", "Class", "type", "TEXTBOX", "mandatory", true),
+                    Map.of(
+                        "key",
+                        "studentPhoto",
+                        "label",
+                        "Student Photograph",
+                        "type",
+                        "IMAGE",
+                        "mandatory",
+                        true,
+                        "enabled",
+                        true),
+                    Map.of(
+                        "key",
+                        "birthCertificate",
+                        "label",
+                        "Birth Certificate",
+                        "type",
+                        "ATTACHMENT",
+                        "mandatory",
+                        true,
+                        "enabled",
+                        true),
+                    Map.of(
+                        "key",
+                        "documentsComplete",
+                        "label",
+                        "Documents Complete",
+                        "type",
+                        "CHECKBOX",
+                        "mandatory",
+                        false)))));
   }
 }
