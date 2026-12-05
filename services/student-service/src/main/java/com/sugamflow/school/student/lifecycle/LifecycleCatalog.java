@@ -18,16 +18,30 @@ public final class LifecycleCatalog {
   public static final String EVENT_PROMOTE = "PROMOTE";
   public static final String EVENT_ROLLOVER = "ROLLOVER";
   public static final String EVENT_TC = "TC_ISSUE";
+  public static final String EVENT_MIGRATION = "MIGRATION_ISSUE";
   public static final String EVENT_DROPOUT = "DROPOUT";
   public static final String EVENT_ALUMNI = "ALUMNI";
   public static final String EVENT_SECTION_CHANGE = "SECTION_CHANGE";
   public static final String EVENT_CAMPUS_TRANSFER = "CAMPUS_TRANSFER";
+  public static final String EVENT_SEMESTER_PROGRESS = "SEMESTER_PROGRESS";
 
   public static final String ACTION_BLOCK_TC = "BLOCK_TC";
+  public static final String ACTION_BLOCK_MIGRATION = "BLOCK_MIGRATION";
+
+  public static final String MODE_SCHOOL_K12 = "SCHOOL_K12";
+  public static final String MODE_COLLEGE_HIGHER_ED = "COLLEGE_HIGHER_ED";
 
   private LifecycleCatalog() {}
 
+  /** Mode-aware default promotion / progression maps. K-12 remains the default. */
   public static List<Map<String, Object>> defaultPromotionMaps() {
+    return defaultPromotionMaps(MODE_SCHOOL_K12);
+  }
+
+  public static List<Map<String, Object>> defaultPromotionMaps(String institutionMode) {
+    if (MODE_COLLEGE_HIGHER_ED.equalsIgnoreCase(String.valueOf(institutionMode))) {
+      return defaultCollegeProgressionMaps();
+    }
     List<Map<String, Object>> list = new ArrayList<>();
     Map<String, Object> m = new LinkedHashMap<>();
     m.put("definitionKey", "default_grade_map");
@@ -41,6 +55,22 @@ public final class LifecycleCatalog {
             "Grade 10-A", "Grade 11-A",
             "Grade 11-A", "Grade 12-A"));
     m.put("notes", "Customize via Academic Lifecycle admin — keys match classField answers.");
+    list.add(m);
+    return list;
+  }
+
+  public static List<Map<String, Object>> defaultCollegeProgressionMaps() {
+    List<Map<String, Object>> list = new ArrayList<>();
+    Map<String, Object> m = new LinkedHashMap<>();
+    m.put("definitionKey", "default_semester_map");
+    m.put("name", "Default semester progression map");
+    Map<String, Object> mappings = new LinkedHashMap<>();
+    for (int i = 1; i < 8; i++) {
+      mappings.put("Sem " + i, "Sem " + (i + 1));
+    }
+    m.put("mappings", mappings);
+    m.put("carryForwardBacklogs", true);
+    m.put("notes", "College semester progression with backlog / ATKT carry-forward.");
     list.add(m);
     return list;
   }
@@ -66,7 +96,27 @@ public final class LifecycleCatalog {
   }
 
   public static List<Map<String, Object>> defaultTcPolicies() {
+    return defaultTcPolicies(MODE_SCHOOL_K12);
+  }
+
+  public static List<Map<String, Object>> defaultTcPolicies(String institutionMode) {
     List<Map<String, Object>> list = new ArrayList<>();
+    if (MODE_COLLEGE_HIGHER_ED.equalsIgnoreCase(String.valueOf(institutionMode))) {
+      Map<String, Object> migration = new LinkedHashMap<>();
+      migration.put("definitionKey", "default_migration");
+      migration.put("name", "Default migration certificate policy");
+      migration.put("templateKey", "migration_certificate");
+      migration.put("requiredFeatureFlag", "FEATURE_REPORT_BUILDER");
+      migration.put("blockIfTerminal", true);
+      migration.put("clearanceEnabled", true);
+      migration.put("clearanceProviders", List.of("fee", "library"));
+      migration.put("blockActions", List.of(ACTION_BLOCK_MIGRATION, ACTION_BLOCK_TC));
+      migration.put(
+          "notes",
+          "Migration / Provisional Degree via Report Designer; clearance via Rule Engine.");
+      list.add(migration);
+      return list;
+    }
     Map<String, Object> t = new LinkedHashMap<>();
     t.put("definitionKey", "default_tc");
     t.put("name", "Default transfer certificate policy");

@@ -21,6 +21,8 @@ public class ConfigWriteGuardConfig implements WebMvcConfigurer {
           "/api/config/menus/**",
           "/api/config/localization",
           "/api/config/localization/**",
+          "/api/config/institution",
+          "/api/config/institution/**",
           "/api/config/design-studio/**",
           "/api/config/ui/**");
 

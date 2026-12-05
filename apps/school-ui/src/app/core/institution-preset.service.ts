@@ -42,14 +42,26 @@ export class InstitutionPresetService {
   save(preset: InstitutionPreset): Observable<InstitutionPreset> {
     this.preset$.next(preset);
     this.writeLocal(preset);
+    const institutionMode =
+      preset === 'college' ? 'COLLEGE_HIGHER_ED' : preset === 'coaching' ? 'COACHING' : 'SCHOOL_K12';
     return this.api.get<any>('/api/config/modules/institution').pipe(
       catchError(() => of({ moduleKey: 'institution', settings: { enabled: true } })),
       switchMap((doc) =>
         this.api.put('/api/config/modules/institution', {
           ...(doc || {}),
           moduleKey: 'institution',
-          settings: { ...((doc && doc.settings) || {}), enabled: true, preset },
+          settings: {
+            ...((doc && doc.settings) || {}),
+            enabled: true,
+            preset,
+            institutionMode,
+          },
         }),
+      ),
+      switchMap(() =>
+        this.api.put('/api/config/institution/profile', { institutionMode, preset }).pipe(
+          catchError(() => of(null)),
+        ),
       ),
       tap(() => this.writeLocal(preset)),
       map(() => preset),

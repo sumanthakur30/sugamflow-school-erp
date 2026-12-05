@@ -30,6 +30,9 @@ public class GradingSchemeEntity {
   @Column(nullable = false, length = 191)
   private String name;
 
+  @Column(name = "scale_type", nullable = false, length = 32)
+  private String scaleType = "PERCENTAGE_BANDS";
+
   @JdbcTypeCode(SqlTypes.JSON)
   @Column(nullable = false, columnDefinition = "jsonb")
   private List<Map<String, Object>> bands = new ArrayList<>();
@@ -53,6 +56,8 @@ public class GradingSchemeEntity {
   public void setClassId(UUID classId) { this.classId = classId; }
   public String getName() { return name; }
   public void setName(String name) { this.name = name; }
+  public String getScaleType() { return scaleType; }
+  public void setScaleType(String scaleType) { this.scaleType = scaleType; }
   public List<Map<String, Object>> getBands() { return bands; }
   public void setBands(List<Map<String, Object>> bands) { this.bands = bands; }
   public boolean isActive() { return active; }
