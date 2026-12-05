@@ -7,6 +7,7 @@ import {
   exceptionGroupsForRole,
   kpiIdsForRole,
   quickActionsFor,
+  resolveUnavailableSources,
   summaryPath,
   widgetLayout,
 } from './dashboard-spec';
@@ -16,6 +17,46 @@ function read<T>(source: Observable<T>): T {
   source.subscribe((next) => (value = next));
   return value;
 }
+
+describe('resolveUnavailableSources (FP-0a)', () => {
+  it('trusts API unavailableSources when present', () => {
+    expect(
+      resolveUnavailableSources({
+        unavailableSources: ['students', 'fees', 'students'],
+        students: null,
+        fees: null,
+      }),
+    ).toEqual(['students', 'fees']);
+  });
+
+  it('infers from null maps when API list is empty so footer cannot claim 0', () => {
+    expect(
+      resolveUnavailableSources({
+        unavailableSources: [],
+        students: null,
+        staff: { active: 1 },
+        fees: null,
+        admissions: { inProgress: 2 },
+        leads: null,
+        attendance: null,
+      }),
+    ).toEqual(['students', 'fees', 'leads', 'attendance']);
+  });
+
+  it('returns empty when every Owner source is present', () => {
+    expect(
+      resolveUnavailableSources({
+        unavailableSources: [],
+        students: { active: 49 },
+        staff: { active: 10 },
+        fees: { pendingFees: 0 },
+        admissions: { inProgress: 1 },
+        leads: { total: 2 },
+        attendance: { presentPercent: 90 },
+      }),
+    ).toEqual([]);
+  });
+});
 
 describe('dashboard personas', () => {
   it('maps every role code to one of the seven workspaces', () => {

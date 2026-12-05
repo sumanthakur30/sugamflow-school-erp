@@ -59,6 +59,8 @@ x-common-env: &common-env
   TZ: Asia/Kolkata
   JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--Duser.timezone=Asia/Kolkata -Xms96m -Xmx192m -XX:+ExitOnOutOfMemoryError}
   SPRING_CLOUD_CONFIG_URI: http://config-service:8888
+  # Force Docker DNS rewrite when a sibling URL still points at localhost (FP-0a).
+  SCHOOL_DOCKER_DNS: "true"
   EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-service:8761/eureka
   EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
   EUREKA_INSTANCE_LEASE_RENEWAL_INTERVAL_IN_SECONDS: "10"
@@ -105,13 +107,21 @@ services:
       SETTINGS_PUBLIC_API_URL: http://gateway-service:9090
       # Optional - empty audit is fine if audit-service not deployed
       SETTINGS_AUDIT_URL: ${SETTINGS_AUDIT_URL:-http://audit-service:8188}
-      # Slice 2 dashboard aggregator (sibling /summary endpoints)
+      # FP-0a / Slice 2 dashboard aggregator (sibling /summary endpoints).
+      # Alias env vars (application.properties) + Spring Boot relaxed binding so config-server
+      # localhost overrides cannot strand Owner KPIs on loopback inside the container.
       SETTINGS_STUDENT_URL: http://student-service:8191
       SETTINGS_FEE_URL: http://fee-service:8190
       SETTINGS_ATTENDANCE_URL: http://attendance-service:8192
       SETTINGS_ADMISSION_URL: http://admission-service:8189
       SETTINGS_STAFF_URL: http://staff-service:8198
       SETTINGS_ACADEMIC_URL: http://academic-structure-service:8199
+      SETTINGS_INTEGRATIONS_STUDENT_BASE_URL: http://student-service:8191
+      SETTINGS_INTEGRATIONS_FEE_BASE_URL: http://fee-service:8190
+      SETTINGS_INTEGRATIONS_ATTENDANCE_BASE_URL: http://attendance-service:8192
+      SETTINGS_INTEGRATIONS_ADMISSION_BASE_URL: http://admission-service:8189
+      SETTINGS_INTEGRATIONS_STAFF_BASE_URL: http://staff-service:8198
+      SETTINGS_INTEGRATIONS_ACADEMIC_BASE_URL: http://academic-structure-service:8199
 
   subscription-service:
     <<: *jvm-service

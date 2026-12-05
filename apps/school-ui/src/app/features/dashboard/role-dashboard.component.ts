@@ -19,6 +19,7 @@ import {
   exceptionGroupsForRole,
   kpiIdsForRole,
   quickActionsFor,
+  resolveUnavailableSources,
   summaryPath,
   widgetLayout,
 } from './dashboard-spec';
@@ -100,6 +101,8 @@ export class RoleDashboardComponent implements OnInit, OnDestroy {
   activity: ActivityItem[] = [];
   exceptionGroups: { title: string; rows: ActivityItem[] }[] = [];
   unavailable = 0;
+  /** Honest labels for the availability footer (never invent counts). */
+  unavailableLabels: string[] = [];
   quickActions: QuickAction[] = [];
   layout: WidgetLayout = widgetLayout(null);
   /** Network assertion helper: number of data API calls for the latest load. */
@@ -184,6 +187,7 @@ export class RoleDashboardComponent implements OnInit, OnDestroy {
     if (!payload) {
       this.error = 'Dashboard summary is temporarily unavailable.';
       this.unavailable = 1;
+      this.unavailableLabels = ['summary'];
       this.cdr.markForCheck();
       return;
     }
@@ -192,10 +196,14 @@ export class RoleDashboardComponent implements OnInit, OnDestroy {
     this.buildMetrics(payload);
     this.buildActivity(payload);
     this.buildExceptions(payload);
-    this.unavailable = Array.isArray(payload.unavailableSources)
-      ? payload.unavailableSources.length
-      : 0;
+    this.applyUnavailable(payload);
     this.cdr.markForCheck();
+  }
+
+  /** Prefer API unavailableSources; infer from null maps when the list is missing. */
+  private applyUnavailable(payload: SummaryPayload): void {
+    this.unavailableLabels = resolveUnavailableSources(payload);
+    this.unavailable = this.unavailableLabels.length;
   }
 
   roleTitle(): string {
