@@ -8,11 +8,12 @@ import {
   ComplianceProfile,
   ComplianceTemplate,
 } from './compliance-api.service';
+import { ComplianceSubnavComponent } from './compliance-subnav.component';
 
 @Component({
   selector: 'sf-compliance-profile',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, RouterLink],
+  imports: [CommonModule, ReactiveFormsModule, RouterLink, ComplianceSubnavComponent],
   styleUrls: ['../../shared/admin-page.scss'],
   template: `
     <section class="page">
@@ -20,6 +21,7 @@ import {
         <h2>School compliance profile</h2>
         <p>Board pack, affiliation, UDISE+, principal and trust details for submissions.</p>
       </div>
+      <sf-compliance-subnav />
 
       <div class="panel">
         <form class="grid" [formGroup]="form" (ngSubmit)="save()">

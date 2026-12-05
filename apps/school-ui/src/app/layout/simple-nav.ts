@@ -15,14 +15,12 @@ const HIDDEN_FROM_MENU = new Set([
   '/admin/ai',
   '/admin/ops',
   '/admin/import',
-  '/admin/compliance/campaigns',
-  '/admin/compliance/platform-templates',
 ]);
 
 const FRIENDLY: Record<string, string> = {
   '/admin/udise-export': 'Board export',
   '/admin/student-directory': 'Directory',
-  '/admin/finance-workspace?tab=dues': 'Fee dues',
+  '/admin/finance-workspace': 'Finance Workspace',
   '/admin/fee-desk': 'Fee dues',
   '/admin/devices': 'Attendance devices',
   '/admin/biometric': 'Biometric attendance',
@@ -34,9 +32,7 @@ const FRIENDLY: Record<string, string> = {
   '/admin/reports': 'Report designer',
   '/admin/offline': 'Offline attendance',
   '/admin/privacy': 'Student privacy',
-  '/parent': 'Parent app',
-  '/student': 'Student',
-  '/teacher': 'Teacher app',
+  '/admin/compliance': 'Board Compliance',
 };
 
 function friendlyLabel(item: NavItem): string {

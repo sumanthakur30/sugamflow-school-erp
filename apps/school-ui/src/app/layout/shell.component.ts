@@ -35,7 +35,7 @@ interface QuickAction {
 }
 
 const QUICK_ACTIONS: QuickAction[] = [
-  { label: 'Add student', url: '/admin/students?add=1', needs: '/admin/students' },
+  { label: 'Add student', url: '/admin/students?add=1', needs: '/admin/students?add=1' },
   { label: 'New application', url: '/admin/admission?new=1', needs: '/admin/admission' },
   { label: 'New enquiry', url: '/admin/leads', needs: '/admin/leads' },
   { label: 'Collect fee', url: '/admin/finance-workspace?tab=collection&new=1', needs: '/admin/finance-workspace' },
@@ -217,7 +217,11 @@ export class ShellComponent implements OnInit {
     ].filter((entry): entry is PaletteEntry => !!entry);
   });
   readonly studentSearch = (q: string): Observable<PaletteEntry[]> => {
-    if (!this.itemsByHref().has('/admin/students') && !this.itemsByHref().has('/admin/student-directory')) {
+    if (
+      !this.itemsByHref().has('/admin/students') &&
+      !this.itemsByHref().has('/admin/students?add=1') &&
+      !this.itemsByHref().has('/admin/student-directory')
+    ) {
       return of([]);
     }
     return this.api.getPage<StudentHit>('/api/student/students/search', 0, 8, { q }).pipe(
