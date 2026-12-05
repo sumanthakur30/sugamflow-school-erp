@@ -36,6 +36,10 @@ public class AcademicCalendarEntity {
   @Column(nullable = false, columnDefinition = "jsonb")
   private List<Map<String, Object>> holidays = new ArrayList<>();
 
+  @JdbcTypeCode(SqlTypes.JSON)
+  @Column(nullable = false, columnDefinition = "jsonb")
+  private List<Map<String, Object>> events = new ArrayList<>();
+
   @Column(name = "updated_at", nullable = false)
   private Instant updatedAt = Instant.now();
 
@@ -85,6 +89,14 @@ public class AcademicCalendarEntity {
 
   public void setHolidays(List<Map<String, Object>> holidays) {
     this.holidays = holidays == null ? new ArrayList<>() : holidays;
+  }
+
+  public List<Map<String, Object>> getEvents() {
+    return events;
+  }
+
+  public void setEvents(List<Map<String, Object>> events) {
+    this.events = events == null ? new ArrayList<>() : events;
   }
 
   public Instant getUpdatedAt() {

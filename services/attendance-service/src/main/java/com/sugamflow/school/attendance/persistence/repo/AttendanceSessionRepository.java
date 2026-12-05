@@ -52,4 +52,20 @@ public interface AttendanceSessionRepository extends JpaRepository<AttendanceSes
 
   List<AttendanceSessionEntity> findByOrganizationIdAndSectionIdAndAttendanceDateBetweenOrderByAttendanceDateDesc(
       String organizationId, UUID sectionId, LocalDate from, LocalDate to);
+
+  @Query(
+      "select s from AttendanceSessionEntity s"
+          + " where s.organizationId = :org"
+          + " and s.attendanceDate between :from and :to"
+          + " and s.periodId is null"
+          + " and (:branchBlank = true or s.branchId = :branch)"
+          + " and (:sessionBlank = true or s.academicSessionId = :session)")
+  List<AttendanceSessionEntity> findDailySessionsInRange(
+      @Param("org") String organizationId,
+      @Param("branch") String branch,
+      @Param("branchBlank") boolean branchBlank,
+      @Param("session") String session,
+      @Param("sessionBlank") boolean sessionBlank,
+      @Param("from") LocalDate from,
+      @Param("to") LocalDate to);
 }

@@ -901,6 +901,14 @@ public class FinanceService {
     Map<String, Object> provider =
         requireDefinition(scope, FinanceCatalog.TYPE_PAYMENT_PROVIDER, providerKey);
     PaymentGatewayAdapter adapter = gatewayRegistry.resolve(provider);
+    Map<String, Object> feeSettings = feeModuleSettings(scope);
+    boolean passSurcharge =
+        Boolean.TRUE.equals(body.get("passSurchargeToPayer"))
+            || "true".equalsIgnoreCase(String.valueOf(body.get("passSurchargeToPayer")));
+    Map<String, Object> surcharge =
+        com.sugamflow.school.fee.finance.GatewaySurchargeRules.apply(
+            amount, provider, feeSettings, passSurcharge);
+    BigDecimal chargedAmount = toDecimal(surcharge.get("chargedAmount"));
 
     UUID id = UUID.randomUUID();
     String reference = "PI-" + id.toString().substring(0, 8).toUpperCase();
@@ -910,6 +918,7 @@ public class FinanceService {
     notes.put("organizationId", scope.organizationId());
     notes.put("intentReference", reference);
     notes.put("studentRef", stringOr(body.get("studentRef"), ""));
+    notes.put("surcharge", surcharge);
     if (collectionId != null) {
       notes.put("collectionId", collectionId.toString());
     }
@@ -917,7 +926,7 @@ public class FinanceService {
     GatewayOrderResult order =
         adapter.createOrder(
             reference,
-            amount,
+            chargedAmount,
             stringOr(body.get("currency"), "INR"),
             stringOr(body.get("studentRef"), null),
             notes);
@@ -932,7 +941,7 @@ public class FinanceService {
     txn.setStudentRef(stringOr(body.get("studentRef"), null));
     txn.setCurrency(stringOr(body.get("currency"), "INR"));
     txn.setGrossAmount(amount);
-    txn.setNetAmount(amount);
+    txn.setNetAmount(chargedAmount);
     txn.setReferenceNo(reference);
     txn.setIdempotencyKey(idempotencyKey);
     txn.setSourceCollectionId(collectionId);
@@ -942,6 +951,9 @@ public class FinanceService {
     payload.put("adapter", order.adapter());
     payload.put("mode", stringOr(body.get("mode"), "UPI"));
     payload.put("demand", body.get("demand"));
+    payload.put("surcharge", surcharge);
+    payload.put("baseAmount", amount);
+    payload.put("chargedAmount", chargedAmount);
     payload.put("gatewayOrderId", order.gatewayOrderId());
     payload.put("checkoutMode", order.checkoutMode());
     payload.put("checkout", order.checkout());

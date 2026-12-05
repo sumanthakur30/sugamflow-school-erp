@@ -87,10 +87,16 @@ public class FeeController {
   }
 
   @GetMapping("/collections/{id}/receipt")
-  public ResponseEntity<byte[]> receipt(@PathVariable("id") UUID id) {
-    byte[] pdf = service.getFeeReceiptPdf(id);
+  public ResponseEntity<byte[]> receipt(
+      @PathVariable("id") UUID id,
+      @RequestParam(name = "preset", required = false) String preset,
+      @RequestParam(name = "qr", required = false) Boolean qr) {
+    byte[] pdf = service.getFeeReceiptPdf(id, preset, qr);
+    String suffix = preset == null || preset.isBlank() ? "" : "-" + preset.trim().toLowerCase();
     return ResponseEntity.ok()
-        .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"fee-receipt-" + id + ".pdf\"")
+        .header(
+            HttpHeaders.CONTENT_DISPOSITION,
+            "attachment; filename=\"fee-receipt-" + id + suffix + ".pdf\"")
         .contentType(MediaType.APPLICATION_PDF)
         .body(pdf);
   }

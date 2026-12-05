@@ -49,6 +49,7 @@ public class AcademicCalendarService {
       throw AcademicException.badRequest("Choose at least one working day");
     }
     List<Map<String, Object>> holidays = holidays(body == null ? null : body.get("holidays"));
+    List<Map<String, Object>> events = events(body == null ? null : body.get("events"));
     String branch = branchKey(scope);
     String session = sessionKey(scope);
     AcademicCalendarEntity entity =
@@ -64,6 +65,9 @@ public class AcademicCalendarService {
     }
     entity.setWorkingDays(days);
     entity.setHolidays(holidays);
+    if (body != null && body.containsKey("events")) {
+      entity.setEvents(events);
+    }
     entity.setUpdatedAt(Instant.now());
     return toMap(repository.save(entity));
   }
@@ -75,6 +79,7 @@ public class AcademicCalendarService {
     out.put("academicSessionId", sessionKey(scope));
     out.put("workingDays", DEFAULT_WORKING);
     out.put("holidays", List.of());
+    out.put("events", List.of());
     out.put("saved", false);
     return out;
   }
@@ -87,6 +92,7 @@ public class AcademicCalendarService {
     out.put("academicSessionId", entity.getAcademicSessionId());
     out.put("workingDays", entity.getWorkingDays());
     out.put("holidays", entity.getHolidays());
+    out.put("events", entity.getEvents() == null ? List.of() : entity.getEvents());
     out.put("updatedAt", entity.getUpdatedAt());
     out.put("saved", true);
     return out;
@@ -132,6 +138,28 @@ public class AcademicCalendarService {
       holidays.add(row);
     }
     return holidays;
+  }
+
+  @SuppressWarnings("unchecked")
+  private static List<Map<String, Object>> events(Object raw) {
+    if (!(raw instanceof List<?> list)) {
+      return List.of();
+    }
+    List<Map<String, Object>> events = new ArrayList<>();
+    for (Object item : list) {
+      if (!(item instanceof Map<?, ?> map)) {
+        continue;
+      }
+      Map<String, Object> row = new LinkedHashMap<>();
+      for (Map.Entry<?, ?> entry : map.entrySet()) {
+        row.put(String.valueOf(entry.getKey()), entry.getValue());
+      }
+      if (!row.containsKey("id") || row.get("id") == null || String.valueOf(row.get("id")).isBlank()) {
+        row.put("id", UUID.randomUUID().toString());
+      }
+      events.add(row);
+    }
+    return events;
   }
 
   private static String branchKey(TenantScope scope) {
