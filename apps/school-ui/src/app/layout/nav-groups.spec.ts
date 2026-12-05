@@ -26,7 +26,7 @@ describe('15-group navigation', () => {
     const shown = labels(buildNavSections('small', catalog, catalog, all));
     for (const label of [
       'Home',
-      'Students',
+      'Directory',
       'Fees',
       'Attendance',
       'Exams',
@@ -36,6 +36,7 @@ describe('15-group navigation', () => {
       'Settings',
       'Board export',
       'Add student',
+      'Student master',
       'Fee dues',
       'Staff attendance',
       'Attendance percentage',
@@ -46,7 +47,7 @@ describe('15-group navigation', () => {
       'Enquiries',
       'Applications',
       'Form Settings',
-      'Promotions',
+      'Promotion',
       'Notices',
       'Report designer',
       'Dashboard',
