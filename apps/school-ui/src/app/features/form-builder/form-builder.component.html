@@ -260,6 +260,32 @@
                     [disabled]="!isNew && selectedVersion != null && !editingDraft"
                   />
                 </label>
+                <label>
+                  Show only when field
+                  <select
+                    [ngModel]="field.visibleWhenKey || ''"
+                    (ngModelChange)="setVisibleWhenKey(field, $event)"
+                    [name]="'fvw' + si + '_' + fi"
+                    [disabled]="!isNew && selectedVersion != null && !editingDraft"
+                  >
+                    <option value="">Always show</option>
+                    @for (k of otherFieldKeys(field.key); track k) {
+                      <option [value]="k">{{ k }}</option>
+                    }
+                  </select>
+                </label>
+                @if (field.visibleWhenKey) {
+                  <label>
+                    equals one of (comma separated)
+                    <input
+                      [ngModel]="visibleWhenValuesText(field)"
+                      (ngModelChange)="setVisibleWhenValuesText(field, $event)"
+                      [name]="'fvwv' + si + '_' + fi"
+                      placeholder="true, yes"
+                      [readonly]="!isNew && selectedVersion != null && !editingDraft"
+                    />
+                  </label>
+                }
                 @if (field.type === 'IMAGE') {
                   <p class="muted">
                     The uploaded photo is stored on the student record and reused on ID cards, admit

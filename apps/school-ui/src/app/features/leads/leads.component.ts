@@ -1,9 +1,12 @@
 import { Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subject, debounceTime, distinctUntilChanged } from 'rxjs';
+import { canManageAdmissions } from '../../core/admission-access.util';
 import { ApiService, PageResult } from '../../core/api.service';
+import { AuthSessionService } from '../../core/auth-session.service';
 
 export type LeadStatus =
   | 'INTERESTED'
@@ -32,6 +35,8 @@ export interface Lead {
   statusLabel?: string;
   remark?: string;
   assignedTo?: string;
+  applicationId?: string | null;
+  answers?: Record<string, unknown>;
 }
 
 export interface LeadWrite {
@@ -205,8 +210,16 @@ interface LeadSummary {
 })
 export class LeadsComponent implements OnInit {
   private readonly api = inject(ApiService);
+  private readonly auth = inject(AuthSessionService);
+  private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly search$ = new Subject<string>();
+  convertingId = '';
+
+  /** AM-9 / D8 — lead writes/export need MANAGE_ADMISSIONS (or campus admin). */
+  get canManageAdmissions(): boolean {
+    return canManageAdmissions(this.auth.getRole(), this.auth.getPermissions());
+  }
 
   readonly statuses: { key: LeadStatus; label: string; tone: string }[] = [
     { key: 'INTERESTED', label: 'Interested', tone: 'interested' },
@@ -303,7 +316,12 @@ export class LeadsComponent implements OnInit {
             !this.scheduledFrom &&
             !this.scheduledTo &&
             this.page === 0;
-          if (!this.emptyFormPrompted && unfiltered && this.items.length === 0) {
+          if (
+            this.canManageAdmissions &&
+            !this.emptyFormPrompted &&
+            unfiltered &&
+            this.items.length === 0
+          ) {
             this.emptyFormPrompted = true;
             this.openCreate();
           }
@@ -387,6 +405,62 @@ export class LeadsComponent implements OnInit {
         this.error = err?.error?.message ?? 'Could not update status';
       },
     });
+  }
+
+  /** AM-6 — convert lead into an admission application (copies answers + starts workflow). */
+  canConvert(lead: Lead): boolean {
+    return this.canManageAdmissions && lead.status !== 'BLACKLISTED';
+  }
+
+  convertEditing(): void {
+    const lead = this.items.find((item) => item.id === this.editingId);
+    if (!lead) {
+      this.error = 'Lead not found in the current list. Refresh and try again.';
+      return;
+    }
+    this.formOpen = false;
+    this.convert(lead);
+  }
+
+  convert(lead: Lead): void {
+    if (!this.canConvert(lead) || this.convertingId) {
+      return;
+    }
+    if (lead.applicationId) {
+      void this.router.navigate(['/admin/admission'], { queryParams: { id: lead.applicationId } });
+      return;
+    }
+    this.convertingId = lead.id;
+    this.error = '';
+    this.api
+      .post<{
+        application?: { id?: string };
+        lead?: Lead;
+        idempotent?: boolean;
+      }>(`/api/admission/leads/${lead.id}/convert`, {})
+      .subscribe({
+        next: (res) => {
+          this.convertingId = '';
+          const appId = res?.application?.id ?? res?.lead?.applicationId;
+          if (res?.lead) {
+            lead.status = res.lead.status;
+            lead.statusLabel = res.lead.statusLabel;
+            lead.applicationId = res.lead.applicationId;
+            lead.remark = res.lead.remark;
+          }
+          this.statusMsg = res?.idempotent
+            ? 'Application already linked — opening Applications.'
+            : 'Lead converted to application.';
+          this.refresh();
+          if (appId) {
+            void this.router.navigate(['/admin/admission'], { queryParams: { id: appId } });
+          }
+        },
+        error: (err) => {
+          this.convertingId = '';
+          this.error = err?.error?.message ?? 'Could not convert this lead.';
+        },
+      });
   }
 
   loadExample(): void {

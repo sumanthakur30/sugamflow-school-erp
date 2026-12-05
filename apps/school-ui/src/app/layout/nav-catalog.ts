@@ -32,6 +32,12 @@ export const TOP_NAV: NavGroup[] = [
         { path: '/admin/leads', label: 'Leads / Inquiry', feature: 'FEATURE_ADMISSION' },
         { path: '/admin/admission', label: 'Admission', feature: 'FEATURE_ADMISSION' },
         {
+          path: '/admin/admission/form-settings',
+          label: 'Form Settings',
+          feature: 'FEATURE_ADMISSION',
+          roles: ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN', 'PRINCIPAL'],
+        },
+        {
           path: '/admin/student-directory',
           label: 'Student Directory',
           feature: 'FEATURE_STUDENT_MASTER',

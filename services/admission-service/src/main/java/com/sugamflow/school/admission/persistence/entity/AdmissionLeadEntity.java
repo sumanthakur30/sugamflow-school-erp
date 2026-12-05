@@ -91,6 +91,10 @@ public class AdmissionLeadEntity {
   @Column(nullable = false, columnDefinition = "jsonb")
   private Map<String, Object> answers = new LinkedHashMap<>();
 
+  /** Application created by AM-6 lead→application convert (or public createApplication). */
+  @Column(name = "application_id")
+  private UUID applicationId;
+
   public UUID getId() {
     return id;
   }
@@ -289,5 +293,13 @@ public class AdmissionLeadEntity {
 
   public void setAnswers(Map<String, Object> answers) {
     this.answers = answers == null ? new LinkedHashMap<>() : answers;
+  }
+
+  public UUID getApplicationId() {
+    return applicationId;
+  }
+
+  public void setApplicationId(UUID applicationId) {
+    this.applicationId = applicationId;
   }
 }

@@ -14,6 +14,7 @@ import com.sugamflow.school.admission.persistence.repo.AdmissionLeadRepository;
 import com.sugamflow.school.admission.service.AdmissionApplicationService;
 import com.sugamflow.school.admission.web.AdmissionException;
 import com.sugamflow.school.common.api.PageResult;
+import com.sugamflow.school.common.security.SchoolPermissions;
 import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.common.tenant.TenantScope;
 import jakarta.persistence.criteria.Predicate;
@@ -51,10 +52,15 @@ public class LeadDeskService {
 
   private final AdmissionLeadRepository repository;
   private final ConfigEngineClient engines;
+  private final AdmissionApplicationService applications;
 
-  public LeadDeskService(AdmissionLeadRepository repository, ConfigEngineClient engines) {
+  public LeadDeskService(
+      AdmissionLeadRepository repository,
+      ConfigEngineClient engines,
+      AdmissionApplicationService applications) {
     this.repository = repository;
     this.engines = engines;
+    this.applications = applications;
   }
 
   @Transactional(readOnly = true)
@@ -100,7 +106,7 @@ public class LeadDeskService {
 
   @Transactional
   public Map<String, Object> create(Map<String, Object> body) {
-    TenantScope scope = requireScope();
+    TenantScope scope = requireManageScope();
     AdmissionLeadEntity entity = new AdmissionLeadEntity();
     entity.setId(UUID.randomUUID());
     entity.setOrganizationId(scope.organizationId());
@@ -113,7 +119,7 @@ public class LeadDeskService {
 
   @Transactional
   public Map<String, Object> update(UUID id, Map<String, Object> body) {
-    TenantScope scope = requireScope();
+    TenantScope scope = requireManageScope();
     AdmissionLeadEntity entity = requireLead(id, scope.organizationId());
     apply(entity, body, false);
     entity.setUpdatedAt(Instant.now());
@@ -122,16 +128,118 @@ public class LeadDeskService {
 
   @Transactional
   public Map<String, Object> patchStatus(UUID id, Map<String, Object> body) {
-    TenantScope scope = requireScope();
+    TenantScope scope = requireManageScope();
     AdmissionLeadEntity entity = requireLead(id, scope.organizationId());
     entity.setStatus(LeadStatus.parse(string(body.get("status"))).name());
     entity.setUpdatedAt(Instant.now());
     return toDto(repository.save(entity));
   }
 
+  /**
+   * AM-6 — one-click lead → application convert. Copies desk columns + answers JSONB into a new
+   * application, starts the admission workflow runtime, and marks the lead ADMISSION_CREATED.
+   * Idempotent when {@code application_id} is already linked.
+   */
+  @Transactional
+  public Map<String, Object> convert(UUID id, Map<String, Object> body) {
+    TenantScope scope = requireManageScope();
+    AdmissionLeadEntity lead = requireLead(id, scope.organizationId());
+    if (LeadStatus.BLACKLISTED.name().equals(lead.getStatus())) {
+      throw new AdmissionException("VALIDATION", "Blacklisted leads cannot be converted.");
+    }
+
+    if (lead.getApplicationId() != null) {
+      Map<String, Object> existing = applications.get(lead.getApplicationId());
+      Map<String, Object> out = new LinkedHashMap<>();
+      out.put("lead", toDto(lead));
+      out.put("application", existing);
+      out.put("idempotent", true);
+      return out;
+    }
+
+    Map<String, Object> answers = buildConvertAnswers(lead, body);
+    Map<String, Object> submitBody = new LinkedHashMap<>();
+    submitBody.put("answers", answers);
+    submitBody.put("sourceLeadId", lead.getId().toString());
+    if (lead.getFormKey() != null && !lead.getFormKey().isBlank()) {
+      submitBody.put("formKey", lead.getFormKey());
+    }
+    if (body != null) {
+      if (body.get("formKey") != null) {
+        submitBody.put("formKey", body.get("formKey"));
+      }
+      if (body.get("workflowKey") != null) {
+        submitBody.put("workflowKey", body.get("workflowKey"));
+      }
+      if (body.get("formVersion") != null) {
+        submitBody.put("formVersion", body.get("formVersion"));
+      }
+    }
+
+    Map<String, Object> application = applications.submitFromLead(submitBody);
+    UUID applicationId = UUID.fromString(String.valueOf(application.get("id")));
+    lead.setApplicationId(applicationId);
+    lead.setStatus(LeadStatus.ADMISSION_CREATED.name());
+    String remark = text(lead.getRemark());
+    String note = "Converted to application " + applicationId;
+    lead.setRemark(blankToNull(trim(remark.isBlank() ? note : remark + " | " + note, 1000)));
+    lead.setUpdatedAt(Instant.now());
+    AdmissionLeadEntity saved = repository.save(lead);
+
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("lead", toDto(saved));
+    out.put("application", application);
+    out.put("idempotent", false);
+    return out;
+  }
+
+  @SuppressWarnings("unchecked")
+  static Map<String, Object> buildConvertAnswers(AdmissionLeadEntity lead, Map<String, Object> body) {
+    Map<String, Object> answers = new LinkedHashMap<>();
+    if (lead.getAnswers() != null && !lead.getAnswers().isEmpty()) {
+      answers.putAll(lead.getAnswers());
+    }
+    putIfPresent(answers, "fullName", lead.getStudentName());
+    putIfPresent(answers, "mobile", lead.getPhone());
+    putIfPresent(answers, "fatherName", lead.getFatherName());
+    putIfPresent(answers, "motherName", lead.getMotherName());
+    putIfPresent(answers, "address", lead.getAddress());
+    putIfPresent(answers, "classApplied", lead.getClassAppliedFor());
+    putIfPresent(answers, "classAppliedFor", lead.getClassAppliedFor());
+    putIfPresent(answers, "fatherPhone", lead.getFatherPhone());
+    putIfPresent(answers, "motherPhone", lead.getMotherPhone());
+    putIfPresent(answers, "admissionNo", lead.getAdmissionNo());
+    if (lead.getRemark() != null && !lead.getRemark().isBlank()) {
+      answers.putIfAbsent("notes", lead.getRemark());
+      answers.putIfAbsent("message", lead.getRemark());
+    }
+    if (body != null && body.get("answers") instanceof Map<?, ?> extra) {
+      for (Map.Entry<?, ?> entry : extra.entrySet()) {
+        if (entry.getKey() == null || entry.getValue() == null) {
+          continue;
+        }
+        String key = String.valueOf(entry.getKey()).trim();
+        if (key.isBlank()) {
+          continue;
+        }
+        String text = String.valueOf(entry.getValue()).trim();
+        if (!text.isBlank()) {
+          answers.put(key, entry.getValue());
+        }
+      }
+    }
+    return answers;
+  }
+
+  private static void putIfPresent(Map<String, Object> answers, String key, String value) {
+    if (value != null && !value.isBlank()) {
+      answers.put(key, value);
+    }
+  }
+
   @Transactional
   public Map<String, Object> importFile(MultipartFile file) {
-    TenantScope scope = requireScope();
+    TenantScope scope = requireManageScope();
     if (file == null || file.isEmpty()) {
       throw new AdmissionException("VALIDATION", "Choose a CSV or Excel file.");
     }
@@ -190,7 +298,7 @@ public class LeadDeskService {
 
   @Transactional
   public Map<String, Object> loadExample() {
-    TenantScope scope = requireScope();
+    TenantScope scope = requireManageScope();
     if (repository.existsByOrganizationIdAndExampleSeedTrue(scope.organizationId())) {
       Map<String, Object> already = new LinkedHashMap<>();
       already.put("created", 0);
@@ -290,7 +398,7 @@ public class LeadDeskService {
 
   private List<AdmissionLeadEntity> matching(
       String q, String status, String classAppliedFor, String assignedTo, String scheduledFrom, String scheduledTo) {
-    TenantScope scope = requireScope();
+    TenantScope scope = requireManageScope();
     return repository
         .findAll(
             spec(scope.organizationId(), q, status, classAppliedFor, assignedTo, scheduledFrom, scheduledTo),
@@ -450,6 +558,13 @@ public class LeadDeskService {
     return scope;
   }
 
+  /** Lead writes/export need MANAGE_ADMISSIONS (or campus admin), same as applications (AM-9 / D8). */
+  private TenantScope requireManageScope() {
+    TenantScope scope = requireScope();
+    SchoolPermissions.requireManageAdmissions(scope);
+    return scope;
+  }
+
   private Map<String, Object> toDto(AdmissionLeadEntity entity) {
     Map<String, Object> dto = new LinkedHashMap<>();
     dto.put("id", entity.getId().toString());
@@ -470,6 +585,12 @@ public class LeadDeskService {
     dto.put("remark", entity.getRemark());
     dto.put("assignedTo", entity.getAssignedTo());
     dto.put("exampleSeed", entity.isExampleSeed());
+    dto.put("formKey", entity.getFormKey());
+    dto.put("sourceSlug", entity.getSourceSlug());
+    dto.put("answers", entity.getAnswers() == null ? Map.of() : entity.getAnswers());
+    dto.put(
+        "applicationId",
+        entity.getApplicationId() == null ? null : entity.getApplicationId().toString());
     return dto;
   }
 

@@ -10,7 +10,9 @@ import com.sugamflow.school.admission.persistence.repo.AdmissionApplicationRepos
 import com.sugamflow.school.admission.web.AdmissionException;
 import com.sugamflow.school.common.api.PageQuery;
 import com.sugamflow.school.common.api.PageResult;
+import com.sugamflow.school.common.form.FormAnswerValidator;
 import com.sugamflow.school.common.security.PersonaRoles;
+import com.sugamflow.school.common.security.SchoolPermissions;
 import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.common.tenant.TenantScope;
 import java.time.Instant;
@@ -84,6 +86,7 @@ public class AdmissionApplicationService {
     out.put("featureEnabled", true);
     out.put("module", module);
     out.put("formKey", formKey);
+    out.put("formVersion", FormAnswerValidator.resolveFormVersion(null, form));
     out.put("workflowKey", workflowKey);
     out.put("form", form);
     out.put("workflow", workflow);
@@ -158,56 +161,24 @@ public class AdmissionApplicationService {
         result.map(this::toDto).getContent(), pq.page(), pq.size(), result.getTotalElements());
   }
 
-  /** Admission register export (PDF/Excel/CSV) — columns are config-friendly answer keys. */
+  /** Admission register export (PDF/Excel/CSV) — columns from published form listColumns (AM-5 / D5). */
   @Transactional(readOnly = true)
   public Map<String, Object> registerExport(String status, String q, String format) {
     TenantScope scope = TenantContext.require();
     requireFeature(scope);
+    SchoolPermissions.requireManageAdmissions(scope);
+    Map<String, Object> module = engines.getModuleSettings(scope, MODULE_ADMISSION);
+    String formKey = resolveFormKey(module);
+    Map<String, Object> form = engines.getForm(scope, formKey);
     PageResult<Map<String, Object>> page = list(0, 500, q, status, "updatedAt", "DESC");
-    List<Map<String, Object>> columns =
-        List.of(
-            Map.of("key", "fullName", "label", "Applicant"),
-            Map.of("key", "mobile", "label", "Mobile"),
-            Map.of("key", "classApplied", "label", "Class"),
-            Map.of("key", "classGrade", "label", "Grade"),
-            Map.of("key", "sectionLetter", "label", "Section"),
-            Map.of("key", "penNumber", "label", "PEN"),
-            Map.of("key", "apaarId", "label", "APAAR"),
-            Map.of("key", "samagraId", "label", "Samagra"),
-            Map.of("key", "schoolStudentId", "label", "School Student ID"),
-            Map.of("key", "status", "label", "Status"),
-            Map.of("key", "createdAt", "label", "Applied On"),
-            Map.of("key", "email", "label", "Email"));
+    List<Map<String, Object>> columns = AdmissionListingColumns.resolveRegisterColumns(form);
     List<Map<String, Object>> rows = new ArrayList<>();
     for (Map<String, Object> app : page.items()) {
-      @SuppressWarnings("unchecked")
-      Map<String, Object> answers =
-          app.get("answers") instanceof Map<?, ?> m
-              ? new LinkedHashMap<>((Map<String, Object>) m)
-              : Map.of();
       Map<String, Object> row = new LinkedHashMap<>();
-      row.put("fullName", firstNonBlank(str(answers.get("fullName")), str(app.get("fullName"))));
-      row.put("mobile", firstNonBlank(str(answers.get("mobile")), str(app.get("mobile"))));
-      row.put(
-          "classApplied",
-          firstNonBlank(str(answers.get("classApplied")), str(app.get("classApplied"))));
-      row.put(
-          "classGrade",
-          firstNonBlank(str(answers.get("classGrade")), str(answers.get("grade"))));
-      row.put(
-          "sectionLetter",
-          firstNonBlank(
-              str(answers.get("sectionLetter")),
-              firstNonBlank(str(answers.get("section")), str(answers.get("sectionName")))));
-      row.put("penNumber", str(answers.get("penNumber")));
-      row.put(
-          "apaarId",
-          firstNonBlank(str(answers.get("apaarId")), str(answers.get("apaarNumber"))));
-      row.put("samagraId", str(answers.get("samagraId")));
-      row.put("schoolStudentId", str(answers.get("schoolStudentId")));
-      row.put("status", str(app.get("status")));
-      row.put("createdAt", str(app.get("createdAt")));
-      row.put("email", firstNonBlank(str(answers.get("email")), str(app.get("email"))));
+      for (Map<String, Object> col : columns) {
+        String key = str(col.get("key"));
+        row.put(key, AdmissionListingColumns.cellValue(app, key));
+      }
       rows.add(row);
     }
     Map<String, Object> data = new LinkedHashMap<>();
@@ -254,6 +225,7 @@ public class AdmissionApplicationService {
   public Map<String, Object> update(UUID id, Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
     requireFeature(scope);
+    SchoolPermissions.requireManageAdmissions(scope);
     requireModuleEnabled(scope);
 
     AdmissionApplicationEntity entity = requireApp(id, scope.organizationId());
@@ -271,15 +243,15 @@ public class AdmissionApplicationService {
     if (form == null) {
       throw new AdmissionException("FORM_MISSING", "Form definition not found: " + formKey);
     }
-    validateMandatory(form, answers);
+    applyDocumentsAndSync(entity, form, answers, body);
+    validateAnswers(form, answers);
 
     entity.setFormKey(formKey);
-    entity.setAnswers(answers);
-    if (body.get("documents") instanceof List<?> docs) {
-      @SuppressWarnings("unchecked")
-      List<Map<String, Object>> incoming = (List<Map<String, Object>>) docs;
-      entity.setDocuments(AdmissionPaper.attach(entity.getDocuments(), incoming));
+    Integer formVersion = FormAnswerValidator.resolveFormVersion(body, form);
+    if (formVersion != null) {
+      entity.setFormVersion(formVersion);
     }
+    entity.setAnswers(answers);
     entity.setUpdatedAt(Instant.now());
 
     List<Map<String, Object>> history =
@@ -303,6 +275,7 @@ public class AdmissionApplicationService {
   public Map<String, Object> submit(Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
     requireFeature(scope);
+    SchoolPermissions.requireManageAdmissions(scope);
     requireModuleEnabled(scope);
 
     Map<String, Object> module = engines.getModuleSettings(scope, MODULE_ADMISSION);
@@ -321,7 +294,11 @@ public class AdmissionApplicationService {
     if (form == null) {
       throw new AdmissionException("FORM_MISSING", "Form definition not found: " + formKey);
     }
-    validateMandatory(form, answers);
+    AdmissionApplicationEntity entity = new AdmissionApplicationEntity();
+    entity.setId(UUID.randomUUID());
+    entity.setDocuments(new ArrayList<>());
+    applyDocumentsAndSync(entity, form, answers, body);
+    validateAnswers(form, answers);
     refuseOpenDuplicate(scope, stringOr(answers.get("mobile"), ""));
 
     Map<String, Object> workflow = engines.getWorkflow(scope, workflowKey);
@@ -340,12 +317,11 @@ public class AdmissionApplicationService {
 
     WorkflowStep first = firstStep(workflow);
 
-    AdmissionApplicationEntity entity = new AdmissionApplicationEntity();
-    entity.setId(UUID.randomUUID());
     entity.setOrganizationId(scope.organizationId());
     entity.setBranchId(scope.branchId());
     entity.setAcademicSessionId(scope.academicSessionId());
     entity.setFormKey(formKey);
+    entity.setFormVersion(FormAnswerValidator.resolveFormVersion(body, form));
     entity.setWorkflowKey(workflowKey);
     entity.setStatus("IN_PROGRESS");
     entity.setCurrentStepSequence(first.sequence());
@@ -374,26 +350,118 @@ public class AdmissionApplicationService {
       intents.add(recordNotification(scope, entity, "ADMISSION_RULE_NOTIFY"));
     }
     entity.setNotificationIntents(intents);
-    if (body.get("documents") instanceof List<?> docs) {
-      @SuppressWarnings("unchecked")
-      List<Map<String, Object>> incoming = (List<Map<String, Object>>) docs;
-      entity.setDocuments(AdmissionPaper.attach(entity.getDocuments(), incoming));
-    }
 
     AdmissionApplicationEntity saved = repository.save(entity);
-    engines.startWorkflowRuntime(
-        scope,
-        saved.getWorkflowKey(),
-        "ADMISSION_APPLICATION",
-        saved.getId().toString(),
-        "Admission · " + saved.getId(),
-        null,
-        Map.of("formKey", saved.getFormKey()));
+    startAdmissionRuntime(scope, saved);
     return toDto(saved);
+  }
+
+  /**
+   * AM-6 — create an application from a lead desk convert. Copies answers, fills missing mandatory
+   * placeholders (staff completes later), starts the same workflow runtime as staff submit (D4).
+   * Does not re-run strict EMAIL/PHONE validation on placeholders.
+   */
+  @Transactional
+  public Map<String, Object> submitFromLead(Map<String, Object> body) {
+    TenantScope scope = TenantContext.require();
+    requireFeature(scope);
+    SchoolPermissions.requireManageAdmissions(scope);
+    requireModuleEnabled(scope);
+
+    Map<String, Object> module = engines.getModuleSettings(scope, MODULE_ADMISSION);
+    String formKey = stringOr(body.get("formKey"), resolveFormKey(module));
+    String workflowKey = stringOr(body.get("workflowKey"), resolveWorkflowKey(module));
+    String sourceLeadId = stringOr(body.get("sourceLeadId"), "");
+
+    @SuppressWarnings("unchecked")
+    Map<String, Object> answers =
+        body.get("answers") instanceof Map<?, ?> m
+            ? new LinkedHashMap<>((Map<String, Object>) m)
+            : new LinkedHashMap<>();
+    if (!sourceLeadId.isBlank()) {
+      answers.put("sourceLeadId", sourceLeadId);
+    }
+    answers.putIfAbsent("source", "LEAD_CONVERT");
+
+    Map<String, Object> form = engines.getForm(scope, formKey);
+    if (form == null) {
+      throw new AdmissionException("FORM_MISSING", "Form definition not found: " + formKey);
+    }
+    fillMissingMandatoryPlaceholders(form, answers);
+    refuseOpenDuplicate(scope, stringOr(answers.get("mobile"), ""));
+
+    Map<String, Object> workflow = engines.getWorkflow(scope, workflowKey);
+    if (workflow == null) {
+      throw new AdmissionException("WORKFLOW_MISSING", "Workflow definition not found: " + workflowKey);
+    }
+
+    Map<String, Object> ruleContext = new LinkedHashMap<>();
+    ruleContext.put("application", answers);
+    ruleContext.put(
+        "admission",
+        Map.of("formKey", formKey, "workflowKey", workflowKey, "source", "LEAD_CONVERT"));
+    List<String> matched = engines.evaluateRules(scope, ruleContext);
+    if (matched.contains(ACTION_BLOCK)) {
+      throw new AdmissionException(
+          ACTION_BLOCK, "Admission blocked by rule engine (BLOCK_ADMISSION).");
+    }
+
+    WorkflowStep first = firstStep(workflow);
+    AdmissionApplicationEntity entity = new AdmissionApplicationEntity();
+    entity.setId(UUID.randomUUID());
+    entity.setOrganizationId(scope.organizationId());
+    entity.setBranchId(scope.branchId());
+    entity.setAcademicSessionId(scope.academicSessionId());
+    entity.setFormKey(formKey);
+    entity.setFormVersion(FormAnswerValidator.resolveFormVersion(body, form));
+    entity.setWorkflowKey(workflowKey);
+    entity.setStatus("IN_PROGRESS");
+    entity.setCurrentStepSequence(first.sequence());
+    entity.setCurrentStepName(first.name());
+    entity.setAssigneeRole(first.assignRole());
+    entity.setAnswers(answers);
+    entity.setMatchedActions(matched);
+    entity.setCreatedBy(scope.userId());
+    entity.setCreatedAt(Instant.now());
+    entity.setUpdatedAt(Instant.now());
+
+    String historyMsg =
+        sourceLeadId.isBlank()
+            ? "Application converted from lead"
+            : "Application converted from lead " + sourceLeadId;
+    List<Map<String, Object>> history = new ArrayList<>();
+    history.add(
+        event(
+            "LEAD_CONVERTED",
+            scope.userId(),
+            scope.roleCode(),
+            historyMsg,
+            first.sequence(),
+            first.name()));
+    entity.setHistory(history);
+
+    List<Map<String, Object>> intents = new ArrayList<>();
+    intents.add(recordNotification(scope, entity, "ADMISSION_SUBMITTED"));
+    if (matched.contains(ACTION_NOTIFY)) {
+      intents.add(recordNotification(scope, entity, "ADMISSION_RULE_NOTIFY"));
+    }
+    entity.setNotificationIntents(intents);
+
+    AdmissionApplicationEntity saved = repository.save(entity);
+    startAdmissionRuntime(scope, saved);
+    Map<String, Object> dto = toDto(saved);
+    dto.put("convertedFromLead", true);
+    if (!sourceLeadId.isBlank()) {
+      dto.put("sourceLeadId", sourceLeadId);
+    }
+    return dto;
   }
 
   /** Suggested fields from an uploaded paper. This does not create an application or a student. */
   public Map<String, Object> suggestFields(Map<String, Object> body) {
+    TenantScope scope = TenantContext.require();
+    requireFeature(scope);
+    SchoolPermissions.requireManageAdmissions(scope);
     String fileName = body == null ? null : stringOr(body.get("fileName"), "");
     String text = body == null ? null : stringOr(body.get("text"), "");
     Map<String, Object> out = new LinkedHashMap<>();
@@ -407,11 +475,13 @@ public class AdmissionApplicationService {
     if (organizationId == null || organizationId.isBlank()) {
       throw new AdmissionException("VALIDATION", "organizationId is required");
     }
+    String branch = branchId == null || branchId.isBlank() ? "main" : branchId.trim();
+    String session = engines.resolveCurrentAcademicSession(organizationId.trim(), branch);
     TenantScope scope =
         new TenantScope(
             organizationId.trim(),
-            branchId == null || branchId.isBlank() ? "main" : branchId.trim(),
-            "2025-26",
+            branch,
+            session,
             "website-public",
             "PUBLIC");
     TenantContext.set(scope);
@@ -456,11 +526,17 @@ public class AdmissionApplicationService {
       throw new AdmissionException("VALIDATION", "classApplied is required");
     }
 
+    String branch = stringOr(body.get("branchId"), "main");
+    String requestedSession = stringOr(body.get("academicSessionId"), "").trim();
+    String session =
+        !requestedSession.isBlank()
+            ? requestedSession
+            : engines.resolveCurrentAcademicSession(organizationId, branch);
     TenantScope scope =
         new TenantScope(
             organizationId,
-            stringOr(body.get("branchId"), "main"),
-            stringOr(body.get("academicSessionId"), "2025-26"),
+            branch,
+            session,
             "website-public",
             "PUBLIC");
     TenantContext.set(scope);
@@ -523,6 +599,7 @@ public class AdmissionApplicationService {
       entity.setBranchId(scope.branchId());
       entity.setAcademicSessionId(scope.academicSessionId());
       entity.setFormKey(formKey);
+      entity.setFormVersion(FormAnswerValidator.resolveFormVersion(body, form));
       entity.setWorkflowKey(workflowKey);
       entity.setStatus("IN_PROGRESS");
       entity.setCurrentStepSequence(first.sequence());
@@ -549,7 +626,10 @@ public class AdmissionApplicationService {
       intents.add(recordNotification(scope, entity, "ADMISSION_SUBMITTED"));
       entity.setNotificationIntents(intents);
 
-      Map<String, Object> dto = toDto(repository.save(entity));
+      AdmissionApplicationEntity saved = repository.save(entity);
+      // AM-6 hardening: mirror public website applications into the approval inbox (D4).
+      startAdmissionRuntime(scope, saved);
+      Map<String, Object> dto = toDto(saved);
       dto.put("source", "WEBSITE");
       return dto;
     } finally {
@@ -561,6 +641,7 @@ public class AdmissionApplicationService {
   public Map<String, Object> act(UUID id, Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
     requireFeature(scope);
+    SchoolPermissions.requireManageAdmissions(scope);
 
     String action = String.valueOf(body.getOrDefault("action", "")).trim().toUpperCase();
     String comment = body.get("comment") != null ? String.valueOf(body.get("comment")) : null;
@@ -602,8 +683,28 @@ public class AdmissionApplicationService {
           entity.getId().toString(),
           runtimeAction,
           comment);
+    } else if ("RESUME".equals(action)) {
+      // AM-6 hardening: REQUEST_INFO may have closed the runtime instance (esp. step 1 RETURN).
+      // Re-open so the unified Approval Inbox picks the application up again (fail-open).
+      startAdmissionRuntime(scope, entity);
     }
     return result;
+  }
+
+  private void startAdmissionRuntime(TenantScope scope, AdmissionApplicationEntity saved) {
+    Map<String, Object> context = new LinkedHashMap<>();
+    context.put("formKey", saved.getFormKey());
+    if (saved.getAnswers() != null && saved.getAnswers().get("sourceLeadId") != null) {
+      context.put("sourceLeadId", saved.getAnswers().get("sourceLeadId"));
+    }
+    engines.startWorkflowRuntime(
+        scope,
+        saved.getWorkflowKey(),
+        "ADMISSION_APPLICATION",
+        saved.getId().toString(),
+        "Admission · " + saved.getId(),
+        null,
+        context);
   }
 
   private Map<String, Object> reject(
@@ -666,6 +767,10 @@ public class AdmissionApplicationService {
       TenantScope scope,
       Map<String, Object> workflow,
       String comment) {
+    // AM-7 — missing required checklist docs block approve.
+    Map<String, Object> form = engines.getForm(scope, entity.getFormKey());
+    requireChecklistComplete(form, entity);
+
     List<WorkflowStep> steps = steps(workflow);
     WorkflowStep current =
         steps.stream()
@@ -736,6 +841,86 @@ public class AdmissionApplicationService {
       return Base64.getDecoder().decode(String.valueOf(doc.get("contentBase64")));
     } catch (IllegalArgumentException ex) {
       throw new AdmissionException("OFFER_LETTER_CORRUPT", "Stored offer letter is not valid base64");
+    }
+  }
+
+  /**
+   * AM-7 — download a checklist document stored as JSONB/base64 (same pattern as offer letters).
+   */
+  @Transactional(readOnly = true)
+  public Map<String, Object> getChecklistDocument(UUID id, String fieldKey) {
+    TenantScope scope = TenantContext.require();
+    requireFeature(scope);
+    AdmissionApplicationEntity entity = requireApp(id, scope.organizationId());
+    Map<String, Object> doc = AdmissionDocuments.findChecklist(entity.getDocuments(), fieldKey);
+    if (doc == null || doc.get("contentBase64") == null) {
+      throw new AdmissionException(
+          "DOCUMENT_MISSING", "Checklist document not found for field: " + fieldKey);
+    }
+    byte[] bytes;
+    try {
+      bytes = Base64.getDecoder().decode(String.valueOf(doc.get("contentBase64")));
+    } catch (IllegalArgumentException ex) {
+      throw new AdmissionException("DOCUMENT_CORRUPT", "Stored document is not valid base64");
+    }
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("bytes", bytes);
+    out.put("fileName", doc.getOrDefault("fileName", fieldKey));
+    out.put(
+        "mediaType",
+        doc.getOrDefault("mediaType", "application/octet-stream"));
+    return out;
+  }
+
+  /**
+   * AM-8 — render the printable admission form via report-builder {@code admission_form} (OpenPDF).
+   * Honors form {@code showOnPrint} and {@code printing.admissionFormShow*} via PrintingContextEnricher.
+   */
+  @Transactional(readOnly = true)
+  public byte[] getAdmissionFormPdf(UUID id) {
+    TenantScope scope = TenantContext.require();
+    requireFeature(scope);
+    AdmissionApplicationEntity entity = requireApp(id, scope.organizationId());
+
+    Map<String, Object> module = engines.getModuleSettings(scope, MODULE_ADMISSION);
+    Map<String, Object> settings = moduleSettingsMap(module);
+    String formKey = stringOr(entity.getFormKey(), resolveFormKey(module));
+    Map<String, Object> form = engines.getForm(scope, formKey);
+    if (form == null) {
+      throw new AdmissionException("FORM_MISSING", "Form definition not found: " + formKey);
+    }
+
+    String templateKey =
+        stringOr(
+            settings.get("admissionFormTemplateKey"),
+            properties.getDefaults().getAdmissionFormTemplateKey());
+    if (templateKey == null || templateKey.isBlank()) {
+      templateKey = "admission_form";
+    }
+
+    Map<String, Object> answers =
+        entity.getAnswers() == null ? Map.of() : new LinkedHashMap<>(entity.getAnswers());
+    Map<String, Object> data = new LinkedHashMap<>();
+    data.put("application", answers);
+    data.put("printFields", AdmissionPrintFields.rows(form, answers));
+    Map<String, Object> context = new LinkedHashMap<>();
+    context.put("organizationId", scope.organizationId());
+    context.put("branchId", scope.branchId());
+    context.put("academicSessionId", scope.academicSessionId());
+    context.put("applicationId", entity.getId().toString());
+    context.put("status", entity.getStatus());
+    context.put("formKey", formKey);
+    context.put("printedAt", Instant.now().toString());
+    data.put("context", context);
+
+    Map<String, Object> rendered = engines.renderReport(scope, templateKey, data);
+    if (rendered == null || rendered.get("contentBase64") == null) {
+      throw new AdmissionException("RENDER_FAILED", "Admission form render returned no PDF");
+    }
+    try {
+      return Base64.getDecoder().decode(String.valueOf(rendered.get("contentBase64")));
+    } catch (IllegalArgumentException ex) {
+      throw new AdmissionException("ADMISSION_FORM_CORRUPT", "Rendered admission form is not valid base64");
     }
   }
 
@@ -1174,44 +1359,11 @@ public class AdmissionApplicationService {
     return fallback;
   }
 
-  @SuppressWarnings("unchecked")
-  private void validateMandatory(Map<String, Object> form, Map<String, Object> answers) {
-    Object sectionsObj = form.get("sections");
-    if (!(sectionsObj instanceof List<?> sections)) {
-      return;
-    }
-    for (Object sectionObj : sections) {
-      if (!(sectionObj instanceof Map<?, ?> section)) {
-        continue;
-      }
-      Object fieldsObj = section.get("fields");
-      if (!(fieldsObj instanceof List<?> fields)) {
-        continue;
-      }
-      for (Object fieldObj : fields) {
-        if (!(fieldObj instanceof Map<?, ?> field)) {
-          continue;
-        }
-        if (!Boolean.TRUE.equals(field.get("mandatory"))) {
-          continue;
-        }
-        String key = String.valueOf(field.get("key"));
-        Object value = answers.get(key);
-        Object typeRaw = field.get("type");
-        String type =
-            String.valueOf(typeRaw == null ? "TEXTBOX" : typeRaw).toUpperCase(Locale.ROOT);
-        Object label = field.get("label");
-        String labelText = label != null ? String.valueOf(label) : key;
-        if ("CHECKBOX".equals(type)) {
-          if (!Boolean.TRUE.equals(value) && !"true".equalsIgnoreCase(String.valueOf(value))) {
-            throw new AdmissionException("VALIDATION", "Mandatory field missing: " + labelText);
-          }
-          continue;
-        }
-        if (value == null || String.valueOf(value).isBlank()) {
-          throw new AdmissionException("VALIDATION", "Mandatory field missing: " + labelText);
-        }
-      }
+  /** AM-4: mandatory + EMAIL/PHONE/NUMBER/DATE (+ enabled / show-when). */
+  private void validateAnswers(Map<String, Object> form, Map<String, Object> answers) {
+    FormAnswerValidator.Result result = FormAnswerValidator.validate(form, answers);
+    if (!result.ok()) {
+      throw new AdmissionException("VALIDATION", result.firstMessage());
     }
   }
 
@@ -1342,16 +1494,18 @@ public class AdmissionApplicationService {
     dto.put("branchId", e.getBranchId());
     dto.put("academicSessionId", e.getAcademicSessionId());
     dto.put("formKey", e.getFormKey());
+    dto.put("formVersion", e.getFormVersion());
     dto.put("workflowKey", e.getWorkflowKey());
     dto.put("status", e.getStatus());
     dto.put("statusLabel", statusLabel(e.getStatus()));
     dto.put("terminal", isTerminal(e.getStatus()));
-    // Details can always be corrected; workflow actions remain gated by terminal/canAct.
-    dto.put("editable", true);
+    // Writes need MANAGE_ADMISSIONS (or admin); workflow actions also need assignee role.
+    boolean canManage = SchoolPermissions.canManageAdmissions(scope);
+    dto.put("editable", canManage);
     dto.put("currentStepSequence", e.getCurrentStepSequence());
     dto.put("currentStepName", e.getCurrentStepName());
     dto.put("assigneeRole", e.getAssigneeRole());
-    boolean canAct = !isTerminal(e.getStatus()) && canActOnStep(scope, e);
+    boolean canAct = canManage && !isTerminal(e.getStatus()) && canActOnStep(scope, e);
     dto.put("canAct", canAct);
     List<String> allowed = new ArrayList<>();
     if (canAct) {
@@ -1371,6 +1525,7 @@ public class AdmissionApplicationService {
     dto.put("matchedActions", e.getMatchedActions());
     dto.put("notificationIntents", e.getNotificationIntents());
     dto.put("documents", documentsForDto(e));
+    dto.put("documentChecklist", AdmissionDocuments.checklistSummary(e.getDocuments()));
     dto.put("hasOfferLetter", findOfferLetter(e) != null);
     Map<String, Object> enrollment = findEnrollment(e);
     dto.put("hasEnrollment", enrollment != null);
@@ -1387,9 +1542,77 @@ public class AdmissionApplicationService {
     for (Map<String, Object> doc : e.getDocuments()) {
       Map<String, Object> slim = new LinkedHashMap<>(doc);
       slim.remove("contentBase64");
+      if (AdmissionDocuments.TYPE_CHECKLIST.equals(String.valueOf(doc.get("type")))) {
+        String fieldKey = stringOr(doc.get("fieldKey"), "");
+        if (!fieldKey.isBlank()) {
+          slim.put(
+              "downloadPath",
+              "/api/admission/applications/" + e.getId() + "/documents/" + fieldKey);
+        }
+        slim.put(
+            "hasContent",
+            doc.get("contentBase64") != null
+                && !String.valueOf(doc.get("contentBase64")).isBlank());
+      }
       out.add(slim);
     }
     return out;
+  }
+
+  /** AM-7 — merge uploads, harvest IMAGE/ATTACHMENT answers, sync documentsComplete. */
+  @SuppressWarnings("unchecked")
+  private void applyDocumentsAndSync(
+      AdmissionApplicationEntity entity,
+      Map<String, Object> form,
+      Map<String, Object> answers,
+      Map<String, Object> body) {
+    List<Map<String, Object>> incoming = List.of();
+    if (body != null && body.get("documents") instanceof List<?> docs) {
+      incoming = (List<Map<String, Object>>) docs;
+    }
+    List<Map<String, Object>> merged =
+        AdmissionDocuments.merge(
+            entity.getDocuments() == null ? List.of() : entity.getDocuments(), incoming);
+    AdmissionDocuments.harvestFromAnswers(form, answers, merged);
+    AdmissionDocuments.syncDocumentsComplete(form, answers, merged);
+    // Stamp download paths once we know the application id.
+    if (entity.getId() != null) {
+      for (Map<String, Object> doc : merged) {
+        if (doc == null) {
+          continue;
+        }
+        if (!AdmissionDocuments.TYPE_CHECKLIST.equals(String.valueOf(doc.get("type")))) {
+          continue;
+        }
+        String fieldKey = stringOr(doc.get("fieldKey"), "");
+        if (!fieldKey.isBlank()) {
+          doc.put(
+              "downloadPath",
+              "/api/admission/applications/" + entity.getId() + "/documents/" + fieldKey);
+        }
+      }
+    }
+    entity.setDocuments(merged);
+  }
+
+  private void requireChecklistComplete(
+      Map<String, Object> form, AdmissionApplicationEntity entity) {
+    if (form == null) {
+      return;
+    }
+    List<String> missing =
+        AdmissionDocuments.missingRequired(
+            form, entity.getDocuments() == null ? List.of() : entity.getDocuments());
+    if (missing.isEmpty()) {
+      // Keep answer flag in sync when checklist is complete.
+      if (entity.getAnswers() != null) {
+        AdmissionDocuments.syncDocumentsComplete(form, entity.getAnswers(), entity.getDocuments());
+      }
+      return;
+    }
+    throw new AdmissionException(
+        "DOCUMENTS_INCOMPLETE",
+        "Required documents missing before approve: " + String.join(", ", missing));
   }
 
   private void refuseOpenDuplicate(TenantScope scope, String mobile) {

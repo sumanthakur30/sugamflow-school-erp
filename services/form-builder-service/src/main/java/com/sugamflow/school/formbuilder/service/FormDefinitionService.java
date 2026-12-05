@@ -1,5 +1,6 @@
 package com.sugamflow.school.formbuilder.service;
 
+import com.sugamflow.school.formbuilder.catalog.CoreFieldCatalog;
 import com.sugamflow.school.formbuilder.persistence.entity.FormDefinitionEntity;
 import com.sugamflow.school.formbuilder.persistence.repo.FormDefinitionRepository;
 import java.time.Instant;
@@ -157,16 +158,132 @@ public class FormDefinitionService {
               "applicant",
               "Applicant",
               List.of(
+                  field("dateOfBirth", "Date of Birth", "DATE", true, true, false),
                   field("classGrade", "Grade", "TEXTBOX", true, true, false),
                   field("sectionLetter", "Section", "TEXTBOX", true, true, false),
-                  field("rollNo", "Roll Number", "TEXTBOX", false, true, true)));
+                  field("rollNo", "Roll Number", "TEXTBOX", false, true, true),
+                  field("admissionNo", "Admission No", "TEXTBOX", false, true, true)));
+      changed |=
+          ensureSectionFields(
+              payload,
+              "guardian",
+              "Parent / Guardian",
+              List.of(field("fatherName", "Father Name", "TEXTBOX", false, true, false)));
+      // AM-7 — configurable document checklist (IMAGE / ATTACHMENT); additive only.
+      changed |=
+          ensureSectionFields(payload, "documents", "Documents", admissionDocumentFields());
+      changed |= relocateDocumentsCompleteToDocumentsSection(payload);
       changed |= ensureFieldVisibilityFlags(payload);
+      changed |= ensureListColumns(payload);
       if (changed) {
         e.setPayload(payload);
         e.setUpdatedAt(Instant.now());
         repo.save(e);
       }
     });
+  }
+
+  private List<Map<String, Object>> admissionDocumentFields() {
+    List<Map<String, Object>> fields = new ArrayList<>();
+    Map<String, Object> photo = field("studentPhoto", "Student Photograph", "IMAGE", true);
+    photo.put(
+        "helpText",
+        "Upload a recent passport-size photograph for the ID Card and Admit Card.");
+    fields.add(photo);
+    fields.add(field("birthCertificate", "Birth Certificate", "ATTACHMENT", true));
+    fields.add(field("aadhaarCard", "Aadhaar Card", "ATTACHMENT", false));
+    fields.add(field("transferCertificate", "Transfer Certificate", "ATTACHMENT", false));
+    fields.add(field("addressProof", "Address Proof", "ATTACHMENT", false));
+    Map<String, Object> complete = field("documentsComplete", "Documents Complete", "CHECKBOX", false);
+    complete.put(
+        "helpText",
+        "Derived from required uploads when the checklist is configured; clerks may still tick it.");
+    fields.add(complete);
+    return fields;
+  }
+
+  /**
+   * AM-7 — if {@code documentsComplete} still lives under Applicant, move it into Documents so the
+   * Form Settings desk groups checklist fields together. Additive; never drops the field.
+   */
+  @SuppressWarnings("unchecked")
+  private boolean relocateDocumentsCompleteToDocumentsSection(Map<String, Object> form) {
+    Object sectionsObj = form.get("sections");
+    if (!(sectionsObj instanceof List<?> sections)) {
+      return false;
+    }
+    Map<String, Object> found = null;
+    Map<String, Object> fromSection = null;
+    for (Object sectionObj : sections) {
+      if (!(sectionObj instanceof Map<?, ?>)) {
+        continue;
+      }
+      Map<String, Object> section = (Map<String, Object>) sectionObj;
+      Object fieldsObj = section.get("fields");
+      if (!(fieldsObj instanceof List<?> fields)) {
+        continue;
+      }
+      for (Object fieldObj : fields) {
+        if (fieldObj instanceof Map<?, ?> raw
+            && "documentsComplete".equals(String.valueOf(raw.get("key")))) {
+          found = (Map<String, Object>) raw;
+          fromSection = section;
+          break;
+        }
+      }
+      if (found != null) {
+        break;
+      }
+    }
+    if (found == null || fromSection == null) {
+      return false;
+    }
+    if ("documents".equals(String.valueOf(fromSection.get("id")))) {
+      return false;
+    }
+    List<Object> fromFields =
+        fromSection.get("fields") instanceof List<?> list
+            ? new ArrayList<>(list)
+            : new ArrayList<>();
+    fromFields.removeIf(
+        f -> f instanceof Map<?, ?> m && "documentsComplete".equals(String.valueOf(m.get("key"))));
+    fromSection.put("fields", fromFields);
+
+    Map<String, Object> docsSection = null;
+    for (Object sectionObj : sections) {
+      if (sectionObj instanceof Map<?, ?> raw && "documents".equals(String.valueOf(raw.get("id")))) {
+        docsSection = (Map<String, Object>) raw;
+        break;
+      }
+    }
+    if (docsSection == null) {
+      docsSection = new LinkedHashMap<>();
+      docsSection.put("id", "documents");
+      docsSection.put("title", "Documents");
+      docsSection.put("repeatable", false);
+      docsSection.put("fields", new ArrayList<Map<String, Object>>());
+      List<Object> nextSections = new ArrayList<>(sections);
+      nextSections.add(docsSection);
+      form.put("sections", nextSections);
+    }
+    List<Object> docsFields =
+        docsSection.get("fields") instanceof List<?> list
+            ? new ArrayList<>(list)
+            : new ArrayList<>();
+    boolean already =
+        docsFields.stream()
+            .anyMatch(
+                f ->
+                    f instanceof Map<?, ?> m
+                        && "documentsComplete".equals(String.valueOf(m.get("key"))));
+    if (!already) {
+      // Checklist complete is derived — keep non-mandatory when relocated.
+      Map<String, Object> relocated = new LinkedHashMap<>(found);
+      relocated.put("mandatory", false);
+      docsFields.add(relocated);
+      docsSection.put("fields", docsFields);
+    }
+    return true;
   }
 
   /** Mutates form payload in place; returns true when a field type was changed. */
@@ -466,12 +583,15 @@ public class FormDefinitionService {
                 "fields",
                 List.of(
                     field("fullName", "Full Name", "TEXTBOX", true),
+                    field("dateOfBirth", "Date of Birth", "DATE", true),
                     field("age", "Age (years)", "NUMBER", true),
                     field("mobile", "Mobile", "PHONE", true),
                     field("email", "Email", "EMAIL", false),
                     field("classApplied", "Class Applied", "DROPDOWN", true),
+                    field("classGrade", "Grade", "TEXTBOX", true),
+                    field("sectionLetter", "Section", "TEXTBOX", true),
                     field("rollNo", "Roll Number", "TEXTBOX", false),
-                    field("documentsComplete", "Documents Complete", "CHECKBOX", true))),
+                    field("admissionNo", "Admission No", "TEXTBOX", false))),
             Map.of(
                 "id",
                 "government_ids",
@@ -495,12 +615,33 @@ public class FormDefinitionService {
                 false,
                 "fields",
                 List.of(
+                    field("fatherName", "Father Name", "TEXTBOX", false),
                     field("guardianFullName", "Guardian Name", "TEXTBOX", false),
                     field("guardianRelation", "Relation", "TEXTBOX", false),
                     field("guardianMobile", "Guardian Mobile", "PHONE", false),
-                    field("guardianEmail", "Guardian Email", "EMAIL", false)))));
+                    field("guardianEmail", "Guardian Email", "EMAIL", false))),
+            Map.of(
+                "id",
+                "documents",
+                "title",
+                "Documents",
+                "repeatable",
+                false,
+                "fields",
+                admissionDocumentFields())));
     form.put("validationRules", List.of());
     form.put("conditionalVisibility", List.of());
+    form.put(
+        "listColumns",
+        List.of(
+            "admissionNo",
+            "rollNo",
+            "fullName",
+            "fatherName",
+            "classApplied",
+            "classGrade",
+            "sectionLetter",
+            "mobile"));
     return form;
   }
 
@@ -829,10 +970,25 @@ public class FormDefinitionService {
     f.put("mandatory", mandatory);
     f.put("showInReports", showInReports);
     f.put("showOnIdCard", showOnIdCard);
+    // D7 additive display flags — catalog supplies seed defaults when known.
+    Optional<Map<String, Object>> catalog = CoreFieldCatalog.find(key);
+    f.put(
+        "enabled",
+        catalog.map(d -> !Boolean.FALSE.equals(d.get("defaultEnabled"))).orElse(true));
+    f.put(
+        "showInListing",
+        catalog.map(d -> Boolean.TRUE.equals(d.get("showInListing"))).orElse(false));
+    f.put(
+        "showOnPrint",
+        catalog.map(d -> !Boolean.FALSE.equals(d.get("showOnPrint"))).orElse(true));
     return f;
   }
 
-  /** Backfill report/ID-card visibility flags on existing form fields (config-driven). */
+  /**
+   * Backfill report/ID-card/display flags on existing form fields (config-driven, additive only).
+   * D7: missing {@code enabled}/{@code showOnPrint} default true so live forms keep showing
+   * fields; {@code showInListing} prefers the core catalog seed when the key is known.
+   */
   @SuppressWarnings("unchecked")
   private boolean ensureFieldVisibilityFlags(Map<String, Object> form) {
     Object sectionsObj = form.get("sections");
@@ -871,9 +1027,77 @@ public class FormDefinitionService {
           field.put("showOnIdCard", onCard);
           changed = true;
         }
+        if (!field.containsKey("enabled")) {
+          // Existing live fields stay visible until an operator toggles them off.
+          field.put("enabled", true);
+          changed = true;
+        }
+        if (!field.containsKey("showInListing")) {
+          boolean listing =
+              CoreFieldCatalog.find(key)
+                  .map(d -> Boolean.TRUE.equals(d.get("showInListing")))
+                  .orElse(true);
+          field.put("showInListing", listing);
+          changed = true;
+        }
+        if (!field.containsKey("showOnPrint")) {
+          field.put("showOnPrint", true);
+          changed = true;
+        }
       }
     }
     return changed;
+  }
+
+  /**
+   * AM-5 / D5 — when {@code listColumns} is missing, derive it from field {@code showInListing}
+   * flags (enabled fields only). Additive; does not overwrite an existing list.
+   */
+  @SuppressWarnings("unchecked")
+  private boolean ensureListColumns(Map<String, Object> form) {
+    if (form == null) {
+      return false;
+    }
+    Object existing = form.get("listColumns");
+    if (existing instanceof List<?> list && !list.isEmpty()) {
+      return false;
+    }
+    Object sectionsObj = form.get("sections");
+    if (!(sectionsObj instanceof List<?> sections)) {
+      return false;
+    }
+    List<String> columns = new ArrayList<>();
+    for (Object sectionObj : sections) {
+      if (!(sectionObj instanceof Map<?, ?>)) {
+        continue;
+      }
+      Map<String, Object> section = (Map<String, Object>) sectionObj;
+      Object fieldsObj = section.get("fields");
+      if (!(fieldsObj instanceof List<?> fields)) {
+        continue;
+      }
+      for (Object fieldObj : fields) {
+        if (!(fieldObj instanceof Map<?, ?>)) {
+          continue;
+        }
+        Map<String, Object> field = (Map<String, Object>) fieldObj;
+        String key = String.valueOf(field.getOrDefault("key", "")).trim();
+        if (key.isEmpty()) {
+          continue;
+        }
+        if (Boolean.FALSE.equals(field.get("enabled"))) {
+          continue;
+        }
+        if (Boolean.TRUE.equals(field.get("showInListing"))) {
+          columns.add(key);
+        }
+      }
+    }
+    if (columns.isEmpty()) {
+      return false;
+    }
+    form.put("listColumns", columns);
+    return true;
   }
 
   /** Adds missing fields to a section (creates the section when absent). */

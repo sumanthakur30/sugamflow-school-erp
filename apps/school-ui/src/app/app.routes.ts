@@ -287,6 +287,15 @@ export const routes: Routes = [
           import('./features/leads/leads.component').then((m) => m.LeadsComponent),
       },
       {
+        path: 'admin/admission/form-settings',
+        canActivate: [featureGuard],
+        data: { feature: 'FEATURE_ADMISSION', roles: CAMPUS_ADMIN_ROLES },
+        loadComponent: () =>
+          import('./features/admission/admission-form-settings.component').then(
+            (m) => m.AdmissionFormSettingsComponent,
+          ),
+      },
+      {
         path: 'admin/admission',
         canActivate: [featureGuard],
         data: { feature: 'FEATURE_ADMISSION' },

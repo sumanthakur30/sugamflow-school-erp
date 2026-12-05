@@ -93,4 +93,35 @@ public class AdmissionController {
         .contentType(MediaType.APPLICATION_PDF)
         .body(pdf);
   }
+
+  /** AM-7 — download a checklist attachment stored as JSONB/base64. */
+  @GetMapping("/applications/{id}/documents/{fieldKey}")
+  public ResponseEntity<byte[]> checklistDocument(
+      @PathVariable("id") UUID id, @PathVariable("fieldKey") String fieldKey) {
+    Map<String, Object> doc = service.getChecklistDocument(id, fieldKey);
+    byte[] bytes = (byte[]) doc.get("bytes");
+    String fileName = String.valueOf(doc.getOrDefault("fileName", fieldKey));
+    String mediaType = String.valueOf(doc.getOrDefault("mediaType", "application/octet-stream"));
+    MediaType parsed;
+    try {
+      parsed = MediaType.parseMediaType(mediaType);
+    } catch (Exception ex) {
+      parsed = MediaType.APPLICATION_OCTET_STREAM;
+    }
+    return ResponseEntity.ok()
+        .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + fileName + "\"")
+        .contentType(parsed)
+        .body(bytes);
+  }
+
+  @GetMapping("/applications/{id}/admission-form")
+  public ResponseEntity<byte[]> admissionFormPdf(@PathVariable("id") UUID id) {
+    byte[] pdf = service.getAdmissionFormPdf(id);
+    return ResponseEntity.ok()
+        .header(
+            HttpHeaders.CONTENT_DISPOSITION,
+            "attachment; filename=\"admission-form-" + id + ".pdf\"")
+        .contentType(MediaType.APPLICATION_PDF)
+        .body(pdf);
+  }
 }

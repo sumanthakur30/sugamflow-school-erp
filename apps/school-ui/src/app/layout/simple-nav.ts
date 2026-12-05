@@ -28,6 +28,7 @@ const FRIENDLY: Record<string, string> = {
   '/admin/biometric': 'Biometric attendance',
   '/admin/leads': 'Enquiries',
   '/admin/admission': 'Applications',
+  '/admin/admission/form-settings': 'Form Settings',
   '/admin/lifecycle': 'Promotions',
   '/admin/notifications': 'Notices',
   '/admin/reports': 'Report designer',

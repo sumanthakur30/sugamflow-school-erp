@@ -45,6 +45,10 @@ class SettingFieldCatalogTest {
     assertFieldKey("admission", "generateEnquiryNo");
     assertFieldKey("admission", "generateRegistrationNo");
     assertFieldKey("printing", "marksheetShowWatermark");
+    assertFieldKey("printing", "admissionFormShowLogo");
+    assertFieldKey("printing", "admissionFormShowName");
+    assertFieldKey("printing", "admissionFormShowAddress");
+    assertFieldKey("printing", "admissionFormShowWatermark");
     assertFieldKey("masters", "feeFrequencies");
     assertFieldKey("security", "gatePassOtpRequired");
     assertFieldKey("offline", "enabled");

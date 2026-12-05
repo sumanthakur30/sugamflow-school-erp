@@ -57,227 +57,79 @@
         }
       </section>
 
-      @if (visibleFormSections().length > 1) {
-        <div class="form-tabs" role="tablist" aria-label="Application sections">
-          @for (section of visibleFormSections(); track section.id) {
-            <button
-              type="button"
-              class="form-tab"
-              role="tab"
-              [class.active]="activeFormSectionId === section.id"
-              [attr.aria-selected]="activeFormSectionId === section.id"
-              (click)="selectFormSection(section.id)"
-              [disabled]="submitting"
+      @if (showClassPicker()) {
+        <section class="form-section panel">
+          <h3 class="form-section-title">Class applied</h3>
+          <div class="field class-field" [class.invalid]="fieldInvalid('classApplied')">
+            <div
+              class="class-picker"
+              [attr.aria-invalid]="fieldInvalid('classApplied')"
+              role="group"
+              aria-label="Class applied"
             >
-              {{ section.title }}
-            </button>
-          }
-        </div>
+              <div class="class-picker-row">
+                <span class="class-picker-label">Grade</span>
+                <div class="class-picker-options" role="listbox" aria-label="Grade">
+                  @for (g of gradeChoices; track g) {
+                    <button
+                      type="button"
+                      class="class-opt"
+                      role="option"
+                      [attr.aria-selected]="classGrade === g"
+                      [class.active]="classGrade === g"
+                      [disabled]="submitting"
+                      (click)="selectClassGrade(g)"
+                    >
+                      {{ g }}
+                    </button>
+                  }
+                </div>
+              </div>
+              <div class="class-picker-row">
+                <span class="class-picker-label">Section</span>
+                <div class="class-picker-options" role="listbox" aria-label="Section">
+                  @for (s of sectionChoices; track s) {
+                    <button
+                      type="button"
+                      class="class-opt class-opt-section"
+                      role="option"
+                      [attr.aria-selected]="classSectionLetter === s"
+                      [class.active]="classSectionLetter === s"
+                      [disabled]="submitting || !classGrade"
+                      (click)="selectClassSection(s)"
+                    >
+                      {{ s }}
+                    </button>
+                  }
+                </div>
+              </div>
+              <div class="class-picker-preview" [class.ready]="!!classAppliedLabel()">
+                @if (classAppliedLabel()) {
+                  Applying for <strong>{{ classAppliedLabel() }}</strong>
+                } @else if (classGrade) {
+                  Pick a section for Grade {{ classGrade }}
+                } @else {
+                  Choose grade, then section
+                }
+              </div>
+            </div>
+            @if (fieldErrors['classApplied']) {
+              <span class="field-error">{{ fieldErrors['classApplied'] }}</span>
+            }
+          </div>
+        </section>
       }
 
-      @for (section of visibleFormSections(); track section.id) {
-        @if (!activeFormSectionId || activeFormSectionId === section.id) {
-          <section class="form-section panel" role="tabpanel">
-            <h3 class="form-section-title">{{ section.title }}</h3>
-            <div class="grid three" [attr.aria-busy]="submitting">
-              @for (field of sectionFields(section.id); track field.key) {
-                @if (!isClassPartField(field.key)) {
-                  @if (isClassField(field.key)) {
-                    <div class="field class-field" [class.invalid]="fieldInvalid(field.key)">
-                      <span class="field-title">
-                        {{ field.label }}
-                        @if (field.mandatory) {
-                          <span class="req">*</span>
-                        }
-                      </span>
-                      <div
-                        class="class-picker"
-                        [attr.aria-invalid]="fieldInvalid(field.key)"
-                        role="group"
-                        [attr.aria-label]="field.label"
-                      >
-                        <div class="class-picker-row">
-                          <span class="class-picker-label">Grade</span>
-                          <div class="class-picker-options" role="listbox" aria-label="Grade">
-                            @for (g of gradeChoices; track g) {
-                              <button
-                                type="button"
-                                class="class-opt"
-                                role="option"
-                                [attr.aria-selected]="classGrade === g"
-                                [class.active]="classGrade === g"
-                                [disabled]="submitting"
-                                (click)="selectClassGrade(g)"
-                              >
-                                {{ g }}
-                              </button>
-                            }
-                          </div>
-                        </div>
-                        <div class="class-picker-row">
-                          <span class="class-picker-label">Section</span>
-                          <div class="class-picker-options" role="listbox" aria-label="Section">
-                            @for (s of sectionChoices; track s) {
-                              <button
-                                type="button"
-                                class="class-opt class-opt-section"
-                                role="option"
-                                [attr.aria-selected]="classSectionLetter === s"
-                                [class.active]="classSectionLetter === s"
-                                [disabled]="submitting || !classGrade"
-                                (click)="selectClassSection(s)"
-                              >
-                                {{ s }}
-                              </button>
-                            }
-                          </div>
-                        </div>
-                        <div class="class-picker-preview" [class.ready]="!!answers[field.key]">
-                          @if (answers[field.key]) {
-                            Applying for <strong>{{ answers[field.key] }}</strong>
-                          } @else if (classGrade) {
-                            Pick a section for Grade {{ classGrade }}
-                          } @else {
-                            Choose grade, then section
-                          }
-                        </div>
-                      </div>
-                      @if (fieldErrors[field.key]) {
-                        <span class="field-error">{{ fieldErrors[field.key] }}</span>
-                      }
-                    </div>
-                  } @else {
-                    <label [class.invalid]="fieldInvalid(field.key)">
-                      <span class="field-title">
-                        {{ field.label }}
-                        @if (field.mandatory) {
-                          <span class="req">*</span>
-                        }
-                      </span>
-                      @if (field.type === 'CHECKBOX') {
-                        <input
-                          type="checkbox"
-                          [(ngModel)]="answers[field.key]"
-                          [name]="field.key"
-                          [disabled]="submitting"
-                          (ngModelChange)="onAnswerChange(field)"
-                        />
-                      } @else if (field.type === 'DROPDOWN' || isDropdownField(field.key)) {
-                        <select
-                          [(ngModel)]="answers[field.key]"
-                          [attr.name]="field.key"
-                          [disabled]="submitting"
-                          (ngModelChange)="onAnswerChange(field)"
-                        >
-                          <option value="">Select {{ field.label | lowercase }}</option>
-                          @for (opt of dropdownOptions(field); track opt) {
-                            <option [value]="opt">
-                              {{ field.key === 'house' ? opt + ' House' : opt }}
-                            </option>
-                          }
-                        </select>
-                        @if (field.key === 'house') {
-                          <span class="muted">Used for activities, teams, and school events.</span>
-                        }
-                      } @else if (field.type === 'NUMBER') {
-                        <input
-                          type="number"
-                          [(ngModel)]="answers[field.key]"
-                          [name]="field.key"
-                          [disabled]="submitting || (isAgeKey(field.key) && hasDobField())"
-                          [readonly]="isAgeKey(field.key) && hasDobField()"
-                          (ngModelChange)="onAnswerChange(field)"
-                        />
-                        @if (isAgeKey(field.key) && hasDobField()) {
-                          <span class="muted">Calculated from date of birth.</span>
-                        }
-                      } @else if (field.type === 'EMAIL') {
-                        <input
-                          type="email"
-                          [(ngModel)]="answers[field.key]"
-                          [name]="field.key"
-                          [disabled]="submitting"
-                          (ngModelChange)="onAnswerChange(field)"
-                        />
-                      } @else if (field.type === 'DATE') {
-                        <input
-                          type="date"
-                          [(ngModel)]="answers[field.key]"
-                          [name]="field.key"
-                          [disabled]="submitting"
-                          [attr.max]="isDobKey(field.key) ? (todayIsoDate()) : null"
-                          (ngModelChange)="onAnswerChange(field)"
-                        />
-                        @if (isDobKey(field.key)) {
-                          <span class="muted">Age is filled automatically from this date.</span>
-                        }
-                      } @else if (field.type === 'PHONE') {
-                        <input
-                          type="tel"
-                          inputmode="tel"
-                          [(ngModel)]="answers[field.key]"
-                          [name]="field.key"
-                          [disabled]="submitting"
-                          (ngModelChange)="onAnswerChange(field)"
-                        />
-                      } @else if (field.type === 'TEXTAREA') {
-                        <textarea
-                          rows="3"
-                          [(ngModel)]="answers[field.key]"
-                          [name]="field.key"
-                          [disabled]="submitting"
-                          (ngModelChange)="onAnswerChange(field)"
-                        ></textarea>
-                      } @else if (field.type === 'IMAGE') {
-                        <div class="photo-field">
-                          @if (imagePreview(field.key)) {
-                            <img
-                              class="student-photo"
-                              [src]="imagePreview(field.key)"
-                              [alt]="field.label"
-                            />
-                          } @else {
-                            <div class="photo-placeholder">Photo preview</div>
-                          }
-                          <span class="file-btn">
-                            {{ imagePreview(field.key) ? 'Replace photo' : 'Upload photo' }}
-                            <input
-                              type="file"
-                              accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
-                              [disabled]="submitting"
-                              (change)="onImageSelected(field, $event)"
-                            />
-                          </span>
-                          @if (imagePreview(field.key)) {
-                            <button
-                              type="button"
-                              class="secondary tiny"
-                              [disabled]="submitting"
-                              (click)="clearImage(field)"
-                            >
-                              Remove photo
-                            </button>
-                          }
-                          <span class="muted">{{ imageHelp(field) }}</span>
-                        </div>
-                      } @else {
-                        <input
-                          [(ngModel)]="answers[field.key]"
-                          [name]="field.key"
-                          [disabled]="submitting"
-                          (ngModelChange)="onAnswerChange(field)"
-                        />
-                      }
-                      @if (fieldErrors[field.key]) {
-                        <span class="field-error">{{ fieldErrors[field.key] }}</span>
-                      }
-                    </label>
-                  }
-                }
-              }
-            </div>
-          </section>
-        }
+      @if (runtimeDefinition) {
+        <section class="form-section panel" [attr.aria-busy]="submitting">
+          <sf-dynamic-form
+            [definition]="runtimeDefinition"
+            [answers]="answers"
+            [disabled]="submitting"
+            (answersChange)="onDynamicAnswersChange($event)"
+            (errorsChange)="onDynamicErrorsChange($event)"
+          />
+        </section>
       }
 
       <div class="form-actions actions">
@@ -367,11 +219,23 @@
                       @if (field.key === 'documentsComplete') {
                         <span
                           [class]="
-                            selected.answers?.documentsComplete ? 'badge badge-ok' : 'badge badge-warn'
+                            checklistComplete() || selected.answers?.documentsComplete
+                              ? 'badge badge-ok'
+                              : 'badge badge-warn'
                           "
                         >
-                          {{ selected.answers?.documentsComplete ? 'Complete' : 'Incomplete' }}
+                          {{
+                            checklistComplete() || selected.answers?.documentsComplete
+                              ? 'Complete'
+                              : 'Incomplete'
+                          }}
                         </span>
+                      } @else if (
+                        field.type === 'ATTACHMENT' ||
+                        field.type === 'IMAGE' ||
+                        field.type === 'SIGNATURE'
+                      ) {
+                        {{ attachmentLabel(selected.answers?.[field.key]) || '—' }}
                       } @else if (imagePreviewFrom(selected, field.key)) {
                         <img
                           class="student-photo"
@@ -390,12 +254,65 @@
         }
       </div>
 
+      @if (selectedChecklist().length) {
+        <section class="form-section panel" aria-labelledby="doc-checklist-heading">
+          <h3 class="form-section-title" id="doc-checklist-heading">Documents checklist</h3>
+          <p class="muted">
+            Required uploads must be present before approve. Files stay on the application as JSONB
+            metadata (same pattern as offer letters).
+          </p>
+          <ul class="doc-checklist">
+            @for (row of selectedChecklist(); track row.fieldKey) {
+              <li class="doc-checklist-row">
+                <div class="doc-checklist-meta">
+                  <strong>{{ row.label }}</strong>
+                  @if (row.mandatory) {
+                    <span class="req">Required</span>
+                  }
+                  <span
+                    [class]="
+                      row.fileName || row.hasContent ? 'badge badge-ok' : 'badge badge-warn'
+                    "
+                  >
+                    {{ row.fileName || row.hasContent ? 'Uploaded' : 'Missing' }}
+                  </span>
+                  @if (row.fileName) {
+                    <span class="muted mono">{{ row.fileName }}</span>
+                  }
+                </div>
+                <div class="doc-checklist-actions">
+                  @if (row.hasContent || row.downloadPath) {
+                    <button
+                      type="button"
+                      class="secondary"
+                      (click)="downloadChecklistDoc(row)"
+                      [disabled]="submitting"
+                    >
+                      Download
+                    </button>
+                  }
+                </div>
+              </li>
+            }
+          </ul>
+          @if (!checklistComplete()) {
+            <p class="field-error" role="status">
+              Upload missing required documents via Edit details before approving.
+            </p>
+          }
+        </section>
+      }
+
       <section class="form-section panel">
         <h3 class="form-section-title">Workflow action</h3>
         @if (selected.terminal) {
           <p class="muted">
             This application is {{ statusLabel(selected.status, selected.statusLabel) | lowercase }}.
             Workflow actions are closed.
+          </p>
+        } @else if (!canManageAdmissions) {
+          <p class="muted">
+            Workflow actions need <strong>MANAGE_ADMISSIONS</strong> (or a campus admin role).
           </p>
         } @else if (!selected.canAct) {
           <p class="muted">
@@ -496,7 +413,7 @@
         <h2>Applications</h2>
         <p>Search, review, and process admission applications.</p>
       </div>
-      @if (featureEnabled && !loading) {
+      @if (featureEnabled && !loading && canManageAdmissions) {
         <div class="head-actions">
           <button type="button" class="ghost" (click)="downloadRegister('PDF')">Print register</button>
           <button type="button" class="ghost" (click)="downloadRegister('EXCEL')">Export Excel</button>
@@ -545,20 +462,10 @@
           <table class="inbox-table">
             <thead>
               <tr>
-                @for (
-                  col of [
-                    { key: 'fullName', label: 'Applicant' },
-                    { key: 'mobile', label: 'Mobile' },
-                    { key: 'classApplied', label: 'Class' },
-                    { key: 'status', label: 'Status' },
-                    { key: 'step', label: 'Step' },
-                    { key: 'updatedAt', label: 'Updated' }
-                  ];
-                  track col.key
-                ) {
+                @for (col of listColumns; track col.key) {
                   <th
                     class="list-th"
-                    [class.sortable-heading]="isSortableColumn(col.key)"
+                    [class.sortable-heading]="col.sortable && isSortableColumn(col.key)"
                     [class.active-sort]="sortBy === col.key"
                     [attr.aria-sort]="
                       sortBy === col.key
@@ -566,7 +473,7 @@
                         : null
                     "
                   >
-                    @if (isSortableColumn(col.key)) {
+                    @if (col.sortable && isSortableColumn(col.key)) {
                       <button
                         type="button"
                         class="heading-sort"
@@ -589,7 +496,7 @@
             <tbody>
               @if (!applications.length) {
                 <tr>
-                  <td colspan="7" class="muted empty-row">
+                  <td [attr.colspan]="listColSpan()" class="muted empty-row">
                     @if (hasActiveFilters) {
                       No applications match these filters.
                       <button type="button" class="linkish" (click)="clearListFilters()">
@@ -612,27 +519,53 @@
                   tabindex="0"
                   (keyup.enter)="select(app)"
                 >
-                  <td class="col-applicant">
-                    <div class="cell-primary">{{ applicantName(app) }}</div>
-                    <div class="cell-sub">{{ answer(app, 'email') }}</div>
-                  </td>
-                  <td class="mono col-mobile">{{ formatMobile(app) }}</td>
-                  <td class="col-class">{{ formatClass(app) }}</td>
-                  <td>
-                    <span [class]="statusClass(app.status)">{{
-                      statusLabel(app.status, app.statusLabel)
-                    }}</span>
-                  </td>
-                  <td>
-                    <span class="step-chip">{{ app.currentStepName || '—' }}</span>
-                  </td>
-                  <td class="muted-cell col-updated">{{ formatListDate(app.updatedAt || app.createdAt) }}</td>
+                  @for (col of listColumns; track col.key) {
+                    <td
+                      [class.col-applicant]="col.kind === 'meta' && col.key === 'fullName'"
+                      [class.mono]="col.kind === 'meta' && (col.key === 'mobile' || col.key === 'admissionNo' || col.key === 'rollNo')"
+                      [class.col-mobile]="col.key === 'mobile'"
+                      [class.col-class]="col.key === 'classApplied' || col.key === 'classGrade'"
+                      [class.muted-cell]="col.kind === 'updatedAt'"
+                      [class.col-updated]="col.kind === 'updatedAt'"
+                    >
+                      @if (col.kind === 'status') {
+                        <span [class]="statusClass(app.status)">{{ listCellValue(app, col) }}</span>
+                      } @else if (col.kind === 'step') {
+                        <span class="step-chip">{{ listCellValue(app, col) }}</span>
+                      } @else if (col.kind === 'meta' && col.key === 'fullName') {
+                        <div class="cell-primary">{{ listCellValue(app, col) }}</div>
+                        @if (answer(app, 'email') !== '—') {
+                          <div class="cell-sub">{{ answer(app, 'email') }}</div>
+                        }
+                      } @else {
+                        {{ listCellValue(app, col) }}
+                      }
+                    </td>
+                  }
                   <td class="col-actions" (click)="$event.stopPropagation()">
                     <div class="action-btns">
                       <button type="button" class="row-action" (click)="openView(app)">Open</button>
                       @if (canEditApp(app)) {
                         <button type="button" class="row-action" (click)="openEdit(app, $event)">Edit</button>
                       }
+                      <button
+                        type="button"
+                        class="row-action row-action-icon"
+                        title="Print admission form"
+                        aria-label="Print admission form"
+                        (click)="printAdmissionForm(app, $event)"
+                      >
+                        Print
+                      </button>
+                      <button
+                        type="button"
+                        class="row-action row-action-icon"
+                        title="Download admission form"
+                        aria-label="Download admission form"
+                        (click)="downloadAdmissionForm(app, $event)"
+                      >
+                        Download
+                      </button>
                     </div>
                   </td>
                 </tr>
@@ -649,9 +582,11 @@
                 <button type="button" class="linkish" (click)="clearListFilters()">Clear filters</button>
               } @else {
                 No applications yet.
-                <button type="button" class="linkish" (click)="openForm()">
-                  Create the first application
-                </button>
+                @if (canManageAdmissions) {
+                  <button type="button" class="linkish" (click)="openForm()">
+                    Create the first application
+                  </button>
+                }
               }
             </p>
           }
@@ -678,6 +613,22 @@
                 @if (canEditApp(app)) {
                   <button type="button" class="row-action" (click)="openEdit(app, $event)">Edit</button>
                 }
+                <button
+                  type="button"
+                  class="row-action"
+                  title="Print admission form"
+                  (click)="printAdmissionForm(app, $event)"
+                >
+                  Print
+                </button>
+                <button
+                  type="button"
+                  class="row-action"
+                  title="Download admission form"
+                  (click)="downloadAdmissionForm(app, $event)"
+                >
+                  Download
+                </button>
               </div>
             </div>
           }

@@ -51,6 +51,7 @@ public class PrintingContextEnricher {
     printing.put("showAddress", flags.showAddress());
     printing.put("showAffiliation", flags.showAffiliation());
     printing.put("showWatermark", flags.showWatermark());
+    printing.put("showName", flags.showName());
     context.put("printing", printing);
 
     String schoolName =

@@ -97,7 +97,12 @@ export const SETTINGS_CATEGORIES: SettingsCategoryDef[] = [
     [
       { label: 'Admission', route: '/admin/admission', feature: 'FEATURE_ADMISSION' },
       { label: 'Admission number set-up', route: '/admin/settings/setup' },
-      { label: 'Admission form fields', route: '/admin/forms', feature: 'FEATURE_FORM_BUILDER' },
+      {
+        label: 'Admission Form Settings',
+        route: '/admin/admission/form-settings',
+        feature: 'FEATURE_ADMISSION',
+      },
+      { label: 'Admission form fields (Advanced)', route: '/admin/forms', feature: 'FEATURE_FORM_BUILDER' },
     ],
     { roles: ['RECEPTION'], permissions: ['MANAGE_ADMISSIONS'] }),
   def('student', 'Students', 'Government IDs, photos, documents, guardians, promotions and master dropdowns.',

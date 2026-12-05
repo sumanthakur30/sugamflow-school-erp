@@ -5,8 +5,8 @@ import java.util.Map;
 
 /**
  * Maps report template keys onto {@code module_settings.printing} document visibility flags
- * (ShowLogo / ShowAddress / ShowAffiliation / ShowWatermark). Defaults match
- * SettingsConfigService seeding: logo/address/affiliation on, watermark off.
+ * (ShowLogo / ShowAddress / ShowAffiliation / ShowWatermark / ShowName). Defaults match
+ * SettingsConfigService seeding: logo/address/affiliation/name on, watermark off.
  */
 public final class PrintingVisibility {
 
@@ -14,13 +14,25 @@ public final class PrintingVisibility {
     LOGO,
     ADDRESS,
     AFFILIATION,
+    NAME,
     WATERMARK,
     OTHER
   }
 
-  public record Flags(boolean showLogo, boolean showAddress, boolean showAffiliation, boolean showWatermark) {
+  public record Flags(
+      boolean showLogo,
+      boolean showAddress,
+      boolean showAffiliation,
+      boolean showWatermark,
+      boolean showName) {
     public static Flags defaults() {
-      return new Flags(true, true, true, false);
+      return new Flags(true, true, true, false, true);
+    }
+
+    /** Backward-compatible 4-flag constructor (name defaults on). */
+    public Flags(
+        boolean showLogo, boolean showAddress, boolean showAffiliation, boolean showWatermark) {
+      this(showLogo, showAddress, showAffiliation, showWatermark, true);
     }
   }
 
@@ -32,6 +44,9 @@ public final class PrintingVisibility {
       return "";
     }
     String key = templateKey.trim().toLowerCase(Locale.ROOT);
+    if ("admission_form".equals(key)) {
+      return "admissionForm";
+    }
     if ("id_card".equals(key) || "staff_id_card".equals(key) || "teacher_id_card".equals(key)) {
       return "idCard";
     }
@@ -64,11 +79,21 @@ public final class PrintingVisibility {
       return Flags.defaults();
     }
     Map<String, Object> settings = printingSettings == null ? Map.of() : printingSettings;
+    if ("admissionForm".equals(doc)) {
+      // AM-8: admission form uses ShowName (school name) instead of ShowAffiliation.
+      return new Flags(
+          bool(settings, doc + "ShowLogo", true),
+          bool(settings, doc + "ShowAddress", true),
+          true,
+          bool(settings, doc + "ShowWatermark", false),
+          bool(settings, doc + "ShowName", true));
+    }
     return new Flags(
         bool(settings, doc + "ShowLogo", true),
         bool(settings, doc + "ShowAddress", true),
         bool(settings, doc + "ShowAffiliation", true),
-        bool(settings, doc + "ShowWatermark", false));
+        bool(settings, doc + "ShowWatermark", false),
+        true);
   }
 
   /** Infer chrome role from element role/bind/text so visibility toggles affect existing seeds. */
@@ -82,6 +107,7 @@ public final class PrintingVisibility {
         case "logo" -> Role.LOGO;
         case "address" -> Role.ADDRESS;
         case "affiliation" -> Role.AFFILIATION;
+        case "name", "schoolname", "school_name" -> Role.NAME;
         case "watermark" -> Role.WATERMARK;
         default -> Role.OTHER;
       };
@@ -93,6 +119,9 @@ public final class PrintingVisibility {
             .toLowerCase(Locale.ROOT);
     if (hay.contains("logo")) {
       return Role.LOGO;
+    }
+    if (hay.contains("schoolname") || hay.contains("organizationname") || hay.contains("school.name")) {
+      return Role.NAME;
     }
     if (hay.contains("affiliation") || hay.contains("board")) {
       return Role.AFFILIATION;
@@ -114,6 +143,7 @@ public final class PrintingVisibility {
       case LOGO -> flags.showLogo();
       case ADDRESS -> flags.showAddress();
       case AFFILIATION -> flags.showAffiliation();
+      case NAME -> flags.showName();
       case WATERMARK -> flags.showWatermark();
       case OTHER -> true;
     };

@@ -105,6 +105,36 @@ public class ConfigEngineClient {
     return body != null ? body : Map.of();
   }
 
+  /**
+   * Tenant current academic session from student module {@code currentSessionKey} (AM-9). Used by
+   * public apply paths when the client omits {@code academicSessionId}. Seeded default is
+   * {@code 2025-26} when settings are unavailable.
+   */
+  @SuppressWarnings("unchecked")
+  public String resolveCurrentAcademicSession(String organizationId, String branchId) {
+    String org = organizationId == null ? "" : organizationId.trim();
+    String branch =
+        branchId == null || branchId.isBlank() ? "main" : branchId.trim();
+    if (org.isBlank()) {
+      return "2025-26";
+    }
+    TenantScope probe = new TenantScope(org, branch, "", "website-public", "PUBLIC");
+    try {
+      Map<String, Object> module = getModuleSettings(probe, "student");
+      Object nested = module.get("settings");
+      Map<String, Object> settings =
+          nested instanceof Map<?, ?> m ? (Map<String, Object>) m : module;
+      Object key = settings.get("currentSessionKey");
+      if (key != null && !String.valueOf(key).isBlank()) {
+        return String.valueOf(key).trim();
+      }
+    } catch (Exception ex) {
+      log.warn(
+          "resolveCurrentAcademicSession failed for org={}: {}", org, ex.getMessage());
+    }
+    return "2025-26";
+  }
+
   public Map<String, Object> getForm(TenantScope scope, String formKey) {
     String cacheKey = scope.organizationId() + "|form|" + formKey;
     return formCache.get(

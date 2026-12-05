@@ -1,0 +1,142 @@
+<section class="page admission-form-settings">
+  <sf-page-header
+    title="Admission Form Setting"
+    subtitle="Configure which fields to show on the Admission Form. Advanced edits stay in Form Builder."
+    [breadcrumbs]="breadcrumbs"
+  >
+    <a class="btn ghost" [routerLink]="['/admin/forms']" [queryParams]="{ form: formKey }">Advanced</a>
+    <button type="button" class="btn ghost" (click)="reload()" [disabled]="loading() || saving()">
+      Refresh
+    </button>
+    <button type="button" class="btn primary" (click)="save()" [disabled]="loading() || saving() || !rows.length">
+      {{ saving() ? 'Saving…' : 'Save' }}
+    </button>
+  </sf-page-header>
+
+  @if (saveError()) {
+    <div class="notice error-notice" role="alert">{{ saveError() }}</div>
+  }
+  @if (saveMessage()) {
+    <div class="notice success-notice" role="status">{{ saveMessage() }}</div>
+  }
+
+  @if (loading()) {
+    <sf-skeleton [rows]="10" />
+  } @else if (!rows.length) {
+    <div class="panel">
+      <p class="muted">
+        No fields found for <code>{{ formKey }}</code>. Open
+        <a [href]="advancedHref">Form Builder</a> to define the admission form, then return here.
+      </p>
+    </div>
+  } @else {
+    <div class="afs-toolbar" role="region" aria-label="Field visibility">
+      <p class="afs-hint">
+        Configure which fields to show in the Admission Form. Optional “Show when” rules hide a field
+        until another answer matches (evaluated in the form engine — no rule-engine round-trip).
+      </p>
+      <label class="afs-check-all">
+        <input
+          type="checkbox"
+          name="checkAll"
+          [checked]="checkAll"
+          (change)="onCheckAll($any($event.target).checked)"
+        />
+        <span>Check / Uncheck All</span>
+      </label>
+    </div>
+
+    @for (section of sections; track section.sectionId) {
+      <section class="afs-section panel" [attr.aria-labelledby]="'afs-' + section.sectionId">
+        <h2 class="afs-section-title" [id]="'afs-' + section.sectionId">{{ section.sectionTitle }}</h2>
+        <div class="afs-grid">
+          @for (row of section.fields; track row.key) {
+            <div class="afs-field-block">
+              <label class="afs-field">
+                <input
+                  type="checkbox"
+                  [name]="'field_' + row.key"
+                  [checked]="row.enabled"
+                  (change)="toggleEnabled(row, $any($event.target).checked)"
+                />
+                <span>{{ row.label }}</span>
+              </label>
+              <div class="afs-show-when" [class.disabled]="!row.enabled">
+                <label class="afs-show-when-label">
+                  <span class="afs-show-when-caption">Show when</span>
+                  <select
+                    [name]="'when_' + row.key"
+                    [ngModel]="row.visibleWhenKey"
+                    (ngModelChange)="setShowWhenKey(row, $event)"
+                    [disabled]="!row.enabled"
+                  >
+                    <option value="">Always</option>
+                    @for (k of showWhenKeys(row.key); track k) {
+                      <option [value]="k">{{ k }}</option>
+                    }
+                  </select>
+                </label>
+                @if (row.visibleWhenKey) {
+                  <label class="afs-show-when-label">
+                    <span class="afs-show-when-caption">equals</span>
+                    <input
+                      type="text"
+                      [name]="'whenvals_' + row.key"
+                      [ngModel]="row.visibleWhenValuesText"
+                      (ngModelChange)="setShowWhenValues(row, $event)"
+                      placeholder="true, yes"
+                      [disabled]="!row.enabled"
+                    />
+                  </label>
+                }
+              </div>
+            </div>
+          }
+        </div>
+      </section>
+    }
+
+    <section class="afs-print panel" aria-labelledby="afs-print-heading">
+      <h2 id="afs-print-heading" class="afs-section-title">Print Header Settings</h2>
+      <p class="afs-print-hint">
+        Choose which header details appear on the printed Admission Form (report-builder
+        <code>admission_form</code>). Saved with the field toggles below into Printing settings.
+      </p>
+      <div class="afs-print-grid">
+        <label class="afs-field">
+          <input type="checkbox" name="showLogo" [(ngModel)]="printHeader.admissionFormShowLogo" />
+          <span>Show School Logo</span>
+        </label>
+        <label class="afs-field">
+          <input
+            type="checkbox"
+            name="showWatermark"
+            [(ngModel)]="printHeader.admissionFormShowWatermark"
+          />
+          <span>Show Watermark</span>
+        </label>
+        <label class="afs-field">
+          <input type="checkbox" name="showName" [(ngModel)]="printHeader.admissionFormShowName" />
+          <span>Show School Name</span>
+        </label>
+        <label class="afs-field">
+          <input
+            type="checkbox"
+            name="showAddress"
+            [(ngModel)]="printHeader.admissionFormShowAddress"
+          />
+          <span>Show School Address</span>
+        </label>
+      </div>
+    </section>
+
+    <p class="afs-meta muted">
+      Form key <code>{{ formKey }}</code>
+      @if (formTitle) {
+        · {{ formTitle }}
+      }
+      ·
+      <a [routerLink]="['/admin/forms']" [queryParams]="{ form: formKey }">Open in Form Builder (Advanced)</a>
+    </p>
+  }
+</section>

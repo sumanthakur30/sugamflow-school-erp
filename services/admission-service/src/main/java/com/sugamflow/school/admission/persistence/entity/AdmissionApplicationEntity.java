@@ -32,6 +32,10 @@ public class AdmissionApplicationEntity {
   @Column(name = "form_key", nullable = false, length = 128)
   private String formKey;
 
+  /** Published form version stamped at submit/update (AM-4 / D2). Null for legacy rows. */
+  @Column(name = "form_version")
+  private Integer formVersion;
+
   @Column(name = "workflow_key", nullable = false, length = 128)
   private String workflowKey;
 
@@ -114,6 +118,14 @@ public class AdmissionApplicationEntity {
 
   public void setFormKey(String formKey) {
     this.formKey = formKey;
+  }
+
+  public Integer getFormVersion() {
+    return formVersion;
+  }
+
+  public void setFormVersion(Integer formVersion) {
+    this.formVersion = formVersion;
   }
 
   public String getWorkflowKey() {

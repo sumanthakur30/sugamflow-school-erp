@@ -1,0 +1,208 @@
+.admission-form-settings {
+  max-width: 72rem;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  border: 1px solid transparent;
+  border-radius: var(--sf-radius, 8px);
+  padding: 0.55rem 0.95rem;
+  min-height: 2.25rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.btn.primary {
+  background: var(--sf-button, #176b45);
+  color: var(--sf-on-button, #fff);
+}
+
+.btn.primary:hover:not(:disabled) {
+  background: var(--sf-primary-hover, #125638);
+}
+
+.btn.ghost {
+  background: var(--sf-panel, #fff);
+  color: var(--sf-text, #26352e);
+  border-color: var(--sf-border, #dce4df);
+}
+
+.btn.ghost:hover:not(:disabled) {
+  background: var(--sf-table-head, #e8efeb);
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.notice {
+  margin-bottom: 0.85rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: var(--sf-radius, 8px);
+  font-size: 0.9rem;
+}
+
+.error-notice {
+  background: color-mix(in srgb, var(--sf-error, #991b1b) 10%, #fff);
+  color: var(--sf-error, #991b1b);
+  border: 1px solid color-mix(in srgb, var(--sf-error, #991b1b) 28%, transparent);
+}
+
+.success-notice {
+  background: color-mix(in srgb, var(--sf-success, #166534) 10%, #fff);
+  color: var(--sf-success, #166534);
+  border: 1px solid color-mix(in srgb, var(--sf-success, #166534) 28%, transparent);
+}
+
+.afs-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+  margin-bottom: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid color-mix(in srgb, var(--sf-info, #1d4ed8) 22%, transparent);
+  border-radius: calc(var(--sf-radius, 8px) + 2px);
+  background: color-mix(in srgb, var(--sf-info, #1d4ed8) 8%, var(--sf-panel, #fff));
+}
+
+.afs-hint {
+  margin: 0;
+  font-size: 0.92rem;
+  color: color-mix(in srgb, var(--sf-text, #26352e) 88%, #405549);
+}
+
+.afs-check-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 650;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.afs-check-all input,
+.afs-field input {
+  width: 1.05rem;
+  height: 1.05rem;
+  min-height: 0;
+  accent-color: var(--sf-primary, #176b45);
+}
+
+.afs-section {
+  margin-bottom: 0.85rem;
+}
+
+.afs-section-title {
+  margin: 0 0 0.85rem;
+  font-size: 1.02rem;
+  font-weight: 700;
+}
+
+.afs-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.85rem 1rem;
+}
+
+.afs-field-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.afs-field {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  font-weight: 500;
+  font-size: 0.9rem;
+  line-height: 1.35;
+  cursor: pointer;
+}
+
+.afs-field span {
+  min-width: 0;
+}
+
+.afs-show-when {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding-left: 1.5rem;
+}
+
+.afs-show-when.disabled {
+  opacity: 0.55;
+}
+
+.afs-show-when-label {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  gap: 0.35rem 0.5rem;
+  align-items: center;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: color-mix(in srgb, var(--sf-text, #26352e) 78%, #405549);
+}
+
+.afs-show-when-caption {
+  white-space: nowrap;
+}
+
+.afs-show-when select,
+.afs-show-when input[type='text'] {
+  width: 100%;
+  min-height: 1.85rem;
+  padding: 0.2rem 0.4rem;
+  border: 1px solid var(--sf-border, #dce4df);
+  border-radius: 6px;
+  font-size: 0.8rem;
+  background: var(--sf-panel, #fff);
+}
+
+.afs-print-hint {
+  margin: 0 0 0.85rem;
+  font-size: 0.88rem;
+  color: color-mix(in srgb, var(--sf-text, #26352e) 72%, #405549);
+  line-height: 1.45;
+}
+
+.afs-print-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.65rem 1rem;
+}
+
+.afs-meta {
+  margin: 0.25rem 0 1rem;
+  font-size: 0.86rem;
+}
+
+.afs-meta a {
+  color: var(--sf-primary, #176b45);
+}
+
+@media (max-width: 1100px) {
+  .afs-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .afs-print-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .afs-grid,
+  .afs-print-grid {
+    grid-template-columns: 1fr;
+  }
+}
