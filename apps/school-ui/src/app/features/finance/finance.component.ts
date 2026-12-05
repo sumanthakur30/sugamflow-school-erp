@@ -44,6 +44,7 @@ import {
   summaryTopPending,
   todayReceipts,
 } from '../../shared/finance-ui/finance-metrics';
+import { financeSummaryPath } from './finance-summary-query';
 
 export type FinanceTab =
   | 'overview'
@@ -136,6 +137,13 @@ export class FinanceComponent implements OnInit, OnDestroy {
   feeSummary: any = null;
   otherModesAmount = 0;
   topPending: OutstandingRow[] = [];
+  /** Active campus session; Overview KPIs default to this. */
+  currentSessionId = '';
+  /**
+   * Summary scope for GET /api/fee/finance/summary.
+   * Current session by default; empty string = explicit All sessions.
+   */
+  summarySessionId = '';
 
   headsQ = '';
   structuresQ = '';
@@ -252,7 +260,17 @@ export class FinanceComponent implements OnInit, OnDestroy {
   ];
 
   ngOnInit(): void {
+    this.currentSessionId = this.auth.getSessionId();
+    this.summarySessionId = this.currentSessionId;
     this.campusReadySub = this.tenantContext.whenCampusReady().subscribe(() => this.reload());
+  }
+
+  onSummarySessionChange(): void {
+    this.reload(true);
+  }
+
+  summarySessionLabel(): string {
+    return this.summarySessionId?.trim() ? this.summarySessionId.trim() : 'All sessions';
   }
 
   ngOnDestroy(): void {
@@ -370,7 +388,10 @@ export class FinanceComponent implements OnInit, OnDestroy {
         .pipe(catchError(() => of({ total: 0, active: 0 }))),
       summary: this.api
         .get<any>(
-          `/api/fee/finance/summary?branchIds=${encodeURIComponent(this.auth.getBranchId() || 'main')}`,
+          financeSummaryPath({
+            branchId: this.auth.getBranchId(),
+            academicSessionId: this.summarySessionId,
+          }),
         )
         .pipe(catchError(() => of(null))),
     }).subscribe(({ boot, transactions, collections, students, summary }) => {
