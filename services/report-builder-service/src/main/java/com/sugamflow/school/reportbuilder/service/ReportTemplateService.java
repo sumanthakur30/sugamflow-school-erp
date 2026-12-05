@@ -665,15 +665,25 @@ public class ReportTemplateService {
     return certificateTemplate(key, title, body);
   }
 
-  /** Replace seeded ID cards that are still the old A4 block. Leave a saved CR80 design alone. */
+  /**
+   * Keep the global id_card seed current (CR80 + optional barcode). Org overlays that already
+   * use CR80 are left alone so custom designs are not overwritten. Pre-CR80 A4 leftovers migrate.
+   */
   private void refreshIdCardTemplates(Map<String, Object> canonical) {
     boolean hasGlobal = false;
     for (ReportTemplateEntity row : repo.findByTemplateKey("id_card")) {
+      String payload = String.valueOf(row.getPayload());
       if (row.getOrganizationId() == null) {
         hasGlobal = true;
-      }
-      String payload = String.valueOf(row.getPayload());
-      if (payload.contains("cr80-v7")) {
+        // Upgrade stock global seed when barcode companion or CR80-v8 is missing.
+        if (payload.contains("cr80-v8") && payload.contains("\"type\":\"barcode\"")) {
+          continue;
+        }
+      } else if (payload.contains("CR80")
+          || payload.contains("cr80-v7")
+          || payload.contains("cr80-v8")
+          || payload.contains("\"type\":\"barcode\"")) {
+        // Leave org-customized CR80 / barcode designs alone.
         continue;
       }
       Map<String, Object> copy = new LinkedHashMap<>(canonical);
@@ -782,7 +792,7 @@ public class ReportTemplateService {
     Map<String, Object> t = new LinkedHashMap<>();
     t.put("templateKey", "id_card");
     t.put("name", "Student ID Card");
-    t.put("layoutVersion", "cr80-v7");
+    t.put("layoutVersion", "cr80-v8");
     t.put("layout", Map.of("width", 324, "height", 204, "units", "px", "paper", "CR80"));
     t.put(
         "elements",
@@ -831,6 +841,7 @@ public class ReportTemplateService {
                 "borderWidth", 1,
                 "borderColor", "#E2E8F0",
                 "borderRadius", 6),
+            // QR verify path unchanged (D6) — linear barcode is an optional companion.
             styled(
                 element("qr", "{{context.verifyUrl}}", 258, 74, 8, 48, 48),
                 "z", 3, "bind", "context.verifyUrl", "quietZone", 4),
@@ -839,11 +850,18 @@ public class ReportTemplateService {
                 "z", 3, "align", "center", "color", "#1E293B"),
             styled(element("box", "", 0, 156, 0, 324, 48), "z", 1, "fillColor", "#F4F7FB", "borderWidth", 0),
             styled(
-                element("text", "Issued  {{context.issuedAt}}", 8, 164, 7, 140, 12),
+                element("text", "Issued  {{context.issuedAt}}", 8, 160, 7, 140, 10),
                 "z", 2, "color", "#1E293B"),
             styled(
-                element("text", "Valid  {{context.expiresAt}}", 8, 188, 7, 140, 12),
-                "z", 2, "color", "#1E293B"),
+                element("barcode", "{{student.admissionNo}}", 8, 172, 8, 148, 26),
+                "z",
+                3,
+                "bind",
+                "student.admissionNo",
+                "format",
+                "CODE_128",
+                "quietZone",
+                2),
             styled(element("line", "", 168, 176, 6, 70, 2), "z", 2, "color", "#334155", "borderWidth", 0.8),
             styled(
                 element("text", "Principal", 156, 186, 6, 94, 12),

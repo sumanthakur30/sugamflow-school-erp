@@ -147,6 +147,24 @@ public class CertificateTypeThumbnailRenderer {
         g.setStroke(new BasicStroke(1f));
         drawRound(g, x, y, ew, eh, 2f);
       }
+      case "barcode" -> {
+        g.setColor(Color.WHITE);
+        fillRound(g, x, y, ew, eh, 2f);
+        g.setColor(new Color(0x0F, 0x17, 0x2A));
+        int bars = Math.max(12, (int) (ew / 3f));
+        float barW = ew / (bars * 1.35f);
+        float gap = barW * 0.35f;
+        float ox = x + (ew - bars * (barW + gap)) / 2f;
+        float oy = y + eh * 0.18f;
+        float bh = eh * 0.64f;
+        for (int i = 0; i < bars; i++) {
+          float thick = (i % 3 == 0) ? barW * 1.6f : barW;
+          g.fillRect(Math.round(ox + i * (barW + gap)), Math.round(oy), Math.max(1, Math.round(thick)), Math.round(bh));
+        }
+        g.setColor(new Color(0xE2, 0xE8, 0xF0));
+        g.setStroke(new BasicStroke(1f));
+        drawRound(g, x, y, ew, eh, 2f);
+      }
       case "id-fields" -> {
         g.setColor(textColor);
         int lines = Math.max(3, Math.min(6, (int) (eh / Math.max(6, 8 * scale))));
