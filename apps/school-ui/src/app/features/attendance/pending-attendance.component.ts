@@ -100,7 +100,9 @@ export class PendingAttendanceComponent implements OnInit, OnDestroy {
   private campusSub?: Subscription;
 
   loading = false;
+  escalating = false;
   error = '';
+  status = '';
   from = '';
   to = '';
   dates: string[] = [];
@@ -108,6 +110,9 @@ export class PendingAttendanceComponent implements OnInit, OnDestroy {
   unmarkedCount = 0;
   draftCount = 0;
   submittedCount = 0;
+  pastCutoff = false;
+  lateCutoffTime = '';
+  escalationMinutes = 30;
 
   ngOnInit(): void {
     const today = this.todayLocal();
@@ -131,6 +136,9 @@ export class PendingAttendanceComponent implements OnInit, OnDestroy {
         this.unmarkedCount = grid?.unmarkedCount ?? 0;
         this.draftCount = grid?.draftCount ?? 0;
         this.submittedCount = grid?.submittedCount ?? 0;
+        this.pastCutoff = !!grid?.pastCutoff;
+        this.lateCutoffTime = grid?.lateCutoffTime || '';
+        this.escalationMinutes = grid?.escalationMinutes ?? 30;
         if (grid?.from) {
           this.from = grid.from;
         }
@@ -142,6 +150,24 @@ export class PendingAttendanceComponent implements OnInit, OnDestroy {
       error: (err) => {
         this.loading = false;
         this.error = err?.error?.message ?? 'Could not load pending attendance grid';
+      },
+    });
+  }
+
+  runEscalation(): void {
+    this.escalating = true;
+    this.error = '';
+    this.status = '';
+    this.api.post<any>('/api/attendance/roster/pending-escalation/run', {}).subscribe({
+      next: (res) => {
+        this.escalating = false;
+        this.status =
+          res?.message ||
+          `Escalation: enqueued ${res?.enqueued ?? 0}, dispatched ${res?.dispatched ?? 0}`;
+      },
+      error: (err) => {
+        this.escalating = false;
+        this.error = err?.error?.message ?? 'Escalation run failed';
       },
     });
   }

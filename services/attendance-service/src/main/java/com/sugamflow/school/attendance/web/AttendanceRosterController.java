@@ -2,6 +2,7 @@ package com.sugamflow.school.attendance.web;
 
 import com.sugamflow.school.attendance.service.AttendanceRosterService;
 import com.sugamflow.school.attendance.service.LowAttendanceFigures;
+import com.sugamflow.school.attendance.service.PendingAttendanceEscalationService;
 import com.sugamflow.school.common.api.ApiResponse;
 import java.time.LocalDate;
 import java.util.List;
@@ -22,9 +23,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class AttendanceRosterController {
 
   private final AttendanceRosterService service;
+  private final PendingAttendanceEscalationService escalations;
 
-  public AttendanceRosterController(AttendanceRosterService service) {
+  public AttendanceRosterController(
+      AttendanceRosterService service, PendingAttendanceEscalationService escalations) {
     this.service = service;
+    this.escalations = escalations;
   }
 
   @GetMapping("/roster")
@@ -65,6 +69,12 @@ public class AttendanceRosterController {
       @RequestParam(name = "to", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
           LocalDate to) {
     return ApiResponse.ok(service.pendingGrid(from, to));
+  }
+
+  /** Enqueue + dispatch auto-escalation for unmarked sections past cutoff. */
+  @PostMapping("/roster/pending-escalation/run")
+  public ApiResponse<Map<String, Object>> runPendingEscalation() {
+    return ApiResponse.ok(escalations.runForCurrentTenant());
   }
 
   @GetMapping("/roster/register")

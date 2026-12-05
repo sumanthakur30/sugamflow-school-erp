@@ -310,7 +310,43 @@ public final class SettingFieldCatalog {
         "staff",
         List.of(
             SettingField.bool("staff", "directoryEnabled", "Staff directory", "Directory", true,
-                "Show the staff directory to people who may open it.")));
+                "Show the staff directory to people who may open it."),
+            SettingField.bool(
+                "staff",
+                "applyTeacherDefaultsOnInvite",
+                "Apply default teacher permissions on invite",
+                "Teacher defaults",
+                true,
+                "New TEACHER logins receive the baseline permission set below (per-teacher overrides still work)."),
+            SettingField.list(
+                "staff",
+                "defaultTeacherPermissions",
+                "Default teacher permissions",
+                "Teacher defaults",
+                List.of("MANAGE_CUSTOMERS", "MANAGE_ORDERS"),
+                List.of(
+                    "MANAGE_STAFF",
+                    "MANAGE_CUSTOMERS",
+                    "MANAGE_ORDERS",
+                    "MANAGE_FINANCE",
+                    "MANAGE_GST",
+                    "PROCUREMENT_VIEW",
+                    "PROCUREMENT_FINANCE"),
+                "Baseline Read/Write scope applied to new teachers."),
+            SettingField.bool(
+                "staff",
+                "teacherCanMarkAttendance",
+                "Teachers can mark attendance",
+                "Teacher defaults",
+                true,
+                "Include attendance marking in the teacher baseline."),
+            SettingField.bool(
+                "staff",
+                "teacherCanEnterMarks",
+                "Teachers can enter marks",
+                "Teacher defaults",
+                true,
+                "Include marks entry in the teacher baseline.")));
 
     m.put("payroll", notifyAndMasters("payroll", "payroll"));
     m.put("library", notifyAndMasters("library", "library"));

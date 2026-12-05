@@ -117,6 +117,16 @@ export class FormBuilderComponent implements OnInit {
       changeNote: '',
       branchId: null,
       academicSessionId: null,
+      publicConfig: {
+        enabled: false,
+        slug: '',
+        leadSync: true,
+        createApplication: false,
+        paymentEnabled: false,
+        paymentGateway: 'SIMULATED',
+        paymentAmount: 0,
+        paymentLabel: 'Registration fee',
+      },
       sections: [
         {
           id: 'main',
@@ -442,6 +452,17 @@ export class FormBuilderComponent implements OnInit {
 
   private draftFromVersion(row: FormVersionSummary): any {
     const payload = this.clone(row.payload ?? {}) as Record<string, unknown>;
+    const publicConfig = {
+      enabled: false,
+      slug: '',
+      leadSync: true,
+      createApplication: false,
+      paymentEnabled: false,
+      paymentGateway: 'SIMULATED',
+      paymentAmount: 0,
+      paymentLabel: 'Registration fee',
+      ...((payload['publicConfig'] as Record<string, unknown>) || {}),
+    };
     return {
       formKey: row.formKey || this.selectedKey,
       title: payload['title'] ?? row.formKey,
@@ -452,6 +473,7 @@ export class FormBuilderComponent implements OnInit {
       changeNote: row.changeNote ?? '',
       branchId: row.branchId ?? null,
       academicSessionId: row.academicSessionId ?? null,
+      publicConfig,
     };
   }
 

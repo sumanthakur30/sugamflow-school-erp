@@ -57,6 +57,13 @@ public class FormDefinitionService {
   public Map<String, Object> save(String org, String formKey, Map<String, Object> form) {
     form.put("formKey", formKey);
     form.put("organizationId", org);
+    if (form.get("publicConfig") instanceof Map<?, ?> rawPublic) {
+      @SuppressWarnings("unchecked")
+      Map<String, Object> incoming = (Map<String, Object>) rawPublic;
+      form.put(
+          "publicConfig",
+          com.sugamflow.school.formbuilder.publicform.PublicFormRules.writeConfig(incoming));
+    }
     FormDefinitionEntity entity =
         repo.findByOrganizationIdAndFormKey(org, formKey).orElseGet(FormDefinitionEntity::new);
     entity.setOrganizationId(org);

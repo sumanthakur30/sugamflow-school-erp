@@ -266,6 +266,15 @@
                         </div>
                       }
                     </div>
+                  } @else if (el.type === 'table' || el.type === 'grid') {
+                    <div class="table-preview">
+                      <div class="table-preview-head">
+                        @for (col of el.columns || []; track col.key) {
+                          <span>{{ col.label || col.key }}</span>
+                        }
+                      </div>
+                      <div class="table-preview-meta">{{ el.rowsBind || 'marks.rows' }}</div>
+                    </div>
                   } @else {
                     {{ displayLabel(el) }}
                   }
@@ -328,6 +337,17 @@
               <span>Bold</span>
               <input type="checkbox" [(ngModel)]="selected.bold" name="bold" />
             </label>
+            @if (selected.type === 'table' || selected.type === 'grid') {
+              <label>
+                Rows bind path
+                <input [(ngModel)]="selected.rowsBind" name="rowsBind" placeholder="marks.rows" />
+              </label>
+              <label class="toggle">
+                <span>Show header row</span>
+                <input type="checkbox" [(ngModel)]="selected.header" name="tableHeader" />
+              </label>
+              <p class="muted">Columns come from the element definition (Subject / Max / Marks / Grade by default).</p>
+            }
             @if (selected.type === 'image') {
               <label>
                 Fit
