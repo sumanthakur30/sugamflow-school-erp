@@ -18,6 +18,8 @@ class ReportElementCatalogFieldTokensTest {
     Set<String> paths =
         tokens.stream().map(t -> String.valueOf(t.get("path"))).collect(Collectors.toSet());
     assertTrue(paths.contains("student.name"));
+    assertTrue(paths.contains("student.admissionNo"));
+    assertTrue(paths.contains("employee.employeeNo"));
     assertTrue(paths.contains("document.referenceNo"));
     assertTrue(paths.contains("context.verifyUrl"));
     assertTrue(paths.contains("context.schoolAddress"));

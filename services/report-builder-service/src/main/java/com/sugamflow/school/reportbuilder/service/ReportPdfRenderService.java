@@ -15,6 +15,7 @@ import com.google.zxing.BarcodeFormat;
 import com.google.zxing.EncodeHintType;
 import com.google.zxing.client.j2se.MatrixToImageWriter;
 import com.google.zxing.common.BitMatrix;
+import com.google.zxing.oned.Code128Writer;
 import com.google.zxing.qrcode.QRCodeWriter;
 import java.awt.Color;
 import java.awt.image.BufferedImage;
@@ -154,6 +155,7 @@ public class ReportPdfRenderService {
           case "box" -> drawBox(cb, el, x, yPdf - h, w, h);
           case "image" -> drawImage(cb, el, data, x, yPdf - h, w, h);
           case "qr" -> drawQr(cb, el, data, x, yPdf - h, w, h, scale);
+          case "barcode" -> drawBarcode(cb, el, data, x, yPdf - h, w, h, scale);
           case "table", "grid" -> drawTable(cb, el, data, x, yPdf - h, w, h, scaleY);
           case "id-fields", "idfields" -> drawIdFields(cb, el, data, x, yPdf, w, h, scaleY);
           case "heading", "text", "field" ->
@@ -646,6 +648,62 @@ public class ReportPdfRenderService {
       Image image = Image.getInstance(png.toByteArray());
       image.setAbsolutePosition(qx, qy);
       image.scaleAbsolute(qw, qh);
+      cb.addImage(image);
+    } catch (Exception ex) {
+      drawBox(cb, x, y, w, h, true);
+    }
+  }
+
+  /**
+   * Optional 1D CODE_128 companion to QR (IC-3 / D6). Binds admissionNo / employeeNo (or any
+   * scalar path). Verify path stays on the QR element — barcode is for wedge scanners only.
+   */
+  private void drawBarcode(
+      PdfContentByte cb,
+      Map<String, Object> el,
+      Map<String, Object> data,
+      float x,
+      float y,
+      float w,
+      float h,
+      float scale) {
+    String raw =
+        el.containsKey("text")
+            ? String.valueOf(el.get("text"))
+            : bindValue(data, String.valueOf(el.getOrDefault("bind", "student.admissionNo")));
+    if ((raw == null || raw.isBlank()) && el.get("bind") != null) {
+      raw = "{{" + el.get("bind") + "}}";
+    }
+    String payload = substitute(raw, data);
+    if (payload == null || payload.isBlank() || payload.contains("{{")) {
+      drawBox(cb, x, y, w, h, true);
+      return;
+    }
+    try {
+      float quiet = Math.max(0f, floatOr(el.get("quietZone"), 2f) * scale);
+      float padX = Math.min(quiet, w / 6f);
+      float padY = Math.min(quiet, h / 4f);
+      cb.saveState();
+      cb.setColorFill(Color.WHITE);
+      cb.rectangle(x, y, w, h);
+      cb.fill();
+      cb.restoreState();
+      float bx = x + padX;
+      float by = y + padY;
+      float bw = Math.max(16f, w - padX * 2f);
+      float bh = Math.max(8f, h - padY * 2f);
+      int pxW = Math.max(120, Math.round(bw * 2f));
+      int pxH = Math.max(32, Math.round(bh * 2f));
+      Map<EncodeHintType, Object> hints = new LinkedHashMap<>();
+      hints.put(EncodeHintType.MARGIN, 0);
+      BitMatrix matrix =
+          new Code128Writer().encode(payload, BarcodeFormat.CODE_128, pxW, pxH, hints);
+      BufferedImage buffered = MatrixToImageWriter.toBufferedImage(matrix);
+      ByteArrayOutputStream png = new ByteArrayOutputStream();
+      ImageIO.write(buffered, "png", png);
+      Image image = Image.getInstance(png.toByteArray());
+      image.setAbsolutePosition(bx, by);
+      image.scaleAbsolute(bw, bh);
       cb.addImage(image);
     } catch (Exception ex) {
       drawBox(cb, x, y, w, h, true);
