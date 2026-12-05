@@ -3,6 +3,18 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api.service';
+import {
+  FormLayoutMode,
+  FormVersionSummary,
+  LAYOUT_MODES,
+  canArchive,
+  canPublish,
+  draftSaveBody,
+  isDraftVersion,
+  normalizeLayoutMode,
+  pickOpenVersion,
+  versionLabel,
+} from './form-version.util';
 
 @Component({
   selector: 'sf-form-builder',
@@ -16,12 +28,15 @@ export class FormBuilderComponent implements OnInit {
 
   forms: any[] = [];
   fieldTypes: string[] = [];
+  versions: FormVersionSummary[] = [];
   selectedKey = '';
+  selectedVersion: number | null = null;
   draft: any = null;
   isNew = false;
   busy = false;
   status = '';
   error = '';
+  readonly layouts = LAYOUT_MODES;
   /** Reload after save must not wipe the success message. */
   private preserveStatus = false;
 
@@ -43,6 +58,20 @@ export class FormBuilderComponent implements OnInit {
         ]),
     });
   }
+
+  get editingDraft(): boolean {
+    return !!this.draft && !this.isNew && this.selectedVersion != null && isDraftVersion(this.currentVersion);
+  }
+
+  get currentVersion(): FormVersionSummary | null {
+    if (this.selectedVersion == null) return null;
+    return this.versions.find((v) => v.version === this.selectedVersion) ?? null;
+  }
+
+  versionLabel = versionLabel;
+  canPublish = canPublish;
+  canArchive = canArchive;
+  isDraftVersion = isDraftVersion;
 
   reload(): void {
     this.api.get<any[]>('/api/forms').subscribe({
@@ -69,33 +98,89 @@ export class FormBuilderComponent implements OnInit {
       this.status = '';
     }
     this.selectedKey = formKey;
-    this.api.get<any>(`/api/forms/${encodeURIComponent(formKey)}`).subscribe({
-      next: (form) => (this.draft = this.clone(form)),
-      error: (err) => (this.error = err?.error?.message ?? 'Failed to load form'),
-    });
+    this.selectedVersion = null;
+    this.draft = null;
+    this.loadVersions(formKey, true);
   }
 
   startNew(): void {
     this.isNew = true;
     this.selectedKey = '';
+    this.selectedVersion = null;
+    this.versions = [];
     this.status = '';
     this.error = '';
     this.draft = {
       formKey: '',
       title: 'New form',
+      layoutMode: 'SINGLE' as FormLayoutMode,
+      changeNote: '',
+      branchId: null,
+      academicSessionId: null,
       sections: [
         {
           id: 'main',
           title: 'Main',
           repeatable: false,
           fields: [
-            { key: 'field1', label: 'Field 1', type: 'TEXTBOX', mandatory: false, showInReports: true, showOnIdCard: false },
+            {
+              key: 'field1',
+              label: 'Field 1',
+              type: 'TEXTBOX',
+              mandatory: false,
+              showInReports: true,
+              showOnIdCard: false,
+            },
           ],
         },
       ],
       validationRules: [],
       conditionalVisibility: [],
     };
+  }
+
+  openVersion(version: number): void {
+    if (!this.selectedKey) return;
+    this.isNew = false;
+    this.error = '';
+    this.api
+      .get<FormVersionSummary>(
+        `/api/forms/${encodeURIComponent(this.selectedKey)}/versions/${version}`,
+      )
+      .subscribe({
+        next: (row) => {
+          this.selectedVersion = row.version;
+          this.draft = this.draftFromVersion(row);
+          if (!this.versions.some((v) => v.version === row.version)) {
+            this.versions = [row, ...this.versions];
+          }
+        },
+        error: (err) => (this.error = err?.error?.message ?? 'Failed to load version'),
+      });
+  }
+
+  createDraft(): void {
+    if (!this.selectedKey || this.busy) return;
+    this.busy = true;
+    this.error = '';
+    this.api
+      .post<FormVersionSummary>(`/api/forms/${encodeURIComponent(this.selectedKey)}/versions`, {
+        layoutMode: normalizeLayoutMode(this.draft?.layoutMode),
+        changeNote: this.draft?.changeNote || 'New draft',
+      })
+      .subscribe({
+        next: (row) => {
+          this.busy = false;
+          this.status = `Draft v${row.version} created`;
+          this.selectedVersion = row.version;
+          this.draft = this.draftFromVersion(row);
+          this.loadVersions(this.selectedKey, false);
+        },
+        error: (err) => {
+          this.busy = false;
+          this.error = err?.error?.message ?? 'Could not create draft';
+        },
+      });
   }
 
   addSection(): void {
@@ -145,7 +230,7 @@ export class FormBuilderComponent implements OnInit {
 
   save(): void {
     if (!this.draft) return;
-    const key = String(this.draft.formKey || '').trim();
+    const key = String(this.draft.formKey || this.selectedKey || '').trim();
     if (!key) {
       this.error = 'formKey is required';
       return;
@@ -161,18 +246,145 @@ export class FormBuilderComponent implements OnInit {
     }
     this.busy = true;
     this.error = '';
+    this.draft.formKey = key;
+    this.draft.layoutMode = normalizeLayoutMode(this.draft.layoutMode);
+
+    if (this.isNew) {
+      this.saveLiveForm(key);
+      return;
+    }
+
+    if (this.selectedVersion != null && isDraftVersion(this.currentVersion)) {
+      this.api
+        .put<FormVersionSummary>(
+          `/api/forms/${encodeURIComponent(key)}/versions/${this.selectedVersion}`,
+          draftSaveBody(this.draft),
+        )
+        .subscribe({
+          next: (saved) => {
+            this.busy = false;
+            this.selectedKey = key;
+            this.selectedVersion = saved.version;
+            this.draft = this.draftFromVersion(saved);
+            this.status = `Saved draft v${saved.version}`;
+            this.loadVersions(key, false);
+          },
+          error: (err) => {
+            this.busy = false;
+            this.error = err?.error?.message ?? 'Save draft failed';
+          },
+        });
+      return;
+    }
+
+    // No draft open: create one from the edited live payload, then keep editing it.
+    this.api
+      .post<FormVersionSummary>(`/api/forms/${encodeURIComponent(key)}/versions`, {
+        ...draftSaveBody(this.draft),
+        changeNote: this.draft.changeNote || 'Edited from form builder',
+      })
+      .subscribe({
+        next: (row) => {
+          this.busy = false;
+          this.isNew = false;
+          this.selectedKey = key;
+          this.selectedVersion = row.version;
+          this.draft = this.draftFromVersion(row);
+          this.status = `Saved as draft v${row.version} — publish when ready`;
+          this.loadVersions(key, false);
+        },
+        error: (err) => {
+          this.busy = false;
+          this.error = err?.error?.message ?? 'Could not save draft';
+        },
+      });
+  }
+
+  publish(): void {
+    if (!this.selectedKey || this.selectedVersion == null || this.busy) return;
+    if (!canPublish(this.currentVersion)) {
+      this.error = 'Only a draft can be published';
+      return;
+    }
+    this.busy = true;
+    this.error = '';
+    this.api
+      .post<FormVersionSummary>(
+        `/api/forms/${encodeURIComponent(this.selectedKey)}/versions/${this.selectedVersion}/publish`,
+        {},
+      )
+      .subscribe({
+        next: (row) => {
+          this.busy = false;
+          this.status = `Published v${row.version} as the live form`;
+          this.preserveStatus = true;
+          this.select(this.selectedKey, true);
+        },
+        error: (err) => {
+          this.busy = false;
+          this.error = err?.error?.message ?? 'Publish failed';
+        },
+      });
+  }
+
+  archive(): void {
+    if (!this.selectedKey || this.selectedVersion == null || this.busy) return;
+    if (!canArchive(this.currentVersion)) {
+      this.error = 'This version cannot be archived';
+      return;
+    }
+    this.busy = true;
+    this.error = '';
+    this.api
+      .post<FormVersionSummary>(
+        `/api/forms/${encodeURIComponent(this.selectedKey)}/versions/${this.selectedVersion}/archive`,
+        {},
+      )
+      .subscribe({
+        next: () => {
+          this.busy = false;
+          this.status = `Archived v${this.selectedVersion}`;
+          this.preserveStatus = true;
+          this.select(this.selectedKey, true);
+        },
+        error: (err) => {
+          this.busy = false;
+          this.error = err?.error?.message ?? 'Archive failed';
+        },
+      });
+  }
+
+  downloadTemplate(): void {
+    if (!this.selectedKey) return;
+    const version = this.selectedVersion;
+    const path =
+      version != null
+        ? `/api/forms/${encodeURIComponent(this.selectedKey)}/import-template?version=${version}`
+        : `/api/forms/${encodeURIComponent(this.selectedKey)}/import-template`;
+    this.api.getBlob(path).subscribe({
+      next: (blob) => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${this.selectedKey}-import-template.xlsx`;
+        a.click();
+        URL.revokeObjectURL(url);
+        this.status = 'Excel import template downloaded';
+      },
+      error: (err) => (this.error = err?.error?.message ?? 'Could not download template'),
+    });
+  }
+
+  private saveLiveForm(key: string): void {
     const body = this.clone(this.draft);
     body.formKey = key;
-    const req = this.isNew
-      ? this.api.post<any>('/api/forms', body)
-      : this.api.put<any>(`/api/forms/${encodeURIComponent(key)}`, body);
-    req.subscribe({
+    body.layoutMode = normalizeLayoutMode(body.layoutMode);
+    this.api.post<any>('/api/forms', body).subscribe({
       next: (saved) => {
         this.busy = false;
         this.isNew = false;
         this.selectedKey = saved.formKey || key;
-        this.draft = this.clone(saved);
-        this.status = `Saved ${this.selectedKey}`;
+        this.status = `Created ${this.selectedKey} — open a draft to version it`;
         this.preserveStatus = true;
         this.reload();
       },
@@ -181,6 +393,66 @@ export class FormBuilderComponent implements OnInit {
         this.error = err?.error?.message ?? 'Save failed';
       },
     });
+  }
+
+  private loadVersions(formKey: string, openPreferred: boolean): void {
+    this.api
+      .get<FormVersionSummary[]>(`/api/forms/${encodeURIComponent(formKey)}/versions`)
+      .subscribe({
+        next: (rows) => {
+          this.versions = rows ?? [];
+          if (!openPreferred) return;
+          const preferred = pickOpenVersion(this.versions);
+          if (preferred) {
+            this.openVersion(preferred.version);
+            return;
+          }
+          // No versions yet — show the live form so staff can start a draft from it.
+          this.api.get<any>(`/api/forms/${encodeURIComponent(formKey)}`).subscribe({
+            next: (form) => {
+              this.draft = {
+                ...this.clone(form),
+                layoutMode: normalizeLayoutMode(form?.layoutMode),
+                changeNote: '',
+                branchId: null,
+                academicSessionId: null,
+              };
+              this.selectedVersion = null;
+            },
+            error: (err) => (this.error = err?.error?.message ?? 'Failed to load form'),
+          });
+        },
+        error: () => {
+          this.versions = [];
+          this.api.get<any>(`/api/forms/${encodeURIComponent(formKey)}`).subscribe({
+            next: (form) => {
+              this.draft = {
+                ...this.clone(form),
+                layoutMode: normalizeLayoutMode(form?.layoutMode),
+                changeNote: '',
+                branchId: null,
+                academicSessionId: null,
+              };
+            },
+            error: (err) => (this.error = err?.error?.message ?? 'Failed to load form'),
+          });
+        },
+      });
+  }
+
+  private draftFromVersion(row: FormVersionSummary): any {
+    const payload = this.clone(row.payload ?? {}) as Record<string, unknown>;
+    return {
+      formKey: row.formKey || this.selectedKey,
+      title: payload['title'] ?? row.formKey,
+      sections: payload['sections'] ?? [],
+      validationRules: payload['validationRules'] ?? [],
+      conditionalVisibility: payload['conditionalVisibility'] ?? [],
+      layoutMode: normalizeLayoutMode(row.layoutMode ?? payload['layoutMode']),
+      changeNote: row.changeNote ?? '',
+      branchId: row.branchId ?? null,
+      academicSessionId: row.academicSessionId ?? null,
+    };
   }
 
   private clone<T>(v: T): T {

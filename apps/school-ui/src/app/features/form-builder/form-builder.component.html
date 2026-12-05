@@ -1,8 +1,15 @@
 <section class="page">
   <div class="page-head">
     <h2>Dynamic Form Builder</h2>
-    <p>Create and edit tenant form definitions — sections, fields, types — without code.</p>
-    <p><a routerLink="/admin/forms/custom-fields">Custom student fields (Aadhaar, PEN, APAAR, Samagra ID and more)</a></p>
+    <p>
+      Versioned multi-step forms — draft, publish, and archive — with Single, Tabs, or Wizard layout.
+      Auto-generated Excel import templates stay in sync with the active definition.
+    </p>
+    <p>
+      <a routerLink="/admin/forms/custom-fields"
+        >Custom student fields (Aadhaar, PEN, APAAR, Samagra ID and more)</a
+      >
+    </p>
   </div>
 
   @if (error) {
@@ -47,7 +54,48 @@
       @if (!draft) {
         <p class="muted">Select a form or create a new one.</p>
       } @else {
-        <h3>{{ isNew ? 'New form' : 'Edit form' }}</h3>
+        <h3>
+          @if (isNew) {
+            New form
+          } @else if (selectedVersion != null) {
+            Edit {{ versionLabel(currentVersion!) }}
+          } @else {
+            Live form (create a draft to version)
+          }
+        </h3>
+
+        @if (!isNew && selectedKey) {
+          <div class="subpanel">
+            <div class="actions" style="margin-top: 0">
+              <button type="button" class="secondary" (click)="createDraft()" [disabled]="busy">
+                New draft
+              </button>
+              <button type="button" class="secondary" (click)="downloadTemplate()" [disabled]="busy">
+                Download Excel template
+              </button>
+            </div>
+            @if (versions.length) {
+              <ul class="editor-list" style="margin-top: 0.75rem">
+                @for (v of versions; track v.version) {
+                  <li>
+                    <button
+                      type="button"
+                      class="editor-row"
+                      [class.active]="v.version === selectedVersion"
+                      (click)="openVersion(v.version)"
+                    >
+                      <strong>{{ versionLabel(v) }}</strong>
+                      <span>{{ v.changeNote || v.publishedAt || v.createdAt || '' }}</span>
+                    </button>
+                  </li>
+                }
+              </ul>
+            } @else {
+              <p class="muted">No versions yet. Save creates the first draft from this live form.</p>
+            }
+          </div>
+        }
+
         <div class="grid two">
           <label>
             Form key
@@ -57,6 +105,23 @@
             Title
             <input [(ngModel)]="draft.title" name="title" />
           </label>
+          <label>
+            Layout
+            <select [(ngModel)]="draft.layoutMode" name="layoutMode" [disabled]="!isNew && !editingDraft && selectedVersion != null && !isDraftVersion(currentVersion)">
+              @for (l of layouts; track l.mode) {
+                <option [value]="l.mode">{{ l.label }} — {{ l.hint }}</option>
+              }
+            </select>
+          </label>
+          <label>
+            Change note
+            <input
+              [(ngModel)]="draft.changeNote"
+              name="changeNote"
+              placeholder="What changed in this draft?"
+              [disabled]="!isNew && selectedVersion != null && !editingDraft"
+            />
+          </label>
         </div>
 
         @for (section of draft.sections; track $index; let si = $index) {
@@ -64,31 +129,56 @@
             <div class="grid two">
               <label>
                 Section id
-                <input [(ngModel)]="section.id" [name]="'secId' + si" />
+                <input
+                  [(ngModel)]="section.id"
+                  [name]="'secId' + si"
+                  [readonly]="!isNew && selectedVersion != null && !editingDraft"
+                />
               </label>
               <label>
                 Section title
-                <input [(ngModel)]="section.title" [name]="'secTitle' + si" />
+                <input
+                  [(ngModel)]="section.title"
+                  [name]="'secTitle' + si"
+                  [readonly]="!isNew && selectedVersion != null && !editingDraft"
+                />
               </label>
             </div>
             <div class="toggle">
               <span>Repeatable</span>
-              <input type="checkbox" [(ngModel)]="section.repeatable" [name]="'rep' + si" />
+              <input
+                type="checkbox"
+                [(ngModel)]="section.repeatable"
+                [name]="'rep' + si"
+                [disabled]="!isNew && selectedVersion != null && !editingDraft"
+              />
             </div>
 
             @for (field of section.fields; track $index; let fi = $index) {
               <div class="field-grid">
                 <label>
                   Label
-                  <input [(ngModel)]="field.label" [name]="'fl' + si + '_' + fi" />
+                  <input
+                    [(ngModel)]="field.label"
+                    [name]="'fl' + si + '_' + fi"
+                    [readonly]="!isNew && selectedVersion != null && !editingDraft"
+                  />
                 </label>
                 <label>
                   Key
-                  <input [(ngModel)]="field.key" [name]="'fk' + si + '_' + fi" />
+                  <input
+                    [(ngModel)]="field.key"
+                    [name]="'fk' + si + '_' + fi"
+                    [readonly]="!isNew && selectedVersion != null && !editingDraft"
+                  />
                 </label>
                 <label>
                   Type
-                  <select [(ngModel)]="field.type" [name]="'ft' + si + '_' + fi">
+                  <select
+                    [(ngModel)]="field.type"
+                    [name]="'ft' + si + '_' + fi"
+                    [disabled]="!isNew && selectedVersion != null && !editingDraft"
+                  >
                     @for (t of fieldTypes; track t) {
                       <option [value]="t">{{ t }}</option>
                     }
@@ -96,7 +186,12 @@
                 </label>
                 <label>
                   Mandatory
-                  <input type="checkbox" [(ngModel)]="field.mandatory" [name]="'fm' + si + '_' + fi" />
+                  <input
+                    type="checkbox"
+                    [(ngModel)]="field.mandatory"
+                    [name]="'fm' + si + '_' + fi"
+                    [disabled]="!isNew && selectedVersion != null && !editingDraft"
+                  />
                 </label>
                 <label>
                   Show in reports
@@ -104,6 +199,7 @@
                     type="checkbox"
                     [(ngModel)]="field.showInReports"
                     [name]="'fr' + si + '_' + fi"
+                    [disabled]="!isNew && selectedVersion != null && !editingDraft"
                   />
                 </label>
                 <label>
@@ -112,6 +208,7 @@
                     type="checkbox"
                     [(ngModel)]="field.showOnIdCard"
                     [name]="'fid' + si + '_' + fi"
+                    [disabled]="!isNew && selectedVersion != null && !editingDraft"
                   />
                 </label>
                 @if (field.type === 'IMAGE') {
@@ -120,26 +217,44 @@
                     cards, and reports. Report Designer still binds {{ '{{student.photoDirectUrl}}' }}.
                   </p>
                 }
-                <div class="actions" style="margin-top: 0">
-                  <button type="button" class="secondary" (click)="moveField(si, fi, -1)">↑</button>
-                  <button type="button" class="secondary" (click)="moveField(si, fi, 1)">↓</button>
-                  <button type="button" class="secondary danger" (click)="removeField(si, fi)">Remove</button>
-                </div>
+                @if (isNew || editingDraft || selectedVersion == null) {
+                  <div class="actions" style="margin-top: 0">
+                    <button type="button" class="secondary" (click)="moveField(si, fi, -1)">↑</button>
+                    <button type="button" class="secondary" (click)="moveField(si, fi, 1)">↓</button>
+                    <button type="button" class="secondary danger" (click)="removeField(si, fi)">
+                      Remove
+                    </button>
+                  </div>
+                }
               </div>
             }
 
-            <div class="actions">
-              <button type="button" class="secondary" (click)="addField(si)">Add field</button>
-              <button type="button" class="secondary danger" (click)="removeSection(si)">Remove section</button>
-            </div>
+            @if (isNew || editingDraft || selectedVersion == null) {
+              <div class="actions">
+                <button type="button" class="secondary" (click)="addField(si)">Add field</button>
+                <button type="button" class="secondary danger" (click)="removeSection(si)">
+                  Remove section
+                </button>
+              </div>
+            }
           </div>
         }
 
         <div class="actions">
-          <button type="button" class="secondary" (click)="addSection()">Add section</button>
-          <button type="button" (click)="save()" [disabled]="busy">
-            {{ busy ? 'Saving…' : 'Save form' }}
-          </button>
+          @if (isNew || editingDraft || selectedVersion == null) {
+            <button type="button" class="secondary" (click)="addSection()">Add section</button>
+            <button type="button" (click)="save()" [disabled]="busy">
+              {{ busy ? 'Saving…' : isNew ? 'Create form' : editingDraft ? 'Save draft' : 'Save as draft' }}
+            </button>
+          }
+          @if (canPublish(currentVersion)) {
+            <button type="button" (click)="publish()" [disabled]="busy">Publish</button>
+          }
+          @if (canArchive(currentVersion)) {
+            <button type="button" class="secondary danger" (click)="archive()" [disabled]="busy">
+              Archive
+            </button>
+          }
         </div>
       }
     </section>
