@@ -1,0 +1,99 @@
+<section class="page certificates-dashboard-page">
+  <sf-page-header
+    title="Certificates"
+    subtitle="Issued, revoked, and expiring documents across the school. Issue and revoke need MANAGE_CERTIFICATES (or campus admin)."
+    [breadcrumbs]="breadcrumbs"
+  >
+    <a class="btn secondary" routerLink="/admin/certificates">All Certificates</a>
+    <a class="btn secondary" routerLink="/admin/certificate-types">Types</a>
+    <a class="btn secondary" routerLink="/admin/reports">Designer</a>
+  </sf-page-header>
+
+  @if (error()) {
+    <div class="panel" role="alert">
+      <p class="error">{{ error() }}</p>
+      <button type="button" class="btn" (click)="reload()">Retry</button>
+    </div>
+  }
+
+  @if (loading()) {
+    <p class="muted panel">Loading certificates dashboard…</p>
+  }
+
+  @if (dash(); as d) {
+    <div class="card-grid">
+      <a class="stat-card panel" routerLink="/admin/certificates" [queryParams]="{ status: 'ISSUED' }">
+        <span class="stat-label">Issued</span>
+        <span class="stat-value">{{ d.issuedTotal }}</span>
+        <span class="muted">Open register</span>
+      </a>
+      <a class="stat-card panel" routerLink="/admin/certificates" [queryParams]="{ status: 'REVOKED' }">
+        <span class="stat-label">Revoked</span>
+        <span class="stat-value">{{ d.revokedTotal }}</span>
+        <span class="muted">Open register</span>
+      </a>
+      <div class="stat-card panel">
+        <span class="stat-label">Expiring soon</span>
+        <span class="stat-value">{{ d.expiringCount }}</span>
+        <span class="muted">From document expiry rules</span>
+      </div>
+    </div>
+
+    <div class="grid two dash-panels">
+      <div class="panel">
+        <h3>Issued by type</h3>
+        @if (!d.issuedByType.length) {
+          <p class="muted">No issued certificates yet.</p>
+        } @else {
+          <table class="data">
+            <thead>
+              <tr>
+                <th>Type</th>
+                <th>Count</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of d.issuedByType; track row.documentType) {
+                <tr>
+                  <td>{{ typeLabel(row.documentType) }}</td>
+                  <td>{{ row.count }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+      </div>
+
+      <div class="panel">
+        <h3>Expiring</h3>
+        @if (!d.expiring.length) {
+          <p class="muted">Nothing in the expiring window.</p>
+        } @else {
+          <table class="data">
+            <thead>
+              <tr>
+                <th>Student</th>
+                <th>Type</th>
+                <th>Expires</th>
+                <th>Days</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of d.expiring; track row.id) {
+                <tr>
+                  <td>
+                    <div>{{ row.studentName || '—' }}</div>
+                    <div class="muted">{{ row.admissionNo || '' }}</div>
+                  </td>
+                  <td>{{ typeLabel(row.documentType) }}</td>
+                  <td>{{ row.expiresAt || '—' }}</td>
+                  <td>{{ row.daysToExpiry ?? '—' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+      </div>
+    </div>
+  }
+</section>

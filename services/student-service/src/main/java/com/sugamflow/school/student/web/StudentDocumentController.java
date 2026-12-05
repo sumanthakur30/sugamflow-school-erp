@@ -27,6 +27,12 @@ public class StudentDocumentController {
     this.service = service;
   }
 
+  /** CM-6 Certificates dashboard cards. */
+  @GetMapping("/documents/dashboard")
+  public ApiResponse<Map<String, Object>> dashboard() {
+    return ApiResponse.ok(service.dashboard());
+  }
+
   /** CM-2 school-wide All Certificates register. */
   @GetMapping("/documents")
   public ApiResponse<PageResult<Map<String, Object>>> register(

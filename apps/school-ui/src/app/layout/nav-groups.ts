@@ -15,6 +15,7 @@ export type NavSectionId =
   | 'transport'
   | 'hostel'
   | 'inventory'
+  | 'certificates'
   | 'reports'
   | 'settings';
 
@@ -40,6 +41,7 @@ const SECTIONS: Array<{ id: NavSectionId; label: string; icon: string }> = [
   { id: 'transport', label: 'Transport', icon: 'transport' },
   { id: 'hostel', label: 'Hostel', icon: 'hostel' },
   { id: 'inventory', label: 'Inventory & Assets', icon: 'inventory' },
+  { id: 'certificates', label: 'Certificates', icon: 'reports' },
   { id: 'reports', label: 'Reports & Analytics', icon: 'reports' },
   { id: 'settings', label: 'Settings', icon: 'settings' },
 ];
@@ -124,10 +126,13 @@ const SLOTS: Array<[href: string, section: NavSectionId, label?: Label]> = [
   ['/admin/addons', 'inventory', 'Add-ons'],
   ['/admin/ops', 'inventory', 'Ops Depth'],
 
+  ['/admin/certificates/dashboard', 'certificates', 'Dashboard'],
+  ['/admin/certificates', 'certificates', 'All Certificates'],
+  ['/admin/certificate-types', 'certificates', 'Certificate Types'],
+  ['/admin/reports?from=certificates', 'certificates', 'Designer'],
+
   ['/admin/reports-hub', 'reports', 'Reports'],
   ['/admin/reports', 'reports', 'Report designer'],
-  ['/admin/certificates', 'reports', 'All Certificates'],
-  ['/admin/certificate-types', 'reports', 'Certificate Types'],
   ['/admin/udise-export', 'reports', 'Board export'],
   ['/admin/compliance', 'reports', 'Board Compliance'],
   ['/admin/compliance/readiness', 'reports', 'Data Readiness'],
@@ -165,7 +170,7 @@ const FALLBACK_SECTION: Record<string, NavSectionId> = {
   comms: 'comms',
   home: 'dashboard',
   reports: 'reports',
-  certificates: 'reports',
+  certificates: 'certificates',
   admin: 'settings',
   design: 'settings',
   compliance: 'reports',
