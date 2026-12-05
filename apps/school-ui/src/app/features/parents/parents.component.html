@@ -1,7 +1,7 @@
 <div class="page parents-page">
   <sf-page-header
     title="Parents"
-    subtitle="One parent login, many children — generate accounts from Directory, then link or merge here."
+    subtitle="One parent login, many children — generate accounts from Directory, then invite, reset, link, or merge here."
     [breadcrumbs]="breadcrumbs"
   >
     <a class="btn secondary" routerLink="/admin/student-directory">Directory</a>
@@ -19,6 +19,7 @@
   <div class="kpi-grid" aria-label="Parents summary">
     <sf-kpi-card label="Parents" [value]="totalParents" hint="Directory PARENT logins" />
     <sf-kpi-card label="With children" [value]="linkedParents" hint="At least one linked student" />
+    <sf-kpi-card label="Need invite" [value]="needsInviteCount" hint="Directory only — not signed in yet" />
     <sf-kpi-card label="Conflicts" [value]="conflictCount" hint="Duplicate mobile or overlapping kids" />
   </div>
 
@@ -39,6 +40,27 @@
       </div>
     </form>
   </sf-filter-bar>
+
+  @if (selectedCount) {
+    <section class="panel bulk-invite-panel" aria-label="Bulk invite">
+      <div class="bulk-invite-head">
+        <div>
+          <h3>Bulk invite / reset</h3>
+          <p class="muted">
+            {{ selectedCount }} parent(s) selected. Issues one-time links via platform accounts —
+            no plaintext passwords.
+          </p>
+        </div>
+        <button type="button" class="btn secondary" (click)="clearSelection()" [disabled]="busy">
+          Clear selection
+        </button>
+      </div>
+      <sf-parent-login-bulk
+        [usernames]="selectedUsernames"
+        label="Copy invite links for selected"
+      />
+    </section>
+  }
 
   @if (conflicts.length) {
     <section class="panel conflict-panel" aria-label="Merge conflicts">
@@ -80,6 +102,10 @@
       trackKey="username"
       emptyTitle="No parents yet"
       emptyMessage="Generate parent accounts from Student Directory (select students → Generate parent accounts)."
+      [selectable]="true"
+      [selectedIds]="selectedIds"
+      (selectionChange)="toggleRow($event.id, $event.checked)"
+      (selectAllChange)="toggleAll($event)"
       (rowClick)="openParent($event)"
       [rowClickable]="true"
     >
@@ -99,10 +125,18 @@
         {{ row.childrenCount || 0 }}
       </ng-template>
       <ng-template sfCell="status" let-row>
-        {{ row.installed ? 'Installed' : 'Directory only' }}
+        @if (row.installed) {
+          <span class="status-chip status-chip--ok">Signed in</span>
+        } @else {
+          <span class="status-chip status-chip--invite">Needs invite</span>
+        }
       </ng-template>
       <ng-template sfCell="actions" let-row>
-        <button type="button" class="btn secondary" (click)="openParent(row); $event.stopPropagation()">
+        <button
+          type="button"
+          class="btn secondary"
+          (click)="openParent(row); $event.stopPropagation()"
+        >
           Manage
         </button>
       </ng-template>
@@ -120,12 +154,27 @@
               · {{ selected.mobile }}
             }
             · Created {{ formatCreated(selected) }}
+            ·
+            @if (selected.installed) {
+              Signed in
+            } @else {
+              Needs invite
+            }
           </p>
         </div>
-        <div class="detail-actions">
-          <sf-parent-login-actions [username]="selected.username" />
-          <button type="button" class="btn secondary" (click)="closeDetail()">Close</button>
-        </div>
+        <button type="button" class="btn secondary" (click)="closeDetail()">Close</button>
+      </div>
+
+      <div class="account-ux" aria-label="Invite and reset">
+        <h4>Account access</h4>
+        <p class="muted">
+          Invite or reset with a one-time link, or set a password as admin. Generate never returns a
+          plaintext password.
+        </p>
+        <sf-parent-login-actions
+          [username]="selected.username"
+          [installed]="!!selected.installed"
+        />
       </div>
 
       <h4>Linked children ({{ selected.childrenCount || 0 }})</h4>

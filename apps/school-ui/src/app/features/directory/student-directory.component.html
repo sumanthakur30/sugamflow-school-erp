@@ -310,21 +310,38 @@
             {{ parentPreview.students }} student(s) in {{ parentPreview.households }} household(s):
             {{ parentPreview.created }} {{ parentPreview.dryRun ? 'to create' : 'created' }},
             {{ parentPreview.existing }} already exist, {{ parentPreview.conflicts }} username conflict(s).
-            Children are linked on create (guardians identity stamped). Parents sign in after a one-time invite or admin set-password — see Parents desk and App users.
+            Children are linked on create (guardians identity stamped).
           </p>
+          @if (!parentPreview.dryRun) {
+            <p class="status" role="status">
+              No passwords were generated. Share one-time invite links below (or set a password as admin).
+              Manage later from
+              <a routerLink="/admin/parents">Parents</a>.
+            </p>
+          }
           <ul class="parent-preview">
             @for (acc of parentPreview.accounts; track acc.username) {
               <li>
                 <strong>{{ acc.username }}</strong> · {{ acc.displayName }} · {{ acc.admissionNos.join(', ') }}
                 <span class="muted">({{ acc.status }})</span>
                 @if (!parentPreview.dryRun && (acc.status === 'CREATED' || acc.status === 'EXISTS')) {
-                  <sf-parent-login-actions [username]="acc.username" />
+                  <sf-parent-login-actions
+                    [username]="acc.username"
+                    [installed]="acc.status === 'EXISTS'"
+                  />
                 }
               </li>
             }
           </ul>
           @if (!parentPreview.dryRun && linkableParents.length) {
-            <sf-parent-login-bulk [usernames]="linkableParents" />
+            <div class="invite-surface" aria-label="Bulk invite links">
+              <h4>Invite links</h4>
+              <sf-parent-login-bulk
+                [usernames]="linkableParents"
+                [autoIssue]="true"
+                label="Re-issue all invite links"
+              />
+            </div>
           }
           <div class="actions">
             @if (parentPreview.dryRun && parentPreview.created > 0) {
