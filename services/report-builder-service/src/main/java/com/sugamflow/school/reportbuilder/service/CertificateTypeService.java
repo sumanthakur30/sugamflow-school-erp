@@ -59,6 +59,12 @@ public class CertificateTypeService {
 
   @Transactional
   public Map<String, Object> list(String q, String status, int page, int size) {
+    return list(q, status, null, page, size);
+  }
+
+  /** Optional {@code category} filter (e.g. Identity for the ID Cards desk). */
+  @Transactional
+  public Map<String, Object> list(String q, String status, String category, int page, int size) {
     TenantScope scope = TenantContext.require();
     requireFeature(scope);
     String org = scope.organizationId();
@@ -66,11 +72,15 @@ public class CertificateTypeService {
 
     String query = q == null ? "" : q.trim().toLowerCase(Locale.ROOT);
     String statusFilter = normalizeStatusFilter(status);
+    String categoryFilter = normalizeCategoryFilter(category);
 
     List<CertificateTypeEntity> all = repo.findByOrganizationIdOrderByUpdatedAtDesc(org);
     List<CertificateTypeEntity> filtered = new ArrayList<>();
     for (CertificateTypeEntity row : all) {
       if (statusFilter != null && !statusFilter.equalsIgnoreCase(row.getStatus())) {
+        continue;
+      }
+      if (categoryFilter != null && !categoryFilter.equalsIgnoreCase(row.getCategory())) {
         continue;
       }
       if (!query.isEmpty() && !matchesQuery(row, query)) {
@@ -137,7 +147,12 @@ public class CertificateTypeService {
       templateKey = typeKey;
     }
 
-    ensureTemplateExists(org, templateKey, title);
+    String cloneFrom =
+        normalizeKey(
+            stringOr(
+                body.get("cloneFromTemplateKey"),
+                stringOr(body.get("cloneFrom"), "")));
+    ensureTemplateExists(org, templateKey, title, cloneFrom);
 
     Instant now = Instant.now();
     CertificateTypeEntity row = new CertificateTypeEntity();
@@ -250,11 +265,26 @@ public class CertificateTypeService {
   }
 
   private void ensureTemplateExists(String org, String templateKey, String title) {
+    ensureTemplateExists(org, templateKey, title, "");
+  }
+
+  /**
+   * Ensures a report_template row exists for {@code templateKey}. When {@code cloneFrom} is set and
+   * that template exists, its layout is copied (Identity ID card clones use {@code id_card}).
+   */
+  private void ensureTemplateExists(
+      String org, String templateKey, String title, String cloneFrom) {
     Map<String, Object> existing = templates.get(org, templateKey);
     if (existing != null) {
       return;
     }
-    Map<String, Object> base = templates.get(org, "certificate");
+    Map<String, Object> base = null;
+    if (cloneFrom != null && !cloneFrom.isBlank()) {
+      base = templates.get(org, cloneFrom);
+    }
+    if (base == null) {
+      base = templates.get(org, "certificate");
+    }
     Map<String, Object> payload = new LinkedHashMap<>();
     if (base != null) {
       payload.putAll(base);
@@ -284,6 +314,13 @@ public class CertificateTypeService {
     payload.put("name", title);
     payload.put("organizationId", org);
     templates.save(org, templateKey, payload);
+  }
+
+  private static String normalizeCategoryFilter(String category) {
+    if (category == null || category.isBlank() || "ALL".equalsIgnoreCase(category.trim())) {
+      return null;
+    }
+    return category.trim();
   }
 
   private CertificateTypeEntity requireOwned(String org, String typeKey) {

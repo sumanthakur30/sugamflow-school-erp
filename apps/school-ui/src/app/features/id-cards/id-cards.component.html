@@ -1,0 +1,323 @@
+<section class="page id-cards-page" (click)="closeStudentsMenu()">
+  <sf-page-header
+    title="ID Cards"
+    subtitle="Identity designs on the shared Report & Certificate Designer. Issue and download reuse the certificate register — no second PDF stack."
+    [breadcrumbs]="breadcrumbs"
+  >
+    <button type="button" class="btn primary" (click)="openAdd()" [disabled]="busy()" title="Add design">
+      +
+    </button>
+    <a
+      class="btn secondary"
+      routerLink="/admin/certificates"
+      [queryParams]="{ type: 'ID_CARD' }"
+    >
+      All issued
+    </a>
+    @if (canManageCertificates) {
+      <a
+        class="btn secondary"
+        routerLink="/admin/certificates"
+        [queryParams]="{ type: 'ID_CARD' }"
+        fragment="bulk"
+      >
+        Bulk issue
+      </a>
+    }
+  </sf-page-header>
+
+  <p class="panel refresh-banner" role="note">{{ refreshBanner }}</p>
+
+  @if (error()) {
+    <p class="error panel" role="alert">{{ error() }}</p>
+  }
+  @if (info()) {
+    <p class="status panel">{{ info() }}</p>
+  }
+
+  @if (showAdd) {
+    <div class="panel add-panel">
+      <h3>Add ID card design</h3>
+      <p class="muted">
+        Creates an Identity certificate type and clones the CR80 <code>id_card</code> layout, then opens
+        the designer.
+      </p>
+      <div class="grid two">
+        <label>
+          <span class="field-title">Title</span>
+          <input [(ngModel)]="draft.title" placeholder="Identity Card" />
+        </label>
+        <label>
+          <span class="field-title">Key</span>
+          <input [(ngModel)]="draft.typeKey" placeholder="identity_card_blue" />
+        </label>
+        <label>
+          <span class="field-title">Status</span>
+          <select [(ngModel)]="draft.status">
+            <option value="DRAFT">Draft</option>
+            <option value="PUBLISHED">Published</option>
+          </select>
+        </label>
+        <label>
+          <span class="field-title">Template key</span>
+          <input
+            [(ngModel)]="draft.templateKey"
+            placeholder="Defaults to key — clones id_card layout"
+          />
+        </label>
+      </div>
+      <div class="add-actions">
+        <button type="button" class="btn primary" (click)="create()" [disabled]="busy()">
+          Save &amp; design
+        </button>
+        <button type="button" class="btn secondary" (click)="cancelAdd()" [disabled]="busy()">
+          Cancel
+        </button>
+      </div>
+    </div>
+  }
+
+  <div class="panel">
+    <sf-list-toolbar
+      searchPlaceholder="Search title or key…"
+      [q]="q"
+      (qChange)="q = $event"
+      [status]="status"
+      (statusChange)="status = $event"
+      [statusOptions]="statusOptions"
+      [pageSize]="pageSize"
+      (pageSizeChange)="onPageSize($event)"
+      [showSort]="false"
+      [live]="true"
+      [clearEnabled]="!!q || !!status"
+      (search)="onSearch()"
+      (clear)="onClear()"
+    />
+
+    @if (loading()) {
+      <p class="muted">Loading ID card designs…</p>
+    } @else if (!rows.length) {
+      <p class="muted">No Identity designs yet. Use + to clone the CR80 ID card template.</p>
+    } @else {
+      <div class="table-wrap">
+        <table class="data id-cards-table">
+          <thead>
+            <tr>
+              <th class="col-num">#</th>
+              <th>Title</th>
+              <th>Session</th>
+              <th class="col-design">Design</th>
+              <th>Students</th>
+              <th>Teacher</th>
+              <th>Employee</th>
+              <th>Created At</th>
+              <th class="col-actions">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of rows; track row.id; let i = $index) {
+              <tr>
+                <td class="col-num muted">{{ pageIndex * pageSize + i + 1 }}</td>
+                <td>
+                  <strong>{{ row.title }}</strong>
+                  <div class="muted meta">{{ row.typeKey }} · {{ row.templateKey }}</div>
+                </td>
+                <td>{{ sessionLabel }}</td>
+                <td class="col-design">
+                  @if (row.thumbnailBase64) {
+                    <img
+                      class="thumb"
+                      [src]="'data:image/png;base64,' + row.thumbnailBase64"
+                      alt=""
+                    />
+                  } @else {
+                    <div class="thumb placeholder" aria-hidden="true">
+                      <span>{{ row.title.slice(0, 1) }}</span>
+                    </div>
+                  }
+                </td>
+                <td class="col-students" (click)="$event.stopPropagation()">
+                  <div class="menu-wrap">
+                    <button
+                      type="button"
+                      class="tiny menu-trigger"
+                      (click)="toggleStudentsMenu(row, $event)"
+                      [attr.aria-expanded]="openStudentsMenu === row.id"
+                    >
+                      Download or View
+                    </button>
+                    @if (openStudentsMenu === row.id) {
+                      <div class="menu" role="menu">
+                        <button type="button" role="menuitem" (click)="scrollToIssued()">
+                          View issued ID cards
+                        </button>
+                        <a
+                          role="menuitem"
+                          routerLink="/admin/certificates"
+                          [queryParams]="{ type: 'ID_CARD' }"
+                          (click)="closeStudentsMenu()"
+                        >
+                          Open register
+                        </a>
+                        @if (canManageCertificates) {
+                          <a
+                            role="menuitem"
+                            routerLink="/admin/reports"
+                            [queryParams]="designerQuery(row)"
+                            (click)="closeStudentsMenu()"
+                          >
+                            Bulk issue in designer
+                          </a>
+                        }
+                      </div>
+                    }
+                  </div>
+                </td>
+                <td class="muted">—</td>
+                <td class="muted">—</td>
+                <td class="muted">{{ formatWhen(row.createdAt) }}</td>
+                <td class="col-actions">
+                  <a
+                    class="tiny"
+                    [routerLink]="designerLink(row)"
+                    [queryParams]="designerQuery(row)"
+                    title="Edit design"
+                  >
+                    Edit
+                  </a>
+                  @if (row.status !== 'ARCHIVED') {
+                    <button
+                      type="button"
+                      class="tiny danger"
+                      (click)="archive(row)"
+                      [disabled]="busy()"
+                      title="Archive"
+                    >
+                      Archive
+                    </button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <sf-list-pager
+        [pageIndex]="pageIndex"
+        [pageSize]="pageSize"
+        [totalElements]="totalElements"
+        [hasNext]="hasNext"
+        itemLabel="designs"
+        (pageChange)="onPage($event)"
+      />
+    }
+  </div>
+
+  <div class="panel" id="id-cards-issued">
+    <div class="issued-head">
+      <div>
+        <h3>Issued ID cards</h3>
+        <p class="muted">
+          School-wide <code>ID_CARD</code> register (CM-2). Download needs MANAGE_CERTIFICATES (or campus
+          admin).
+        </p>
+      </div>
+      <a class="btn secondary" routerLink="/admin/certificates" [queryParams]="{ type: 'ID_CARD' }">
+        Full register
+      </a>
+    </div>
+
+    @if (issuedError()) {
+      <p class="error" role="alert">{{ issuedError() }}</p>
+    }
+
+    <sf-list-toolbar
+      searchPlaceholder="Search name, admission, reference…"
+      [q]="issuedQ"
+      (qChange)="issuedQ = $event"
+      [status]="issuedStatus"
+      (statusChange)="issuedStatus = $event"
+      [statusOptions]="issuedStatusOptions"
+      [pageSize]="issuedPageSize"
+      (pageSizeChange)="onIssuedPageSize($event)"
+      [showSort]="false"
+      [live]="true"
+      [clearEnabled]="!!issuedQ || issuedStatus !== 'ISSUED'"
+      (search)="onIssuedSearch()"
+      (clear)="onIssuedClear()"
+    />
+
+    @if (issuedLoading()) {
+      <p class="muted">Loading issued ID cards…</p>
+    } @else if (!issuedRows.length) {
+      <p class="muted">
+        No issued ID cards yet. Issue from a student profile, All Certificates bulk issue, or the
+        designer.
+      </p>
+    } @else {
+      <div class="table-wrap">
+        <table class="data issued-table">
+          <thead>
+            <tr>
+              <th class="col-num">#</th>
+              <th>Student</th>
+              <th>Reference</th>
+              <th>Status</th>
+              <th>Issued</th>
+              <th class="col-actions">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (doc of issuedRows; track doc.id; let i = $index) {
+              <tr>
+                <td class="col-num muted">{{ issuedPageIndex * issuedPageSize + i + 1 }}</td>
+                <td>
+                  <strong>{{ doc.studentName || 'Student' }}</strong>
+                  <div class="muted meta">
+                    {{ doc.admissionNo || '—' }}
+                    @if (doc.classSection) {
+                      · {{ doc.classSection }}
+                    }
+                  </div>
+                </td>
+                <td>
+                  <code>{{ doc.referenceNo }}</code>
+                </td>
+                <td>
+                  <span class="status-pill" [attr.data-status]="doc.status">{{ doc.status }}</span>
+                </td>
+                <td class="muted">{{ formatWhen(doc.issuedAt) }}</td>
+                <td class="col-actions">
+                  @if (canManageCertificates && doc.status === 'ISSUED') {
+                    <button
+                      type="button"
+                      class="tiny"
+                      (click)="download(doc)"
+                      [disabled]="busy()"
+                      title="Download PDF"
+                    >
+                      Download
+                    </button>
+                  }
+                  @if (doc.verifyUrl) {
+                    <a class="tiny" [href]="doc.verifyUrl" target="_blank" rel="noopener">Verify</a>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <sf-list-pager
+        [pageIndex]="issuedPageIndex"
+        [pageSize]="issuedPageSize"
+        [totalElements]="issuedTotal"
+        [hasNext]="issuedHasNext"
+        itemLabel="ID cards"
+        (pageChange)="onIssuedPage($event)"
+      />
+    }
+  </div>
+</section>

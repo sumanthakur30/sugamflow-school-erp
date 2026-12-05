@@ -159,6 +159,13 @@ export class AllCertificatesComponent implements OnInit {
     if (status && (status === 'ISSUED' || status === 'REVOKED')) {
       this.status = status;
     }
+    const type = this.route.snapshot.queryParamMap.get('type');
+    if (type) {
+      const upper = type.trim().toUpperCase();
+      if (this.typeOptions.some((opt) => opt.value === upper)) {
+        this.type = upper;
+      }
+    }
     this.reload();
   }
 
