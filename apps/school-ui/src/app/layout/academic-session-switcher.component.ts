@@ -1,6 +1,6 @@
 import { Component, OnInit, inject, output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { catchError, of } from 'rxjs';
+import { catchError, forkJoin, of } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { AuthSessionService } from '../core/auth-session.service';
 
@@ -72,23 +72,31 @@ export class AcademicSessionSwitcherComponent implements OnInit {
   options: SessionOption[] = [{ key: this.sessionId, label: this.sessionId, current: false }];
 
   ngOnInit(): void {
-    this.api
-      .get<any[]>('/api/student/lifecycle/sessions')
-      .pipe(catchError(() => of([] as any[])))
-      .subscribe((rows) => {
-        const options = (rows || [])
-          .map((row) => {
-            const payload = row?.payload || {};
-            const key = String(row?.definitionKey || row?.key || payload.key || '').trim();
-            const label = String(payload.name || row?.label || row?.name || key).trim();
-            return { key, label: label || key, current: !!payload.current };
-          })
-          .filter((option) => option.key);
-        if (!options.some((option) => option.key === this.sessionId)) {
-          options.unshift({ key: this.sessionId, label: this.sessionId, current: false });
-        }
-        this.options = options;
-      });
+    forkJoin({
+      settings: this.api
+        .get<any[]>('/api/config/ui/academic-sessions')
+        .pipe(catchError(() => of([] as any[]))),
+      lifecycle: this.api
+        .get<any[]>('/api/student/lifecycle/sessions')
+        .pipe(catchError(() => of([] as any[]))),
+    }).subscribe(({ settings, lifecycle }) => {
+      const byKey = new Map<string, SessionOption>();
+      for (const row of [...(settings || []), ...(lifecycle || [])]) {
+        const mapped = this.mapRow(row);
+        if (!mapped) continue;
+        const prev = byKey.get(mapped.key);
+        byKey.set(mapped.key, {
+          key: mapped.key,
+          label: mapped.label || prev?.label || mapped.key,
+          current: mapped.current || !!prev?.current,
+        });
+      }
+      let options = [...byKey.values()];
+      if (!options.some((option) => option.key === this.sessionId)) {
+        options.unshift({ key: this.sessionId, label: this.sessionId, current: false });
+      }
+      this.options = options;
+    });
   }
 
   onChange(next: string): void {
@@ -98,5 +106,13 @@ export class AcademicSessionSwitcherComponent implements OnInit {
     this.sessionId = this.auth.getSessionId();
     const label = this.options.find((option) => option.key === key)?.label || key;
     this.sessionChanged.emit(label);
+  }
+
+  private mapRow(row: any): SessionOption | null {
+    const payload = row?.payload || {};
+    const key = String(row?.key || row?.definitionKey || payload.key || '').trim();
+    if (!key) return null;
+    const label = String(row?.label || payload.name || row?.name || key).trim();
+    return { key, label: label || key, current: !!(row?.current || payload.current) };
   }
 }

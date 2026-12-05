@@ -25,7 +25,12 @@ public class ConfigWriteGuardConfig implements WebMvcConfigurer {
           "/api/config/ui/**");
 
   public static final List<String> OPEN_PATHS =
-      List.of("/api/config/offline/**", "/api/config/provision", "/api/config/portals/**");
+      List.of(
+          "/api/config/offline/**",
+          "/api/config/provision",
+          "/api/config/portals/**",
+          // Each signed-in user may pin their own favorites / recent pages.
+          "/api/config/ui/nav-prefs");
 
   private final boolean enabled;
 
