@@ -131,6 +131,30 @@ public final class SchoolPermissions {
   }
 
   /**
+   * Student writes / parent generate / promote·rollover (SPM-9 / D12): config admins, or holders of
+   * {@link #MANAGE_STUDENTS}. Portal personas never qualify. Reads stay on staff + relationship
+   * scopes; promotion-map settings stay on {@link #MANAGE_INSTITUTION_SETTINGS}.
+   */
+  public static boolean canManageStudents(TenantScope scope) {
+    if (!isStaffScope(scope)) {
+      return false;
+    }
+    return isConfigAdminRole(scope.roleCode()) || scope.hasPermission(MANAGE_STUDENTS);
+  }
+
+  public static void requireManageStudents(TenantScope scope) {
+    if (!canManageStudents(scope)) {
+      String role = scope == null || scope.roleCode() == null ? "" : scope.roleCode();
+      throw new SecurityException(
+          "Student writes require "
+              + MANAGE_STUDENTS
+              + " or an admin role (role: "
+              + role
+              + ")");
+    }
+  }
+
+  /**
    * Staff who run attendance data (biometric punches, staff attendance sheets): config admins or
    * holders of {@link #MARK_ATTENDANCE}. Parents and students never qualify, whatever permissions a
    * token carries.

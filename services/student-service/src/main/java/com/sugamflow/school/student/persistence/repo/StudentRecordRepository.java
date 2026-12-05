@@ -1,6 +1,7 @@
 package com.sugamflow.school.student.persistence.repo;
 
 import com.sugamflow.school.student.persistence.entity.StudentRecordEntity;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -275,4 +276,120 @@ public interface StudentRecordRepository extends JpaRepository<StudentRecordEnti
       """)
   long countBillableActiveStudents(
       @Param("organizationId") String organizationId, @Param("status") String status);
+
+  /**
+   * SPM-9 / D7 - SQL gender aggregate (matches prior in-memory heuristic: male-prefix or boy =
+   * boys; female-prefix or girl = girls). Scoped when branch/session blanks are false.
+   */
+  @Query(
+      value =
+          """
+          SELECT count(*) FROM student_record s
+          WHERE s.organization_id = :org
+            AND s.deleted_at IS NULL
+            AND (:branchBlank = true OR s.branch_id = :branch)
+            AND (:sessionBlank = true OR s.academic_session_id = :session)
+            AND (
+              lower(coalesce(s.answers->>'gender', '')) LIKE 'm%'
+              OR lower(coalesce(s.answers->>'gender', '')) = 'boy'
+            )
+          """,
+      nativeQuery = true)
+  long countBoys(
+      @Param("org") String org,
+      @Param("branch") String branch,
+      @Param("branchBlank") boolean branchBlank,
+      @Param("session") String session,
+      @Param("sessionBlank") boolean sessionBlank);
+
+  @Query(
+      value =
+          """
+          SELECT count(*) FROM student_record s
+          WHERE s.organization_id = :org
+            AND s.deleted_at IS NULL
+            AND (:branchBlank = true OR s.branch_id = :branch)
+            AND (:sessionBlank = true OR s.academic_session_id = :session)
+            AND (
+              lower(coalesce(s.answers->>'gender', '')) LIKE 'f%'
+              OR lower(coalesce(s.answers->>'gender', '')) = 'girl'
+            )
+          """,
+      nativeQuery = true)
+  long countGirls(
+      @Param("org") String org,
+      @Param("branch") String branch,
+      @Param("branchBlank") boolean branchBlank,
+      @Param("session") String session,
+      @Param("sessionBlank") boolean sessionBlank);
+
+  @Query(
+      value =
+          """
+          SELECT count(*) FROM student_record s
+          WHERE s.organization_id = :org
+            AND s.deleted_at IS NULL
+            AND (:branchBlank = true OR s.branch_id = :branch)
+            AND (:sessionBlank = true OR s.academic_session_id = :session)
+            AND s.created_at >= :since
+          """,
+      nativeQuery = true)
+  long countCreatedSince(
+      @Param("org") String org,
+      @Param("branch") String branch,
+      @Param("branchBlank") boolean branchBlank,
+      @Param("session") String session,
+      @Param("sessionBlank") boolean sessionBlank,
+      @Param("since") Instant since);
+
+  @Query(
+      value =
+          """
+          SELECT coalesce(
+                   nullif(btrim(s.answers->>'classSection'), ''),
+                   nullif(btrim(s.answers->>'classApplied'), ''),
+                   ''
+                 ) AS cls,
+                 count(*) AS cnt
+          FROM student_record s
+          WHERE s.organization_id = :org
+            AND s.deleted_at IS NULL
+            AND (:branchBlank = true OR s.branch_id = :branch)
+            AND (:sessionBlank = true OR s.academic_session_id = :session)
+          GROUP BY 1
+          HAVING coalesce(
+                   nullif(btrim(s.answers->>'classSection'), ''),
+                   nullif(btrim(s.answers->>'classApplied'), ''),
+                   ''
+                 ) <> ''
+          ORDER BY cls
+          """,
+      nativeQuery = true)
+  List<Object[]> countByClassLabel(
+      @Param("org") String org,
+      @Param("branch") String branch,
+      @Param("branchBlank") boolean branchBlank,
+      @Param("session") String session,
+      @Param("sessionBlank") boolean sessionBlank);
+
+  @Query(
+      value =
+          """
+          SELECT coalesce(nullif(btrim(s.branch_id), ''), 'unknown') AS branch,
+                 count(*) AS cnt
+          FROM student_record s
+          WHERE s.organization_id = :org
+            AND s.deleted_at IS NULL
+            AND (:branchBlank = true OR s.branch_id = :branch)
+            AND (:sessionBlank = true OR s.academic_session_id = :session)
+          GROUP BY 1
+          ORDER BY branch
+          """,
+      nativeQuery = true)
+  List<Object[]> countByBranchId(
+      @Param("org") String org,
+      @Param("branch") String branch,
+      @Param("branchBlank") boolean branchBlank,
+      @Param("session") String session,
+      @Param("sessionBlank") boolean sessionBlank);
 }

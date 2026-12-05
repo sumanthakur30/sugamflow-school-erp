@@ -4,20 +4,24 @@
     subtitle="Search the school roster, open Student 360, or jump to master edit and promotion."
     [breadcrumbs]="breadcrumbs"
   >
-    <a class="btn" routerLink="/admin/students" [queryParams]="{ add: 1 }">Add student</a>
+    @if (canManageStudents) {
+      <a class="btn" routerLink="/admin/students" [queryParams]="{ add: 1 }">Add student</a>
+    }
     <a class="btn secondary" routerLink="/admin/students">Student master</a>
     <a class="btn secondary" routerLink="/admin/parents">Parents</a>
     <a class="btn secondary" routerLink="/admin/admission">Applications</a>
     <a class="btn secondary" routerLink="/admin/lifecycle">Promotion</a>
-    <button
-      type="button"
-      class="btn secondary"
-      [class.active-toggle]="bulkEditMode"
-      [disabled]="trashMode"
-      (click)="toggleBulkEdit()"
-    >
-      {{ bulkEditMode ? 'Exit bulk edit' : 'Bulk edit' }}
-    </button>
+    @if (canManageStudents) {
+      <button
+        type="button"
+        class="btn secondary"
+        [class.active-toggle]="bulkEditMode"
+        [disabled]="trashMode"
+        (click)="toggleBulkEdit()"
+      >
+        {{ bulkEditMode ? 'Exit bulk edit' : 'Bulk edit' }}
+      </button>
+    }
     <button
       type="button"
       class="btn secondary"
@@ -243,24 +247,26 @@
     }
 
     <section class="panel directory-panel">
-      <form class="filter-grid household-row" (ngSubmit)="linkHousehold()">
-        <label>
-          Parents / siblings
-          <input
-            [(ngModel)]="householdAdmissionNos"
-            name="householdAdmissionNos"
-            placeholder="Admission numbers, separated by comma"
-          />
-        </label>
-        <div class="filter-apply">
-          <button type="submit" class="btn secondary" [disabled]="bulkBusy">Link household</button>
-        </div>
-      </form>
+      @if (canManageStudents) {
+        <form class="filter-grid household-row" (ngSubmit)="linkHousehold()">
+          <label>
+            Parents / siblings
+            <input
+              [(ngModel)]="householdAdmissionNos"
+              name="householdAdmissionNos"
+              placeholder="Admission numbers, separated by comma"
+            />
+          </label>
+          <div class="filter-apply">
+            <button type="submit" class="btn secondary" [disabled]="bulkBusy">Link household</button>
+          </div>
+        </form>
+      }
 
       @if (selectedCount) {
         <div class="bulk-bar" role="region" aria-label="Bulk actions">
           <span class="bulk-count">{{ selectedCount }} selected</span>
-          @if (!trashMode) {
+          @if (canManageStudents && !trashMode) {
             <label class="inline-filter">
               Set status
               <select [(ngModel)]="bulkStatus" name="bulkStatus">
@@ -283,7 +289,7 @@
             >
               Soft delete
             </button>
-          } @else {
+          } @else if (canManageStudents && trashMode) {
             <button
               type="button"
               (click)="confirmBulkRestore()"

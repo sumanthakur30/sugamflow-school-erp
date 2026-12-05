@@ -242,3 +242,25 @@ export function canUseByClassEndpoint(
   if (mappingRows.length !== 1) return false;
   return !mappingRows[0].override;
 }
+
+/** Body for POST /api/student/lifecycle/promote (SPM-6/9 wizard confirm). */
+export function buildPromoteBody(opts: {
+  studentIds: string[];
+  targetClass?: string;
+  promotionMapKey?: string;
+  reason?: string;
+}): Record<string, unknown> {
+  const body: Record<string, unknown> = {
+    studentIds: [...(opts.studentIds ?? [])],
+  };
+  if (opts.targetClass?.trim()) {
+    body['targetClass'] = opts.targetClass.trim();
+  }
+  if (opts.promotionMapKey?.trim()) {
+    body['promotionMapKey'] = opts.promotionMapKey.trim();
+  }
+  if (opts.reason?.trim()) {
+    body['reason'] = opts.reason.trim();
+  }
+  return body;
+}
