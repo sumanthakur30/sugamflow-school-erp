@@ -51,6 +51,13 @@ class AdmissionFormFlagsTest {
     Map<String, Object> father = fieldByKey(payload, "fatherName");
     assertEquals(true, father.get("enabled"));
     assertEquals(true, father.get("showInListing"));
+
+    // AM-7 document checklist seed
+    Map<String, Object> birth = fieldByKey(payload, "birthCertificate");
+    assertEquals("ATTACHMENT", birth.get("type"));
+    assertEquals(true, birth.get("mandatory"));
+    Map<String, Object> photo = fieldByKey(payload, "studentPhoto");
+    assertEquals("IMAGE", photo.get("type"));
   }
 
   @Test

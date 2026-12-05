@@ -243,6 +243,7 @@ public class AdmissionApplicationService {
     if (form == null) {
       throw new AdmissionException("FORM_MISSING", "Form definition not found: " + formKey);
     }
+    applyDocumentsAndSync(entity, form, answers, body);
     validateAnswers(form, answers);
 
     entity.setFormKey(formKey);
@@ -251,11 +252,6 @@ public class AdmissionApplicationService {
       entity.setFormVersion(formVersion);
     }
     entity.setAnswers(answers);
-    if (body.get("documents") instanceof List<?> docs) {
-      @SuppressWarnings("unchecked")
-      List<Map<String, Object>> incoming = (List<Map<String, Object>>) docs;
-      entity.setDocuments(AdmissionPaper.attach(entity.getDocuments(), incoming));
-    }
     entity.setUpdatedAt(Instant.now());
 
     List<Map<String, Object>> history =
@@ -298,6 +294,10 @@ public class AdmissionApplicationService {
     if (form == null) {
       throw new AdmissionException("FORM_MISSING", "Form definition not found: " + formKey);
     }
+    AdmissionApplicationEntity entity = new AdmissionApplicationEntity();
+    entity.setId(UUID.randomUUID());
+    entity.setDocuments(new ArrayList<>());
+    applyDocumentsAndSync(entity, form, answers, body);
     validateAnswers(form, answers);
     refuseOpenDuplicate(scope, stringOr(answers.get("mobile"), ""));
 
@@ -317,8 +317,6 @@ public class AdmissionApplicationService {
 
     WorkflowStep first = firstStep(workflow);
 
-    AdmissionApplicationEntity entity = new AdmissionApplicationEntity();
-    entity.setId(UUID.randomUUID());
     entity.setOrganizationId(scope.organizationId());
     entity.setBranchId(scope.branchId());
     entity.setAcademicSessionId(scope.academicSessionId());
@@ -352,11 +350,6 @@ public class AdmissionApplicationService {
       intents.add(recordNotification(scope, entity, "ADMISSION_RULE_NOTIFY"));
     }
     entity.setNotificationIntents(intents);
-    if (body.get("documents") instanceof List<?> docs) {
-      @SuppressWarnings("unchecked")
-      List<Map<String, Object>> incoming = (List<Map<String, Object>>) docs;
-      entity.setDocuments(AdmissionPaper.attach(entity.getDocuments(), incoming));
-    }
 
     AdmissionApplicationEntity saved = repository.save(entity);
     startAdmissionRuntime(scope, saved);
@@ -774,6 +767,10 @@ public class AdmissionApplicationService {
       TenantScope scope,
       Map<String, Object> workflow,
       String comment) {
+    // AM-7 — missing required checklist docs block approve.
+    Map<String, Object> form = engines.getForm(scope, entity.getFormKey());
+    requireChecklistComplete(form, entity);
+
     List<WorkflowStep> steps = steps(workflow);
     WorkflowStep current =
         steps.stream()
@@ -845,6 +842,34 @@ public class AdmissionApplicationService {
     } catch (IllegalArgumentException ex) {
       throw new AdmissionException("OFFER_LETTER_CORRUPT", "Stored offer letter is not valid base64");
     }
+  }
+
+  /**
+   * AM-7 — download a checklist document stored as JSONB/base64 (same pattern as offer letters).
+   */
+  @Transactional(readOnly = true)
+  public Map<String, Object> getChecklistDocument(UUID id, String fieldKey) {
+    TenantScope scope = TenantContext.require();
+    requireFeature(scope);
+    AdmissionApplicationEntity entity = requireApp(id, scope.organizationId());
+    Map<String, Object> doc = AdmissionDocuments.findChecklist(entity.getDocuments(), fieldKey);
+    if (doc == null || doc.get("contentBase64") == null) {
+      throw new AdmissionException(
+          "DOCUMENT_MISSING", "Checklist document not found for field: " + fieldKey);
+    }
+    byte[] bytes;
+    try {
+      bytes = Base64.getDecoder().decode(String.valueOf(doc.get("contentBase64")));
+    } catch (IllegalArgumentException ex) {
+      throw new AdmissionException("DOCUMENT_CORRUPT", "Stored document is not valid base64");
+    }
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("bytes", bytes);
+    out.put("fileName", doc.getOrDefault("fileName", fieldKey));
+    out.put(
+        "mediaType",
+        doc.getOrDefault("mediaType", "application/octet-stream"));
+    return out;
   }
 
   /**
@@ -1500,6 +1525,7 @@ public class AdmissionApplicationService {
     dto.put("matchedActions", e.getMatchedActions());
     dto.put("notificationIntents", e.getNotificationIntents());
     dto.put("documents", documentsForDto(e));
+    dto.put("documentChecklist", AdmissionDocuments.checklistSummary(e.getDocuments()));
     dto.put("hasOfferLetter", findOfferLetter(e) != null);
     Map<String, Object> enrollment = findEnrollment(e);
     dto.put("hasEnrollment", enrollment != null);
@@ -1516,9 +1542,77 @@ public class AdmissionApplicationService {
     for (Map<String, Object> doc : e.getDocuments()) {
       Map<String, Object> slim = new LinkedHashMap<>(doc);
       slim.remove("contentBase64");
+      if (AdmissionDocuments.TYPE_CHECKLIST.equals(String.valueOf(doc.get("type")))) {
+        String fieldKey = stringOr(doc.get("fieldKey"), "");
+        if (!fieldKey.isBlank()) {
+          slim.put(
+              "downloadPath",
+              "/api/admission/applications/" + e.getId() + "/documents/" + fieldKey);
+        }
+        slim.put(
+            "hasContent",
+            doc.get("contentBase64") != null
+                && !String.valueOf(doc.get("contentBase64")).isBlank());
+      }
       out.add(slim);
     }
     return out;
+  }
+
+  /** AM-7 — merge uploads, harvest IMAGE/ATTACHMENT answers, sync documentsComplete. */
+  @SuppressWarnings("unchecked")
+  private void applyDocumentsAndSync(
+      AdmissionApplicationEntity entity,
+      Map<String, Object> form,
+      Map<String, Object> answers,
+      Map<String, Object> body) {
+    List<Map<String, Object>> incoming = List.of();
+    if (body != null && body.get("documents") instanceof List<?> docs) {
+      incoming = (List<Map<String, Object>>) docs;
+    }
+    List<Map<String, Object>> merged =
+        AdmissionDocuments.merge(
+            entity.getDocuments() == null ? List.of() : entity.getDocuments(), incoming);
+    AdmissionDocuments.harvestFromAnswers(form, answers, merged);
+    AdmissionDocuments.syncDocumentsComplete(form, answers, merged);
+    // Stamp download paths once we know the application id.
+    if (entity.getId() != null) {
+      for (Map<String, Object> doc : merged) {
+        if (doc == null) {
+          continue;
+        }
+        if (!AdmissionDocuments.TYPE_CHECKLIST.equals(String.valueOf(doc.get("type")))) {
+          continue;
+        }
+        String fieldKey = stringOr(doc.get("fieldKey"), "");
+        if (!fieldKey.isBlank()) {
+          doc.put(
+              "downloadPath",
+              "/api/admission/applications/" + entity.getId() + "/documents/" + fieldKey);
+        }
+      }
+    }
+    entity.setDocuments(merged);
+  }
+
+  private void requireChecklistComplete(
+      Map<String, Object> form, AdmissionApplicationEntity entity) {
+    if (form == null) {
+      return;
+    }
+    List<String> missing =
+        AdmissionDocuments.missingRequired(
+            form, entity.getDocuments() == null ? List.of() : entity.getDocuments());
+    if (missing.isEmpty()) {
+      // Keep answer flag in sync when checklist is complete.
+      if (entity.getAnswers() != null) {
+        AdmissionDocuments.syncDocumentsComplete(form, entity.getAnswers(), entity.getDocuments());
+      }
+      return;
+    }
+    throw new AdmissionException(
+        "DOCUMENTS_INCOMPLETE",
+        "Required documents missing before approve: " + String.join(", ", missing));
   }
 
   private void refuseOpenDuplicate(TenantScope scope, String mobile) {

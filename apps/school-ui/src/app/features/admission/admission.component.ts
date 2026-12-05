@@ -54,6 +54,13 @@ import {
   listingColSpan,
   resolveListingColumns,
 } from './admission-listing.util';
+import {
+  ChecklistDocMeta,
+  attachmentDisplayName,
+  documentsFromAnswers,
+  missingRequiredLabels,
+  resolveChecklistStatus,
+} from './admission-documents.util';
 
 type FormField = {
   key: string;
@@ -299,6 +306,17 @@ export class AdmissionComponent implements OnInit, OnDestroy {
     for (const [k, v] of Object.entries(src)) {
       if (this.answers[k] === undefined) {
         this.answers[k] = v as any;
+      }
+    }
+    // AM-7 — restore fileName markers from stored checklist metadata for edit UX.
+    for (const row of resolveChecklistStatus(
+      this.formDefinition,
+      app?.documentChecklist,
+      app?.documents,
+    )) {
+      const current = this.answers[row.fieldKey];
+      if ((current == null || String(current).trim() === '') && row.fileName) {
+        this.answers = { ...this.answers, [row.fieldKey]: row.fileName };
       }
     }
     if (app?.formVersion != null) {
@@ -799,14 +817,20 @@ export class AdmissionComponent implements OnInit, OnDestroy {
       ? 'Saving changes… please wait.'
       : 'Saving application… please wait. Do not click Submit again.';
 
+    const checklistDocs = documentsFromAnswers(this.formDefinition, answers);
+    const documents: Array<Record<string, unknown>> = [...checklistDocs];
+    if (this.paperName) {
+      documents.push({
+        fileName: this.paperName,
+        mediaType: this.paperType || 'text/plain',
+      });
+    }
     const payload = {
       formKey: this.formKey,
       formVersion: this.formVersion,
       workflowKey: this.workflowKey,
       answers,
-      documents: this.paperName
-        ? [{ fileName: this.paperName, mediaType: this.paperType || 'text/plain' }]
-        : [],
+      documents,
       clientRequestId: crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`,
     };
 
@@ -906,6 +930,14 @@ export class AdmissionComponent implements OnInit, OnDestroy {
     if (!this.selectedId || !this.canRunAction(action)) {
       return;
     }
+    if (action === 'APPROVE') {
+      const missing = missingRequiredLabels(this.selectedChecklist());
+      if (missing.length) {
+        this.error =
+          'Required documents missing before approve: ' + missing.join(', ') + '. Edit the application to upload them.';
+        return;
+      }
+    }
     this.submitting = true;
     this.submitLocked = true;
     const labels: Record<string, string> = {
@@ -937,6 +969,41 @@ export class AdmissionComponent implements OnInit, OnDestroy {
           this.error = err?.error?.message ?? 'Action failed';
         },
       });
+  }
+
+  /** AM-7 — checklist rows for the open application (form metadata + stored docs). */
+  selectedChecklist(): ChecklistDocMeta[] {
+    return resolveChecklistStatus(
+      this.formDefinition,
+      this.selected?.documentChecklist,
+      this.selected?.documents,
+    );
+  }
+
+  checklistComplete(): boolean {
+    return missingRequiredLabels(this.selectedChecklist()).length === 0;
+  }
+
+  downloadChecklistDoc(row: ChecklistDocMeta): void {
+    if (!this.selectedId || !row?.fieldKey) return;
+    const path =
+      row.downloadPath ||
+      `/api/admission/applications/${this.selectedId}/documents/${row.fieldKey}`;
+    this.api.getBlob(path).subscribe({
+      next: (blob) => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = row.fileName || `${row.fieldKey}`;
+        a.click();
+        URL.revokeObjectURL(url);
+      },
+      error: (err) => (this.error = err?.error?.message ?? 'Document download failed'),
+    });
+  }
+
+  attachmentLabel(value: unknown): string {
+    return attachmentDisplayName(value);
   }
 
   downloadOfferLetter(): void {

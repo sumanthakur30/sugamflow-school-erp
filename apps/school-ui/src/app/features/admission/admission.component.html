@@ -219,11 +219,23 @@
                       @if (field.key === 'documentsComplete') {
                         <span
                           [class]="
-                            selected.answers?.documentsComplete ? 'badge badge-ok' : 'badge badge-warn'
+                            checklistComplete() || selected.answers?.documentsComplete
+                              ? 'badge badge-ok'
+                              : 'badge badge-warn'
                           "
                         >
-                          {{ selected.answers?.documentsComplete ? 'Complete' : 'Incomplete' }}
+                          {{
+                            checklistComplete() || selected.answers?.documentsComplete
+                              ? 'Complete'
+                              : 'Incomplete'
+                          }}
                         </span>
+                      } @else if (
+                        field.type === 'ATTACHMENT' ||
+                        field.type === 'IMAGE' ||
+                        field.type === 'SIGNATURE'
+                      ) {
+                        {{ attachmentLabel(selected.answers?.[field.key]) || '—' }}
                       } @else if (imagePreviewFrom(selected, field.key)) {
                         <img
                           class="student-photo"
@@ -241,6 +253,55 @@
           }
         }
       </div>
+
+      @if (selectedChecklist().length) {
+        <section class="form-section panel" aria-labelledby="doc-checklist-heading">
+          <h3 class="form-section-title" id="doc-checklist-heading">Documents checklist</h3>
+          <p class="muted">
+            Required uploads must be present before approve. Files stay on the application as JSONB
+            metadata (same pattern as offer letters).
+          </p>
+          <ul class="doc-checklist">
+            @for (row of selectedChecklist(); track row.fieldKey) {
+              <li class="doc-checklist-row">
+                <div class="doc-checklist-meta">
+                  <strong>{{ row.label }}</strong>
+                  @if (row.mandatory) {
+                    <span class="req">Required</span>
+                  }
+                  <span
+                    [class]="
+                      row.fileName || row.hasContent ? 'badge badge-ok' : 'badge badge-warn'
+                    "
+                  >
+                    {{ row.fileName || row.hasContent ? 'Uploaded' : 'Missing' }}
+                  </span>
+                  @if (row.fileName) {
+                    <span class="muted mono">{{ row.fileName }}</span>
+                  }
+                </div>
+                <div class="doc-checklist-actions">
+                  @if (row.hasContent || row.downloadPath) {
+                    <button
+                      type="button"
+                      class="secondary"
+                      (click)="downloadChecklistDoc(row)"
+                      [disabled]="submitting"
+                    >
+                      Download
+                    </button>
+                  }
+                </div>
+              </li>
+            }
+          </ul>
+          @if (!checklistComplete()) {
+            <p class="field-error" role="status">
+              Upload missing required documents via Edit details before approving.
+            </p>
+          }
+        </section>
+      }
 
       <section class="form-section panel">
         <h3 class="form-section-title">Workflow action</h3>
