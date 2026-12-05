@@ -268,6 +268,49 @@ class CertificateTypeServiceTest {
     verify(templates).save(eq("org-a"), eq("appreciation"), any());
   }
 
+  @Test
+  void listFiltersByIdentityCategory() {
+    service.list(null, null, 0, 10);
+    Map<String, Object> page = service.list(null, null, "Identity", 0, 10);
+    assertEquals(1, page.get("totalElements"));
+    @SuppressWarnings("unchecked")
+    List<Map<String, Object>> items = (List<Map<String, Object>>) page.get("items");
+    assertEquals("id_card", items.get(0).get("typeKey"));
+    assertEquals("Identity", items.get(0).get("category"));
+  }
+
+  @Test
+  void createClonesFromIdCardWhenRequested() {
+    when(templates.get(eq("org-a"), eq("staff_badge"))).thenReturn(null);
+    when(templates.get(eq("org-a"), eq("id_card")))
+        .thenReturn(
+            Map.of(
+                "templateKey",
+                "id_card",
+                "name",
+                "Student ID Card",
+                "layout",
+                Map.of("paper", "CR80", "width", 324, "height", 204),
+                "elements",
+                List.of(Map.of("type", "qr", "bind", "context.verifyUrl"))));
+    when(templates.save(eq("org-a"), eq("staff_badge"), any()))
+        .thenAnswer(inv -> inv.getArgument(2));
+
+    service.list(null, null, 0, 10);
+    Map<String, Object> created =
+        service.create(
+            Map.of(
+                "typeKey", "staff_badge",
+                "title", "Staff Badge",
+                "category", "Identity",
+                "status", "DRAFT",
+                "templateKey", "staff_badge",
+                "cloneFromTemplateKey", "id_card"));
+    assertEquals("staff_badge", created.get("templateKey"));
+    assertEquals("Identity", created.get("category"));
+    verify(templates).save(eq("org-a"), eq("staff_badge"), any());
+  }
+
   private static String key(String org, String typeKey) {
     return org + "::" + typeKey;
   }

@@ -296,8 +296,7 @@ export const SIDE_NAV: NavGroup[] = [
           roles: ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN', 'PRINCIPAL'],
         },
         {
-          path: '/admin/reports',
-          queryParams: { template: 'id_card' },
+          path: '/admin/id-cards',
           label: 'ID Cards',
           feature: 'FEATURE_REPORT_BUILDER',
           roles: ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN', 'PRINCIPAL'],

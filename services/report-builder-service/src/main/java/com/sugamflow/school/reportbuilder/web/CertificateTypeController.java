@@ -29,10 +29,11 @@ public class CertificateTypeController {
   public ApiResponse<Map<String, Object>> list(
       @RequestParam(value = "q", required = false) String q,
       @RequestParam(value = "status", required = false) String status,
+      @RequestParam(value = "category", required = false) String category,
       @RequestParam(value = "page", defaultValue = "0") int page,
       @RequestParam(value = "size", defaultValue = "10") int size) {
     try {
-      return ApiResponse.ok(service.list(q, status, page, size));
+      return ApiResponse.ok(service.list(q, status, category, page, size));
     } catch (IllegalArgumentException ex) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage());
     } catch (IllegalStateException ex) {
