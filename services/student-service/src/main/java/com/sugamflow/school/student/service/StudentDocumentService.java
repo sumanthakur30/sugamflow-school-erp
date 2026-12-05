@@ -9,6 +9,7 @@ import com.sugamflow.school.common.security.SchoolPermissions;
 import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.common.tenant.TenantScope;
 import com.sugamflow.school.student.config.StudentProperties;
+import com.sugamflow.school.student.idcard.IdCardIssueGuard;
 import com.sugamflow.school.student.integration.ConfigEngineClient;
 import com.sugamflow.school.student.persistence.entity.StudentAttachmentEntity;
 import com.sugamflow.school.student.persistence.entity.StudentDocumentEntity;
@@ -202,6 +203,10 @@ public class StudentDocumentService {
     if (!expiresAt.isBlank()) {
       issueBody.put("expiresAt", expiresAt);
     }
+    // IC-4: optional test/ops overrides for fee clearance (never auto-charges).
+    if (raw.get("clearanceOverrides") instanceof Map<?, ?>) {
+      issueBody.put("clearanceOverrides", raw.get("clearanceOverrides"));
+    }
     return new BulkIssuePlan(type, templateKey, List.copyOf(studentIds), Map.copyOf(issueBody));
   }
 
@@ -259,6 +264,11 @@ public class StudentDocumentService {
       throw new StudentException("FORBIDDEN", ex.getMessage());
     }
     String type = normalizeType(String.valueOf(body.getOrDefault("type", "")));
+    // IC-4 / D9: block ID_CARD when rule engine returns DISABLE_ID_CARD (e.g. fees pending > 90
+    // days). Bulk issue calls issue() per student, so the same gate covers CM-7. Never auto-charges.
+    if (TYPE_ID_CARD.equals(type)) {
+      IdCardIssueGuard.requireAllowed(scope, engines, student, body);
+    }
     String templateKey = templateFor(type, body.get("templateKey"));
     String token = UUID.randomUUID().toString().replace("-", "");
     String verifyUrl = publicVerifyUrl(token);
