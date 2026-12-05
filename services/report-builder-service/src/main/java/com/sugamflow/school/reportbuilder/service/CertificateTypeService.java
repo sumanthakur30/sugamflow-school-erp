@@ -47,14 +47,17 @@ public class CertificateTypeService {
   private final CertificateTypeRepository repo;
   private final ReportTemplateService templates;
   private final ConfigEngineClient engines;
+  private final CertificateTypeThumbnailRenderer thumbnails;
 
   public CertificateTypeService(
       CertificateTypeRepository repo,
       ReportTemplateService templates,
-      ConfigEngineClient engines) {
+      ConfigEngineClient engines,
+      CertificateTypeThumbnailRenderer thumbnails) {
     this.repo = repo;
     this.templates = templates;
     this.engines = engines;
+    this.thumbnails = thumbnails;
   }
 
   @Transactional
@@ -95,6 +98,7 @@ public class CertificateTypeService {
     int to = Math.min(from + pageSize, filtered.size());
     List<Map<String, Object>> items = new ArrayList<>();
     for (CertificateTypeEntity row : filtered.subList(from, to)) {
+      ensureThumbnail(org, row);
       items.add(toDto(row));
     }
 
@@ -163,7 +167,11 @@ public class CertificateTypeService {
     row.setCategory(category.trim().isEmpty() ? "Other" : category.trim());
     row.setStatus(status);
     row.setTemplateKey(templateKey);
-    row.setThumbnailBase64(blankToNull(stringOr(body.get("thumbnailBase64"), "")));
+    String providedThumb = blankToNull(stringOr(body.get("thumbnailBase64"), ""));
+    row.setThumbnailBase64(
+        providedThumb != null
+            ? providedThumb
+            : generateThumbnail(org, templateKey, cloneFrom));
     row.setNumberingSeriesId(blankToNull(stringOr(body.get("numberingSeriesId"), "")));
     row.setCreatedAt(now);
     row.setUpdatedAt(now);
@@ -258,9 +266,48 @@ public class CertificateTypeService {
       row.setStatus(STATUS_PUBLISHED);
       row.setTemplateKey(seed.templateKey());
       row.setNumberingSeriesId(seed.prefix()); // CM-3 series_key (BNF/CHR/TC/ID)
+      row.setThumbnailBase64(generateThumbnail(org, seed.templateKey()));
       row.setCreatedAt(now);
       row.setUpdatedAt(now);
       repo.save(row);
+    }
+  }
+
+  /** Lazy backfill for pre-IC-2 rows (and Identity clones) missing a design thumb. */
+  private void ensureThumbnail(String org, CertificateTypeEntity row) {
+    if (row == null || (row.getThumbnailBase64() != null && !row.getThumbnailBase64().isBlank())) {
+      return;
+    }
+    String thumb = generateThumbnail(org, row.getTemplateKey());
+    if (thumb == null) {
+      return;
+    }
+    row.setThumbnailBase64(thumb);
+    row.setUpdatedAt(Instant.now());
+    repo.save(row);
+  }
+
+  private String generateThumbnail(String org, String templateKey) {
+    return generateThumbnail(org, templateKey, "");
+  }
+
+  private String generateThumbnail(String org, String templateKey, String fallbackTemplateKey) {
+    if (templateKey == null || templateKey.isBlank()) {
+      return null;
+    }
+    try {
+      Map<String, Object> template = templates.get(org, templateKey);
+      if ((template == null || template.isEmpty())
+          && fallbackTemplateKey != null
+          && !fallbackTemplateKey.isBlank()) {
+        template = templates.get(org, fallbackTemplateKey);
+      }
+      if (template == null || template.isEmpty()) {
+        return null;
+      }
+      return thumbnails.renderBase64Png(template);
+    } catch (RuntimeException ex) {
+      return null;
     }
   }
 
