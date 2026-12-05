@@ -508,6 +508,14 @@ Core internal endpoints:
 SETTINGS_AUDIT_URL=http://audit-service:8188
 SETTINGS_SUBSCRIPTION_URL=http://subscription-service:8182
 SETTINGS_PUBLIC_API_URL=https://school.sugamflow.com
+# FP-0a Owner dashboard aggregator — never localhost inside containers
+SCHOOL_DOCKER_DNS=true
+SETTINGS_STUDENT_URL=http://student-service:8191
+SETTINGS_FEE_URL=http://fee-service:8190
+SETTINGS_ATTENDANCE_URL=http://attendance-service:8192
+SETTINGS_ADMISSION_URL=http://admission-service:8189
+SETTINGS_STAFF_URL=http://staff-service:8198
+SETTINGS_ACADEMIC_URL=http://academic-structure-service:8199
 
 SCHOOL_STUDENT_BASE_URL=http://student-service:8191
 NOTIFICATION_DELIVERY_BASE_URL=http://notification-service:8087
