@@ -16,8 +16,12 @@
 
   <section class="panel">
     <div class="actions">
-      <button type="button" [class.active]="tab === 'library'" (click)="setTab('library')">Library</button>
-      <button type="button" [class.active]="tab === 'hostel'" (click)="setTab('hostel')">Hostel</button>
+      @if (!libraryUnavailable) {
+        <button type="button" [class.active]="tab === 'library'" (click)="setTab('library')">Library</button>
+      }
+      @if (!hostelUnavailable) {
+        <button type="button" [class.active]="tab === 'hostel'" (click)="setTab('hostel')">Hostel</button>
+      }
       <button type="button" [class.active]="tab === 'transport'" (click)="setTab('transport')">Transport</button>
       <button type="button" [class.active]="tab === 'payroll'" (click)="setTab('payroll')">Payroll</button>
       <button type="button" (click)="reload()" [disabled]="loading">Reload</button>
@@ -27,7 +31,10 @@
   @if (loading) {
     <p class="panel">Loading ops masters...</p>
   } @else {
-    @if (tab === 'library') {
+    @if (libraryUnavailable && hostelUnavailable && !transport && !payroll) {
+      <p class="panel" role="status">Library and Hostel ops are temporarily unavailable. Retry after services recover.</p>
+    }
+    @if (tab === 'library' && !libraryUnavailable) {
       <section class="panel">
         <h3>Library masters</h3>
         <p class="muted">
@@ -45,7 +52,7 @@
       </section>
     }
 
-    @if (tab === 'hostel') {
+    @if (tab === 'hostel' && !hostelUnavailable) {
       <section class="panel">
         <h3>Hostel masters</h3>
         <p class="muted">

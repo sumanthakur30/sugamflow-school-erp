@@ -1,5 +1,6 @@
 package com.sugamflow.school.library.integration;
 
+import com.sugamflow.school.common.ops.DockerDnsUrls;
 import com.sugamflow.school.library.config.LibraryProperties;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -40,7 +41,11 @@ public class NotificationDeliveryClient {
     payload.put("body", body != null && !body.isBlank() ? body : subject);
 
     String url =
-        properties.getIntegrations().getNotificationDeliveryBaseUrl() + "/api/v1/notifications";
+        DockerDnsUrls.resolve(
+                properties.getIntegrations().getNotificationDeliveryBaseUrl(),
+                "notification-service",
+                8087)
+            + "/api/v1/notifications";
     try {
       var spec =
           restClientBuilder
