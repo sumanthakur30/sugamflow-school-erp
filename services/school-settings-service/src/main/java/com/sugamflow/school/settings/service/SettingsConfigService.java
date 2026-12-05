@@ -683,11 +683,26 @@ public class SettingsConfigService {
     return changed;
   }
 
-  private static boolean applyAttendanceDefaults(Map<String, Object> settings) {
+  /**
+   * Seeds attendance module_settings keys. Package-visible for unit tests.
+   *
+   * <p>D1 sync contract (implemented in AS-2, not here): {@code punchInTime} / {@code punchOutTime}
+   * / {@code halfDayThresholdMinutes} are the school-day source of truth and must be copied into
+   * {@code biometric_rule.school_start} / {@code school_end} / {@code half_day_minutes} when
+   * attendance settings are saved. Biometric keeps punch-mode and device-only fields.
+   *
+   * <p>D3: {@code markLateAfter} and {@code lateCutoffTime} are aliases — seed either from the
+   * other when only one is present; never overwrite an existing tenant value.
+   */
+  static boolean applyAttendanceDefaults(Map<String, Object> settings) {
     boolean changed = false;
     changed |= putIfAbsent(settings, "formKey", "attendance_mark");
     changed |= putIfAbsent(settings, "workflowKey", "attendance");
     changed |= putIfAbsent(settings, "requiredFeatureFlag", "FEATURE_ATTENDANCE");
+    changed |= putIfAbsent(settings, "enableAttendanceRules", true);
+    changed |= putIfAbsent(settings, "punchInTime", "08:00");
+    changed |= putIfAbsent(settings, "punchOutTime", "15:00");
+    changed |= putIfAbsent(settings, "punchOutMinGapMinutes", 5);
     changed |= putIfAbsent(settings, "aiAttendanceEnabled", true);
     changed |= putIfAbsent(settings, "autoSubmitFromDevice", true);
     changed |= putIfAbsent(settings, "minConfidence", 0.8);
@@ -696,26 +711,75 @@ public class SettingsConfigService {
             settings,
             "acceptedAdapterTypes",
             List.of("BIOMETRIC", "FACE", "GPS", "AI_CAMERA"));
-    changed |= putIfAbsent(settings, "notifyOnRosterSubmit", true);
-    changed |= putIfAbsent(settings, "rosterAlertStatuses", List.of("ABSENT", "LATE"));
-    changed |= putIfAbsent(settings, "lateCutoffTime", "09:15");
+    changed |= putIfAbsent(settings, "lateTitle", "Late mark");
+    changed |= putIfAbsent(settings, "halfDayTitle", "Half Day");
+    changed |= putIfAbsent(settings, "markHalfDayAfter", "11:00");
     changed |= putIfAbsent(settings, "halfDayThresholdMinutes", 240);
+    changed |= putIfAbsent(settings, "autoAbsentStudentAfter", "10:00");
+    changed |= putIfAbsent(settings, "autoAbsentStaffAfter", "");
     changed |= putIfAbsent(settings, "lockWindowMinutes", 120);
     changed |= putIfAbsent(settings, "escalationMinutes", 30);
+    changed |= putIfAbsent(settings, "notifyOnRosterSubmit", true);
+    changed |= putIfAbsent(settings, "rosterAlertStatuses", List.of("ABSENT", "LATE"));
+    changed |= putIfAbsent(settings, "notifyStudentEnabled", false);
+    changed |= putIfAbsent(settings, "notifyParentEnabled", true);
+    changed |= putIfAbsent(settings, "notifyStaffEnabled", false);
     changed |= putIfAbsent(settings, "absentAutoAlert", true);
+    changed |= syncMarkLateAfterAlias(settings);
     Object channels = settings.get("rosterNotificationChannels");
     if (channels == null) {
-      settings.put("rosterNotificationChannels", List.of("SMS", "EMAIL", "IN_APP"));
+      // AS-1 default: SMS + IN_APP (WhatsApp off until Meta config is ready).
+      settings.put("rosterNotificationChannels", List.of("SMS", "IN_APP"));
       changed = true;
     } else if (channels instanceof List<?> list
         && list.size() == 2
         && list.stream().map(String::valueOf).map(String::toUpperCase).collect(java.util.stream.Collectors.toSet())
             .equals(Set.of("SMS", "EMAIL"))) {
-      // Upgrade only the legacy default; preserve explicitly customized channel lists.
+      // Upgrade only the legacy SMS+EMAIL default; preserve explicitly customized channel lists.
       settings.put("rosterNotificationChannels", List.of("SMS", "EMAIL", "IN_APP"));
       changed = true;
     }
     return changed;
+  }
+
+  /**
+   * On explicit save, force markLateAfter and lateCutoffTime to the same value (D3). Prefers
+   * markLateAfter when both differ.
+   */
+  public static void normalizeAttendanceLateAliasOnSave(Map<String, Object> settings) {
+    if (settings == null) {
+      return;
+    }
+    Object mark = settings.get("markLateAfter");
+    Object late = settings.get("lateCutoffTime");
+    if (mark != null && !String.valueOf(mark).isBlank()) {
+      settings.put("lateCutoffTime", mark);
+      settings.put("markLateAfter", mark);
+    } else if (late != null && !String.valueOf(late).isBlank()) {
+      settings.put("markLateAfter", late);
+      settings.put("lateCutoffTime", late);
+    }
+  }
+
+  /** Keeps markLateAfter ↔ lateCutoffTime in sync without overwriting existing values (D3). */
+  static boolean syncMarkLateAfterAlias(Map<String, Object> settings) {
+    Object late = settings.get("lateCutoffTime");
+    Object mark = settings.get("markLateAfter");
+    if (late == null && mark == null) {
+      settings.put("lateCutoffTime", "08:00");
+      settings.put("markLateAfter", "08:00");
+      return true;
+    }
+    if (late == null) {
+      settings.put("lateCutoffTime", mark);
+      return true;
+    }
+    if (mark == null) {
+      // Preserve existing lateCutoffTime (e.g. 09:15 tenants) when seeding the new alias key.
+      settings.put("markLateAfter", late);
+      return true;
+    }
+    return false;
   }
 
   private static boolean applyExamDefaults(Map<String, Object> settings) {

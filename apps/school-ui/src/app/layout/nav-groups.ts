@@ -80,7 +80,11 @@ const SLOTS: Array<[href: string, section: NavSectionId, label?: Label]> = [
   ['/admin/online-classes', 'academics', 'Online Classes'],
 
   ['/admin/attendance', 'attendance', 'Attendance'],
+  ['/admin/attendance/staff', 'attendance', 'Staff attendance'],
   ['/admin/attendance/pending', 'attendance', 'Pending attendance'],
+  ['/admin/attendance/percentage', 'attendance', 'Attendance percentage'],
+  ['/admin/attendance/register', 'attendance', 'Attendance register'],
+  ['/admin/attendance/settings', 'attendance', 'Attendance settings'],
   ['/admin/leave', 'attendance', 'Leave'],
   ['/admin/biometric', 'attendance', 'Biometric attendance'],
   ['/admin/devices', 'attendance', 'Attendance devices'],

@@ -24,7 +24,21 @@ class SettingFieldCatalogTest {
 
   @Test
   void expandedModulesExposeExpectedKeys() {
+    assertFieldKey("attendance", "enableAttendanceRules");
+    assertFieldKey("attendance", "punchInTime");
+    assertFieldKey("attendance", "punchOutTime");
+    assertFieldKey("attendance", "punchOutMinGapMinutes");
+    assertFieldKey("attendance", "lateTitle");
+    assertFieldKey("attendance", "markLateAfter");
     assertFieldKey("attendance", "lateCutoffTime");
+    assertFieldKey("attendance", "halfDayTitle");
+    assertFieldKey("attendance", "markHalfDayAfter");
+    assertFieldKey("attendance", "autoAbsentStudentAfter");
+    assertFieldKey("attendance", "autoAbsentStaffAfter");
+    assertFieldKey("attendance", "rosterNotificationChannels");
+    assertFieldKey("attendance", "notifyStudentEnabled");
+    assertFieldKey("attendance", "notifyParentEnabled");
+    assertFieldKey("attendance", "notifyStaffEnabled");
     assertFieldKey("attendance", "absentAutoAlert");
     assertFieldKey("exam", "defaultMaxMarks");
     assertFieldKey("exam", "copyMarksheetFromPreviousSession");
@@ -37,6 +51,21 @@ class SettingFieldCatalogTest {
     assertFieldKey("ai", "aiAttendance");
     assertFieldKey("parent_portal", "enabled");
     assertEquals(0, SettingFieldCatalog.fieldsFor("dashboard").size());
+  }
+
+  @Test
+  void attendanceAs1TimesAndChannelsValidate() {
+    assertEquals(List.of(), SettingFieldCatalog.validate("attendance", Map.of("punchInTime", "08:00")));
+    assertEquals(List.of(), SettingFieldCatalog.validate("attendance", Map.of("markLateAfter", "08:00")));
+    assertEquals(List.of(), SettingFieldCatalog.validate("attendance", Map.of("autoAbsentStaffAfter", "")));
+    assertEquals(List.of(), SettingFieldCatalog.validate("attendance", Map.of("autoAbsentStaffAfter", "10:00")));
+    assertEquals(
+        List.of(),
+        SettingFieldCatalog.validate(
+            "attendance", Map.of("rosterNotificationChannels", List.of("SMS", "IN_APP"))));
+    assertEquals(1, SettingFieldCatalog.validate("attendance", Map.of("punchInTime", "8:00")).size());
+    assertEquals(1, SettingFieldCatalog.validate("attendance", Map.of("markHalfDayAfter", "25:00")).size());
+    assertEquals(1, SettingFieldCatalog.validate("attendance", Map.of("punchOutMinGapMinutes", -1)).size());
   }
 
   private static void assertFieldKey(String moduleKey, String key) {

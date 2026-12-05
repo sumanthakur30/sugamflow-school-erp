@@ -1,0 +1,74 @@
+<section class="page attendance-report">
+  <sf-page-header
+    title="Attendance Register Report"
+    subtitle="Export the class attendance register for a day as PDF, Excel, or CSV."
+    [breadcrumbs]="breadcrumbs"
+  >
+    <a routerLink="/admin/attendance" class="btn ghost">Mark attendance</a>
+  </sf-page-header>
+
+  @if (error()) {
+    <div class="notice error-notice" role="alert">{{ error() }}</div>
+  }
+  @if (status()) {
+    <div class="notice success-notice" role="status">{{ status() }}</div>
+  }
+
+  @if (loading()) {
+    <sf-skeleton [rows]="4" />
+  } @else {
+    <form class="panel filters" (ngSubmit)="download('PDF')">
+      <label>
+        Class / section
+        <select name="sectionId" [(ngModel)]="sectionId" required>
+          @for (section of sections; track section.id) {
+            <option [value]="section.id">{{ section.studentLabel || section.name || section.id }}</option>
+          }
+        </select>
+      </label>
+      <label>
+        Date
+        <input type="date" name="date" [(ngModel)]="date" required />
+      </label>
+      <label>
+        Period (optional)
+        <select name="periodId" [(ngModel)]="periodId">
+          <option value="">Whole day</option>
+          @for (period of periods; track period.id) {
+            <option [value]="period.id">{{ period.label }}</option>
+          }
+        </select>
+      </label>
+      <div class="export-actions">
+        <button type="submit" class="btn primary" [disabled]="busy() || !sectionId || !date">
+          {{ busy() ? 'Exporting…' : 'Export PDF' }}
+        </button>
+        <button
+          type="button"
+          class="btn secondary"
+          (click)="download('EXCEL')"
+          [disabled]="busy() || !sectionId || !date"
+        >
+          Excel
+        </button>
+        <button
+          type="button"
+          class="btn ghost"
+          (click)="download('CSV')"
+          [disabled]="busy() || !sectionId || !date"
+        >
+          CSV
+        </button>
+      </div>
+    </form>
+
+    @if (!sections.length) {
+      <div class="panel">No sections found for this campus.</div>
+    } @else {
+      <p class="muted note">
+        Uses the same register export as the class roster. QR Code Logs and Geofence Attendance remain
+        deferred until those products ship.
+      </p>
+    }
+  }
+</section>

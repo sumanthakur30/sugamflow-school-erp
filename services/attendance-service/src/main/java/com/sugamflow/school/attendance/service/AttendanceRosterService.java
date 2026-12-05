@@ -13,8 +13,10 @@ import com.sugamflow.school.common.security.AccessScope;
 import com.sugamflow.school.common.security.PersonaRoles;
 import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.common.tenant.TenantScope;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -111,6 +113,7 @@ public class AttendanceRosterService {
       students.add(out);
     }
 
+    Map<String, Object> settings = moduleSettings(engines.getModuleSettings(scope, "attendance"));
     Map<String, Object> result = new LinkedHashMap<>();
     result.put("sectionId", sectionId.toString());
     result.put("sectionLabel", label);
@@ -118,6 +121,7 @@ public class AttendanceRosterService {
     result.put("periodId", periodId == null ? null : periodId.toString());
     result.put("session", session == null ? null : sessionToMap(session));
     result.put("students", students);
+    result.putAll(AttendanceMarkRules.titles(settings));
     return result;
   }
 
@@ -165,9 +169,10 @@ public class AttendanceRosterService {
     }
 
     Map<String, Object> settings = moduleSettings(engines.getModuleSettings(scope, "attendance"));
-    String cutoff = stringOr(settings.get("lateCutoffTime"), "09:15");
+    String cutoff = AttendanceMarkRules.resolveLateCutoff(settings);
     int escalationMinutes = intOr(settings.get("escalationMinutes"), 30);
-    boolean pastCutoff = isPastCutoff(cutoff, escalationMinutes);
+    boolean pastCutoff =
+        PendingAttendanceEscalationRules.isPastCutoff(cutoff, escalationMinutes);
 
     List<Map<String, Object>> rows = new ArrayList<>();
     List<Map<String, Object>> pending = new ArrayList<>();
@@ -231,9 +236,11 @@ public class AttendanceRosterService {
     out.put("draftCount", draft);
     out.put("submittedCount", submitted);
     out.put("lateCutoffTime", cutoff);
+    out.put("markLateAfter", cutoff);
     out.put("escalationMinutes", escalationMinutes);
     out.put("pastCutoff", pastCutoff);
     out.put("totalSections", sections.size());
+    out.putAll(AttendanceMarkRules.titles(settings));
     return out;
   }
 
@@ -310,6 +317,7 @@ public class AttendanceRosterService {
     Map<String, double[]> tally = new LinkedHashMap<>();
     Map<String, String> studentIds = new LinkedHashMap<>();
     Map<String, String> admissions = new LinkedHashMap<>();
+    Map<String, String> studentNames = new LinkedHashMap<>();
     for (AttendanceSessionEntity session : use) {
       for (AttendanceMarkEntity mark : marks.findBySessionIdOrderByStudentNameAsc(session.getId())) {
         String key =
@@ -333,6 +341,9 @@ public class AttendanceRosterService {
         if (mark.getAdmissionNo() != null) {
           admissions.put(key, mark.getAdmissionNo());
         }
+        if (mark.getStudentName() != null && !mark.getStudentName().isBlank()) {
+          studentNames.put(key, mark.getStudentName().trim());
+        }
       }
     }
 
@@ -343,6 +354,7 @@ public class AttendanceRosterService {
       Map<String, Object> row = new LinkedHashMap<>();
       row.put("studentId", studentIds.get(entry.getKey()));
       row.put("admissionNo", admissions.get(entry.getKey()));
+      row.put("studentName", studentNames.get(entry.getKey()));
       row.put("presentDays", present);
       row.put("workingDays", (int) working);
       row.put(
@@ -438,6 +450,8 @@ public class AttendanceRosterService {
     if ("LOCKED".equals(session.getStatus())) {
       throw new AttendanceException("LOCKED", "Attendance session is locked");
     }
+    Map<String, Object> settings = moduleSettings(engines.getModuleSettings(scope, "attendance"));
+    enforceLockWindow(session, settings);
     session.setMarkedBy(scope.userId());
     session.setUpdatedAt(Instant.now());
     boolean submitted = "SUBMITTED".equalsIgnoreCase(asString(body.get("submit")));
@@ -452,18 +466,20 @@ public class AttendanceRosterService {
     if (!(rawMarks instanceof List<?> list)) {
       throw new AttendanceException("VALIDATION", "marks array is required");
     }
+    LocalTime now = LocalTime.now(AttendanceMarkRules.ZONE);
     for (Object item : list) {
       if (!(item instanceof Map<?, ?> m)) {
         continue;
       }
       @SuppressWarnings("unchecked")
       Map<String, Object> mark = (Map<String, Object>) m;
-      upsertMark(session, scope, mark);
+      upsertMark(session, scope, mark, settings, now);
     }
 
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("session", sessionToMap(session));
     out.put("markCount", marks.findBySessionIdOrderByStudentNameAsc(session.getId()).size());
+    out.putAll(AttendanceMarkRules.titles(settings));
     if (submitted) {
       out.put("parentAlerts", alerts.onSessionSubmitted(scope, session, sectionLabel(scope, session)));
     }
@@ -667,13 +683,18 @@ public class AttendanceRosterService {
         session.getSectionId().toString());
   }
 
-  private void upsertMark(AttendanceSessionEntity session, TenantScope scope, Map<String, Object> mark) {
+  private void upsertMark(
+      AttendanceSessionEntity session,
+      TenantScope scope,
+      Map<String, Object> mark,
+      Map<String, Object> settings,
+      LocalTime now) {
     String status = asString(mark.get("status"));
     if (status == null || !MARK_STATUSES.contains(status.toUpperCase(Locale.ROOT))) {
       throw new AttendanceException(
           "VALIDATION", "status must be one of PRESENT, ABSENT, LATE, LEAVE, HALF_DAY");
     }
-    status = status.toUpperCase(Locale.ROOT);
+    status = AttendanceMarkRules.deriveStatus(status.toUpperCase(Locale.ROOT), settings, now);
     UUID studentId = parseUuid(mark.get("studentId"));
     String admission = asString(mark.get("admissionNo"));
     String name = asString(mark.get("studentName"));
@@ -700,6 +721,22 @@ public class AttendanceRosterService {
     entity.setMarkedAt(Instant.now());
     entity.setUpdatedAt(Instant.now());
     marks.save(entity);
+  }
+
+  /** After submit, edits are blocked once lockWindowMinutes have elapsed (0 = immediate). */
+  private static void enforceLockWindow(
+      AttendanceSessionEntity session, Map<String, Object> settings) {
+    if (!"SUBMITTED".equals(session.getStatus())) {
+      return;
+    }
+    int window = intOr(settings.get("lockWindowMinutes"), 120);
+    Instant updated = session.getUpdatedAt() == null ? Instant.EPOCH : session.getUpdatedAt();
+    long elapsedMinutes = Duration.between(updated, Instant.now()).toMinutes();
+    if (elapsedMinutes >= window) {
+      throw new AttendanceException(
+          "LOCKED",
+          "Edit lock window has closed (" + window + " minutes after submit). Lock the session or ask an admin.");
+    }
   }
 
   private AttendanceSessionEntity findSession(
@@ -808,10 +845,6 @@ public class AttendanceRosterService {
       return "DRAFT";
     }
     return status;
-  }
-
-  private static boolean isPastCutoff(String cutoff, int escalationMinutes) {
-    return PendingAttendanceEscalationRules.isPastCutoff(cutoff, escalationMinutes);
   }
 
   @SuppressWarnings("unchecked")
