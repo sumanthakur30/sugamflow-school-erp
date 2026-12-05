@@ -34,8 +34,12 @@
       </div>
 
       <p class="as-note">
-        WhatsApp attendance messages (punched in / out, present, absent) are configured under Communication
-        settings. Channel matrix editing arrives in a later release.
+        WhatsApp automatic messages (punched in / out, present, absent) are configured under
+        <a routerLink="/admin/comms">Communication</a>
+        /
+        <a routerLink="/admin/notifications">Notifications</a>.
+        Keep WhatsApp off here until Meta templates are ready. Biometric check-in alerts stay on the
+        Biometric Attendance rules screen.
       </p>
 
       <section class="as-section" aria-labelledby="as-punch-heading">
@@ -118,8 +122,8 @@
       <section class="as-section" aria-labelledby="as-absent-heading">
         <h2 id="as-absent-heading" class="as-section-title">Mark absent automatically</h2>
         <p class="as-section-copy">
-          Mark absent automatically after a certain time. SMS / notification still follow Communication
-          settings when enabled.
+          Mark absent automatically after a certain time. SMS / notification still follow the channels
+          below when enabled.
         </p>
         <div class="grid two">
           <sf-form-field label="Mark Student Absent After" [error]="errors.autoAbsentStudentAfter || ''">
@@ -145,6 +149,64 @@
               }
             </select>
           </sf-form-field>
+        </div>
+      </section>
+
+      <section class="as-section" aria-labelledby="as-notify-heading">
+        <h2 id="as-notify-heading" class="as-section-title">Student / parent notifications</h2>
+        <p class="as-section-copy">
+          Choose who is told on roster submit, and which channels to use. Staff desk escalation for
+          unmarked classes is separate from this matrix.
+        </p>
+
+        <label class="as-check as-check-block">
+          <input type="checkbox" name="notifyOnRosterSubmit" [(ngModel)]="form.notifyOnRosterSubmit" />
+          <span>Alert families when a class roster is submitted</span>
+        </label>
+        <label class="as-check as-check-block">
+          <input type="checkbox" name="absentAutoAlert" [(ngModel)]="form.absentAutoAlert" />
+          <span>Auto-alert on absent marks</span>
+        </label>
+
+        <div class="as-audience" role="group" aria-label="Audiences">
+          <span class="as-label">Audiences</span>
+          <label class="as-check">
+            <input type="checkbox" name="notifyParentEnabled" [(ngModel)]="form.notifyParentEnabled" />
+            <span>Parents / guardians</span>
+          </label>
+          <label class="as-check">
+            <input type="checkbox" name="notifyStudentEnabled" [(ngModel)]="form.notifyStudentEnabled" />
+            <span>Students</span>
+          </label>
+          <label class="as-check">
+            <input type="checkbox" name="notifyStaffEnabled" [(ngModel)]="form.notifyStaffEnabled" />
+            <span>Staff</span>
+          </label>
+        </div>
+
+        <div
+          class="as-channels"
+          role="group"
+          aria-label="Attendance message channels"
+          [class.invalid]="!!errors.rosterNotificationChannels"
+        >
+          <span class="as-label">Channels</span>
+          @for (channel of channelOptions; track channel) {
+            <label class="as-check">
+              <input
+                type="checkbox"
+                [name]="'channel-' + channel"
+                [checked]="channelOn(channel)"
+                (change)="toggleChannel(channel, $any($event.target).checked)"
+              />
+              <span>{{ channelLabel(channel) }}</span>
+            </label>
+          }
+          @if (errors.rosterNotificationChannels) {
+            <span class="as-field-error" role="alert">{{ errors.rosterNotificationChannels }}</span>
+          } @else {
+            <span class="as-hint">WhatsApp is off by default until Communication templates are configured.</span>
+          }
         </div>
       </section>
 

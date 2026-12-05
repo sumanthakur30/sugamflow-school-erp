@@ -1,4 +1,4 @@
-/** Keys edited on the dedicated Attendance Settings screen (AS-3). */
+/** Keys edited on the dedicated Attendance Settings screen (AS-3 / AS-4). */
 export const ATTENDANCE_SETTINGS_KEYS = [
   'enableAttendanceRules',
   'punchInTime',
@@ -10,9 +10,18 @@ export const ATTENDANCE_SETTINGS_KEYS = [
   'markHalfDayAfter',
   'autoAbsentStudentAfter',
   'autoAbsentStaffAfter',
+  'rosterNotificationChannels',
+  'notifyStudentEnabled',
+  'notifyParentEnabled',
+  'notifyStaffEnabled',
+  'absentAutoAlert',
+  'notifyOnRosterSubmit',
 ] as const;
 
 export type AttendanceSettingsKey = (typeof ATTENDANCE_SETTINGS_KEYS)[number];
+
+export const ATTENDANCE_CHANNEL_OPTIONS = ['SMS', 'EMAIL', 'IN_APP', 'WHATSAPP'] as const;
+export type AttendanceChannel = (typeof ATTENDANCE_CHANNEL_OPTIONS)[number];
 
 export type AttendanceSettingsForm = {
   enableAttendanceRules: boolean;
@@ -25,6 +34,12 @@ export type AttendanceSettingsForm = {
   markHalfDayAfter: string;
   autoAbsentStudentAfter: string;
   autoAbsentStaffAfter: string;
+  rosterNotificationChannels: AttendanceChannel[];
+  notifyStudentEnabled: boolean;
+  notifyParentEnabled: boolean;
+  notifyStaffEnabled: boolean;
+  absentAutoAlert: boolean;
+  notifyOnRosterSubmit: boolean;
 };
 
 export const ATTENDANCE_SETTINGS_DEFAULTS: AttendanceSettingsForm = {
@@ -38,9 +53,16 @@ export const ATTENDANCE_SETTINGS_DEFAULTS: AttendanceSettingsForm = {
   markHalfDayAfter: '11:00',
   autoAbsentStudentAfter: '10:00',
   autoAbsentStaffAfter: '',
+  rosterNotificationChannels: ['SMS', 'IN_APP'],
+  notifyStudentEnabled: false,
+  notifyParentEnabled: true,
+  notifyStaffEnabled: false,
+  absentAutoAlert: true,
+  notifyOnRosterSubmit: true,
 };
 
 const HH_MM = /^([01]\d|2[0-3]):[0-5]\d$/;
+const CHANNEL_SET = new Set<string>(ATTENDANCE_CHANNEL_OPTIONS);
 
 /** Clock hours for auto-absent staff select (blank = off). */
 export function attendanceHourOptions(): { value: string; label: string }[] {
@@ -54,7 +76,26 @@ export function attendanceHourOptions(): { value: string; label: string }[] {
 }
 
 export function blankAttendanceSettings(): AttendanceSettingsForm {
-  return { ...ATTENDANCE_SETTINGS_DEFAULTS };
+  return {
+    ...ATTENDANCE_SETTINGS_DEFAULTS,
+    rosterNotificationChannels: [...ATTENDANCE_SETTINGS_DEFAULTS.rosterNotificationChannels],
+  };
+}
+
+export function normalizeAttendanceChannels(value: unknown): AttendanceChannel[] {
+  if (!Array.isArray(value)) {
+    return [...ATTENDANCE_SETTINGS_DEFAULTS.rosterNotificationChannels];
+  }
+  const out: AttendanceChannel[] = [];
+  for (const item of value) {
+    const upper = String(item ?? '')
+      .trim()
+      .toUpperCase();
+    if (CHANNEL_SET.has(upper) && !out.includes(upper as AttendanceChannel)) {
+      out.push(upper as AttendanceChannel);
+    }
+  }
+  return out;
 }
 
 export function formFromModuleSettings(settings: Record<string, unknown> | null | undefined): AttendanceSettingsForm {
@@ -80,6 +121,12 @@ export function formFromModuleSettings(settings: Record<string, unknown> | null 
       ATTENDANCE_SETTINGS_DEFAULTS.autoAbsentStudentAfter,
     ),
     autoAbsentStaffAfter: textOr(s['autoAbsentStaffAfter'], ''),
+    rosterNotificationChannels: normalizeAttendanceChannels(s['rosterNotificationChannels']),
+    notifyStudentEnabled: s['notifyStudentEnabled'] === true,
+    notifyParentEnabled: s['notifyParentEnabled'] !== false,
+    notifyStaffEnabled: s['notifyStaffEnabled'] === true,
+    absentAutoAlert: s['absentAutoAlert'] !== false,
+    notifyOnRosterSubmit: s['notifyOnRosterSubmit'] !== false,
   };
 }
 
@@ -104,6 +151,12 @@ export function mergeAttendanceSettings(
   next['markHalfDayAfter'] = form.markHalfDayAfter.trim();
   next['autoAbsentStudentAfter'] = form.autoAbsentStudentAfter.trim();
   next['autoAbsentStaffAfter'] = form.autoAbsentStaffAfter.trim();
+  next['rosterNotificationChannels'] = normalizeAttendanceChannels(form.rosterNotificationChannels);
+  next['notifyStudentEnabled'] = !!form.notifyStudentEnabled;
+  next['notifyParentEnabled'] = !!form.notifyParentEnabled;
+  next['notifyStaffEnabled'] = !!form.notifyStaffEnabled;
+  next['absentAutoAlert'] = !!form.absentAutoAlert;
+  next['notifyOnRosterSubmit'] = !!form.notifyOnRosterSubmit;
   return next;
 }
 
@@ -137,6 +190,9 @@ export function validateAttendanceSettings(form: AttendanceSettingsForm): Attend
   }
   if (!form.halfDayTitle.trim()) {
     errors.halfDayTitle = 'Half day title is required.';
+  }
+  if (form.notifyOnRosterSubmit && normalizeAttendanceChannels(form.rosterNotificationChannels).length === 0) {
+    errors.rosterNotificationChannels = 'Pick at least one channel, or turn off roster alerts.';
   }
   return errors;
 }
