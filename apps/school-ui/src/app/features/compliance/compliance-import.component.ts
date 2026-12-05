@@ -7,11 +7,12 @@ import {
   ImportBootstrap,
   ImportJob,
 } from './compliance-api.service';
+import { ComplianceSubnavComponent } from './compliance-subnav.component';
 
 @Component({
   selector: 'sf-compliance-import',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, ComplianceSubnavComponent],
   styleUrls: ['../../shared/admin-page.scss'],
   template: `
     <section class="page">
@@ -23,11 +24,8 @@ import {
             match on admission / employee number — masters are never created here.
           </p>
         </div>
-        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap">
-          <a routerLink="/admin/compliance" class="btn">Dashboard</a>
-          <a routerLink="/admin/compliance/readiness" class="btn">Data Readiness</a>
-        </div>
       </div>
+      <sf-compliance-subnav />
 
       @if (error) {
         <div class="panel" style="border-color: #c45c5c">

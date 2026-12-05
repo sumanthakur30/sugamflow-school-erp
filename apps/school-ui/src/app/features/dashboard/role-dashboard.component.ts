@@ -8,6 +8,11 @@ import { roleKey, roleLabel } from '../../core/role-label';
 import { EntitlementsService } from '../../core/entitlements.service';
 import { TenantContextService } from '../../core/tenant-context.service';
 import { DashboardCacheService } from './dashboard-cache.service';
+import { SfErrorBannerComponent } from '../../shared/ui/error-banner.component';
+import {
+  SF_SERVICE_UNAVAILABLE_MESSAGE,
+  type SfHttpErrorView,
+} from '../../shared/ui/http-error.util';
 import {
   ExceptionGroupId,
   QuickAction,
@@ -19,6 +24,7 @@ import {
   exceptionGroupsForRole,
   kpiIdsForRole,
   quickActionsFor,
+  resolveUnavailableSources,
   summaryPath,
   widgetLayout,
 } from './dashboard-spec';
@@ -74,7 +80,7 @@ type SummaryPayload = {
 @Component({
   selector: 'sf-role-dashboard',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule, RouterLink, SfErrorBannerComponent],
   templateUrl: './role-dashboard.component.html',
   styleUrl: './role-dashboard.component.scss',
 })
@@ -91,7 +97,7 @@ export class RoleDashboardComponent implements OnInit, OnDestroy {
 
   loading = true;
   refreshing = false;
-  error = '';
+  error: SfHttpErrorView | null = null;
   role = 'STAFF';
   title = 'Staff dashboard';
   subtitle = 'Your campus overview and priority actions.';
@@ -100,6 +106,8 @@ export class RoleDashboardComponent implements OnInit, OnDestroy {
   activity: ActivityItem[] = [];
   exceptionGroups: { title: string; rows: ActivityItem[] }[] = [];
   unavailable = 0;
+  /** Honest labels for the availability footer (never invent counts). */
+  unavailableLabels: string[] = [];
   quickActions: QuickAction[] = [];
   layout: WidgetLayout = widgetLayout(null);
   /** Network assertion helper: number of data API calls for the latest load. */
@@ -120,7 +128,7 @@ export class RoleDashboardComponent implements OnInit, OnDestroy {
 
     const generation = ++this.loadGeneration;
     const orgAtStart = this.auth.getOrganizationId();
-    this.error = '';
+    this.error = null;
     this.role = roleKey(this.auth.getRole() || 'STAFF');
     this.refreshing = true;
     this.lastRequestCount = 0;
@@ -182,8 +190,9 @@ export class RoleDashboardComponent implements OnInit, OnDestroy {
     }
     this.refreshing = false;
     if (!payload) {
-      this.error = 'Dashboard summary is temporarily unavailable.';
+      this.error = { message: SF_SERVICE_UNAVAILABLE_MESSAGE };
       this.unavailable = 1;
+      this.unavailableLabels = ['summary'];
       this.cdr.markForCheck();
       return;
     }
@@ -192,10 +201,14 @@ export class RoleDashboardComponent implements OnInit, OnDestroy {
     this.buildMetrics(payload);
     this.buildActivity(payload);
     this.buildExceptions(payload);
-    this.unavailable = Array.isArray(payload.unavailableSources)
-      ? payload.unavailableSources.length
-      : 0;
+    this.applyUnavailable(payload);
     this.cdr.markForCheck();
+  }
+
+  /** Prefer API unavailableSources; infer from null maps when the list is missing. */
+  private applyUnavailable(payload: SummaryPayload): void {
+    this.unavailableLabels = resolveUnavailableSources(payload);
+    this.unavailable = this.unavailableLabels.length;
   }
 
   roleTitle(): string {

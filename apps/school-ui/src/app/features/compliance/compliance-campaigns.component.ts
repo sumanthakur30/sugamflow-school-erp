@@ -8,11 +8,12 @@ import {
   ComplianceApiService,
   ComplianceCampaign,
 } from './compliance-api.service';
+import { ComplianceSubnavComponent } from './compliance-subnav.component';
 
 @Component({
   selector: 'sf-compliance-campaigns',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, RouterLink, ComplianceSubnavComponent],
   styleUrls: ['../../shared/admin-page.scss'],
   template: `
     <section class="page">
@@ -21,11 +22,8 @@ import {
           <h2>Campaign Workspace</h2>
           <p>Validate → approve → lock → export → submit → archive.</p>
         </div>
-        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap">
-          <a routerLink="/admin/compliance/readiness" class="btn">Data Readiness</a>
-          <a routerLink="/admin/compliance" class="btn">Dashboard</a>
-        </div>
       </div>
+      <sf-compliance-subnav />
 
       @if (error) {
         <div class="panel" style="border-color: #c45c5c"><p>{{ error }}</p></div>

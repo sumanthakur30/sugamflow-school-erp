@@ -114,4 +114,51 @@ class DashboardSummaryServiceTest {
     verify(client, times(0)).fees(any());
     assertEquals(2, ((Map<?, ?>) body.get("kpis")).get("assignedSections"));
   }
+
+  @Test
+  void ownerListsUnavailableSourcesHonestlyWithoutInventingKpis() {
+    when(client.students(any())).thenReturn(null);
+    when(client.staff(any())).thenReturn(null);
+    when(client.fees(any())).thenReturn(null);
+    when(client.admissions(any())).thenReturn(null);
+    when(client.leads(any())).thenReturn(null);
+    when(client.attendance(any())).thenReturn(null);
+
+    TenantScope scope =
+        new TenantScope("demo-school", "main", "2025-26", "owner1", "OWNER", Set.of());
+    Map<String, Object> body = service.summary(scope, "OWNER", true);
+
+    @SuppressWarnings("unchecked")
+    List<String> unavailable = (List<String>) body.get("unavailableSources");
+    assertEquals(
+        Set.of("students", "staff", "fees", "admissions", "leads", "attendance"),
+        Set.copyOf(unavailable));
+    assertEquals(null, ((Map<?, ?>) body.get("kpis")).get("activeStudents"));
+    assertEquals(null, ((Map<?, ?>) body.get("kpis")).get("pendingFees"));
+    assertEquals(null, body.get("students"));
+    assertEquals(null, body.get("finance"));
+  }
+
+  @Test
+  void ownerKeepsPartialSourcesAndMarksOnlyFailures() {
+    when(client.students(any())).thenReturn(Map.of("active", 49, "inactive", 2, "total", 51));
+    when(client.staff(any())).thenReturn(null);
+    when(client.fees(any()))
+        .thenReturn(Map.of("pendingFees", 12000, "collectedToday", 500, "overdueFees", 0));
+    when(client.admissions(any())).thenReturn(Map.of("inProgress", 3, "total", 3));
+    when(client.leads(any())).thenReturn(null);
+    when(client.attendance(any()))
+        .thenReturn(Map.of("presentPercent", 91, "markedSections", 4, "totalSections", 5));
+
+    TenantScope scope =
+        new TenantScope("demo-school", "main", "2025-26", "owner1", "OWNER", Set.of());
+    Map<String, Object> body = service.summary(scope, "OWNER", true);
+
+    @SuppressWarnings("unchecked")
+    List<String> unavailable = (List<String>) body.get("unavailableSources");
+    assertEquals(Set.of("staff", "leads"), Set.copyOf(unavailable));
+    assertEquals(49, ((Map<?, ?>) body.get("kpis")).get("activeStudents"));
+    assertEquals(12000, ((Map<?, ?>) body.get("kpis")).get("pendingFees"));
+    assertEquals(null, body.get("staff"));
+  }
 }

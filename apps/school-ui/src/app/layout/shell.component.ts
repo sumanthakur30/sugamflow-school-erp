@@ -1,4 +1,4 @@
-import { Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, HostListener, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { AsyncPipe, NgTemplateOutlet } from '@angular/common';
 import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { Observable, map, of } from 'rxjs';
@@ -11,6 +11,7 @@ import { ProvisionService } from '../core/provision.service';
 import { ThemeService } from '../core/theme.service';
 import { AdmissionBootstrapService } from '../core/admission-bootstrap.service';
 import { ModuleBootstrapService } from '../core/module-bootstrap.service';
+import { ModuleRuntimeHealthService } from '../core/module-runtime-health.service';
 import { BranchSwitcherComponent } from '../features/branches/branch-switcher.component';
 import { ApiService } from '../core/api.service';
 import { applySavedMenu, SavedMenuNode } from './menu-drive';
@@ -34,7 +35,7 @@ interface QuickAction {
 }
 
 const QUICK_ACTIONS: QuickAction[] = [
-  { label: 'Add student', url: '/admin/students?add=1', needs: '/admin/students' },
+  { label: 'Add student', url: '/admin/students?add=1', needs: '/admin/students?add=1' },
   { label: 'New application', url: '/admin/admission?new=1', needs: '/admin/admission' },
   { label: 'New enquiry', url: '/admin/leads', needs: '/admin/leads' },
   { label: 'Collect fee', url: '/admin/finance-workspace?tab=collection&new=1', needs: '/admin/finance-workspace' },
@@ -78,6 +79,7 @@ export class ShellComponent implements OnInit {
   private readonly provision = inject(ProvisionService);
   private readonly admissionBootstrap = inject(AdmissionBootstrapService);
   private readonly modules = inject(ModuleBootstrapService);
+  private readonly runtimeHealth = inject(ModuleRuntimeHealthService);
   private readonly api = inject(ApiService);
   private readonly presets = inject(InstitutionPresetService);
   private readonly dialogs = inject(DialogService);
@@ -209,7 +211,11 @@ export class ShellComponent implements OnInit {
     ].filter((entry): entry is PaletteEntry => !!entry);
   });
   readonly studentSearch = (q: string): Observable<PaletteEntry[]> => {
-    if (!this.itemsByHref().has('/admin/students') && !this.itemsByHref().has('/admin/student-directory')) {
+    if (
+      !this.itemsByHref().has('/admin/students') &&
+      !this.itemsByHref().has('/admin/students?add=1') &&
+      !this.itemsByHref().has('/admin/student-directory')
+    ) {
       return of([]);
     }
     return this.api.getPage<StudentHit>('/api/student/students/search', 0, 8, { q }).pipe(
@@ -227,6 +233,14 @@ export class ShellComponent implements OnInit {
     );
   };
 
+  constructor() {
+    // Hide Library/Hostel nav entries when runtime probes mark them unhealthy.
+    effect(() => {
+      this.runtimeHealth.unhealthy();
+      untracked(() => this.refreshNav());
+    });
+  }
+
   ngOnInit(): void {
     this.prefs.load();
     this.provision
@@ -241,7 +255,10 @@ export class ShellComponent implements OnInit {
       });
     this.presets.load();
     this.presets.preset$.subscribe(() => this.refreshNav());
-    this.entitlements.load().subscribe(() => this.refreshNav());
+    this.entitlements.load().subscribe(() => {
+      this.refreshNav();
+      this.runtimeHealth.probe(this.runtimeHealth.bootstrapProbePaths());
+    });
     this.api.get<SavedMenuNode[]>('/api/config/menus').subscribe({
       next: (menus) => {
         this.savedMenus = menus || [];
@@ -328,6 +345,9 @@ export class ShellComponent implements OnInit {
         return item.path === '/teacher' || item.path === '/admin/dashboard';
       }
       if (!this.entitlements.isEnabled(item.feature)) return false;
+      if (this.runtimeHealth.isNavPathUnhealthy(item.path)) {
+        return false;
+      }
       if (item.roles?.length) {
         if (!item.roles.map((r) => roleKey(r)).includes(role)) {
           return false;
@@ -509,6 +529,7 @@ export class ShellComponent implements OnInit {
       this.dashboardCache.clear();
       this.admissionBootstrap.invalidate();
       this.modules.invalidate();
+      this.runtimeHealth.clear();
       // Wipe any leftover sf.* keys so login never inherits HCP theme/session.
       for (let i = localStorage.length - 1; i >= 0; i--) {
         const key = localStorage.key(i);

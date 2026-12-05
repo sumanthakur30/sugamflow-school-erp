@@ -3,22 +3,28 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api.service';
+import { ModuleBootstrapService } from '../../core/module-bootstrap.service';
+import { ModuleRuntimeHealthService } from '../../core/module-runtime-health.service';
+import { bootstrapErrorView } from '../../core/module-bootstrap.util';
+import { SfErrorBannerComponent } from '../../shared/ui/error-banner.component';
+import { mapHttpError, type SfHttpErrorView } from '../../shared/ui/http-error.util';
 
 type OpsTab = 'library' | 'hostel' | 'transport' | 'payroll';
 
 @Component({
   selector: 'sf-ops',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, SfErrorBannerComponent],
   templateUrl: './ops.component.html',
   styleUrls: ['../../shared/admin-page.scss'],
 })
 export class OpsComponent implements OnInit {
   private readonly api = inject(ApiService);
+  private readonly runtimeHealth = inject(ModuleRuntimeHealthService);
 
   tab: OpsTab = 'library';
   loading = true;
-  error = '';
+  error: SfHttpErrorView | null = null;
   status = '';
   busy = false;
 
@@ -26,6 +32,8 @@ export class OpsComponent implements OnInit {
   hostel: any = null;
   transport: any = null;
   payroll: any = null;
+  libraryUnavailable = false;
+  hostelUnavailable = false;
 
   overdueDays = 10;
   bedsRequested = 1;
@@ -42,12 +50,14 @@ export class OpsComponent implements OnInit {
   setTab(t: OpsTab): void {
     this.tab = t;
     this.preview = null;
-    this.error = '';
+    this.error = null;
   }
 
   reload(): void {
     this.loading = true;
-    this.error = '';
+    this.error = null;
+    this.libraryUnavailable = false;
+    this.hostelUnavailable = false;
     const paths = [
       this.api.get<any>('/api/library/ops/bootstrap'),
       this.api.get<any>('/api/hostel/ops/bootstrap'),
@@ -59,26 +69,40 @@ export class OpsComponent implements OnInit {
       done++;
       if (done === 4) {
         this.loading = false;
+        this.preferHealthyTab();
       }
     };
     paths[0].subscribe({
       next: (d) => {
         this.library = d;
+        this.libraryUnavailable = false;
+        this.runtimeHealth.markHealthy('/api/library/bootstrap');
         finish();
       },
       error: (err) => {
         this.library = null;
-        this.error = err?.error?.message ?? 'Library ops bootstrap failed';
+        if (ModuleBootstrapService.isServiceUnavailable(err)) {
+          this.libraryUnavailable = true;
+          this.runtimeHealth.markUnhealthy('/api/library/bootstrap');
+        } else if (!this.error) {
+          this.error = bootstrapErrorView(err, 'Library ops bootstrap failed');
+        }
         finish();
       },
     });
     paths[1].subscribe({
       next: (d) => {
         this.hostel = d;
+        this.hostelUnavailable = false;
+        this.runtimeHealth.markHealthy('/api/hostel/bootstrap');
         finish();
       },
-      error: () => {
+      error: (err) => {
         this.hostel = null;
+        if (ModuleBootstrapService.isServiceUnavailable(err)) {
+          this.hostelUnavailable = true;
+          this.runtimeHealth.markUnhealthy('/api/hostel/bootstrap');
+        }
         finish();
       },
     });
@@ -104,6 +128,14 @@ export class OpsComponent implements OnInit {
     });
   }
 
+  private preferHealthyTab(): void {
+    if (this.tab === 'library' && this.libraryUnavailable) {
+      this.tab = this.hostelUnavailable ? 'transport' : 'hostel';
+    } else if (this.tab === 'hostel' && this.hostelUnavailable) {
+      this.tab = this.libraryUnavailable ? 'transport' : 'library';
+    }
+  }
+
   payload(def: any): any {
     return def?.payload || def || {};
   }
@@ -118,7 +150,7 @@ export class OpsComponent implements OnInit {
       },
       error: (err) => {
         this.busy = false;
-        this.error = err?.error?.message ?? 'Fine preview failed';
+        this.error = mapHttpError(err, 'Fine preview failed');
       },
     });
   }
@@ -138,7 +170,7 @@ export class OpsComponent implements OnInit {
         },
         error: (err) => {
           this.busy = false;
-          this.error = err?.error?.message ?? 'Allocation preview failed';
+          this.error = mapHttpError(err, 'Allocation preview failed');
         },
       });
   }
@@ -153,7 +185,7 @@ export class OpsComponent implements OnInit {
       },
       error: (err) => {
         this.busy = false;
-        this.error = err?.error?.message ?? 'Fare preview failed';
+        this.error = mapHttpError(err, 'Fare preview failed');
       },
     });
   }
@@ -168,7 +200,7 @@ export class OpsComponent implements OnInit {
       },
       error: (err) => {
         this.busy = false;
-        this.error = err?.error?.message ?? 'Payslip preview failed';
+        this.error = mapHttpError(err, 'Payslip preview failed');
       },
     });
   }

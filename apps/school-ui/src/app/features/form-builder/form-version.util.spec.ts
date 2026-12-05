@@ -1,9 +1,14 @@
 import {
+  DEFAULT_PUBLIC_CONFIG,
+  LAYOUT_MODES,
+  PAYMENT_GATEWAYS,
   canArchive,
   canPublish,
   draftSaveBody,
   isDraftVersion,
   normalizeLayoutMode,
+  normalizePaymentGateway,
+  normalizePublicConfig,
   pickOpenVersion,
   versionLabel,
 } from './form-version.util';
@@ -13,6 +18,29 @@ describe('form-version.util', () => {
     expect(normalizeLayoutMode('tabs')).toBe('TABS');
     expect(normalizeLayoutMode('wizard-steps')).toBe('WIZARD_STEPS');
     expect(normalizeLayoutMode('nope')).toBe('SINGLE');
+  });
+
+  it('exposes Layout and Gateway option catalogs', () => {
+    expect(LAYOUT_MODES.map((l) => l.mode)).toEqual(['SINGLE', 'TABS', 'WIZARD_STEPS']);
+    expect(PAYMENT_GATEWAYS.map((g) => g.value)).toEqual(['SIMULATED', 'RAZORPAY', 'EASEBUZZ']);
+  });
+
+  it('normalizes payment gateways', () => {
+    expect(normalizePaymentGateway('razorpay')).toBe('RAZORPAY');
+    expect(normalizePaymentGateway('EASEBUZZ')).toBe('EASEBUZZ');
+    expect(normalizePaymentGateway('unknown')).toBe('SIMULATED');
+    expect(normalizePaymentGateway(null)).toBe('SIMULATED');
+  });
+
+  it('normalizes missing publicConfig so enabled is always readable', () => {
+    expect(normalizePublicConfig(undefined)).toEqual(DEFAULT_PUBLIC_CONFIG);
+    expect(normalizePublicConfig(null).enabled).toBe(false);
+    expect(normalizePublicConfig({ enabled: true, slug: 'open', paymentGateway: 'razorpay' })).toEqual({
+      ...DEFAULT_PUBLIC_CONFIG,
+      enabled: true,
+      slug: 'open',
+      paymentGateway: 'RAZORPAY',
+    });
   });
 
   it('gates publish and archive by status', () => {
@@ -46,8 +74,38 @@ describe('form-version.util', () => {
     expect(body.layoutMode).toBe('WIZARD_STEPS');
     expect(body.changeNote).toBe('step layout');
     expect((body.payload as { layoutMode: string }).layoutMode).toBe('WIZARD_STEPS');
+    expect((body.payload as { publicConfig: { enabled: boolean } }).publicConfig.enabled).toBe(false);
     expect(versionLabel({ formKey: 'a', version: 2, status: 'PUBLISHED', live: true, layoutMode: 'TABS' })).toContain(
       'live',
     );
+  });
+
+  it('preserves admission_form publicConfig when saving drafts', () => {
+    const body = draftSaveBody({
+      formKey: 'admission_form',
+      title: 'Admission Application',
+      layoutMode: 'SINGLE',
+      publicConfig: {
+        enabled: true,
+        slug: 'grade-1-open',
+        leadSync: true,
+        createApplication: true,
+        paymentEnabled: true,
+        paymentGateway: 'RAZORPAY',
+        paymentAmount: 500,
+        paymentLabel: 'Registration fee',
+      },
+      sections: [],
+    });
+    expect((body.payload as { publicConfig: Record<string, unknown> }).publicConfig).toEqual({
+      enabled: true,
+      slug: 'grade-1-open',
+      leadSync: true,
+      createApplication: true,
+      paymentEnabled: true,
+      paymentGateway: 'RAZORPAY',
+      paymentAmount: 500,
+      paymentLabel: 'Registration fee',
+    });
   });
 });

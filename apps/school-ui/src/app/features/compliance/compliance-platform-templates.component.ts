@@ -8,11 +8,12 @@ import {
   FieldMapRow,
   ValidationRuleRow,
 } from './compliance-api.service';
+import { ComplianceSubnavComponent } from './compliance-subnav.component';
 
 @Component({
   selector: 'sf-compliance-platform-templates',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, RouterLink, ComplianceSubnavComponent],
   styleUrls: ['../../shared/admin-page.scss'],
   template: `
     <section class="page">
@@ -21,8 +22,8 @@ import {
           <h2>Platform templates</h2>
           <p>Versioned board packs and field/rule toggles (no school redeploy).</p>
         </div>
-        <a routerLink="/admin/compliance" class="btn">Dashboard</a>
       </div>
+      <sf-compliance-subnav />
 
       @if (error) {
         <div class="panel" style="border-color: #c45c5c"><p>{{ error }}</p></div>

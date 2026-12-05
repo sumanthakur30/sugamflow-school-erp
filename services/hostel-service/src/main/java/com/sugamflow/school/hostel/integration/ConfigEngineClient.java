@@ -1,6 +1,7 @@
 package com.sugamflow.school.hostel.integration;
 
 import com.sugamflow.school.common.cache.TtlCache;
+import com.sugamflow.school.common.ops.DockerDnsUrls;
 import com.sugamflow.school.common.tenant.TenantScope;
 import com.sugamflow.school.common.tenant.TenantHeaders;
 import com.sugamflow.school.hostel.config.HostelProperties;
@@ -41,7 +42,7 @@ public class ConfigEngineClient {
             key -> {
               Map<String, Object> body =
                   get(
-                      properties.getIntegrations().getSubscriptionBaseUrl()
+                      subscriptionBase()
                           + "/api/subscription/feature-flags/"
                           + flag,
                       scope);
@@ -64,7 +65,7 @@ public class ConfigEngineClient {
             cacheKey,
             key ->
                 get(
-                    properties.getIntegrations().getSettingsBaseUrl()
+                    settingsBase()
                         + "/api/config/modules/"
                         + moduleKey,
                     scope));
@@ -72,18 +73,16 @@ public class ConfigEngineClient {
   }
 
   public Map<String, Object> getForm(TenantScope scope, String formKey) {
-    return get(properties.getIntegrations().getFormsBaseUrl() + "/api/forms/" + formKey, scope);
+    return get(formsBase() + "/api/forms/" + formKey, scope);
   }
 
   public Map<String, Object> getWorkflow(TenantScope scope, String workflowKey) {
-    return get(
-        properties.getIntegrations().getWorkflowsBaseUrl() + "/api/workflows/" + workflowKey,
-        scope);
+    return get(workflowsBase() + "/api/workflows/" + workflowKey, scope);
   }
 
   public List<String> evaluateRules(TenantScope scope, Map<String, Object> context) {
     Map<String, Object> wrapped =
-        post(properties.getIntegrations().getRulesBaseUrl() + "/api/rules/evaluate", scope, context);
+        post(rulesBase() + "/api/rules/evaluate", scope, context);
     if (wrapped == null) {
       return List.of();
     }
@@ -103,8 +102,7 @@ public class ConfigEngineClient {
     payload.put("intent", template);
     Map<String, Object> result =
         post(
-            properties.getIntegrations().getNotificationConfigBaseUrl()
-                + "/api/school/notification-config/preview",
+            notificationConfigBase() + "/api/school/notification-config/preview",
             scope,
             payload);
     return result != null ? result : Map.of();
@@ -118,8 +116,7 @@ public class ConfigEngineClient {
     payload.put("variables", variables != null ? variables : Map.of());
     Map<String, Object> result =
         post(
-            properties.getIntegrations().getNotificationConfigBaseUrl()
-                + "/api/school/notification-config/templates/resolve",
+            notificationConfigBase() + "/api/school/notification-config/templates/resolve",
             scope,
             payload);
     return result != null ? result : Map.of();
@@ -132,13 +129,47 @@ public class ConfigEngineClient {
     payload.put("data", data != null ? data : Map.of());
     Map<String, Object> result =
         post(
-            properties.getIntegrations().getReportsBaseUrl()
-                + "/api/reports/templates/"
-                + templateKey
-                + "/render",
+            reportsBase() + "/api/reports/templates/" + templateKey + "/render",
             scope,
             payload);
     return result != null ? result : Map.of();
+  }
+
+  private String formsBase() {
+    return DockerDnsUrls.resolve(
+        properties.getIntegrations().getFormsBaseUrl(), "form-builder-service", 8183);
+  }
+
+  private String workflowsBase() {
+    return DockerDnsUrls.resolve(
+        properties.getIntegrations().getWorkflowsBaseUrl(), "workflow-service", 8184);
+  }
+
+  private String rulesBase() {
+    return DockerDnsUrls.resolve(
+        properties.getIntegrations().getRulesBaseUrl(), "rule-engine-service", 8185);
+  }
+
+  private String subscriptionBase() {
+    return DockerDnsUrls.resolve(
+        properties.getIntegrations().getSubscriptionBaseUrl(), "subscription-service", 8182);
+  }
+
+  private String settingsBase() {
+    return DockerDnsUrls.resolve(
+        properties.getIntegrations().getSettingsBaseUrl(), "school-settings-service", 8181);
+  }
+
+  private String notificationConfigBase() {
+    return DockerDnsUrls.resolve(
+        properties.getIntegrations().getNotificationConfigBaseUrl(),
+        "school-notification-config-service",
+        8187);
+  }
+
+  private String reportsBase() {
+    return DockerDnsUrls.resolve(
+        properties.getIntegrations().getReportsBaseUrl(), "report-builder-service", 8186);
   }
 
   private Map<String, Object> get(String url, TenantScope scope) {

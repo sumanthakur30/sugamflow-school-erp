@@ -56,9 +56,6 @@ type Label = string | ((preset: InstitutionPreset) => string);
 const SLOTS: Array<[href: string, section: NavSectionId, label?: Label]> = [
   ['/admin/dashboard', 'dashboard', 'Home'],
   ['/admin/approvals', 'dashboard', 'Approval Inbox'],
-  ['/parent', 'dashboard', 'Parent app'],
-  ['/student', 'dashboard', 'Student'],
-  ['/teacher', 'dashboard', 'Teacher app'],
 
   ['/admin/leads', 'admissions', 'Enquiries'],
   ['/admin/admission', 'admissions', 'Applications'],
@@ -66,7 +63,8 @@ const SLOTS: Array<[href: string, section: NavSectionId, label?: Label]> = [
 
   ['/admin/student-directory', 'students', 'Directory'],
   ['/admin/students?add=1', 'students', 'Add student'],
-  ['/admin/students', 'students', 'Student master'],
+  // Legacy alias kept for active-route highlight / redirects; not shown in default catalog (D3).
+  ['/admin/students', 'students', 'Directory'],
   ['/admin/parents', 'students', 'Parents'],
   ['/admin/lifecycle', 'students', 'Promotion'],
   ['/admin/gate-pass', 'students', 'Gate pass'],
@@ -97,11 +95,8 @@ const SLOTS: Array<[href: string, section: NavSectionId, label?: Label]> = [
   ['/admin/exam', 'exams', (p) => (p === 'coaching' ? 'Tests' : p === 'college' ? 'Results' : 'Exams')],
   ['/admin/reports?template=admit_card', 'exams', 'Admit Cards'],
 
+  // One sidebar item; tabs live in-page on Finance Workspace (D4).
   ['/admin/finance-workspace', 'finance', 'Finance Workspace'],
-  ['/admin/finance-workspace?tab=collection', 'finance', 'Fees'],
-  ['/admin/finance-workspace?tab=dues', 'finance', 'Fee dues'],
-  ['/admin/finance-workspace?tab=payments', 'finance', 'Finance / Payments'],
-  ['/admin/finance-workspace?tab=income-expense', 'finance', 'Income & Expense'],
   ['/admin/fee', 'finance', 'Fees'],
   ['/admin/fee-desk', 'finance', 'Fee dues'],
   ['/admin/finance', 'finance', 'Finance / Payments'],
@@ -136,15 +131,8 @@ const SLOTS: Array<[href: string, section: NavSectionId, label?: Label]> = [
   ['/admin/reports-hub', 'reports', 'Reports'],
   ['/admin/reports', 'reports', 'Report designer'],
   ['/admin/udise-export', 'reports', 'Board export'],
+  // Single Reports entry; child screens use in-page subnav (D5).
   ['/admin/compliance', 'reports', 'Board Compliance'],
-  ['/admin/compliance/readiness', 'reports', 'Data Readiness'],
-  ['/admin/compliance/infrastructure', 'reports', 'Infrastructure'],
-  ['/admin/compliance/documents', 'reports', 'Documents Vault'],
-  ['/admin/compliance/campaigns', 'reports', 'Campaign Workspace'],
-  ['/admin/compliance/import', 'reports', 'Import Center'],
-  ['/admin/compliance/disclosure', 'reports', 'Disclosure Preview'],
-  ['/admin/compliance/profile', 'reports', 'School profile'],
-  ['/admin/compliance/platform-templates', 'reports', 'Platform Templates'],
 
   ['/admin/settings', 'settings', 'Settings'],
   ['/admin/branches', 'settings', 'Campuses'],

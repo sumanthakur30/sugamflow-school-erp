@@ -3,11 +3,12 @@ import { Component, OnInit, inject } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ComplianceApiService, DisclosurePackage } from './compliance-api.service';
+import { ComplianceSubnavComponent } from './compliance-subnav.component';
 
 @Component({
   selector: 'sf-compliance-disclosure',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, RouterLink],
+  imports: [CommonModule, ReactiveFormsModule, RouterLink, ComplianceSubnavComponent],
   styleUrls: ['../../shared/admin-page.scss'],
   template: `
     <section class="page">
@@ -19,7 +20,6 @@ import { ComplianceApiService, DisclosurePackage } from './compliance-api.servic
           </p>
         </div>
         <div style="display: flex; gap: 0.5rem; flex-wrap: wrap">
-          <a routerLink="/admin/compliance" class="btn">Dashboard</a>
           <button class="btn" type="button" [disabled]="loading || busy" (click)="refresh()">
             Refresh preview
           </button>
@@ -31,6 +31,7 @@ import { ComplianceApiService, DisclosurePackage } from './compliance-api.servic
           </button>
         </div>
       </div>
+      <sf-compliance-subnav />
 
       @if (error) {
         <div class="panel" style="border-color: #c45c5c"><p>{{ error }}</p></div>

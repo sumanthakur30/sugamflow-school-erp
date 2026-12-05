@@ -5,6 +5,7 @@ import { Subscription } from 'rxjs';
 import { ApiService, PageResult } from '../../core/api.service';
 import { TenantContextService } from '../../core/tenant-context.service';
 import { ModuleBootstrapService } from '../../core/module-bootstrap.service';
+import { ModuleRuntimeHealthService } from '../../core/module-runtime-health.service';
 import {
   headerSortIndicator,
   nextHeaderSort,
@@ -13,13 +14,16 @@ import {
 } from '../../shared/list-toolbar/list-controls';
 import { StudentLookupComponent } from '../../shared/student-lookup/student-lookup.component';
 import { StudentLookupRow } from '../../shared/student-lookup/student-lookup.models';
+import { SfErrorBannerComponent } from '../../shared/ui/error-banner.component';
+import { mapHttpError, type SfHttpErrorView } from '../../shared/ui/http-error.util';
+import { bootstrapErrorView } from '../../core/module-bootstrap.util';
 
 type LibraryView = 'catalog' | 'issue' | 'issued' | 'workflow';
 
 @Component({
   selector: 'sf-library',
   standalone: true,
-  imports: [CommonModule, FormsModule, StudentLookupComponent],
+  imports: [CommonModule, FormsModule, StudentLookupComponent, SfErrorBannerComponent],
   templateUrl: './library.component.html',
   styleUrls: [
     '../../shared/admin-page.scss',
@@ -31,12 +35,15 @@ export class LibraryComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
   private readonly tenantContext = inject(TenantContextService);
   private readonly modules = inject(ModuleBootstrapService);
+  private readonly runtimeHealth = inject(ModuleRuntimeHealthService);
   private campusReadySub?: Subscription;
 
   loading = true;
-  error = '';
+  error: SfHttpErrorView | null = null;
   statusMsg = '';
   featureEnabled = false;
+  /** Runtime 503 / network — hide interactive desk (D7 hide-on-fail). */
+  serviceUnavailable = false;
   view: LibraryView = 'catalog';
   formKey = 'library_issue';
   workflowKey = 'library';
@@ -113,9 +120,12 @@ export class LibraryComponent implements OnInit, OnDestroy {
 
   reload(): void {
     this.loading = true;
-    this.error = '';
+    this.error = null;
+    this.serviceUnavailable = false;
     const path = '/api/library/bootstrap';
     const apply = (boot: any) => {
+      this.runtimeHealth.markHealthy(path);
+      this.serviceUnavailable = false;
       this.featureEnabled = !!boot.featureEnabled;
       this.formKey = boot.formKey;
       this.workflowKey = boot.workflowKey;
@@ -129,22 +139,28 @@ export class LibraryComponent implements OnInit, OnDestroy {
       this.loadRecords();
       this.loadCirculation();
     };
-    const peeked = this.modules.peek(path);
-    if (peeked) {
-      apply(peeked);
-      return;
-    }
-    this.modules.load(path).subscribe({
+    // Always re-probe after Retry so a recovered service can reappear in nav (D7).
+    this.modules.invalidate(path);
+    this.modules.load(path, true).subscribe({
       next: apply,
       error: (err) => {
         this.loading = false;
-        // Keep featureEnabled unchanged on transport errors so we don't imply FEATURE_LIBRARY is off.
-        this.error = ModuleBootstrapService.errorMessage(err, 'Library bootstrap failed');
+        if (ModuleBootstrapService.isServiceUnavailable(err)) {
+          this.runtimeHealth.markUnhealthy(path);
+          this.serviceUnavailable = true;
+          this.featureEnabled = false;
+          this.error = null;
+          this.books = [];
+          this.issues = [];
+          return;
+        }
+        this.error = bootstrapErrorView(err, 'Library bootstrap failed');
         if (ModuleBootstrapService.isFeatureDisabled(err)) {
           this.featureEnabled = false;
         } else {
-          // Do NOT imply plan feature is off on workflow/form/network errors
+          // Config/form issues: keep catalog usable (circulation still loads).
           this.featureEnabled = true;
+          this.loadCirculation();
         }
       },
     });
@@ -152,7 +168,7 @@ export class LibraryComponent implements OnInit, OnDestroy {
 
   selectView(view: LibraryView): void {
     this.view = view;
-    this.error = '';
+    this.error = null;
     this.statusMsg = '';
   }
 
@@ -226,7 +242,7 @@ export class LibraryComponent implements OnInit, OnDestroy {
 
   saveBook(): void {
     this.submitting = true;
-    this.error = '';
+    this.error = null;
     this.api.post<any>('/api/library/circulation/books', this.bookDraft).subscribe({
       next: () => {
         this.submitting = false;
@@ -237,7 +253,7 @@ export class LibraryComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.submitting = false;
-        this.error = err?.error?.message ?? 'Save book failed';
+        this.error = mapHttpError(err, 'Save book failed');
       },
     });
   }
@@ -302,7 +318,7 @@ export class LibraryComponent implements OnInit, OnDestroy {
     this.issueDraft.admissionNo = student.admissionNo || '';
     this.issueDraft.studentName = student.fullName || '';
     this.issueDraft.classSection = student.classSection || '';
-    this.error = '';
+    this.error = null;
   }
 
   onStudentCleared(): void {
@@ -331,15 +347,15 @@ export class LibraryComponent implements OnInit, OnDestroy {
 
   issueBook(): void {
     if (!this.selectedStudent) {
-      this.error = 'Search and select a student before issuing the book';
+      this.error = { message: 'Search and select a student before issuing the book' };
       return;
     }
     if (!this.issueDraft.bookId) {
-      this.error = 'Choose a book to issue';
+      this.error = { message: 'Choose a book to issue' };
       return;
     }
     this.submitting = true;
-    this.error = '';
+    this.error = null;
     this.api.post<any>('/api/library/circulation/issue', this.issueDraft).subscribe({
       next: () => {
         this.submitting = false;
@@ -354,14 +370,14 @@ export class LibraryComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.submitting = false;
-        this.error = err?.error?.message ?? 'Issue failed';
+        this.error = mapHttpError(err, 'Issue failed');
       },
     });
   }
 
   returnBook(id: string): void {
     this.submitting = true;
-    this.error = '';
+    this.error = null;
     this.api.post<any>(`/api/library/circulation/issues/${id}/return`, {}).subscribe({
       next: (res) => {
         this.submitting = false;
@@ -371,7 +387,7 @@ export class LibraryComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.submitting = false;
-        this.error = err?.error?.message ?? 'Return failed';
+        this.error = mapHttpError(err, 'Return failed');
       },
     });
   }
@@ -484,7 +500,7 @@ export class LibraryComponent implements OnInit, OnDestroy {
     this.setAnswer(['classSection', 'class'], student.classSection || '');
     this.setAnswer(['email', 'studentEmail'], student.email || '');
     this.setAnswer(['mobile', 'phone', 'studentMobile'], student.mobile || '');
-    this.error = '';
+    this.error = null;
   }
 
   onWorkflowStudentCleared(): void {
@@ -565,7 +581,7 @@ export class LibraryComponent implements OnInit, OnDestroy {
         },
         error: (err) => {
           this.searching = false;
-          this.error = err?.error?.message ?? 'Failed to load records';
+          this.error = mapHttpError(err, 'Failed to load records');
         },
       });
   }
@@ -628,7 +644,7 @@ export class LibraryComponent implements OnInit, OnDestroy {
 
   submit(): void {
     this.submitting = true;
-    this.error = '';
+    this.error = null;
     this.api
       .post<any>('/api/library/records', {
         formKey: this.formKey,
@@ -644,7 +660,7 @@ export class LibraryComponent implements OnInit, OnDestroy {
         },
         error: (err) => {
           this.submitting = false;
-          this.error = err?.error?.message ?? 'Submit failed';
+          this.error = mapHttpError(err, 'Submit failed');
         },
       });
   }
@@ -653,7 +669,7 @@ export class LibraryComponent implements OnInit, OnDestroy {
     this.selectedId = row.id;
     this.api.get<any>(`/api/library/records/${row.id}`).subscribe({
       next: (full) => (this.selected = full),
-      error: (err) => (this.error = err?.error?.message ?? 'Failed to load record'),
+      error: (err) => (this.error = mapHttpError(err, 'Failed to load record')),
     });
   }
 
@@ -676,7 +692,7 @@ export class LibraryComponent implements OnInit, OnDestroy {
         },
         error: (err) => {
           this.submitting = false;
-          this.error = err?.error?.message ?? 'Action failed';
+          this.error = mapHttpError(err, 'Action failed');
         },
       });
   }

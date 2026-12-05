@@ -59,11 +59,15 @@ public class HostelRecordService {
     String workflowKey = resolveWorkflowKey(module);
     Map<String, Object> form = engines.getForm(scope, formKey);
     Map<String, Object> workflow = engines.getWorkflow(scope, workflowKey);
+    List<String> warnings = new ArrayList<>();
+    // Beds / occupancy must stay usable even when form/workflow engines are down.
     if (form == null) {
-      throw new HostelException("FORM_MISSING", "Form definition not found: " + formKey);
+      form = emptyFormShell(formKey);
+      warnings.add("FORM_MISSING:" + formKey);
     }
     if (workflow == null) {
-      throw new HostelException("WORKFLOW_MISSING", "Workflow definition not found: " + workflowKey);
+      workflow = emptyWorkflowShell(workflowKey);
+      warnings.add("WORKFLOW_MISSING:" + workflowKey);
     }
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("featureEnabled", true);
@@ -72,6 +76,8 @@ public class HostelRecordService {
     out.put("workflowKey", workflowKey);
     out.put("form", form);
     out.put("workflow", workflow);
+    out.put("configDegraded", !warnings.isEmpty());
+    out.put("warnings", warnings);
     if (engines.isFeatureEnabled(scope, com.sugamflow.school.hostel.ops.HostelOpsCatalog.FEATURE_OPS_DEPTH)) {
       try {
         out.put("ops", opsService.bootstrap());
@@ -440,6 +446,24 @@ public class HostelRecordService {
       return String.valueOf(configured);
     }
     return properties.getDefaults().getWorkflowKey();
+  }
+
+  /** Empty form so beds UX can load when form-builder is unreachable. */
+  private static Map<String, Object> emptyFormShell(String formKey) {
+    Map<String, Object> form = new LinkedHashMap<>();
+    form.put("formKey", formKey);
+    form.put("title", "Hostel");
+    form.put("sections", List.of());
+    return form;
+  }
+
+  /** Empty workflow so bootstrap succeeds when workflow-service is unreachable. */
+  private static Map<String, Object> emptyWorkflowShell(String workflowKey) {
+    Map<String, Object> workflow = new LinkedHashMap<>();
+    workflow.put("workflowKey", workflowKey);
+    workflow.put("name", "Hostel");
+    workflow.put("steps", List.of());
+    return workflow;
   }
 
   @SuppressWarnings("unchecked")

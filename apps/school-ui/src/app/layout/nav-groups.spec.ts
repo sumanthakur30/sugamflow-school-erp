@@ -27,7 +27,7 @@ describe('15-group navigation', () => {
     for (const label of [
       'Home',
       'Directory',
-      'Fees',
+      'Finance Workspace',
       'Attendance',
       'Exams',
       'Staff',
@@ -36,8 +36,6 @@ describe('15-group navigation', () => {
       'Settings',
       'Board export',
       'Add student',
-      'Student master',
-      'Fee dues',
       'Staff attendance',
       'Attendance percentage',
       'Attendance register',
@@ -56,9 +54,7 @@ describe('15-group navigation', () => {
       'Designer',
       'Offline attendance',
       'Student privacy',
-      'Parent app',
-      'Student',
-      'Teacher app',
+      'Board Compliance',
       'ID Cards',
       'Admit Cards',
       'Transfer Certificate',
@@ -69,6 +65,37 @@ describe('15-group navigation', () => {
     ]) {
       expect(shown).toContain(label);
     }
+  });
+
+  it('hides portal previews, Student master alias, and Finance tab deep-links from the sidebar (FP-2a)', () => {
+    const shown = labels(buildNavSections('small', catalog, catalog, all));
+    for (const label of [
+      'Parent app',
+      'Parent App',
+      'Student',
+      'Teacher app',
+      'Teacher App',
+      'Student master',
+      'Fees',
+      'Fee Collection',
+      'Fee desk',
+      'Fee dues',
+      'Finance / Payments',
+      'Income & Expense',
+      'Data Readiness',
+      'Documents Vault',
+      'Campaign Workspace',
+      'Import Center',
+      'Disclosure Preview',
+      'Platform Templates',
+    ]) {
+      expect(shown).not.toContain(label);
+    }
+    const finance = buildNavSections('small', catalog, catalog, all).find((s) => s.id === 'finance');
+    expect(finance?.items.map((item) => item.label)).toEqual(['Finance Workspace']);
+    const reports = buildNavSections('small', catalog, catalog, all).find((s) => s.id === 'reports');
+    const complianceRows = reports?.items.filter((item) => item.path.startsWith('/admin/compliance')) ?? [];
+    expect(complianceRows.map((item) => item.label)).toEqual(['Board Compliance']);
   });
 
   it('places certificate screens under the Certificates group', () => {
@@ -95,7 +122,7 @@ describe('15-group navigation', () => {
     const sections = buildNavSections('small', groups, catalog, keep);
     expect(sections.some((section) => section.id === 'transport')).toBeFalse();
     expect(labels(sections)).not.toContain('Form Builder');
-    expect(labels(sections)).toContain('Fees');
+    expect(labels(sections)).toContain('Finance Workspace');
   });
 
   it('uses college and coaching wording', () => {
@@ -135,6 +162,10 @@ describe('active navigation lookup', () => {
     expect(findActiveNav(sections, '/admin/reports')?.item.label).toBe('Report designer');
     expect(findActiveNav(sections, '/admin/staff-directory/add')?.item.label).toBe('Add Staff');
     expect(findActiveNav(sections, '/admin/students/abc/360')?.section.id).toBe('students');
+    expect(findActiveNav(sections, '/admin/finance-workspace?tab=collection')?.item.label).toBe(
+      'Finance Workspace',
+    );
+    expect(findActiveNav(sections, '/admin/compliance/readiness')?.item.label).toBe('Board Compliance');
     expect(findActiveNav(sections, '/admin/unknown')).toBe(null);
   });
 });

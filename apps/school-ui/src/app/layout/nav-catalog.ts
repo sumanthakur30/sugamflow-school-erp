@@ -49,11 +49,6 @@ export const TOP_NAV: NavGroup[] = [
           feature: 'FEATURE_STUDENT_MASTER',
         },
         {
-          path: '/admin/students',
-          label: 'Student master',
-          feature: 'FEATURE_STUDENT_MASTER',
-        },
-        {
           path: '/admin/parents',
           label: 'Parents',
           feature: 'FEATURE_STUDENT_MASTER',
@@ -202,33 +197,6 @@ export const TOP_NAV: NavGroup[] = [
         {
           path: '/admin/finance-workspace',
           label: 'Finance Workspace',
-          feature: 'FEATURE_FEE',
-        },
-        {
-          path: '/admin/finance-workspace',
-          label: 'Fee Collection',
-          queryParams: { tab: 'collection' },
-          feature: 'FEATURE_FEE',
-          permissions: ['MANAGE_FINANCE'],
-        },
-        {
-          path: '/admin/finance-workspace',
-          label: 'Fee desk',
-          queryParams: { tab: 'dues' },
-          feature: 'FEATURE_FEE',
-          permissions: ['MANAGE_FINANCE'],
-        },
-        {
-          path: '/admin/finance-workspace',
-          label: 'Finance / Payments',
-          queryParams: { tab: 'payments' },
-          feature: 'FEATURE_FEE',
-          permissions: ['MANAGE_FINANCE'],
-        },
-        {
-          path: '/admin/finance-workspace',
-          label: 'Income & Expense',
-          queryParams: { tab: 'income-expense' },
           feature: 'FEATURE_FEE',
         },
       ],
@@ -401,9 +369,6 @@ export const SIDE_NAV: NavGroup[] = [
           feature: 'FEATURE_AUDIT_LOGS',
           roles: ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN'],
         },
-        { path: '/parent', label: 'Parent App', feature: 'FEATURE_PARENT_APP' },
-        { path: '/student', label: 'Student', feature: 'FEATURE_PARENT_APP' },
-        { path: '/teacher', label: 'Teacher App', feature: 'FEATURE_TEACHER_APP' },
       ],
     },
     {
@@ -434,47 +399,6 @@ export const SIDE_NAV: NavGroup[] = [
           path: '/admin/compliance',
           label: 'Board Compliance',
           feature: 'FEATURE_CBSE_COMPLIANCE',
-        },
-        {
-          path: '/admin/compliance/readiness',
-          label: 'Data Readiness',
-          feature: 'FEATURE_CBSE_COMPLIANCE',
-        },
-        {
-          path: '/admin/compliance/infrastructure',
-          label: 'Infrastructure',
-          feature: 'FEATURE_CBSE_COMPLIANCE',
-        },
-        {
-          path: '/admin/compliance/documents',
-          label: 'Documents Vault',
-          feature: 'FEATURE_CBSE_COMPLIANCE',
-        },
-        {
-          path: '/admin/compliance/campaigns',
-          label: 'Campaign Workspace',
-          feature: 'FEATURE_CBSE_COMPLIANCE',
-        },
-        {
-          path: '/admin/compliance/import',
-          label: 'Import Center',
-          feature: 'FEATURE_CBSE_COMPLIANCE',
-        },
-        {
-          path: '/admin/compliance/disclosure',
-          label: 'Disclosure Preview',
-          feature: 'FEATURE_CBSE_COMPLIANCE',
-        },
-        {
-          path: '/admin/compliance/profile',
-          label: 'School profile',
-          feature: 'FEATURE_CBSE_COMPLIANCE',
-        },
-        {
-          path: '/admin/compliance/platform-templates',
-          label: 'Platform Templates',
-          feature: 'FEATURE_CBSE_COMPLIANCE',
-          roles: ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN'],
         },
       ],
     },

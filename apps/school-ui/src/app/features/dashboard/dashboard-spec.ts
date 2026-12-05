@@ -30,6 +30,42 @@ export interface QuickAction {
   permissions?: string[];
 }
 
+/**
+ * FP-0a — resolve honest unavailable source labels for the dashboard footer.
+ * Prefer the API list; if it is empty, infer from null summary maps (never invent KPIs).
+ */
+export function resolveUnavailableSources(payload: {
+  unavailableSources?: string[] | null;
+  students?: unknown;
+  staff?: unknown;
+  fees?: unknown;
+  finance?: unknown;
+  admissions?: unknown;
+  leads?: unknown;
+  attendance?: unknown;
+}): string[] {
+  const fromApi = Array.isArray(payload.unavailableSources)
+    ? [
+        ...new Set(
+          payload.unavailableSources.filter(
+            (s): s is string => typeof s === 'string' && !!s.trim(),
+          ),
+        ),
+      ]
+    : [];
+  if (fromApi.length) {
+    return fromApi;
+  }
+  const inferred: string[] = [];
+  if (payload.students == null) inferred.push('students');
+  if (payload.staff == null) inferred.push('staff');
+  if (payload.fees == null && payload.finance == null) inferred.push('fees');
+  if (payload.admissions == null) inferred.push('admissions');
+  if (payload.leads == null) inferred.push('leads');
+  if (payload.attendance == null) inferred.push('attendance');
+  return inferred;
+}
+
 export function dashboardPersona(role: string | null | undefined): DashboardPersona {
   const key = roleKey(role);
   switch (key) {

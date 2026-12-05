@@ -31,14 +31,27 @@ public class HostelOpsService {
   @Transactional
   public Map<String, Object> bootstrap() {
     TenantScope scope = TenantContext.require();
-    requireOps(scope);
+    if (!engines.isFeatureEnabled(scope, HostelRecordService.FEATURE_HOSTEL)
+        || !engines.isFeatureEnabled(scope, HostelOpsCatalog.FEATURE_OPS_DEPTH)) {
+      return Map.of("featureEnabled", false);
+    }
     ensureDefaults(scope);
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("featureEnabled", true);
-    out.put("blocks", listDefinitions(HostelOpsCatalog.TYPE_BLOCK));
-    out.put("roomTypes", listDefinitions(HostelOpsCatalog.TYPE_ROOM_TYPE));
-    out.put("allocationPolicies", listDefinitions(HostelOpsCatalog.TYPE_ALLOCATION_POLICY));
+    out.put("blocks", listDefinitionsUnlocked(HostelOpsCatalog.TYPE_BLOCK));
+    out.put("roomTypes", listDefinitionsUnlocked(HostelOpsCatalog.TYPE_ROOM_TYPE));
+    out.put(
+        "allocationPolicies", listDefinitionsUnlocked(HostelOpsCatalog.TYPE_ALLOCATION_POLICY));
     return out;
+  }
+
+  private List<Map<String, Object>> listDefinitionsUnlocked(String type) {
+    return definitionRepo
+        .findByOrganizationIdAndDefinitionTypeAndStatusOrderByDefinitionKeyAsc(
+            TenantContext.require().organizationId(), type, "ACTIVE")
+        .stream()
+        .map(this::toDefinitionDto)
+        .toList();
   }
 
   @Transactional(readOnly = true)

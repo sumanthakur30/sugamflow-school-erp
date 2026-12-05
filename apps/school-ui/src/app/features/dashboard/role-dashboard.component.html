@@ -11,7 +11,7 @@
   </header>
 
   @if (error) {
-    <p class="panel error" role="alert">{{ error }}</p>
+    <sf-error-banner [view]="error" />
   }
 
   @if (loading && !metrics.length) {
@@ -144,10 +144,13 @@
       }
     </div>
 
-    @if (unavailable && !refreshing) {
-      <p class="availability-note">
-        {{ unavailable }} optional data source{{ unavailable === 1 ? '' : 's' }} unavailable; available
-        dashboard data is shown.
+    @if (unavailable > 0 && !refreshing) {
+      <p class="availability-note" role="status">
+        {{ unavailable }} data source{{ unavailable === 1 ? '' : 's' }} unavailable
+        @if (unavailableLabels.length) {
+          ({{ unavailableLabels.join(', ') }})
+        }
+        — only verified figures are shown.
       </p>
     }
   }

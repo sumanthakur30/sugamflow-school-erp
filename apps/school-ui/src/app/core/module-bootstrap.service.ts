@@ -3,6 +3,13 @@ import { Observable, shareReplay, switchMap, tap, throwError, timer } from 'rxjs
 import { catchError } from 'rxjs/operators';
 import { ApiService } from './api.service';
 import {
+  bootstrapErrorCode,
+  bootstrapErrorMessage,
+  isBootstrapConfigMissing,
+  isBootstrapFeatureDisabled,
+  isBootstrapServiceUnavailable,
+} from './module-bootstrap.util';
+import {
   SESSION_ACADEMIC_KEY,
   SESSION_BRANCH_KEY,
   SESSION_TENANT_KEY,
@@ -105,42 +112,24 @@ export class ModuleBootstrapService {
   }
 
   static errorCode(err: any): string {
-    const body = err?.error;
-    return String(body?.data?.code ?? body?.code ?? '').toUpperCase();
+    return bootstrapErrorCode(err);
   }
 
   static isConfigMissing(err: any): boolean {
-    const code = ModuleBootstrapService.errorCode(err);
-    return code === 'FORM_MISSING' || code === 'WORKFLOW_MISSING' || code === 'MODULE_DISABLED';
+    return isBootstrapConfigMissing(err);
   }
 
   /** True only when API explicitly says the plan feature is off. */
   static isFeatureDisabled(err: any): boolean {
-    const code = ModuleBootstrapService.errorCode(err);
-    if (code === 'FEATURE_DISABLED') {
-      return true;
-    }
-    const body = err?.error;
-    const msg = String(body?.message ?? err?.message ?? '').toUpperCase();
-    return msg.includes('FEATURE_DISABLED') || msg.includes('NOT ENABLED FOR THIS PLAN');
+    return isBootstrapFeatureDisabled(err);
+  }
+
+  /** True when the gateway/runtime cannot reach the module (down / no instances). */
+  static isServiceUnavailable(err: any): boolean {
+    return isBootstrapServiceUnavailable(err);
   }
 
   static errorMessage(err: any, fallback: string): string {
-    const status = err?.status;
-    const code = ModuleBootstrapService.errorCode(err);
-    const detail = err?.error?.message ?? err?.message ?? fallback;
-    if (status === 503 || status === 0) {
-      return `Service unavailable (${status || 'network'}). ${detail}`;
-    }
-    if (status === 500 || status === 502 || status === 504) {
-      return `Temporary server error (${status}). Retry in a moment. ${detail}`;
-    }
-    if (code === 'WORKFLOW_MISSING') {
-      return `${detail} Ensure workflow-service is running and system workflows are seeded, then refresh.`;
-    }
-    if (code === 'FORM_MISSING') {
-      return `${detail} Ensure form-builder-service is running and forms are seeded, then refresh.`;
-    }
-    return detail;
+    return bootstrapErrorMessage(err, fallback);
   }
 }

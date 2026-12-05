@@ -8,11 +8,12 @@ import {
   ValidateRunResult,
   ValidationFinding,
 } from './compliance-api.service';
+import { ComplianceSubnavComponent } from './compliance-subnav.component';
 
 @Component({
   selector: 'sf-compliance-readiness',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, ComplianceSubnavComponent],
   styleUrls: ['../../shared/admin-page.scss'],
   template: `
     <section class="page">
@@ -22,13 +23,12 @@ import {
           <p>Validate student and staff masters against the CBSE field pack.</p>
         </div>
         <div style="display: flex; gap: 0.5rem; flex-wrap: wrap">
-          <a routerLink="/admin/compliance" class="btn">Dashboard</a>
-          <a routerLink="/admin/compliance/import" class="btn">Import Center</a>
           <button class="btn primary" type="button" [disabled]="running" (click)="runValidate()">
             {{ running ? 'Validating…' : 'Run validation' }}
           </button>
         </div>
       </div>
+      <sf-compliance-subnav />
 
       @if (error) {
         <div class="panel" style="border-color: #c45c5c">

@@ -2,7 +2,6 @@
   <sf-page-header
     title="Directory"
     subtitle="Search the school roster, open Student 360, or jump to master edit and promotion."
-    [breadcrumbs]="breadcrumbs"
   >
     @if (canManageStudents) {
       <a class="btn" routerLink="/admin/students" [queryParams]="{ add: 1 }">Add student</a>

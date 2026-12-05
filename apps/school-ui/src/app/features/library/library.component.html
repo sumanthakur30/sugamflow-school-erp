@@ -19,7 +19,7 @@
   </header>
 
   @if (error) {
-    <p class="error panel" role="alert">{{ error }}</p>
+    <sf-error-banner [view]="error" />
   }
   @if (statusMsg) {
     <p class="status panel" role="status" aria-live="polite">{{ statusMsg }}</p>
@@ -27,6 +27,14 @@
 
   @if (loading) {
     <p class="panel">Loading library configuration…</p>
+  } @else if (serviceUnavailable) {
+    <section class="panel" role="status">
+      <h3>Library temporarily unavailable</h3>
+      <p>The library service could not be reached. The catalog will show here once it is healthy again.</p>
+      <div class="actions">
+        <button type="button" (click)="reload()">Retry</button>
+      </div>
+    </section>
   } @else if (!featureEnabled && !error) {
     <p class="panel">Library is not enabled for this plan (FEATURE_LIBRARY).</p>
   } @else if (featureEnabled) {

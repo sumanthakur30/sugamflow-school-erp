@@ -6,11 +6,12 @@ import {
   ComplianceDashboard,
   ComplianceDocument,
 } from './compliance-api.service';
+import { ComplianceSubnavComponent } from './compliance-subnav.component';
 
 @Component({
   selector: 'sf-compliance-dashboard',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule, RouterLink, ComplianceSubnavComponent],
   styleUrls: ['../../shared/admin-page.scss'],
   template: `
     <section class="page">
@@ -18,6 +19,7 @@ import {
         <h2>Board Compliance</h2>
         <p>Board readiness score, pending submissions, and principal actions.</p>
       </div>
+      <sf-compliance-subnav />
 
       @if (error) {
         <div class="panel" style="border-color: #c45c5c">

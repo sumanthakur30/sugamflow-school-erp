@@ -5,6 +5,7 @@ import { Subscription } from 'rxjs';
 import { ApiService, PageResult } from '../../core/api.service';
 import { TenantContextService } from '../../core/tenant-context.service';
 import { ModuleBootstrapService } from '../../core/module-bootstrap.service';
+import { ModuleRuntimeHealthService } from '../../core/module-runtime-health.service';
 import {
   headerSortIndicator,
   nextHeaderSort,
@@ -13,13 +14,16 @@ import {
 } from '../../shared/list-toolbar/list-controls';
 import { StudentLookupComponent } from '../../shared/student-lookup/student-lookup.component';
 import { StudentLookupRow } from '../../shared/student-lookup/student-lookup.models';
+import { SfErrorBannerComponent } from '../../shared/ui/error-banner.component';
+import { mapHttpError, type SfHttpErrorView } from '../../shared/ui/http-error.util';
+import { bootstrapErrorView } from '../../core/module-bootstrap.util';
 
 type HostelView = 'beds' | 'allocate' | 'occupancies' | 'workflow';
 
 @Component({
   selector: 'sf-hostel',
   standalone: true,
-  imports: [CommonModule, FormsModule, StudentLookupComponent],
+  imports: [CommonModule, FormsModule, StudentLookupComponent, SfErrorBannerComponent],
   templateUrl: './hostel.component.html',
   styleUrls: [
     '../../shared/admin-page.scss',
@@ -31,12 +35,15 @@ export class HostelComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
   private readonly tenantContext = inject(TenantContextService);
   private readonly modules = inject(ModuleBootstrapService);
+  private readonly runtimeHealth = inject(ModuleRuntimeHealthService);
   private campusReadySub?: Subscription;
 
   loading = true;
-  error = '';
+  error: SfHttpErrorView | null = null;
   statusMsg = '';
   featureEnabled = false;
+  /** Runtime 503 / network — hide interactive desk (D7 hide-on-fail). */
+  serviceUnavailable = false;
   view: HostelView = 'beds';
   formKey = 'hostel_allocation';
   workflowKey = 'hostel';
@@ -101,9 +108,12 @@ export class HostelComponent implements OnInit, OnDestroy {
 
   reload(): void {
     this.loading = true;
-    this.error = '';
+    this.error = null;
+    this.serviceUnavailable = false;
     const path = '/api/hostel/bootstrap';
     const apply = (boot: any) => {
+      this.runtimeHealth.markHealthy(path);
+      this.serviceUnavailable = false;
       this.featureEnabled = !!boot.featureEnabled;
       this.formKey = boot.formKey;
       this.workflowKey = boot.workflowKey;
@@ -113,21 +123,27 @@ export class HostelComponent implements OnInit, OnDestroy {
       this.loadRecords();
       this.loadBeds();
     };
-    const peeked = this.modules.peek(path);
-    if (peeked) {
-      apply(peeked);
-      return;
-    }
-    this.modules.load(path).subscribe({
+    // Always re-probe after Retry so a recovered service can reappear in nav (D7).
+    this.modules.invalidate(path);
+    this.modules.load(path, true).subscribe({
       next: apply,
       error: (err) => {
         this.loading = false;
-        this.error = ModuleBootstrapService.errorMessage(err, 'Hostel bootstrap failed');
+        if (ModuleBootstrapService.isServiceUnavailable(err)) {
+          this.runtimeHealth.markUnhealthy(path);
+          this.serviceUnavailable = true;
+          this.featureEnabled = false;
+          this.error = null;
+          this.beds = [];
+          this.occupancies = [];
+          return;
+        }
+        this.error = bootstrapErrorView(err, 'Hostel bootstrap failed');
         if (ModuleBootstrapService.isFeatureDisabled(err)) {
           this.featureEnabled = false;
         } else {
-          // Do NOT imply plan feature is off on workflow/form/network errors
           this.featureEnabled = true;
+          this.loadBeds();
         }
       },
     });
@@ -136,7 +152,7 @@ export class HostelComponent implements OnInit, OnDestroy {
   selectView(v: HostelView): void {
     this.view = v;
     this.statusMsg = '';
-    this.error = '';
+    this.error = null;
   }
 
   loadBeds(): void {
@@ -170,14 +186,14 @@ export class HostelComponent implements OnInit, OnDestroy {
     this.bedStatusFilter = status;
     this.bedPageIndex = 0;
     this.statusMsg = '';
-    this.error = '';
+    this.error = null;
   }
 
   openResidents(): void {
     this.view = 'occupancies';
     this.occPageIndex = 0;
     this.statusMsg = '';
-    this.error = '';
+    this.error = null;
   }
 
   // ---------- Beds table ----------
@@ -263,7 +279,7 @@ export class HostelComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.submitting = false;
-        this.error = err?.error?.message ?? 'Save bed failed';
+        this.error = mapHttpError(err, 'Save bed failed');
       },
     });
   }
@@ -293,7 +309,7 @@ export class HostelComponent implements OnInit, OnDestroy {
   onStudentSelected(row: StudentLookupRow): void {
     this.selectedStudent = row;
     this.statusMsg = '';
-    this.error = '';
+    this.error = null;
   }
 
   onStudentCleared(): void {
@@ -304,7 +320,7 @@ export class HostelComponent implements OnInit, OnDestroy {
     if (!this.selectedStudent?.admissionNo || !this.allocDraft.bedId) return;
     this.submitting = true;
     this.statusMsg = '';
-    this.error = '';
+    this.error = null;
     const bed = this.beds.find((b) => b.id === this.allocDraft.bedId);
     this.api
       .post<any>('/api/hostel/beds/allocate', {
@@ -324,7 +340,7 @@ export class HostelComponent implements OnInit, OnDestroy {
         },
         error: (err) => {
           this.submitting = false;
-          this.error = err?.error?.message ?? 'Allocate failed';
+          this.error = mapHttpError(err, 'Allocate failed');
         },
       });
   }
@@ -340,7 +356,7 @@ export class HostelComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.submitting = false;
-        this.error = err?.error?.message ?? 'Release failed';
+        this.error = mapHttpError(err, 'Release failed');
       },
     });
   }
@@ -429,7 +445,7 @@ export class HostelComponent implements OnInit, OnDestroy {
     this.setAnswer(['email', 'studentEmail'], student.email || '');
     this.setAnswer(['mobile', 'phone', 'studentMobile'], student.mobile || '');
     this.ensureDefaultStartDate();
-    this.error = '';
+    this.error = null;
   }
 
   onWorkflowStudentCleared(): void {
@@ -444,7 +460,7 @@ export class HostelComponent implements OnInit, OnDestroy {
   onWorkflowBedSelected(bedId: string): void {
     this.workflowBedId = bedId || '';
     this.syncBedAnswersFromSelection();
-    this.error = '';
+    this.error = null;
   }
 
   get canSubmitWorkflow(): boolean {
@@ -550,7 +566,7 @@ export class HostelComponent implements OnInit, OnDestroy {
         },
         error: (err) => {
           this.searching = false;
-          this.error = err?.error?.message ?? 'Failed to load records';
+          this.error = mapHttpError(err, 'Failed to load records');
         },
       });
   }
@@ -584,21 +600,21 @@ export class HostelComponent implements OnInit, OnDestroy {
   }
 
   submit(): void {
-    this.error = '';
+    this.error = null;
     this.statusMsg = '';
     if (!this.workflowStudent) {
-      this.error = 'Select a student before submitting.';
+      this.error = { message: 'Select a student before submitting.' };
       return;
     }
     if (!this.workflowBedId) {
-      this.error = 'Select a vacant bed before submitting.';
+      this.error = { message: 'Select a vacant bed before submitting.' };
       return;
     }
     this.syncBedAnswersFromSelection();
     this.ensureDefaultStartDate();
     const missing = this.missingMandatoryLabels();
     if (missing.length) {
-      this.error = `Please fill required fields: ${missing.join(', ')}.`;
+      this.error = { message: `Please fill required fields: ${missing.join(', ')}.` };
       return;
     }
     this.submitting = true;
@@ -622,7 +638,7 @@ export class HostelComponent implements OnInit, OnDestroy {
         },
         error: (err) => {
           this.submitting = false;
-          this.error = err?.error?.message ?? 'Submit failed';
+          this.error = mapHttpError(err, 'Submit failed');
         },
       });
   }
@@ -631,7 +647,7 @@ export class HostelComponent implements OnInit, OnDestroy {
     this.selectedId = row.id;
     this.api.get<any>(`/api/hostel/records/${row.id}`).subscribe({
       next: (full) => (this.selected = full),
-      error: (err) => (this.error = err?.error?.message ?? 'Failed to load record'),
+      error: (err) => (this.error = mapHttpError(err, 'Failed to load record')),
     });
   }
 
@@ -654,7 +670,7 @@ export class HostelComponent implements OnInit, OnDestroy {
         },
         error: (err) => {
           this.submitting = false;
-          this.error = err?.error?.message ?? 'Action failed';
+          this.error = mapHttpError(err, 'Action failed');
         },
       });
   }
