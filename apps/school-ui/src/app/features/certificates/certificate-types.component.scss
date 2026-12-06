@@ -54,11 +54,25 @@
   }
 
   .theme-row {
-    margin-top: 0.4rem;
+    margin-top: 0.45rem;
+    max-width: 18rem;
+  }
+
+  .theme-label,
+  .field-title {
+    display: block;
+  }
+
+  .theme-label {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: color-mix(in srgb, var(--sf-text) 60%, #405549);
+    margin-bottom: 0.2rem;
   }
 
   .theme-select {
-    max-width: 9.5rem;
+    max-width: 11rem;
     padding: 0.2rem 0.4rem;
     font-size: 0.82rem;
     border-radius: var(--sf-radius, 6px);
@@ -67,16 +81,16 @@
     color: inherit;
   }
 
-  .sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
+  .theme-hint,
+  .field-hint {
+    display: block;
+    font-size: 0.78rem;
+    line-height: 1.35;
+    margin-top: 0.25rem;
+  }
+
+  .theme-field {
+    grid-column: 1 / -1;
   }
 
   .thumb {
