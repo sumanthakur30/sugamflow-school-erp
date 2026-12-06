@@ -207,6 +207,29 @@ public class ConfigEngineClient {
     return result != null ? result : Map.of();
   }
 
+  /**
+   * DOC-1b — multi-page PDF via report-builder {@code records} (one page per map, capped server-side
+   * at 80).
+   */
+  public Map<String, Object> renderReportPages(
+      TenantScope scope, String templateKey, List<Map<String, Object>> records) {
+    Map<String, Object> payload = new LinkedHashMap<>();
+    payload.put("format", "PDF");
+    payload.put("records", records != null ? records : List.of());
+    if (records != null && !records.isEmpty()) {
+      payload.put("data", records.get(0));
+    }
+    Map<String, Object> result =
+        post(
+            properties.getIntegrations().getReportsBaseUrl()
+                + "/api/reports/templates/"
+                + templateKey
+                + "/render",
+            scope,
+            payload);
+    return result != null ? result : Map.of();
+  }
+
   private Map<String, Object> get(String url, TenantScope scope) {
     try {
       Map<String, Object> envelope =
