@@ -145,10 +145,10 @@
                       Revoke
                     </button>
                   }
-                  @if (row.verifyUrl) {
+                  @if (verifyHref(row)) {
                     <a
                       class="tiny"
-                      [href]="row.verifyUrl"
+                      [href]="verifyHref(row)"
                       target="_blank"
                       rel="noopener"
                       title="Verify"

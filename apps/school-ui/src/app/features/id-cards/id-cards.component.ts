@@ -13,6 +13,7 @@ import { CertificateTypeRow } from '../certificates/certificate-types.component'
 import { CertificateRegisterRow } from '../certificates/all-certificates.component';
 import { canEditSettings } from '../settings-centre/settings-categories';
 import { IdCardFieldsPanelComponent } from './id-card-fields-panel.component';
+import { documentVerifyHref } from './document-verify-href.util';
 import { formatAcademicSessionLabel } from './id-cards.util';
 import { isIdCardConfigureFieldsParam } from './id-cards-route.util';
 
@@ -427,6 +428,11 @@ export class IdCardsComponent implements OnInit, OnDestroy {
       bits.push(doc.classSection);
     }
     return bits.join(' · ');
+  }
+
+  /** Same-origin verify path — ignores stale localhost meta.verifyUrl from older issues. */
+  verifyHref(doc: CertificateRegisterRow): string {
+    return documentVerifyHref(doc);
   }
 
   download(doc: CertificateRegisterRow): void {

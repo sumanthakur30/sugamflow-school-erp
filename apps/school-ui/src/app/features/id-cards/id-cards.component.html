@@ -417,8 +417,8 @@
                       Download
                     </button>
                   }
-                  @if (doc.verifyUrl) {
-                    <a class="tiny" [href]="doc.verifyUrl" target="_blank" rel="noopener">Verify</a>
+                  @if (verifyHref(doc)) {
+                    <a class="tiny" [href]="verifyHref(doc)" target="_blank" rel="noopener">Verify</a>
                   }
                 </td>
               </tr>
