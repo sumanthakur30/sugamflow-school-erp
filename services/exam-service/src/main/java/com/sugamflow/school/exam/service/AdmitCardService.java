@@ -128,6 +128,7 @@ public class AdmitCardService {
           "studentName",
           first(str(row.get("fullName")), str(row.get("studentName")), str(row.get("admissionNo"))));
       student.put("classSection", first(str(row.get("classSection")), label));
+      student.put("rollNo", str(row.get("rollNo")));
       String photoUrl = str(row.get("photoUrl"));
       boolean hasPhoto = isPhotoReference(photoUrl);
       student.put("photoUrl", hasPhoto ? photoUrl : null);
