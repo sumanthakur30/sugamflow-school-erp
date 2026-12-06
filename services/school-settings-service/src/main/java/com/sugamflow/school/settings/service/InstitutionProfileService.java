@@ -49,20 +49,33 @@ public class InstitutionProfileService {
         entity.setTermModel(strOr(body.get("termModel"), entity.getTermModel()));
       }
       Map<String, String> preservedOverrides = TerminologyRegistry.readOverrides(entity.getPayload());
+      Map<String, String> preservedPlurals =
+          TerminologyRegistry.readPluralOverrides(entity.getPayload());
       if (body.get("payload") instanceof Map<?, ?> payload) {
         @SuppressWarnings("unchecked")
         Map<String, Object> cast = (Map<String, Object>) payload;
         Map<String, Object> next = new LinkedHashMap<>(cast);
+        boolean resetTerminology = Boolean.TRUE.equals(asBoolean(body.get("resetTerminology")));
         // Preserve terminology unless the client explicitly replaces it via payload or top-level.
         if (!next.containsKey(TerminologyRegistry.PAYLOAD_KEY)
             && !body.containsKey("terminology")
             && !body.containsKey(TerminologyRegistry.PAYLOAD_KEY)
-            && !Boolean.TRUE.equals(asBoolean(body.get("resetTerminology")))) {
+            && !resetTerminology) {
           TerminologyRegistry.writeOverrides(next, preservedOverrides);
         } else if (next.containsKey(TerminologyRegistry.PAYLOAD_KEY)) {
           Map<String, String> fromPayload =
               TerminologyRegistry.validateOverrides(next.get(TerminologyRegistry.PAYLOAD_KEY));
           TerminologyRegistry.writeOverrides(next, fromPayload);
+        }
+        if (!next.containsKey(TerminologyRegistry.PLURALS_PAYLOAD_KEY)
+            && !body.containsKey("plurals")
+            && !body.containsKey("terminologyPlurals")
+            && !resetTerminology) {
+          TerminologyRegistry.writePluralOverrides(next, preservedPlurals);
+        } else if (next.containsKey(TerminologyRegistry.PLURALS_PAYLOAD_KEY)) {
+          Map<String, String> fromPayload =
+              TerminologyRegistry.validatePlurals(next.get(TerminologyRegistry.PLURALS_PAYLOAD_KEY));
+          TerminologyRegistry.writePluralOverrides(next, fromPayload);
         }
         entity.setPayload(next);
       }
@@ -94,7 +107,9 @@ public class InstitutionProfileService {
   public Map<String, Object> terminologyDetail() {
     InstitutionProfileEntity entity = resolve(TenantContext.require());
     return TerminologyRegistry.detail(
-        entity.getInstitutionMode(), TerminologyRegistry.readOverrides(entity.getPayload()));
+        entity.getInstitutionMode(),
+        TerminologyRegistry.readOverrides(entity.getPayload()),
+        TerminologyRegistry.readPluralOverrides(entity.getPayload()));
   }
 
   /**
@@ -114,7 +129,9 @@ public class InstitutionProfileService {
     entity.setUpdatedAt(Instant.now());
     InstitutionProfileEntity saved = repo.save(entity);
     return TerminologyRegistry.detail(
-        saved.getInstitutionMode(), TerminologyRegistry.readOverrides(saved.getPayload()));
+        saved.getInstitutionMode(),
+        TerminologyRegistry.readOverrides(saved.getPayload()),
+        TerminologyRegistry.readPluralOverrides(saved.getPayload()));
   }
 
   public static String normalizeMode(Object raw) {
@@ -189,21 +206,36 @@ public class InstitutionProfileService {
             || Boolean.TRUE.equals(asBoolean(body.get("resetTerminology")));
     if (reset) {
       TerminologyRegistry.writeOverrides(payload, Map.of());
+      TerminologyRegistry.writePluralOverrides(payload, Map.of());
       entity.setPayload(payload);
       return;
     }
-    Object raw =
+    boolean touchedSingular =
         body.containsKey("terminology")
-            ? body.get("terminology")
-            : body.containsKey("overrides")
-                ? body.get("overrides")
-                : body.get(TerminologyRegistry.PAYLOAD_KEY);
-    if (raw == null && !body.containsKey("terminology") && !body.containsKey("overrides")) {
+            || body.containsKey("overrides")
+            || body.containsKey(TerminologyRegistry.PAYLOAD_KEY);
+    boolean touchedPlurals =
+        body.containsKey("plurals") || body.containsKey("terminologyPlurals");
+    if (!touchedSingular && !touchedPlurals) {
       entity.setPayload(payload);
       return;
     }
-    Map<String, String> overrides = TerminologyRegistry.validateOverrides(raw);
-    TerminologyRegistry.writeOverrides(payload, overrides);
+    if (touchedSingular) {
+      Object raw =
+          body.containsKey("terminology")
+              ? body.get("terminology")
+              : body.containsKey("overrides")
+                  ? body.get("overrides")
+                  : body.get(TerminologyRegistry.PAYLOAD_KEY);
+      TerminologyRegistry.writeOverrides(payload, TerminologyRegistry.validateOverrides(raw));
+    }
+    if (touchedPlurals) {
+      Object raw =
+          body.containsKey("plurals")
+              ? body.get("plurals")
+              : body.get("terminologyPlurals");
+      TerminologyRegistry.writePluralOverrides(payload, TerminologyRegistry.validatePlurals(raw));
+    }
     entity.setPayload(payload);
   }
 
@@ -252,6 +284,8 @@ public class InstitutionProfileService {
 
   private Map<String, Object> toMap(InstitutionProfileEntity entity) {
     Map<String, String> overrides = TerminologyRegistry.readOverrides(entity.getPayload());
+    Map<String, String> pluralOverrides =
+        TerminologyRegistry.readPluralOverrides(entity.getPayload());
     Map<String, String> labels =
         TerminologyRegistry.effective(entity.getInstitutionMode(), overrides);
     Map<String, Object> m = new LinkedHashMap<>();
@@ -262,7 +296,9 @@ public class InstitutionProfileService {
     m.put("termModel", entity.getTermModel());
     m.put("preset", presetAlias(normalizeMode(entity.getInstitutionMode())));
     m.put("labels", labels);
+    m.put("plurals", TerminologyRegistry.effectivePlurals(labels, pluralOverrides));
     m.put("terminologyOverrides", overrides);
+    m.put("terminologyPluralOverrides", pluralOverrides);
     m.put("payload", entity.getPayload() == null ? Map.of() : entity.getPayload());
     m.put("updatedAt", entity.getUpdatedAt() == null ? null : entity.getUpdatedAt().toString());
     return m;

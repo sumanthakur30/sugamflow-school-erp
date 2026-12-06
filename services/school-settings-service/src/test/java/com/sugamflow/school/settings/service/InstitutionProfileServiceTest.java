@@ -80,9 +80,13 @@ class InstitutionProfileServiceTest {
     when(repo.save(any(InstitutionProfileEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
     Map<String, Object> detail =
-        service.saveTerminology(Map.of("overrides", Map.of("class", "Grade")));
+        service.saveTerminology(
+            Map.of(
+                "overrides", Map.of("class", "Grade"),
+                "plurals", Map.of("class", "Grades")));
     assertEquals("Grade", ((Map<?, ?>) detail.get("labels")).get("class"));
     assertEquals("Grade", ((Map<?, ?>) detail.get("overrides")).get("class"));
+    assertEquals("Grades", ((Map<?, ?>) detail.get("plurals")).get("class"));
 
     Map<String, String> again = service.terminology();
     assertEquals("Grade", again.get("class"));

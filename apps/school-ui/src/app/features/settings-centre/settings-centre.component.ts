@@ -51,6 +51,7 @@ import {
 import { AutoNumberingPanelComponent } from './auto-numbering-panel.component';
 import { GradingBandsPanelComponent } from './grading-bands-panel.component';
 import { DocumentVisibilityPanelComponent } from './document-visibility-panel.component';
+import { TerminologyLabelsPanelComponent } from './terminology-labels-panel.component';
 
 type CategoryStatus = 'DEFAULT' | 'CONFIGURED' | 'ATTENTION' | 'LINKED';
 
@@ -115,6 +116,7 @@ const STATUS_TONE: Record<CategoryStatus, SfBadgeTone> = {
     AutoNumberingPanelComponent,
     GradingBandsPanelComponent,
     DocumentVisibilityPanelComponent,
+    TerminologyLabelsPanelComponent,
   ],
   templateUrl: './settings-centre.component.html',
   styleUrl: './settings-centre.component.scss',

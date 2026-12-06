@@ -18,7 +18,7 @@ public final class SettingsCategoryCatalog {
 
   private static final List<SettingsCategory> ALL =
       List.of(
-          cat("institution", "Institution", "Institution mode, name, board and contact details.",
+          cat("institution", "Institution", "Institution mode, name, board, contact details and terminology labels.",
               "Organisation / campus", List.of(), PRINCIPAL, NONE),
           cat("branches", "Campuses", "Campus registry, default campus and seat limits.", "Organisation",
               List.of(), PRINCIPAL, NONE),

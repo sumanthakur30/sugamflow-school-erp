@@ -92,6 +92,9 @@
         </div>
       }
 
+      @if (selectedKey() === 'institution') {
+        <sf-terminology-labels-panel />
+      }
       @if (selectedKey() === 'admission' || selectedKey() === 'student') {
         <sf-auto-numbering-panel />
       }
@@ -277,7 +280,7 @@
           <ul class="sc-links" role="list">
             @for (l of links(); track l.route) {
               <li>
-                <a [routerLink]="l.route">{{ l.label }}</a>
+                <a [routerLink]="l.route" [fragment]="l.fragment || undefined">{{ l.label }}</a>
               </li>
             }
           </ul>

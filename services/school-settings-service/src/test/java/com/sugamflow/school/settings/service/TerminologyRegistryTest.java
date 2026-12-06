@@ -69,4 +69,15 @@ class TerminologyRegistryTest {
     assertTrue(TerminologyRegistry.readOverrides(payload).isEmpty());
     assertFalse(payload.containsKey(TerminologyRegistry.PAYLOAD_KEY));
   }
+
+  @Test
+  void pluralsMergeOverDerivedDefaults() {
+    Map<String, String> labels = Map.of("class", "Grade", "section", "Division");
+    Map<String, String> plurals =
+        TerminologyRegistry.effectivePlurals(labels, Map.of("class", "Forms"));
+    assertEquals("Forms", plurals.get("class"));
+    assertEquals("Divisions", plurals.get("section"));
+    assertEquals("Classes", TerminologyRegistry.defaultPlural("Class"));
+    assertEquals("Exams", TerminologyRegistry.defaultPlural("Exams"));
+  }
 }
