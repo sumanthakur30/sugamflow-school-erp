@@ -1,6 +1,6 @@
 package com.sugamflow.school.settings.service;
 
-import com.sugamflow.school.common.security.PersonaRoles;
+import com.sugamflow.school.common.security.SchoolPermissions;
 import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.common.tenant.TenantScope;
 import com.sugamflow.school.settings.persistence.entity.InstitutionProfileEntity;
@@ -35,21 +35,12 @@ public class InstitutionProfileService {
   @Transactional
   public Map<String, Object> save(Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
-    PersonaRoles.requireStaffWrite(scope);
-    InstitutionProfileEntity entity =
-        repo.findByOrganizationIdAndBranchId(scope.organizationId(), scope.branchId())
-            .orElseGet(
-                () -> {
-                  InstitutionProfileEntity created = new InstitutionProfileEntity();
-                  created.setOrganizationId(scope.organizationId());
-                  created.setBranchId(scope.branchId());
-                  return created;
-                });
+    SchoolPermissions.requireInstitutionSettingsWrite(scope);
+    InstitutionProfileEntity entity = loadOrCreate(scope);
     if (body != null) {
       if (body.containsKey("institutionMode") || body.containsKey("preset")) {
         entity.setInstitutionMode(
-            normalizeMode(
-                firstNonBlank(body.get("institutionMode"), body.get("preset"))));
+            normalizeMode(firstNonBlank(body.get("institutionMode"), body.get("preset"))));
       }
       if (body.containsKey("gradingMode")) {
         entity.setGradingMode(strOr(body.get("gradingMode"), entity.getGradingMode()));
@@ -57,11 +48,25 @@ public class InstitutionProfileService {
       if (body.containsKey("termModel")) {
         entity.setTermModel(strOr(body.get("termModel"), entity.getTermModel()));
       }
+      Map<String, String> preservedOverrides = TerminologyRegistry.readOverrides(entity.getPayload());
       if (body.get("payload") instanceof Map<?, ?> payload) {
         @SuppressWarnings("unchecked")
         Map<String, Object> cast = (Map<String, Object>) payload;
-        entity.setPayload(new LinkedHashMap<>(cast));
+        Map<String, Object> next = new LinkedHashMap<>(cast);
+        // Preserve terminology unless the client explicitly replaces it via payload or top-level.
+        if (!next.containsKey(TerminologyRegistry.PAYLOAD_KEY)
+            && !body.containsKey("terminology")
+            && !body.containsKey(TerminologyRegistry.PAYLOAD_KEY)
+            && !Boolean.TRUE.equals(asBoolean(body.get("resetTerminology")))) {
+          TerminologyRegistry.writeOverrides(next, preservedOverrides);
+        } else if (next.containsKey(TerminologyRegistry.PAYLOAD_KEY)) {
+          Map<String, String> fromPayload =
+              TerminologyRegistry.validateOverrides(next.get(TerminologyRegistry.PAYLOAD_KEY));
+          TerminologyRegistry.writeOverrides(next, fromPayload);
+        }
+        entity.setPayload(next);
       }
+      applyTerminologyMutation(entity, body);
       // Keep preset alias in sync for existing InstitutionPresetService clients.
       Map<String, Object> payload =
           entity.getPayload() == null ? new LinkedHashMap<>() : new LinkedHashMap<>(entity.getPayload());
@@ -73,9 +78,43 @@ public class InstitutionProfileService {
     return toMap(repo.save(entity));
   }
 
+  /**
+   * Effective chrome labels for the current org/branch profile (mode defaults ⊕ tenant overrides).
+   * Response shape stays a flat string map for existing callers.
+   */
   @Transactional(readOnly = true)
   public Map<String, String> terminology() {
-    return labelsFor(normalizeMode(get().get("institutionMode")));
+    InstitutionProfileEntity entity = resolve(TenantContext.require());
+    return TerminologyRegistry.effective(
+        entity.getInstitutionMode(), TerminologyRegistry.readOverrides(entity.getPayload()));
+  }
+
+  /** Defaults, overrides, and effective labels — for Settings editors (TERM-3). */
+  @Transactional(readOnly = true)
+  public Map<String, Object> terminologyDetail() {
+    InstitutionProfileEntity entity = resolve(TenantContext.require());
+    return TerminologyRegistry.detail(
+        entity.getInstitutionMode(), TerminologyRegistry.readOverrides(entity.getPayload()));
+  }
+
+  /**
+   * Replace terminology overrides (or reset to mode defaults). Requires config-admin /
+   * {@code MANAGE_INSTITUTION_SETTINGS} (D13).
+   */
+  @Transactional
+  public Map<String, Object> saveTerminology(Map<String, Object> body) {
+    TenantScope scope = TenantContext.require();
+    SchoolPermissions.requireInstitutionSettingsWrite(scope);
+    InstitutionProfileEntity entity = loadOrCreate(scope);
+    applyTerminologyMutation(entity, body == null ? Map.of() : body);
+    Map<String, Object> payload =
+        entity.getPayload() == null ? new LinkedHashMap<>() : new LinkedHashMap<>(entity.getPayload());
+    payload.put("preset", presetAlias(entity.getInstitutionMode()));
+    entity.setPayload(payload);
+    entity.setUpdatedAt(Instant.now());
+    InstitutionProfileEntity saved = repo.save(entity);
+    return TerminologyRegistry.detail(
+        saved.getInstitutionMode(), TerminologyRegistry.readOverrides(saved.getPayload()));
   }
 
   public static String normalizeMode(Object raw) {
@@ -121,6 +160,8 @@ public class InstitutionProfileService {
       m.put("academicStructure", "Departments & Programs");
       m.put("staff", "Faculty");
       m.put("exams", "Results");
+      m.put("student", "Student");
+      m.put("admissionNo", "Admission No.");
     } else {
       m.put("class", "Class");
       m.put("section", "Section");
@@ -134,8 +175,51 @@ public class InstitutionProfileService {
       m.put("academicStructure", "Academic Structure");
       m.put("staff", "Staff");
       m.put("exams", COACHING.equals(mode) ? "Tests" : "Exams");
+      m.put("student", "Student");
+      m.put("admissionNo", "Admission No.");
     }
     return m;
+  }
+
+  private void applyTerminologyMutation(InstitutionProfileEntity entity, Map<String, Object> body) {
+    Map<String, Object> payload =
+        entity.getPayload() == null ? new LinkedHashMap<>() : new LinkedHashMap<>(entity.getPayload());
+    boolean reset =
+        Boolean.TRUE.equals(asBoolean(body.get("reset")))
+            || Boolean.TRUE.equals(asBoolean(body.get("resetTerminology")));
+    if (reset) {
+      TerminologyRegistry.writeOverrides(payload, Map.of());
+      entity.setPayload(payload);
+      return;
+    }
+    Object raw =
+        body.containsKey("terminology")
+            ? body.get("terminology")
+            : body.containsKey("overrides")
+                ? body.get("overrides")
+                : body.get(TerminologyRegistry.PAYLOAD_KEY);
+    if (raw == null && !body.containsKey("terminology") && !body.containsKey("overrides")) {
+      entity.setPayload(payload);
+      return;
+    }
+    Map<String, String> overrides = TerminologyRegistry.validateOverrides(raw);
+    TerminologyRegistry.writeOverrides(payload, overrides);
+    entity.setPayload(payload);
+  }
+
+  private InstitutionProfileEntity loadOrCreate(TenantScope scope) {
+    return repo.findByOrganizationIdAndBranchId(scope.organizationId(), scope.branchId())
+        .orElseGet(
+            () -> {
+              InstitutionProfileEntity created = new InstitutionProfileEntity();
+              created.setOrganizationId(scope.organizationId());
+              created.setBranchId(scope.branchId());
+              created.setInstitutionMode(SCHOOL_K12);
+              created.setGradingMode("PERCENTAGE_BANDS");
+              created.setTermModel("TWO_TERM");
+              created.setPayload(new LinkedHashMap<>(Map.of("preset", "small")));
+              return created;
+            });
   }
 
   private InstitutionProfileEntity resolve(TenantScope scope) {
@@ -167,6 +251,9 @@ public class InstitutionProfileService {
   }
 
   private Map<String, Object> toMap(InstitutionProfileEntity entity) {
+    Map<String, String> overrides = TerminologyRegistry.readOverrides(entity.getPayload());
+    Map<String, String> labels =
+        TerminologyRegistry.effective(entity.getInstitutionMode(), overrides);
     Map<String, Object> m = new LinkedHashMap<>();
     m.put("organizationId", entity.getOrganizationId());
     m.put("branchId", entity.getBranchId());
@@ -174,10 +261,28 @@ public class InstitutionProfileService {
     m.put("gradingMode", entity.getGradingMode());
     m.put("termModel", entity.getTermModel());
     m.put("preset", presetAlias(normalizeMode(entity.getInstitutionMode())));
-    m.put("labels", labelsFor(entity.getInstitutionMode()));
+    m.put("labels", labels);
+    m.put("terminologyOverrides", overrides);
     m.put("payload", entity.getPayload() == null ? Map.of() : entity.getPayload());
     m.put("updatedAt", entity.getUpdatedAt() == null ? null : entity.getUpdatedAt().toString());
     return m;
+  }
+
+  private static Boolean asBoolean(Object raw) {
+    if (raw instanceof Boolean b) {
+      return b;
+    }
+    if (raw == null) {
+      return null;
+    }
+    String s = String.valueOf(raw).trim();
+    if (s.equalsIgnoreCase("true")) {
+      return true;
+    }
+    if (s.equalsIgnoreCase("false")) {
+      return false;
+    }
+    return null;
   }
 
   private static Object firstNonBlank(Object a, Object b) {
