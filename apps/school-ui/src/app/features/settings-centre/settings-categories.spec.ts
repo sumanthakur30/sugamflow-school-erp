@@ -1,4 +1,6 @@
 import {
+  ADMIT_CARD_DESIGNER_ROUTE,
+  CERTIFICATE_TYPES_ROUTE,
   ID_CARD_FIELDS_ROUTE,
   MANAGE_INSTITUTION_SETTINGS,
   SETTINGS_CATEGORIES,
@@ -151,6 +153,39 @@ describe('IC-CFG-5 ID Card fields deep-links', () => {
     expect(forms.links.some((l) => l.route === ID_CARD_FIELDS_ROUTE && l.label === 'ID Card fields')).toBe(true);
     expect(forms.usedBy).toContain('ID Cards');
     expect(ID_CARD_FIELDS_ROUTE).toBe('/admin/id-cards?configure=fields');
+  });
+});
+
+describe('DOC-5 document template ops (D10 — no new Document Design nav)', () => {
+  it('finds certificate theme / PDF preview / admit card via printing_branding keywords', () => {
+    const all = visibleCategories('ADMIN', []);
+    expect(searchSettings('certificate theme', all, {}).some((h) => h.categoryKey === 'printing_branding')).toBe(
+      true,
+    );
+    expect(searchSettings('pdf preview', all, {}).some((h) => h.categoryKey === 'printing_branding')).toBe(true);
+    expect(searchSettings('classic formal', all, {}).some((h) => h.categoryKey === 'printing_branding')).toBe(
+      true,
+    );
+    expect(searchSettings('admit card', all, {}).some((h) => h.categoryKey === 'printing_branding')).toBe(true);
+  });
+
+  it('links Certificate Types, Admit Card template, and All Certificates under printing_branding', () => {
+    const printing = findCategory('printing_branding')!;
+    expect(
+      printing.links.some(
+        (l) => l.route === CERTIFICATE_TYPES_ROUTE && l.label === 'Certificate Types & themes',
+      ),
+    ).toBe(true);
+    expect(
+      printing.links.some((l) => l.route === ADMIT_CARD_DESIGNER_ROUTE && l.label === 'Admit Card template'),
+    ).toBe(true);
+    expect(printing.links.some((l) => l.route === '/admin/certificates' && l.label === 'All Certificates')).toBe(
+      true,
+    );
+    expect(printing.usedBy).toContain('Admit cards');
+    expect(printing.usedBy).toContain('Report Builder');
+    expect(CERTIFICATE_TYPES_ROUTE).toBe('/admin/certificate-types');
+    expect(ADMIT_CARD_DESIGNER_ROUTE).toBe('/admin/reports?template=admit_card');
   });
 });
 

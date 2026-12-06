@@ -49,6 +49,12 @@ export const MANAGE_INSTITUTION_SETTINGS = 'MANAGE_INSTITUTION_SETTINGS';
  */
 export const ID_CARD_FIELDS_ROUTE = '/admin/id-cards?configure=fields';
 
+/** DOC-5 — Certificate Types (Classic / Formal theme picker); no new Document Design nav (D10). */
+export const CERTIFICATE_TYPES_ROUTE = '/admin/certificate-types';
+
+/** DOC-5 — Admit Card template in the shared Report & Certificate Designer. */
+export const ADMIT_CARD_DESIGNER_ROUTE = '/admin/reports?template=admit_card';
+
 /** Roles allowed to open `/admin/settings`. Anyone not an owner or admin sees only the categories their role allows. */
 export const SETTINGS_VIEW_ROLES = [...CONFIG_ADMIN_ROLES, 'TEACHER', 'ACCOUNTANT', 'RECEPTION'];
 
@@ -230,13 +236,44 @@ export const SETTINGS_CATEGORIES: SettingsCategoryDef[] = [
       { label: 'Automation rules', route: '/admin/rules', feature: 'FEATURE_RULE_ENGINE' },
     ],
     { ownerAdminOnly: true }),
-  def('printing_branding', 'Printing and branding', 'Theme, document visibility matrix and report templates.',
+  def(
+    'printing_branding',
+    'Printing and branding',
+    'School chrome, document templates, certificate themes, and PDF preview — without a separate Document Design nav.',
     'Organisation / campus',
-    'print theme logo watermark id card fields showOnIdCard idCardOrder configure identity admit card marksheet certificate receipt template design affiliation address',
-    ['ID cards', 'Receipts', 'Report cards', 'Certificates'],
+    // DOC-5: searchable ops keywords for admit / certificate theme / PDF preview (D10 — deepen Settings).
+    'print theme logo watermark id card fields showOnIdCard idCardOrder configure identity admit card marksheet certificate receipt template design affiliation address certificate theme classic formal layout bonafide character transfer pdf preview in-app preview document design report builder certificate types designer fee receipt qr chrome',
+    [
+      'ID cards',
+      'Receipts',
+      'Report cards',
+      'Certificates',
+      'Admit cards',
+      'Fee counter',
+      'Report Builder',
+    ],
     [
       { label: 'Design Studio', route: '/admin/design-studio', feature: 'FEATURE_WHITE_LABEL' },
-      { label: 'Document designer', route: '/admin/reports', feature: 'FEATURE_REPORT_BUILDER' },
+      {
+        label: 'Document designer',
+        route: '/admin/reports',
+        feature: 'FEATURE_REPORT_BUILDER',
+      },
+      {
+        label: 'Admit Card template',
+        route: ADMIT_CARD_DESIGNER_ROUTE,
+        feature: 'FEATURE_REPORT_BUILDER',
+      },
+      {
+        label: 'Certificate Types & themes',
+        route: CERTIFICATE_TYPES_ROUTE,
+        feature: 'FEATURE_REPORT_BUILDER',
+      },
+      {
+        label: 'All Certificates',
+        route: '/admin/certificates',
+        feature: 'FEATURE_REPORT_BUILDER',
+      },
       {
         label: 'ID Card fields',
         route: ID_CARD_FIELDS_ROUTE,
@@ -244,7 +281,8 @@ export const SETTINGS_CATEGORIES: SettingsCategoryDef[] = [
       },
       { label: 'Reports hub', route: '/admin/reports-hub' },
     ],
-    { ownerAdminOnly: true }),
+    { ownerAdminOnly: true },
+  ),
   def('localization', 'Localization', 'Language, currency, date format and time zone.', 'Organisation / campus',
     'language hindi english date time timezone currency paper a4 number format lakh', ['Every screen'],
     [{ label: 'Localization', route: '/admin/localization' }],

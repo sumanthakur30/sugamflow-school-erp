@@ -84,8 +84,16 @@ export class CertificateTypesComponent implements OnInit {
   showAdd = false;
 
   themes: CertificateThemeOption[] = [
-    { id: 'classic', label: 'Classic' },
-    { id: 'formal', label: 'Formal' },
+    {
+      id: 'classic',
+      label: 'Classic',
+      description: 'Clean school certificate — chrome header, single frame, signature and seal.',
+    },
+    {
+      id: 'formal',
+      label: 'Formal',
+      description: 'Ornate double border — centered title, seal block (uses {key}_formal template).',
+    },
   ];
 
   draft = {
@@ -262,6 +270,13 @@ export class CertificateTypesComponent implements OnInit {
 
   designerQuery(row: CertificateTypeRow): Record<string, string> {
     return { template: row.templateKey || row.typeKey };
+  }
+
+  /** DOC-5 — short help under the theme control. */
+  themeHelp(themeId: string | null | undefined): string {
+    const id = (themeId || 'classic').toLowerCase();
+    const hit = this.themes.find((t) => t.id === id);
+    return hit?.description || 'Theme points this type at a Classic or Formal report_template layout.';
   }
 
   formatWhen(raw: string | null | undefined): string {

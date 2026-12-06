@@ -1,7 +1,7 @@
 <section class="page certificate-types-page">
   <sf-page-header
     title="Certificate Types"
-    subtitle="Manage certificate templates. Edit opens the shared Report & Certificate Designer — layouts stay in report templates."
+    subtitle="Catalog of certificate kinds. Pick Classic or Formal theme here (points templateKey at a layout variant). Edit opens the shared Report & Certificate Designer — no separate Document Design nav."
     [breadcrumbs]="breadcrumbs"
   >
     <button type="button" class="btn primary" (click)="openAdd()" [disabled]="busy()">+</button>
@@ -42,20 +42,22 @@
             <option value="PUBLISHED">Published</option>
           </select>
         </label>
-        <label>
-          <span class="field-title">Theme</span>
-          <select [(ngModel)]="draft.theme">
+        <label class="theme-field">
+          <span class="field-title">Layout theme</span>
+          <select [(ngModel)]="draft.theme" title="Classic or Formal report_template variant">
             @for (theme of themes; track theme.id) {
               <option [value]="theme.id">{{ theme.label }}</option>
             }
           </select>
+          <span class="field-hint muted">{{ themeHelp(draft.theme) }}</span>
         </label>
         <label>
           <span class="field-title">Template key (optional)</span>
           <input
             [(ngModel)]="draft.templateKey"
-            placeholder="Leave blank — Classic/Formal sets key"
+            placeholder="Leave blank — theme sets key (e.g. bonafide_formal)"
           />
+          <span class="field-hint muted">Override only for custom designer keys. Identity/ID cards ignore theme.</span>
         </label>
       </div>
       <div class="add-actions">
@@ -109,20 +111,24 @@
                   <div class="muted meta">{{ row.typeKey }} · {{ row.templateKey }}</div>
                   @if (row.themesSupported) {
                     <div class="theme-row">
-                      <label class="sr-only" [attr.for]="'theme-' + row.typeKey">Theme</label>
+                      <label class="theme-label" [attr.for]="'theme-' + row.typeKey">Layout theme</label>
                       <select
                         class="theme-select"
                         [id]="'theme-' + row.typeKey"
                         [ngModel]="row.theme || 'classic'"
                         (ngModelChange)="setTheme(row, $event)"
                         [disabled]="busy() || row.status === 'ARCHIVED'"
-                        title="Certificate layout theme"
+                        [attr.title]="themeHelp(row.theme)"
+                        [attr.aria-description]="themeHelp(row.theme)"
                       >
                         @for (theme of themes; track theme.id) {
                           <option [value]="theme.id">{{ theme.label }}</option>
                         }
                       </select>
+                      <div class="theme-hint muted">{{ themeHelp(row.theme) }}</div>
                     </div>
+                  } @else {
+                    <div class="theme-row muted meta">Identity layouts use ID card templates (theme N/A).</div>
                   }
                 </td>
                 <td class="col-design">
