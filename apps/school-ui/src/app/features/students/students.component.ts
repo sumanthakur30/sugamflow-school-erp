@@ -32,6 +32,7 @@ import {
   sortRows,
 } from '../../shared/list-toolbar/list-controls';
 import { parseListViewParams } from '../../shared/list-toolbar/list-view-route';
+import { documentVerifyHref } from '../id-cards/document-verify-href.util';
 
 @Component({
   selector: 'sf-students',
@@ -1385,6 +1386,10 @@ export class StudentsComponent implements OnInit, OnDestroy {
         this.error = err?.error?.message ?? 'Document issue failed';
       },
     });
+  }
+
+  verifyHref(doc: { verificationToken?: string | null; verifyUrl?: string | null }): string {
+    return documentVerifyHref(doc);
   }
 
   downloadDocument(doc: any): void {

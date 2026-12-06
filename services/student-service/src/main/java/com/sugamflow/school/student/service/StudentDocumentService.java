@@ -871,8 +871,13 @@ public class StudentDocumentService {
     dto.put("issuedAt", e.getIssuedAt().toString());
     dto.put("revokedAt", e.getRevokedAt() != null ? e.getRevokedAt().toString() : null);
     dto.put("revokeReason", e.getRevokeReason());
-    dto.put("verifyUrl", meta.get("verifyUrl"));
-    dto.put("verificationToken", e.getVerificationToken());
+    // Always rebuild from current public UI base + token so Verify links are not stuck on a
+    // stale meta.verifyUrl (e.g. localhost:4300 baked before STUDENT_PUBLIC_UI_URL was set).
+    String token = e.getVerificationToken();
+    String liveVerify =
+        token == null || token.isBlank() ? stringOr(meta.get("verifyUrl"), "") : publicVerifyUrl(token);
+    dto.put("verifyUrl", liveVerify.isBlank() ? null : liveVerify);
+    dto.put("verificationToken", token);
     dto.put("studentName", meta.get("studentName"));
     dto.put("classSection", meta.get("classSection"));
     dto.put("downloadPath", "/api/student/documents/" + e.getId() + "/pdf");

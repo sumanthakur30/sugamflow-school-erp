@@ -149,8 +149,44 @@ class StudentDocumentTransferPersistTest {
     assertEquals("cGRm", found.get("contentBase64"));
     assertEquals("student_document", found.get("source"));
     assertEquals("TC-2025-26-0009", found.get("referenceNo"));
+    // Live public base wins over stale meta.verifyUrl.
+    assertEquals("https://school.example/verify/document/abc", found.get("verifyUrl"));
 
     assertNull(service.latestIssuedForAdmission("ADM-missing", "transfer_certificate"));
+  }
+
+  @Test
+  void toDtoRebuildsVerifyUrlFromTokenIgnoringStaleLocalhostMeta() {
+    StudentDocumentEntity entity = new StudentDocumentEntity();
+    entity.setId(UUID.randomUUID());
+    entity.setOrganizationId("org-a");
+    entity.setStudentId(UUID.randomUUID());
+    entity.setAdmissionNo("ADM-1");
+    entity.setDocumentType(StudentDocumentService.TYPE_ID_CARD);
+    entity.setTemplateKey("id_card");
+    entity.setReferenceNo("ID-1");
+    entity.setVerificationToken("b587bf4ad6c44d0991d20a435a32f129");
+    entity.setStatus("ISSUED");
+    entity.setIssuedAt(Instant.parse("2026-11-12T10:00:00Z"));
+    entity.setMeta(
+        Map.of(
+            "verifyUrl",
+            "http://localhost:4300/verify/document/b587bf4ad6c44d0991d20a435a32f129",
+            "studentName",
+            "Ayush Thakur"));
+
+    when(documents
+            .findFirstByOrganizationIdAndAdmissionNoAndDocumentTypeAndStatusOrderByIssuedAtDesc(
+                eq("org-a"),
+                eq("ADM-1"),
+                eq(StudentDocumentService.TYPE_ID_CARD),
+                eq("ISSUED")))
+        .thenReturn(Optional.of(entity));
+
+    Map<String, Object> found = service.latestIssuedForAdmission("ADM-1", "ID_CARD");
+    assertEquals(
+        "https://school.example/verify/document/b587bf4ad6c44d0991d20a435a32f129",
+        found.get("verifyUrl"));
   }
 
   private static StudentRecordEntity student(String admission) {

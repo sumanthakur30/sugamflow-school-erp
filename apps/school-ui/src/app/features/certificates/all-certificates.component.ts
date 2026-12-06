@@ -9,6 +9,7 @@ import { ListStatusOption } from '../../shared/list-toolbar/list-controls';
 import { ListPagerComponent } from '../../shared/list-toolbar/list-pager.component';
 import { ListToolbarComponent } from '../../shared/list-toolbar/list-toolbar.component';
 import { SfPageHeaderComponent } from '../../shared/ui';
+import { documentVerifyHref } from '../id-cards/document-verify-href.util';
 
 export interface CertificateRegisterRow {
   id: string;
@@ -31,6 +32,7 @@ export interface CertificateRegisterRow {
   department?: string | null;
   classSection?: string | null;
   verifyUrl?: string | null;
+  verificationToken?: string | null;
   downloadPath?: string | null;
 }
 
@@ -257,6 +259,10 @@ export class AllCertificatesComponent implements OnInit {
     if (t === 'CHARACTER_CERTIFICATE') return 'Character';
     if (t === 'TRANSFER_CERTIFICATE') return 'Transfer certificate';
     return String(type || 'Document');
+  }
+
+  verifyHref(doc: CertificateRegisterRow): string {
+    return documentVerifyHref(doc);
   }
 
   download(doc: CertificateRegisterRow): void {

@@ -393,7 +393,7 @@ public class StaffIdCardService {
     }
   }
 
-  static Map<String, Object> toStaffDto(StudentDocumentEntity e) {
+  Map<String, Object> toStaffDto(StudentDocumentEntity e) {
     Map<String, Object> dto = new LinkedHashMap<>();
     dto.put("id", e.getId().toString());
     dto.put("studentId", e.getStudentId() == null ? null : e.getStudentId().toString());
@@ -414,8 +414,13 @@ public class StaffIdCardService {
     dto.put("revokedAt", e.getRevokedAt() != null ? e.getRevokedAt().toString() : null);
     dto.put("revokeReason", e.getRevokeReason());
     Map<String, Object> meta = e.getMeta() == null ? Map.of() : e.getMeta();
-    dto.put("verifyUrl", meta.get("verifyUrl"));
-    dto.put("verificationToken", e.getVerificationToken());
+    String token = e.getVerificationToken();
+    String liveVerify =
+        token == null || token.isBlank()
+            ? stringOr(meta.get("verifyUrl"), "")
+            : publicVerifyUrl(token);
+    dto.put("verifyUrl", liveVerify.isBlank() ? null : liveVerify);
+    dto.put("verificationToken", token);
     dto.put("studentName", meta.get("studentName"));
     dto.put("staffName", meta.getOrDefault("staffName", meta.get("studentName")));
     dto.put("classSection", meta.get("classSection"));
