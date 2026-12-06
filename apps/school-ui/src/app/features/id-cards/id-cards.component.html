@@ -24,9 +24,26 @@
         Bulk issue
       </a>
     }
+    <button
+      type="button"
+      class="btn secondary"
+      (click)="openFieldsPanel()"
+      [attr.aria-expanded]="showFieldsPanel"
+      title="Configure which student fields print on ID cards"
+    >
+      Configure fields
+    </button>
   </sf-page-header>
 
   <p class="panel refresh-banner" role="note">{{ refreshBanner }}</p>
+
+  @if (showFieldsPanel) {
+    <sf-id-card-fields-panel
+      [canEdit]="canConfigureIdCardFields"
+      [open]="showFieldsPanel"
+      (closed)="closeFieldsPanel()"
+    />
+  }
 
   @if (error()) {
     <p class="error panel" role="alert">{{ error() }}</p>

@@ -1,0 +1,139 @@
+import {
+  ADMISSION_FORM_KEY,
+  DEFAULT_SHOW_ON_ID_CARD_KEYS,
+  MAX_ID_CARD_LINES,
+  STUDENT_MASTER_FORM_KEY,
+  applyShowOnIdCardFlags,
+  composeMockIdCardLines,
+  disabledIdCardRows,
+  enabledOnCardCount,
+  mergeIdCardFieldRows,
+  overLineCap,
+  resetShowOnIdCardDefaults,
+  setShowOnIdCard,
+  toggleableIdCardRows,
+} from './id-card-fields.util';
+
+describe('id-card-fields.util', () => {
+  const studentForm = {
+    formKey: STUDENT_MASTER_FORM_KEY,
+    sections: [
+      {
+        id: 'main',
+        title: 'Student',
+        fields: [
+          { key: 'fullName', label: 'Full Name', type: 'TEXTBOX', enabled: true, showOnIdCard: true },
+          { key: 'admissionNo', label: 'Admission No', type: 'TEXTBOX', enabled: true, showOnIdCard: true },
+          { key: 'email', label: 'Email', type: 'EMAIL', enabled: true, showOnIdCard: false },
+          { key: 'legacyId', label: 'Legacy', type: 'TEXTBOX', enabled: false, showOnIdCard: true },
+          { key: 'studentPhoto', label: 'Photo', type: 'IMAGE', enabled: true, showOnIdCard: true },
+        ],
+      },
+    ],
+  };
+
+  const admissionForm = {
+    formKey: ADMISSION_FORM_KEY,
+    sections: [
+      {
+        id: 'applicant',
+        title: 'Applicant',
+        fields: [
+          { key: 'admissionNo', label: 'Admission No', type: 'TEXTBOX', enabled: true, showOnIdCard: false },
+          { key: 'classApplied', label: 'Class', type: 'DROPDOWN', enabled: true, showOnIdCard: true },
+          { key: 'rollNo', label: 'Roll', type: 'TEXTBOX', enabled: true, showOnIdCard: false },
+        ],
+      },
+    ],
+  };
+
+  it('merges forms with OR showOnIdCard and skips file-like fields', () => {
+    const rows = mergeIdCardFieldRows([
+      { formKey: STUDENT_MASTER_FORM_KEY, form: studentForm },
+      { formKey: ADMISSION_FORM_KEY, form: admissionForm },
+    ]);
+    expect(rows.some((r) => r.key === 'studentPhoto')).toBe(false);
+    const admission = rows.find((r) => r.key === 'admissionNo')!;
+    expect(admission.showOnIdCard).toBe(true);
+    expect(admission.formKeys).toEqual([STUDENT_MASTER_FORM_KEY, ADMISSION_FORM_KEY]);
+    expect(rows.find((r) => r.key === 'classApplied')?.showOnIdCard).toBe(true);
+  });
+
+  it('excludes disabled fields from toggleable list (not suggested as enabled)', () => {
+    const rows = mergeIdCardFieldRows([{ formKey: STUDENT_MASTER_FORM_KEY, form: studentForm }]);
+    expect(toggleableIdCardRows(rows).some((r) => r.key === 'legacyId')).toBe(false);
+    expect(disabledIdCardRows(rows).some((r) => r.key === 'legacyId')).toBe(true);
+  });
+
+  it('applies toggles onto the owning form payload only', () => {
+    const rows = setShowOnIdCard(
+      mergeIdCardFieldRows([
+        { formKey: STUDENT_MASTER_FORM_KEY, form: studentForm },
+        { formKey: ADMISSION_FORM_KEY, form: admissionForm },
+      ]),
+      'rollNo',
+      true,
+    );
+    const stamped = applyShowOnIdCardFlags(admissionForm, rows, ADMISSION_FORM_KEY);
+    const roll = stamped.sections?.[0]?.fields?.find((f) => f.key === 'rollNo');
+    expect(roll?.showOnIdCard).toBe(true);
+    const studentStamped = applyShowOnIdCardFlags(studentForm, rows, STUDENT_MASTER_FORM_KEY);
+    expect(studentStamped.sections?.[0]?.fields?.some((f) => f.key === 'rollNo')).toBe(false);
+  });
+
+  it('resets to ensureFieldVisibilityFlags recommended defaults', () => {
+    const rows = mergeIdCardFieldRows([
+      { formKey: STUDENT_MASTER_FORM_KEY, form: studentForm },
+      { formKey: ADMISSION_FORM_KEY, form: admissionForm },
+    ]);
+    const reset = resetShowOnIdCardDefaults(rows);
+    for (const row of reset) {
+      if (!row.enabled) {
+        expect(row.showOnIdCard).toBe(false);
+        continue;
+      }
+      expect(row.showOnIdCard).toBe(DEFAULT_SHOW_ON_ID_CARD_KEYS.has(row.key));
+    }
+  });
+
+  it('caps mock preview lines and counts non-chrome enabled fields for MAX_ID_CARD_LINES', () => {
+    let rows = mergeIdCardFieldRows([
+      { formKey: STUDENT_MASTER_FORM_KEY, form: studentForm },
+      { formKey: ADMISSION_FORM_KEY, form: admissionForm },
+    ]);
+    const keys = [
+      'admissionNo',
+      'classApplied',
+      'rollNo',
+      'email',
+      'mobile',
+      'fatherName',
+      'bloodGroup',
+      'dateOfBirth',
+      'penNumber',
+      'apaarId',
+    ];
+    for (const key of keys) {
+      if (!rows.some((r) => r.key === key)) {
+        rows = [
+          ...rows,
+          {
+            key,
+            label: key,
+            type: 'TEXTBOX',
+            sectionTitle: 'Extra',
+            formKeys: [STUDENT_MASTER_FORM_KEY],
+            enabled: true,
+            showOnIdCard: true,
+            chrome: false,
+          },
+        ];
+      } else {
+        rows = setShowOnIdCard(rows, key, true);
+      }
+    }
+    expect(enabledOnCardCount(rows)).toBeGreaterThan(MAX_ID_CARD_LINES);
+    expect(overLineCap(rows)).toBe(true);
+    expect(composeMockIdCardLines(rows).length > MAX_ID_CARD_LINES).toBe(false);
+  });
+});
