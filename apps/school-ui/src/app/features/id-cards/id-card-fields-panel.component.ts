@@ -1,8 +1,8 @@
 import { CommonModule } from '@angular/common';
-import { Component, EventEmitter, Input, OnChanges, OnInit, Output, SimpleChanges, inject, signal } from '@angular/core';
+import { Component, EventEmitter, Input, OnChanges, OnDestroy, OnInit, Output, SimpleChanges, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { catchError, forkJoin, of, switchMap } from 'rxjs';
+import { Subscription, catchError, forkJoin, of, switchMap } from 'rxjs';
 import { ApiService } from '../../core/api.service';
 import { DynamicFormDefinition } from '../../shared/dynamic-form';
 import {
@@ -14,6 +14,7 @@ import {
 import {
   ADMISSION_FORM_KEY,
   IdCardFieldRow,
+  IdCardMockLine,
   MAX_ID_CARD_LINES,
   SAMPLE_ID_CARD_STUDENT,
   STUDENT_MASTER_FORM_KEY,
@@ -32,6 +33,7 @@ import {
   setShowOnIdCard,
   toggleableIdCardRows,
 } from './id-card-fields.util';
+import { fetchIdCardPreviewLines } from './id-card-preview.api';
 
 @Component({
   selector: 'sf-id-card-fields-panel',
@@ -40,7 +42,7 @@ import {
   templateUrl: './id-card-fields-panel.component.html',
   styleUrls: ['./id-card-fields-panel.component.scss'],
 })
-export class IdCardFieldsPanelComponent implements OnInit, OnChanges {
+export class IdCardFieldsPanelComponent implements OnInit, OnChanges, OnDestroy {
   private readonly api = inject(ApiService);
 
   /** When false, toggles/save are read-only (D9). */
@@ -66,6 +68,13 @@ export class IdCardFieldsPanelComponent implements OnInit, OnChanges {
   private dragFromIndex: number | null = null;
   dragOverIndex: number | null = null;
 
+  /** IC-CFG-3 — server composer preview (falls back to client mock). */
+  serverPreviewLines: IdCardMockLine[] | null = null;
+  serverPreviewName = '';
+  previewSource: 'server' | 'client' = 'client';
+  previewUsedFallback = false;
+  private previewSub: Subscription | null = null;
+
   ngOnInit(): void {
     if (this.open) {
       this.ensureLoaded();
@@ -78,6 +87,10 @@ export class IdCardFieldsPanelComponent implements OnInit, OnChanges {
     }
   }
 
+  ngOnDestroy(): void {
+    this.previewSub?.unsubscribe();
+  }
+
   get toggleRows(): IdCardFieldRow[] {
     return toggleableIdCardRows(this.rows);
   }
@@ -86,11 +99,17 @@ export class IdCardFieldsPanelComponent implements OnInit, OnChanges {
     return disabledIdCardRows(this.rows);
   }
 
-  get previewLines() {
+  get previewLines(): IdCardMockLine[] {
+    if (this.serverPreviewLines?.length) {
+      return this.serverPreviewLines;
+    }
     return composeMockIdCardLines(this.rows, SAMPLE_ID_CARD_STUDENT);
   }
 
   get previewName(): string {
+    if (this.serverPreviewName) {
+      return this.serverPreviewName;
+    }
     return mockCardName(SAMPLE_ID_CARD_STUDENT);
   }
 
@@ -133,6 +152,7 @@ export class IdCardFieldsPanelComponent implements OnInit, OnChanges {
     this.rows = setShowOnIdCard(this.rows, row.key, on);
     this.dirty.set(true);
     this.info.set('');
+    this.refreshServerPreview();
   }
 
   moveRow(row: IdCardFieldRow, delta: -1 | 1): void {
@@ -146,6 +166,7 @@ export class IdCardFieldsPanelComponent implements OnInit, OnChanges {
     this.rows = next;
     this.dirty.set(true);
     this.info.set('');
+    this.refreshServerPreview();
   }
 
   onDragStart(index: number, event: DragEvent): void {
@@ -181,6 +202,7 @@ export class IdCardFieldsPanelComponent implements OnInit, OnChanges {
     this.rows = reorderIdCardRows(this.rows, from, index);
     this.dirty.set(true);
     this.info.set('');
+    this.refreshServerPreview();
     this.clearDrag();
   }
 
@@ -200,6 +222,34 @@ export class IdCardFieldsPanelComponent implements OnInit, OnChanges {
     this.rows = resetShowOnIdCardDefaults(this.rows);
     this.dirty.set(true);
     this.info.set('Reset to seed / recommended showOnIdCard defaults (order cleared). Save to publish.');
+    this.refreshServerPreview();
+  }
+
+  private refreshServerPreview(): void {
+    this.previewSub?.unsubscribe();
+    const overrides = this.rows.map((r) => ({
+      key: r.key,
+      label: r.label,
+      type: r.type,
+      showOnIdCard: r.showOnIdCard,
+      idCardOrder: r.idCardOrder,
+    }));
+    this.previewSub = fetchIdCardPreviewLines(this.api, {
+      student: { ...SAMPLE_ID_CARD_STUDENT },
+      fieldOverrides: overrides,
+    }).subscribe((preview) => {
+      if (!preview) {
+        this.serverPreviewLines = null;
+        this.serverPreviewName = '';
+        this.previewSource = 'client';
+        this.previewUsedFallback = false;
+        return;
+      }
+      this.serverPreviewLines = preview.lines;
+      this.serverPreviewName = preview.name;
+      this.previewSource = 'server';
+      this.previewUsedFallback = preview.usedFallback;
+    });
   }
 
   reload(): void {
@@ -261,6 +311,7 @@ export class IdCardFieldsPanelComponent implements OnInit, OnChanges {
         this.loaded = true;
         this.dirty.set(false);
         this.loading.set(false);
+        this.refreshServerPreview();
       },
       error: (err) => {
         this.loading.set(false);

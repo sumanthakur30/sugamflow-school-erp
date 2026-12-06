@@ -102,6 +102,16 @@ public class StudentDocumentController {
     return ApiResponse.ok(service.finishBulkIssue(plan, issued, failures));
   }
 
+  /**
+   * IC-CFG-3 / D5 — Identity line preview using the same composer as issue. Optional {@code
+   * studentId}, sample {@code student}/{@code answers}, and draft {@code fieldOverrides}.
+   */
+  @PostMapping("/id-card/preview-lines")
+  public ApiResponse<Map<String, Object>> previewIdCardLines(
+      @RequestBody(required = false) Map<String, Object> body) {
+    return ApiResponse.ok(service.previewIdCardLines(body == null ? Map.of() : body));
+  }
+
   @GetMapping("/students/{id}/documents")
   public ApiResponse<List<Map<String, Object>>> list(@PathVariable("id") UUID id) {
     return ApiResponse.ok(service.listForStudent(id));

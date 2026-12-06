@@ -1,0 +1,525 @@
+package com.sugamflow.school.student.service;
+
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * IC-CFG-3 / D5 — single line-build rules for Identity issue and preview. Consumed by {@link
+ * StudentDocumentService} (issue) and {@code POST /api/student/id-card/preview-lines}.
+ *
+ * <p>D6 — hardcoded safety-net lines only when zero enabled fields produce any filled value.
+ */
+public final class IdCardLineComposer {
+
+  private IdCardLineComposer() {}
+
+  public static final class Field implements IdCardLineOrder.OrderedField {
+    public String key;
+    public String label;
+    public String type;
+    public boolean on;
+    public Integer order;
+
+    @Override
+    public String key() {
+      return key;
+    }
+
+    @Override
+    public Integer idCardOrder() {
+      return order;
+    }
+  }
+
+  public record ComposeResult(List<Map<String, Object>> lines, boolean usedFallback) {}
+
+  @SuppressWarnings("unchecked")
+  public static void absorb(Map<String, Field> fields, Map<String, Object> form) {
+    if (form == null || fields == null) {
+      return;
+    }
+    Object sectionsObj = form.get("sections");
+    if (!(sectionsObj instanceof List<?> sections)) {
+      return;
+    }
+    for (Object sectionObj : sections) {
+      if (!(sectionObj instanceof Map<?, ?> section)) {
+        continue;
+      }
+      Object fieldsObj = section.get("fields");
+      if (!(fieldsObj instanceof List<?> sectionFields)) {
+        continue;
+      }
+      for (Object fieldObj : sectionFields) {
+        if (!(fieldObj instanceof Map<?, ?> raw)) {
+          continue;
+        }
+        Map<String, Object> field = (Map<String, Object>) raw;
+        if (!field.containsKey("showOnIdCard")) {
+          continue;
+        }
+        String key = stringOr(field.get("key"), "");
+        if (key.isBlank()) {
+          continue;
+        }
+        boolean on = truthy(field.get("showOnIdCard"));
+        Integer order = IdCardLineOrder.parseOrder(field.get("idCardOrder"));
+        Field existing = fields.get(key);
+        if (existing == null) {
+          Field created = new Field();
+          created.key = key;
+          created.label = stringOr(field.get("label"), key);
+          created.type = stringOr(field.get("type"), "TEXTBOX");
+          created.on = on;
+          created.order = order;
+          fields.put(key, created);
+        } else {
+          if (on) {
+            existing.on = true;
+          }
+          existing.order = IdCardLineOrder.mergeOrder(existing.order, order);
+          if (existing.label == null
+              || existing.label.isBlank()
+              || existing.label.equals(existing.key)) {
+            String label = stringOr(field.get("label"), "");
+            if (!label.isBlank()) {
+              existing.label = label;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  /**
+   * Overlay draft panel toggles/order onto absorbed fields (CFG-1/2 live preview before save).
+   * Keys not already present are added when {@code showOnIdCard} is true.
+   */
+  @SuppressWarnings("unchecked")
+  public static void applyOverrides(Map<String, Field> fields, Object rawOverrides) {
+    if (!(rawOverrides instanceof List<?> list) || fields == null) {
+      return;
+    }
+    for (Object item : list) {
+      if (!(item instanceof Map<?, ?> raw)) {
+        continue;
+      }
+      Map<String, Object> row = (Map<String, Object>) raw;
+      String key = stringOr(row.get("key"), "");
+      if (key.isBlank()) {
+        continue;
+      }
+      boolean hasShow = row.containsKey("showOnIdCard");
+      boolean on = hasShow ? truthy(row.get("showOnIdCard")) : false;
+      Integer order =
+          row.containsKey("idCardOrder")
+              ? IdCardLineOrder.parseOrder(row.get("idCardOrder"))
+              : null;
+      Field existing = fields.get(key);
+      if (existing == null) {
+        if (!hasShow) {
+          continue;
+        }
+        Field created = new Field();
+        created.key = key;
+        created.label = stringOr(row.get("label"), key);
+        created.type = stringOr(row.get("type"), "TEXTBOX");
+        created.on = on;
+        created.order = order;
+        fields.put(key, created);
+      } else {
+        if (hasShow) {
+          existing.on = on;
+        }
+        if (row.containsKey("idCardOrder")) {
+          existing.order = order;
+        }
+        String label = stringOr(row.get("label"), "");
+        if (!label.isBlank()) {
+          existing.label = label;
+        }
+        String type = stringOr(row.get("type"), "");
+        if (!type.isBlank()) {
+          existing.type = type;
+        }
+      }
+    }
+  }
+
+  public static ComposeResult compose(
+      Iterable<Field> fields, Map<String, Object> answers, Map<String, Object> values) {
+    Map<String, Object> safeAnswers = answers == null ? Map.of() : answers;
+    Map<String, Object> safeValues = values == null ? Map.of() : values;
+    List<Field> ordered = IdCardLineOrder.sorted(toList(fields));
+    boolean useCustomOrder = IdCardLineOrder.hasAnyOrder(ordered);
+    List<Map<String, Object>> lines = new ArrayList<>();
+
+    if (useCustomOrder) {
+      for (Field field : ordered) {
+        if (!field.on || IdCardLineOrder.isChromeOrSkippedLine(field.key, field.type)) {
+          continue;
+        }
+        if (IdCardLineOrder.isClassKey(field.key)) {
+          String[] gradeSection =
+              gradeAndSection(safeAnswers, stringOr(safeValues.get("classSection"), ""));
+          lines.add(idLine(field.key, field.label, classLine(gradeSection[0], gradeSection[1])));
+          continue;
+        }
+        lines.add(idLine(field.key, field.label, idCardValue(field, safeAnswers, safeValues)));
+      }
+    } else {
+      Field classField = null;
+      for (Field field : ordered) {
+        if (!field.on || !IdCardLineOrder.isClassKey(field.key)) {
+          continue;
+        }
+        if (classField == null
+            || "classApplied".equals(field.key)
+            || "classSection".equals(field.key)) {
+          classField = field;
+        }
+      }
+      if (classField != null) {
+        String[] gradeSection =
+            gradeAndSection(safeAnswers, stringOr(safeValues.get("classSection"), ""));
+        lines.add(
+            idLine(classField.key, classField.label, classLine(gradeSection[0], gradeSection[1])));
+      }
+      for (Field field : ordered) {
+        if (!field.on || skipLegacyLine(field)) {
+          continue;
+        }
+        lines.add(idLine(field.key, field.label, idCardValue(field, safeAnswers, safeValues)));
+      }
+    }
+
+    boolean anyFilled =
+        lines.stream().anyMatch(line -> !present(stringOr(line.get("value"), "")).isEmpty());
+    if (!anyFilled) {
+      // D6 safety net when zero enabled fields yield values (or none enabled).
+      return new ComposeResult(fitIdCardLines(defaultFallbackLines(safeAnswers, safeValues)), true);
+    }
+    if (useCustomOrder) {
+      return new ComposeResult(new ArrayList<>(IdCardLineOrder.capLines(lines)), false);
+    }
+    return new ComposeResult(fitIdCardLines(lines), false);
+  }
+
+  public static Map<String, Object> sampleStudentValues() {
+    Map<String, Object> values = new LinkedHashMap<>();
+    values.put("fullName", "Aanya Sharma");
+    values.put("name", "Aanya Sharma");
+    values.put("admissionNo", "ADM-2025-0142");
+    values.put("classApplied", "VIII - A");
+    values.put("classSection", "VIII - A");
+    values.put("rollNo", "18");
+    values.put("penNumber", "PEN-88421");
+    values.put("pen", "PEN-88421");
+    values.put("apaarId", "APAAR-102938");
+    values.put("schoolStudentId", "SF-88421");
+    values.put("dob", "12/03/2014");
+    values.put("dateOfBirth", "12/03/2014");
+    values.put("bloodGroup", "B+");
+    values.put("mobile", "98765 43210");
+    values.put("mobileNo", "98765 43210");
+    values.put("fatherName", "Rohit Sharma");
+    return values;
+  }
+
+  private static List<Field> toList(Iterable<Field> fields) {
+    List<Field> list = new ArrayList<>();
+    if (fields != null) {
+      for (Field field : fields) {
+        if (field != null) {
+          list.add(field);
+        }
+      }
+    }
+    return list;
+  }
+
+  private static boolean skipLegacyLine(Field field) {
+    return IdCardLineOrder.isChromeOrSkippedLine(field.key, field.type)
+        || IdCardLineOrder.isClassKey(field.key);
+  }
+
+  private static List<Map<String, Object>> defaultFallbackLines(
+      Map<String, Object> answers, Map<String, Object> values) {
+    List<Map<String, Object>> lines = new ArrayList<>();
+    String[] gradeSection = gradeAndSection(answers, stringOr(values.get("classSection"), ""));
+    lines.add(idLine("classApplied", "Class", classLine(gradeSection[0], gradeSection[1])));
+    lines.add(
+        idLine("admissionNo", "Admission No", dashIfBlank(stringOr(values.get("admissionNo"), ""))));
+    lines.add(
+        idLine(
+            "dateOfBirth",
+            "Date of birth",
+            dashIfBlank(stringOr(values.get("dob"), stringOr(values.get("dateOfBirth"), "")))));
+    lines.add(
+        idLine("bloodGroup", "Blood group", dashIfBlank(stringOr(values.get("bloodGroup"), ""))));
+    lines.add(
+        idLine(
+            "mobile",
+            "Mobile",
+            dashIfBlank(stringOr(values.get("mobile"), stringOr(values.get("mobileNo"), "")))));
+    String father = guardianName(answers, "Father");
+    if (father.isBlank()) {
+      father = firstAnswer(answers, "fatherName", "parentName");
+    }
+    if (father.isBlank()) {
+      father = stringOr(values.get("fatherName"), "");
+    }
+    lines.add(idLine("fatherName", "Father", dashIfBlank(father)));
+    return lines;
+  }
+
+  private static List<Map<String, Object>> fitIdCardLines(List<Map<String, Object>> lines) {
+    List<Map<String, Object>> filled = new ArrayList<>();
+    List<Map<String, Object>> blank = new ArrayList<>();
+    for (Map<String, Object> line : lines) {
+      if (present(stringOr(line.get("value"), "")).isEmpty()) {
+        blank.add(line);
+      } else {
+        filled.add(line);
+      }
+    }
+    blank.sort(
+        java.util.Comparator.comparingInt(
+            line -> blankLinePriority(stringOr(line.get("key"), ""))));
+    List<Map<String, Object>> fitted = new ArrayList<>(filled);
+    for (Map<String, Object> line : blank) {
+      if (fitted.size() >= IdCardLineOrder.MAX_ID_CARD_LINES) {
+        break;
+      }
+      fitted.add(line);
+    }
+    if (fitted.size() > IdCardLineOrder.MAX_ID_CARD_LINES) {
+      return new ArrayList<>(fitted.subList(0, IdCardLineOrder.MAX_ID_CARD_LINES));
+    }
+    return fitted;
+  }
+
+  private static int blankLinePriority(String key) {
+    return switch (key) {
+      case "dob", "dateOfBirth" -> 0;
+      case "bloodGroup" -> 1;
+      case "fatherName" -> 2;
+      case "motherName" -> 3;
+      case "mobile", "mobileNo" -> 4;
+      default -> 10;
+    };
+  }
+
+  private static Map<String, Object> idLine(String key, String label, String value) {
+    Map<String, Object> line = new LinkedHashMap<>();
+    line.put("key", key);
+    line.put("label", label == null || label.isBlank() ? key : label);
+    line.put("value", value == null || value.isBlank() ? "—" : value);
+    return line;
+  }
+
+  private static String idCardValue(
+      Field field, Map<String, Object> answers, Map<String, Object> values) {
+    String key = field.key;
+    if ("dob".equals(key) || "dateOfBirth".equals(key)) {
+      return dobLabel(firstAnswer(answers, "dateOfBirth", "dob", "birthDate"));
+    }
+    String type = field.type == null ? "" : field.type.toUpperCase(Locale.ROOT);
+    if ("CHECKBOX".equals(type)) {
+      String raw = firstAnswer(answers, key);
+      if (raw.isBlank()) {
+        raw = stringOr(values.get(key), "");
+      }
+      if (raw.isBlank()) {
+        return "—";
+      }
+      boolean on =
+          "true".equalsIgnoreCase(raw) || "yes".equalsIgnoreCase(raw) || "1".equals(raw);
+      return on ? "Yes" : "No";
+    }
+    String raw = present(stringOr(values.get(key), ""));
+    if (raw.isEmpty()) {
+      raw = firstAnswer(answers, aliasesFor(key));
+    }
+    if (raw.isEmpty() && "fatherName".equals(key)) {
+      raw = guardianName(answers, "Father");
+    }
+    if (raw.isEmpty() && "motherName".equals(key)) {
+      raw = guardianName(answers, "Mother");
+    }
+    if (raw.isEmpty() && ("penNumber".equals(key) || "pen".equals(key))) {
+      raw = present(stringOr(values.get("pen"), ""));
+      if (raw.isEmpty()) {
+        raw = present(stringOr(values.get("penNumber"), ""));
+      }
+    }
+    if (raw.isEmpty() && ("mobile".equals(key) || "mobileNo".equals(key))) {
+      raw = present(stringOr(values.get("mobileNo"), ""));
+      if (raw.isEmpty()) {
+        raw = present(stringOr(values.get("mobile"), ""));
+      }
+    }
+    return dashIfBlank(raw);
+  }
+
+  private static String[] aliasesFor(String key) {
+    return switch (key) {
+      case "mobile", "mobileNo" ->
+          new String[] {"mobile", "mobileNo", "contactNo", "contactNumber", "phone", "studentMobile"};
+      case "bloodGroup" -> new String[] {"bloodGroup", "blood_group", "bloodType"};
+      case "penNumber", "pen" -> new String[] {"penNumber", "pen"};
+      case "apaarId" -> new String[] {"apaarId", "apaarNumber"};
+      case "fatherName" -> new String[] {"fatherName", "parentName"};
+      case "motherName" -> new String[] {"motherName"};
+      case "dob", "dateOfBirth" -> new String[] {"dateOfBirth", "dob", "birthDate"};
+      default -> new String[] {key};
+    };
+  }
+
+  @SuppressWarnings("unchecked")
+  private static String guardianName(Map<String, Object> answers, String relation) {
+    Object raw = answers.get("guardians");
+    if (!(raw instanceof List<?> guardians)) {
+      return "";
+    }
+    for (Object row : guardians) {
+      if (!(row instanceof Map<?, ?> guardian)) {
+        continue;
+      }
+      String rel = stringOr(guardian.get("relation"), "");
+      if (!relation.equalsIgnoreCase(rel)) {
+        continue;
+      }
+      String name = stringOr(guardian.get("fullName"), "");
+      if (name.isBlank()) {
+        name = stringOr(guardian.get("name"), "");
+      }
+      if (!name.isBlank()) {
+        return name;
+      }
+    }
+    return "";
+  }
+
+  private static String present(String value) {
+    if (value == null) {
+      return "";
+    }
+    String trimmed = value.trim();
+    return trimmed.isEmpty() || "—".equals(trimmed) ? "" : trimmed;
+  }
+
+  private static boolean truthy(Object v) {
+    if (v instanceof Boolean b) {
+      return b;
+    }
+    if (v == null) {
+      return false;
+    }
+    String s = String.valueOf(v).trim().toLowerCase(Locale.ROOT);
+    return "true".equals(s) || "1".equals(s) || "yes".equals(s);
+  }
+
+  private static String stringOr(Object value, String fallback) {
+    if (value == null) {
+      return fallback;
+    }
+    String s = String.valueOf(value).trim();
+    return s.isEmpty() ? fallback : s;
+  }
+
+  private static String firstAnswer(Map<String, Object> answers, String... keys) {
+    for (String key : keys) {
+      String value = stringOr(answers.get(key), "");
+      if (!value.isBlank()) {
+        return value;
+      }
+    }
+    return "";
+  }
+
+  private static String dashIfBlank(String value) {
+    return value == null || value.isBlank() ? "—" : value;
+  }
+
+  private static String[] gradeAndSection(Map<String, Object> answers, String fallbackClass) {
+    String grade = firstAnswer(answers, "classGrade", "grade", "className");
+    String section = firstAnswer(answers, "sectionLetter", "section");
+    String combined = firstAnswer(answers, "classSection", "classApplied");
+    if (combined.isBlank()) {
+      combined = fallbackClass == null ? "" : fallbackClass.trim();
+    }
+    if (grade.isBlank() && !combined.isBlank()) {
+      String[] parts = splitGradeSection(combined);
+      grade = parts[0];
+      if (section.isBlank()) {
+        section = parts[1];
+      }
+    }
+    if (grade.matches("\\d{1,2}") || grade.matches("(?i)[IVX]+")) {
+      grade = "Grade " + grade;
+    }
+    if (section.length() <= 3) {
+      section = section.toUpperCase(Locale.ROOT);
+    }
+    return new String[] {grade, section};
+  }
+
+  private static String classLine(String grade, String section) {
+    if (grade == null || grade.isBlank()) {
+      return "—";
+    }
+    if (section == null || section.isBlank()) {
+      return grade;
+    }
+    return grade + " - " + section;
+  }
+
+  private static String[] splitGradeSection(String raw) {
+    String value = raw.trim();
+    int paren = value.lastIndexOf('(');
+    if (paren > 0 && value.endsWith(")")) {
+      String section = value.substring(paren + 1, value.length() - 1).trim();
+      if (!section.isBlank() && section.length() <= 3) {
+        return new String[] {value.substring(0, paren).trim(), section};
+      }
+    }
+    int spaced = value.lastIndexOf(" - ");
+    if (spaced > 0) {
+      return new String[] {value.substring(0, spaced).trim(), value.substring(spaced + 3).trim()};
+    }
+    int dash = Math.max(value.lastIndexOf('-'), value.lastIndexOf('–'));
+    if (dash > 0 && value.length() - dash <= 3) {
+      return new String[] {value.substring(0, dash).trim(), value.substring(dash + 1).trim()};
+    }
+    return new String[] {value, ""};
+  }
+
+  private static String dobLabel(String raw) {
+    if (raw == null || raw.isBlank() || "—".equals(raw.trim())) {
+      return "—";
+    }
+    String value = raw.trim();
+    try {
+      if (value.matches("\\d{2}/\\d{2}/\\d{4}")) {
+        return value;
+      }
+      if (value.matches("\\d{2}-\\d{2}-\\d{4}")) {
+        return LocalDate.parse(value, DateTimeFormatter.ofPattern("dd-MM-yyyy"))
+            .format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+      }
+      if (value.length() >= 10 && value.charAt(4) == '-' && value.charAt(7) == '-') {
+        return LocalDate.parse(value.substring(0, 10))
+            .format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+      }
+    } catch (RuntimeException ignored) {
+      return value;
+    }
+    return value;
+  }
+}

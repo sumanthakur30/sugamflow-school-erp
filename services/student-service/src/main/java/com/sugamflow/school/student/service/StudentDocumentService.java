@@ -968,123 +968,156 @@ public class StudentDocumentService {
   }
 
   /**
-   * Lines for fields with {@code showOnIdCard=true} on the student form and the admission form.
-   * Turning a field on in either form shows it. Name and photo stay in the card chrome.
+   * IC-CFG-3 — same composer as {@link #previewIdCardLines}. Lines for fields with {@code
+   * showOnIdCard=true} on the student form and the admission form.
    */
-  @SuppressWarnings("unchecked")
   private List<Map<String, Object>> buildIdCardLines(
       TenantScope scope,
       StudentRecordEntity student,
       Map<String, Object> answers,
       Map<String, Object> values) {
-    Map<String, IdField> fields = new LinkedHashMap<>();
-    String studentForm = student.getFormKey();
-    if (studentForm != null && !studentForm.isBlank()) {
-      absorbIdCardFields(fields, loadForm(scope, studentForm.trim()));
-    }
-    absorbIdCardFields(fields, loadForm(scope, "student_master"));
-    absorbIdCardFields(fields, loadForm(scope, "admission_form"));
-    List<IdField> ordered = IdCardLineOrder.sorted(fields.values());
-    boolean useCustomOrder = IdCardLineOrder.hasAnyOrder(ordered);
-    List<Map<String, Object>> lines = new ArrayList<>();
-
-    if (useCustomOrder) {
-      // D4 — honor idCardOrder; class participates at its stamped index (no class-first boost).
-      for (IdField field : ordered) {
-        if (!field.on || IdCardLineOrder.isChromeOrSkippedLine(field.key, field.type)) {
-          continue;
-        }
-        if (IdCardLineOrder.isClassKey(field.key)) {
-          String[] gradeSection = gradeAndSection(answers, stringOr(values.get("classSection"), ""));
-          lines.add(idLine(field.key, field.label, classLine(gradeSection[0], gradeSection[1])));
-          continue;
-        }
-        lines.add(idLine(field.key, field.label, idCardValue(field, answers, values)));
-      }
-    } else {
-      IdField classField = null;
-      for (IdField field : ordered) {
-        if (!field.on || !isClassKey(field.key)) {
-          continue;
-        }
-        if (classField == null || "classApplied".equals(field.key) || "classSection".equals(field.key)) {
-          classField = field;
-        }
-      }
-      if (classField != null) {
-        String[] gradeSection = gradeAndSection(answers, stringOr(values.get("classSection"), ""));
-        lines.add(idLine(classField.key, classField.label, classLine(gradeSection[0], gradeSection[1])));
-      }
-      for (IdField field : ordered) {
-        if (!field.on || skipIdCardLine(field)) {
-          continue;
-        }
-        lines.add(idLine(field.key, field.label, idCardValue(field, answers, values)));
-      }
-    }
-
-    if (lines.stream().noneMatch(line -> !present(stringOr(line.get("value"), "")).isEmpty())) {
-      lines.clear();
-      String[] gradeSection = gradeAndSection(answers, stringOr(values.get("classSection"), ""));
-      lines.add(idLine("classApplied", "Class", classLine(gradeSection[0], gradeSection[1])));
-      lines.add(
-          idLine("admissionNo", "Admission No", dashIfBlank(stringOr(values.get("admissionNo"), ""))));
-      lines.add(idLine("dateOfBirth", "Date of birth", dashIfBlank(stringOr(values.get("dob"), ""))));
-      lines.add(
-          idLine("bloodGroup", "Blood group", dashIfBlank(stringOr(values.get("bloodGroup"), ""))));
-      lines.add(idLine("mobile", "Mobile", dashIfBlank(stringOr(values.get("mobile"), ""))));
-      String father = guardianName(answers, "Father");
-      if (father.isBlank()) {
-        father = firstAnswer(answers, "fatherName", "parentName");
-      }
-      lines.add(idLine("fatherName", "Father", dashIfBlank(father)));
-      return fitIdCardLines(lines);
-    }
-    if (useCustomOrder) {
-      return new ArrayList<>(IdCardLineOrder.capLines(lines));
-    }
-    return fitIdCardLines(lines);
+    Map<String, IdCardLineComposer.Field> fields = absorbIdCardFieldCatalog(scope, student);
+    return IdCardLineComposer.compose(fields.values(), answers, values).lines();
   }
 
   /**
-   * The CR80 column is 98px. Filled values stay; empty flags fill the remaining rows, with date of
-   * birth and blood group ahead of other blanks, and anything past eight lines is left off.
+   * IC-CFG-3 / D5 — server preview using the same line composer as issue. Optional {@code
+   * studentId} loads live answers; otherwise sample/body student values are used. Optional {@code
+   * fieldOverrides} apply draft panel toggles/order before compose.
    */
-  private static List<Map<String, Object>> fitIdCardLines(List<Map<String, Object>> lines) {
-    List<Map<String, Object>> filled = new ArrayList<>();
-    List<Map<String, Object>> blank = new ArrayList<>();
-    for (Map<String, Object> line : lines) {
-      if (present(stringOr(line.get("value"), "")).isEmpty()) {
-        blank.add(line);
+  @Transactional(readOnly = true)
+  public Map<String, Object> previewIdCardLines(Map<String, Object> body) {
+    TenantScope scope = TenantContext.require();
+    Map<String, Object> req = body == null ? Map.of() : body;
+    StudentRecordEntity student = null;
+    Object rawId = req.get("studentId");
+    if (rawId != null && !String.valueOf(rawId).isBlank()) {
+      try {
+        student = requireStudent(UUID.fromString(String.valueOf(rawId).trim()), scope.organizationId());
+        try {
+          BranchAccess.requireEntityBranch(scope, student.getBranchId());
+        } catch (SecurityException ex) {
+          throw new StudentException("FORBIDDEN", ex.getMessage());
+        }
+      } catch (IllegalArgumentException ex) {
+        throw new StudentException("VALIDATION", "studentId must be a UUID");
+      }
+    }
+
+    Map<String, IdCardLineComposer.Field> fields = absorbIdCardFieldCatalog(scope, student);
+    IdCardLineComposer.applyOverrides(fields, req.get("fieldOverrides"));
+
+    Map<String, Object> answers;
+    Map<String, Object> values;
+    String name;
+    if (student != null) {
+      answers = student.getAnswers() != null ? student.getAnswers() : Map.of();
+      Map<String, Object> studentDto =
+          StudentRecordService.toIdentitySummary(studentAnswersDto(student));
+      values = buildIdCardPreviewValues(student, studentDto, answers);
+      Object overlay = req.get("student");
+      if (overlay instanceof Map<?, ?> map) {
+        for (Map.Entry<?, ?> e : map.entrySet()) {
+          if (e.getKey() != null) {
+            values.put(String.valueOf(e.getKey()), e.getValue());
+          }
+        }
+      }
+      name = stringOr(values.get("fullName"), stringOr(studentDto.get("fullName"), "Student"));
+    } else {
+      values = new LinkedHashMap<>(IdCardLineComposer.sampleStudentValues());
+      Object overlay = req.get("student");
+      if (overlay instanceof Map<?, ?> map) {
+        for (Map.Entry<?, ?> e : map.entrySet()) {
+          if (e.getKey() != null) {
+            values.put(String.valueOf(e.getKey()), e.getValue());
+          }
+        }
+      }
+      Object rawAnswers = req.get("answers");
+      if (rawAnswers instanceof Map<?, ?> map) {
+        answers = new LinkedHashMap<>();
+        for (Map.Entry<?, ?> e : map.entrySet()) {
+          if (e.getKey() != null) {
+            answers.put(String.valueOf(e.getKey()), e.getValue());
+          }
+        }
       } else {
-        filled.add(line);
+        answers = new LinkedHashMap<>(values);
       }
+      name = stringOr(values.get("fullName"), "Student");
     }
-    blank.sort(
-        java.util.Comparator.comparingInt(
-            line -> blankLinePriority(stringOr(line.get("key"), ""))));
-    List<Map<String, Object>> fitted = new ArrayList<>(filled);
-    for (Map<String, Object> line : blank) {
-      if (fitted.size() >= MAX_ID_CARD_LINES) {
-        break;
-      }
-      fitted.add(line);
-    }
-    if (fitted.size() > MAX_ID_CARD_LINES) {
-      return new ArrayList<>(fitted.subList(0, MAX_ID_CARD_LINES));
-    }
-    return fitted;
+
+    IdCardLineComposer.ComposeResult composed =
+        IdCardLineComposer.compose(fields.values(), answers, values);
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("lines", composed.lines());
+    out.put("name", name);
+    out.put("usedFallback", composed.usedFallback());
+    out.put("source", "server");
+    out.put("maxLines", IdCardLineOrder.MAX_ID_CARD_LINES);
+    return out;
   }
 
-  private static int blankLinePriority(String key) {
-    return switch (key) {
-      case "dob", "dateOfBirth" -> 0;
-      case "bloodGroup" -> 1;
-      case "fatherName" -> 2;
-      case "motherName" -> 3;
-      case "mobile", "mobileNo" -> 4;
-      default -> 10;
-    };
+  private Map<String, IdCardLineComposer.Field> absorbIdCardFieldCatalog(
+      TenantScope scope, StudentRecordEntity student) {
+    Map<String, IdCardLineComposer.Field> fields = new LinkedHashMap<>();
+    if (student != null) {
+      String studentForm = student.getFormKey();
+      if (studentForm != null && !studentForm.isBlank()) {
+        IdCardLineComposer.absorb(fields, loadForm(scope, studentForm.trim()));
+      }
+    }
+    IdCardLineComposer.absorb(fields, loadForm(scope, "student_master"));
+    IdCardLineComposer.absorb(fields, loadForm(scope, "admission_form"));
+    return fields;
+  }
+
+  /** Values map for line compose — mirrors issue payload fields without photo bytes / lines. */
+  private Map<String, Object> buildIdCardPreviewValues(
+      StudentRecordEntity student,
+      Map<String, Object> studentDto,
+      Map<String, Object> answers) {
+    Map<String, Object> full = new LinkedHashMap<>();
+    full.put("name", stringOr(studentDto.get("fullName"), "Student"));
+    full.put("fullName", stringOr(studentDto.get("fullName"), "Student"));
+    full.put("admissionNo", stringOr(student.getAdmissionNo(), ""));
+    String[] gradeSection = gradeAndSection(answers, stringOr(studentDto.get("classSection"), ""));
+    full.put("grade", dashIfBlank(gradeSection[0]));
+    full.put("section", dashIfBlank(gradeSection[1]));
+    full.put("classSection", classLine(gradeSection[0], gradeSection[1]));
+    full.put("classApplied", classLine(gradeSection[0], gradeSection[1]));
+    full.put("rollNo", stringOr(studentDto.get("rollNo"), ""));
+    full.put("house", stringOr(studentDto.get("house"), ""));
+    full.put("gender", stringOr(studentDto.get("gender"), ""));
+    String dob = dobLabel(firstAnswer(answers, "dateOfBirth", "dob", "birthDate"));
+    full.put("dob", dob);
+    full.put("dateOfBirth", dob);
+    full.put("bloodGroup", dashIfBlank(firstAnswer(answers, "bloodGroup", "blood_group", "bloodType")));
+    String mobile = mobileNo(answers);
+    full.put("mobileNo", mobile);
+    full.put("mobile", mobile);
+    String pen = firstAnswer(answers, "penNumber", "pen");
+    if (pen.isBlank()) {
+      pen = stringOr(studentDto.get("penNumber"), "");
+    }
+    pen = dashIfBlank(pen);
+    full.put("pen", pen);
+    full.put("penNumber", pen);
+    full.put("apaarId", dashIfBlank(stringOr(studentDto.get("apaarId"), "")));
+    full.put("samagraId", stringOr(studentDto.get("samagraId"), ""));
+    full.put("schoolStudentId", stringOr(studentDto.get("schoolStudentId"), ""));
+    String father = firstAnswer(answers, "fatherName", "parentName");
+    if (father.isBlank()) {
+      father = guardianName(answers, "Father");
+    }
+    full.put("fatherName", father);
+    String mother = firstAnswer(answers, "motherName");
+    if (mother.isBlank()) {
+      mother = guardianName(answers, "Mother");
+    }
+    full.put("motherName", mother);
+    return full;
   }
 
   @SuppressWarnings("unchecked")
@@ -1094,134 +1127,6 @@ public class StudentDocumentService {
     } catch (RuntimeException ex) {
       return null;
     }
-  }
-
-  @SuppressWarnings("unchecked")
-  private void absorbIdCardFields(Map<String, IdField> fields, Map<String, Object> form) {
-    if (form == null) {
-      return;
-    }
-    Object sectionsObj = form.get("sections");
-    if (!(sectionsObj instanceof List<?> sections)) {
-      return;
-    }
-    for (Object sectionObj : sections) {
-      if (!(sectionObj instanceof Map<?, ?> section)) {
-        continue;
-      }
-      Object fieldsObj = section.get("fields");
-      if (!(fieldsObj instanceof List<?> sectionFields)) {
-        continue;
-      }
-      for (Object fieldObj : sectionFields) {
-        if (!(fieldObj instanceof Map<?, ?> raw)) {
-          continue;
-        }
-        Map<String, Object> field = (Map<String, Object>) raw;
-        if (!field.containsKey("showOnIdCard")) {
-          continue;
-        }
-        String key = stringOr(field.get("key"), "");
-        if (key.isBlank()) {
-          continue;
-        }
-        boolean on = truthy(field.get("showOnIdCard"));
-        Integer order = IdCardLineOrder.parseOrder(field.get("idCardOrder"));
-        IdField existing = fields.get(key);
-        if (existing == null) {
-          IdField created = new IdField();
-          created.key = key;
-          created.label = stringOr(field.get("label"), key);
-          created.type = stringOr(field.get("type"), "TEXTBOX");
-          created.on = on;
-          created.order = order;
-          fields.put(key, created);
-        } else {
-          if (on) {
-            existing.on = true;
-          }
-          existing.order = IdCardLineOrder.mergeOrder(existing.order, order);
-        }
-      }
-    }
-  }
-
-  private static boolean isClassKey(String key) {
-    return "classApplied".equals(key) || "classSection".equals(key) || "classGrade".equals(key);
-  }
-
-  private static boolean skipIdCardLine(IdField field) {
-    String key = field.key;
-    String type = field.type.toUpperCase(Locale.ROOT);
-    return "fullName".equals(key)
-        || "name".equals(key)
-        || "studentName".equals(key)
-        || "photo".equals(key)
-        || "studentPhoto".equals(key)
-        || "section".equals(key)
-        || "sectionLetter".equals(key)
-        || "classGrade".equals(key)
-        || "classApplied".equals(key)
-        || "classSection".equals(key)
-        || "IMAGE".equals(type)
-        || "FILE".equals(type);
-  }
-
-  private String idCardValue(IdField field, Map<String, Object> answers, Map<String, Object> values) {
-    String key = field.key;
-    if ("dob".equals(key) || "dateOfBirth".equals(key)) {
-      return dobLabel(firstAnswer(answers, "dateOfBirth", "dob", "birthDate"));
-    }
-    String type = field.type.toUpperCase(Locale.ROOT);
-    if ("CHECKBOX".equals(type)) {
-      String raw = firstAnswer(answers, key);
-      if (raw.isBlank()) {
-        raw = stringOr(values.get(key), "");
-      }
-      if (raw.isBlank()) {
-        return "—";
-      }
-      boolean on =
-          "true".equalsIgnoreCase(raw) || "yes".equalsIgnoreCase(raw) || "1".equals(raw);
-      return on ? "Yes" : "No";
-    }
-    String raw = present(stringOr(values.get(key), ""));
-    if (raw.isEmpty()) {
-      raw = firstAnswer(answers, aliasesFor(key));
-    }
-    if (raw.isEmpty() && "fatherName".equals(key)) {
-      raw = guardianName(answers, "Father");
-    }
-    if (raw.isEmpty() && "motherName".equals(key)) {
-      raw = guardianName(answers, "Mother");
-    }
-    if (raw.isEmpty() && ("penNumber".equals(key) || "pen".equals(key))) {
-      raw = present(stringOr(values.get("pen"), ""));
-      if (raw.isEmpty()) {
-        raw = present(stringOr(values.get("penNumber"), ""));
-      }
-    }
-    if (raw.isEmpty() && ("mobile".equals(key) || "mobileNo".equals(key))) {
-      raw = present(stringOr(values.get("mobileNo"), ""));
-      if (raw.isEmpty()) {
-        raw = present(stringOr(values.get("mobile"), ""));
-      }
-    }
-    return dashIfBlank(raw);
-  }
-
-  private static String[] aliasesFor(String key) {
-    return switch (key) {
-      case "mobile", "mobileNo" ->
-          new String[] {"mobile", "mobileNo", "contactNo", "contactNumber", "phone", "studentMobile"};
-      case "bloodGroup" -> new String[] {"bloodGroup", "blood_group", "bloodType"};
-      case "penNumber", "pen" -> new String[] {"penNumber", "pen"};
-      case "apaarId" -> new String[] {"apaarId", "apaarNumber"};
-      case "fatherName" -> new String[] {"fatherName", "parentName"};
-      case "motherName" -> new String[] {"motherName"};
-      case "dob", "dateOfBirth" -> new String[] {"dateOfBirth", "dob", "birthDate"};
-      default -> new String[] {key};
-    };
   }
 
   @SuppressWarnings("unchecked")
@@ -1247,42 +1152,6 @@ public class StudentDocumentService {
       }
     }
     return "";
-  }
-
-  private static String present(String value) {
-    if (value == null) {
-      return "";
-    }
-    String trimmed = value.trim();
-    return trimmed.isEmpty() || "—".equals(trimmed) ? "" : trimmed;
-  }
-
-  private static Map<String, Object> idLine(String key, String label, String value) {
-    Map<String, Object> line = new LinkedHashMap<>();
-    line.put("key", key);
-    line.put("label", label == null || label.isBlank() ? key : label);
-    line.put("value", value == null || value.isBlank() ? "—" : value);
-    return line;
-  }
-
-  private static final int MAX_ID_CARD_LINES = IdCardLineOrder.MAX_ID_CARD_LINES;
-
-  private static final class IdField implements IdCardLineOrder.OrderedField {
-    private String key;
-    private String label;
-    private String type;
-    private boolean on;
-    private Integer order;
-
-    @Override
-    public String key() {
-      return key;
-    }
-
-    @Override
-    public Integer idCardOrder() {
-      return order;
-    }
   }
 
   @SuppressWarnings("unchecked")
