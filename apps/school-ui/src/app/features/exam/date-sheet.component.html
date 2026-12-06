@@ -39,12 +39,22 @@
       </select>
     </label>
     <div class="ds-actions">
-      <button type="button" class="ds-btn primary" (click)="search()">Search</button>
+      <button type="button" class="ds-btn secondary" (click)="search()">Search</button>
       <button type="button" class="ds-btn ghost" (click)="reset()">Reset</button>
-      <button type="button" class="ds-btn outline" (click)="goBack()">Go Back</button>
+      <button type="button" class="ds-btn quiet" (click)="goBack()">Go Back</button>
     </div>
     <button type="button" class="ds-btn add" (click)="openCreate()">+ Add New Date Sheet</button>
   </div>
+
+  @if (catalogLoading) {
+    <div class="ds-catalog-skel" aria-busy="true" aria-label="Loading class options">
+      <sf-skeleton [rows]="1" height="0.65rem" />
+    </div>
+  }
+
+  @if (catalogError) {
+    <p class="ds-catalog-error" role="status">{{ catalogError }}</p>
+  }
 
   <p class="ds-count">
     @if (visible.length) {
@@ -86,11 +96,11 @@
           <input type="date" [(ngModel)]="draft.to" name="draftTo" required />
         </label>
         <label>
-          Students
+          {{ 'student' | term:true }}
           <input [(ngModel)]="draft.students" name="draftStudents" placeholder="Leave blank for N/A" />
         </label>
         <label>
-          Subjects
+          {{ 'subject' | term:true }}
           <input [(ngModel)]="draft.subjects" name="draftSubjects" type="number" min="1" />
         </label>
         <label>
@@ -102,7 +112,7 @@
           </select>
         </label>
         <label class="span">
-          Subject names
+          {{ 'subject' | term }} names
           <input
             [(ngModel)]="draft.subjectNames"
             name="draftNames"
@@ -111,7 +121,7 @@
         </label>
       </div>
       <div class="ds-editor-actions">
-        <button type="submit" class="ds-btn primary">Save</button>
+        <button type="submit" class="ds-btn add">Save</button>
         <button type="button" class="ds-btn ghost" (click)="cancelEditor()">Cancel</button>
       </div>
     </form>
@@ -135,35 +145,53 @@
     </article>
   }
 
-  @if (!visible.length) {
-    <p class="ds-empty">No date sheets match these filters.</p>
+  @if (catalogLoading && !visible.length) {
+    <div class="ds-grid" aria-busy="true" aria-label="Loading date sheets">
+      @for (slot of skeletonSlots; track slot) {
+        <div class="ds-card ds-card--skel">
+          <sf-skeleton [rows]="4" height="0.85rem" />
+        </div>
+      }
+    </div>
+  } @else if (!visible.length) {
+    <div class="ds-empty-wrap">
+      <sf-empty-state
+        title="No date sheets match these filters"
+        message="Try clearing filters, or create a new date sheet for this class."
+        icon="file"
+      >
+        <button type="button" class="ds-btn secondary" (click)="reset()">Reset filters</button>
+        <button type="button" class="ds-btn add" (click)="openCreate()">+ Add New Date Sheet</button>
+      </sf-empty-state>
+    </div>
   } @else {
     <div class="ds-grid">
       @for (sheet of visible; track sheet.id) {
         <article class="ds-card">
-          <h3>{{ sheet.title }}</h3>
+          <header class="ds-card-head">
+            <h3>{{ sheet.title }}</h3>
+            <span class="ds-status" [attr.data-status]="sheet.status">{{ sheet.status }}</span>
+          </header>
+          <p class="ds-meta">
+            <span>{{ sheet.className }}</span>
+            <span class="sep" aria-hidden="true">·</span>
+            <span>{{ sheet.year }}</span>
+          </p>
+          <p class="ds-range">{{ formatDay(sheet.from) }} – {{ formatDay(sheet.to) }}</p>
           <div class="ds-metrics">
             <div>
               <strong>{{ studentLabel(sheet) }}</strong>
-              <span>Students</span>
+              <span>{{ 'student' | term:true }}</span>
             </div>
             <div>
               <strong>{{ sheet.subjects }}</strong>
-              <span>Subjects</span>
+              <span>{{ 'subject' | term:true }}</span>
             </div>
-          </div>
-          <div class="ds-pills">
-            <span class="pill class">{{ sheet.className }}</span>
-            <span class="pill year">{{ sheet.year }}</span>
-          </div>
-          <div class="ds-pills">
-            <span class="pill date">From {{ formatDay(sheet.from) }}</span>
-            <span class="pill date">To {{ formatDay(sheet.to) }}</span>
           </div>
           <div class="ds-card-actions">
             <button type="button" class="act view" (click)="view(sheet)">View</button>
-            <button type="button" class="act print" (click)="print(sheet)">Print</button>
-            <button type="button" class="act edit" (click)="openEdit(sheet)">Edit</button>
+            <button type="button" class="act secondary" (click)="print(sheet)">Print</button>
+            <button type="button" class="act secondary" (click)="openEdit(sheet)">Edit</button>
             <button type="button" class="act delete" (click)="remove(sheet)">Delete</button>
           </div>
         </article>

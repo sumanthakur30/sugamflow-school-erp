@@ -10,6 +10,10 @@ import { TerminologyService } from '../../core/terminology.service';
 import { activeClassesInOrder } from '../../shared/academic/academic-class-order';
 import { TermPipe } from '../../shared/terminology/term.pipe';
 import {
+  SfEmptyStateComponent,
+  SfSkeletonComponent,
+} from '../../shared/ui/layout-primitives.component';
+import {
   DATE_SHEET_SEED,
   DATE_SHEET_STATUSES,
   DateSheetStatus,
@@ -46,12 +50,14 @@ interface AcademicSection {
 @Component({
   selector: 'sf-exam-date-sheet',
   standalone: true,
-  imports: [CommonModule, FormsModule, TermPipe],
+  imports: [CommonModule, FormsModule, TermPipe, SfEmptyStateComponent, SfSkeletonComponent],
   templateUrl: './date-sheet.component.html',
   styleUrl: './date-sheet.component.scss',
 })
 export class ExamDateSheetComponent implements OnInit {
   readonly statuses = DATE_SHEET_STATUSES;
+  /** Placeholders while academic class catalog loads and the list is empty. */
+  readonly skeletonSlots = [1, 2, 3];
 
   /** Section studentLabels from academic API (D9) — not DATE_SHEET_CLASSES. */
   classOptions: string[] = [];
