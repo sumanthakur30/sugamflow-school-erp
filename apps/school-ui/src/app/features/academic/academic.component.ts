@@ -50,6 +50,9 @@ export class AcademicComponent implements OnInit, OnDestroy {
   calendarError = '';
 
   classes: any[] = [];
+  /** Suggested ladder steps not yet persisted for this session. */
+  missingLadder: Array<{ name: string; sequenceNo: number; ladderKey?: string }> = [];
+  levelNoun: 'Grade' | 'Class' | 'Standard' = 'Class';
   /** Sections for the current class filter (table). */
   sections: any[] = [];
   /** All sections (assignment picker + labels). */
@@ -125,6 +128,7 @@ export class AcademicComponent implements OnInit, OnDestroy {
           return of([] as any[]);
         }),
       ),
+      catalog: this.api.get<any[]>('/api/academic/class-catalog').pipe(catchError(() => of([] as any[]))),
       subjects: this.api.get<any[]>('/api/academic/subjects').pipe(
         catchError((err) => {
           this.subjectsError = err?.error?.message ?? 'Failed to load subjects';
@@ -150,8 +154,9 @@ export class AcademicComponent implements OnInit, OnDestroy {
         }),
       ),
     }).subscribe({
-      next: ({ classes, subjects, sections, assignments, calendar }) => {
+      next: ({ classes, catalog, subjects, sections, assignments, calendar }) => {
         this.classes = classes ?? [];
+        this.applyCatalog(catalog ?? []);
         this.subjects = subjects ?? [];
         this.allSections = sections ?? [];
         this.assignments = assignments ?? [];
@@ -172,6 +177,36 @@ export class AcademicComponent implements OnInit, OnDestroy {
         this.error = 'Failed to load academic lists';
       },
     });
+  }
+
+  get missingLadderPreview(): string {
+    const names = this.missingLadder.slice(0, 4).map((row) => row.name).filter(Boolean);
+    if (!names.length) return '';
+    return names.join(', ') + (this.missingLadder.length > 4 ? '…' : '');
+  }
+
+  private applyCatalog(catalog: any[]): void {
+    this.missingLadder = (catalog || [])
+      .filter((row) => row?.suggested)
+      .map((row) => ({
+        name: String(row.name || ''),
+        sequenceNo: Number(row.sequenceNo) || 0,
+        ladderKey: row.ladderKey ? String(row.ladderKey) : undefined,
+      }));
+    const numbered = (this.classes || [])
+      .map((row) => String(row?.name || ''))
+      .find((name) => /^(grade|class|std|standard)\s+\d{1,2}$/i.test(name.trim()));
+    if (numbered) {
+      const lower = numbered.trim().toLowerCase();
+      if (lower.startsWith('grade')) this.levelNoun = 'Grade';
+      else if (lower.startsWith('standard') || lower.startsWith('std')) this.levelNoun = 'Standard';
+      else this.levelNoun = 'Class';
+    } else if (this.missingLadder.length) {
+      const sample = this.missingLadder.find((row) => /^(grade|class|standard)\s+\d/i.test(row.name));
+      if (sample?.name.toLowerCase().startsWith('grade')) this.levelNoun = 'Grade';
+      else if (sample?.name.toLowerCase().startsWith('standard')) this.levelNoun = 'Standard';
+      else this.levelNoun = 'Class';
+    }
   }
 
   private applySectionFilter(): void {
@@ -228,40 +263,33 @@ export class AcademicComponent implements OnInit, OnDestroy {
   }
 
   addStandardClasses(): void {
+    if (!this.missingLadder.length) {
+      this.status = 'Standard classes are already set up for this session.';
+      return;
+    }
     this.busy = true;
     this.error = '';
-    this.api.get<any[]>('/api/academic/class-catalog').subscribe({
-      next: (rows) => {
-        const missing = (rows || []).filter((row) => row?.suggested);
-        if (!missing.length) {
+    this.status = '';
+    this.api
+      .post<{ createdCount?: number; levelNoun?: string }>('/api/academic/classes/ensure-ladder', {
+        levelNoun: this.levelNoun,
+      })
+      .subscribe({
+        next: (result) => {
           this.busy = false;
-          this.status = 'Standard classes are already set up.';
-          return;
-        }
-        forkJoin(
-          missing.map((row) =>
-            this.api.post('/api/academic/classes', {
-              name: row.name,
-              sequenceNo: row.sequenceNo,
-            }),
-          ),
-        ).subscribe({
-          next: () => {
-            this.busy = false;
-            this.status = 'Standard classes added.';
-            this.reload();
-          },
-          error: (err) => {
-            this.busy = false;
-            this.error = err?.error?.message ?? 'Could not add the standard classes.';
-          },
-        });
-      },
-      error: (err) => {
-        this.busy = false;
-        this.error = err?.error?.message ?? 'Could not load the class list.';
-      },
-    });
+          const count = Number(result?.createdCount || 0);
+          const noun = result?.levelNoun || this.levelNoun;
+          this.status =
+            count > 0
+              ? `Added ${count} missing ${noun.toLowerCase()} level${count === 1 ? '' : 's'} for this session.`
+              : 'Standard classes are already set up for this session.';
+          this.reload();
+        },
+        error: (err) => {
+          this.busy = false;
+          this.error = err?.error?.message ?? 'Could not add the standard classes.';
+        },
+      });
   }
 
   setClassStatus(row: any): void {

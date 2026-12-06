@@ -68,19 +68,32 @@ public class AcademicStructureService {
             ? classes.findByOrganizationIdAndBranchIdAndAcademicSessionIdOrderBySequenceNoAscNameAsc(
                 scope.organizationId(), scope.branchId(), scope.academicSessionId())
             : classes.findByOrganizationIdOrderBySequenceNoAscNameAsc(scope.organizationId());
-    return found.stream().map(AcademicMapper::classToMap).collect(Collectors.toList());
+    return found.stream()
+        .map(AcademicMapper::classToMap)
+        .sorted(classListOrder())
+        .collect(Collectors.toList());
   }
 
   /**
    * Classes for admission. The school's own row is used when it already means a
    * standard step. Missing steps are suggestions until the school saves them.
    * An inactive row hides that step.
+   *
+   * <p>Suggested numbered names use the school's level noun (Grade / Class /
+   * Standard), inferred from existing rows when {@code levelNoun} is blank.
    */
   @Transactional(readOnly = true)
   public List<Map<String, Object>> classCatalog() {
+    return classCatalog(null);
+  }
+
+  @Transactional(readOnly = true)
+  public List<Map<String, Object>> classCatalog(String levelNoun) {
+    List<AcademicClassEntity> rows = loadClasses(TenantContext.require());
+    String noun = resolveLevelNoun(levelNoun, rows);
     Map<String, AcademicClassEntity> byKey = new LinkedHashMap<>();
     List<AcademicClassEntity> custom = new ArrayList<>();
-    for (AcademicClassEntity row : loadClasses(TenantContext.require())) {
+    for (AcademicClassEntity row : rows) {
       String key = AcademicLadder.key(row.getName());
       AcademicLadder.Step step = AcademicLadder.find(key);
       if (step == null) {
@@ -103,15 +116,17 @@ public class AcademicStructureService {
         Map<String, Object> mapped = AcademicMapper.classToMap(existing);
         mapped.put("sequenceNo", step.sequence());
         mapped.put("suggested", false);
+        mapped.put("ladderKey", step.key());
         out.add(mapped);
         continue;
       }
       Map<String, Object> suggested = new LinkedHashMap<>();
       suggested.put("id", null);
-      suggested.put("name", step.name());
+      suggested.put("name", AcademicLadder.displayName(step, noun));
       suggested.put("sequenceNo", step.sequence());
       suggested.put("status", "SUGGESTED");
       suggested.put("suggested", true);
+      suggested.put("ladderKey", step.key());
       out.add(suggested);
     }
     for (AcademicClassEntity extra : custom) {
@@ -128,6 +143,78 @@ public class AcademicStructureService {
     return out;
   }
 
+  /**
+   * Creates missing standard ladder steps for the current session. Does not force a
+   * full 1–12 set unless those steps are missing and requested — call with no {@code keys}
+   * to offer all missing suggestions, or pass specific ladder keys.
+   *
+   * <p>Also repairs {@code sequenceNo} on existing ladder-matched rows so pickers
+   * follow academic order rather than alpha-only / stale sequences.
+   */
+  @Transactional
+  public Map<String, Object> ensureLadder(Map<String, Object> body) {
+    TenantScope scope = requireStaff();
+    List<AcademicClassEntity> existing = loadClasses(scope);
+    String noun = resolveLevelNoun(RequestValues.str(body, "levelNoun"), existing);
+    java.util.Set<String> onlyKeys = requestedKeys(body);
+
+    Map<String, AcademicClassEntity> byKey = new LinkedHashMap<>();
+    for (AcademicClassEntity row : existing) {
+      String key = AcademicLadder.key(row.getName());
+      AcademicLadder.Step step = AcademicLadder.find(key);
+      if (step == null) {
+        continue;
+      }
+      AcademicClassEntity current = byKey.get(key);
+      if (current == null || preferClass(row, current)) {
+        byKey.put(key, row);
+      }
+    }
+
+    List<Map<String, Object>> created = new ArrayList<>();
+    List<Map<String, Object>> repaired = new ArrayList<>();
+    List<String> skipped = new ArrayList<>();
+
+    for (AcademicClassEntity row : existing) {
+      String key = AcademicLadder.key(row.getName());
+      AcademicLadder.Step step = AcademicLadder.find(key);
+      if (step == null) {
+        continue;
+      }
+      if (row.getSequenceNo() != step.sequence()) {
+        row.setSequenceNo(step.sequence());
+        row.setUpdatedAt(Instant.now());
+        repaired.add(AcademicMapper.classToMap(classes.save(row)));
+      }
+    }
+
+    for (AcademicLadder.Step step : AcademicLadder.STEPS) {
+      if (onlyKeys != null && !onlyKeys.contains(step.key())) {
+        continue;
+      }
+      AcademicClassEntity have = byKey.get(step.key());
+      if (have != null) {
+        skipped.add(step.key());
+        continue;
+      }
+      AcademicClassEntity e = new AcademicClassEntity();
+      e.setId(UUID.randomUUID());
+      stampTenant(e, scope);
+      e.setName(AcademicLadder.displayName(step, noun));
+      e.setSequenceNo(step.sequence());
+      e.setStatus("ACTIVE");
+      created.add(AcademicMapper.classToMap(classes.save(e)));
+    }
+
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("levelNoun", noun);
+    out.put("created", created);
+    out.put("repaired", repaired);
+    out.put("skipped", skipped);
+    out.put("createdCount", created.size());
+    return out;
+  }
+
   @Transactional
   public Map<String, Object> createClass(Map<String, Object> body) {
     TenantScope scope = requireStaff();
@@ -141,7 +228,9 @@ public class AcademicStructureService {
     stampTenant(e, scope);
     e.setName(name);
     e.setCode(RequestValues.str(body, "code"));
-    e.setSequenceNo(RequestValues.intOr(body, "sequenceNo", 0));
+    int requestedSeq = RequestValues.intOr(body, "sequenceNo", 0);
+    AcademicLadder.Step step = AcademicLadder.find(AcademicLadder.key(name));
+    e.setSequenceNo(step != null && requestedSeq == 0 ? step.sequence() : requestedSeq);
     e.setStatus(RequestValues.strOr(body, "status", "ACTIVE"));
     e.setAttributes(RequestValues.map(body, "attributes"));
     return AcademicMapper.classToMap(classes.save(e));
@@ -490,6 +579,46 @@ public class AcademicStructureService {
 
   private static boolean active(String status) {
     return status == null || status.isBlank() || "ACTIVE".equalsIgnoreCase(status);
+  }
+
+  private static String resolveLevelNoun(String requested, List<AcademicClassEntity> rows) {
+    if (requested != null && !requested.isBlank()) {
+      return AcademicLadder.normalizeLevelNoun(requested);
+    }
+    List<String> names = new ArrayList<>();
+    for (AcademicClassEntity row : rows) {
+      names.add(row.getName());
+    }
+    return AcademicLadder.inferLevelNoun(names);
+  }
+
+  private static java.util.Set<String> requestedKeys(Map<String, Object> body) {
+    if (body == null || !body.containsKey("keys")) {
+      return null;
+    }
+    Object raw = body.get("keys");
+    if (!(raw instanceof List<?> list) || list.isEmpty()) {
+      return null;
+    }
+    java.util.LinkedHashSet<String> keys = new java.util.LinkedHashSet<>();
+    for (Object item : list) {
+      if (item == null) {
+        continue;
+      }
+      String key = String.valueOf(item).trim();
+      if (!key.isEmpty()) {
+        keys.add(key);
+      }
+    }
+    return keys.isEmpty() ? null : keys;
+  }
+
+  private static Comparator<Map<String, Object>> classListOrder() {
+    return Comparator.comparingInt(
+            (Map<String, Object> row) ->
+                AcademicLadder.effectiveSequence(
+                    String.valueOf(row.get("name")), intValue(row.get("sequenceNo"))))
+        .thenComparing(row -> String.valueOf(row.get("name")), String.CASE_INSENSITIVE_ORDER);
   }
 
   private static int intValue(Object raw) {

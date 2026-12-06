@@ -24,8 +24,33 @@
     <!-- Classes -->
     <article class="panel">
       <h2>Classes</h2>
-      <p class="muted">Admission uses this list. Deactivate a class to hide it. Grade 7 and Class 7 are the same class.</p>
-      <div class="form-actions" *ngIf="canManage">
+      <p class="muted">
+        Exam Marks, fees, and admission use this list for the current session.
+        Deactivate a class to hide it from new pickers (history stays intact).
+        Grade 7 and Class 7 are the same ladder step — keep one noun.
+      </p>
+      <div class="ladder-gap" *ngIf="canManage && missingLadder.length">
+        <p>
+          {{ missingLadder.length }} ladder step{{ missingLadder.length === 1 ? '' : 's' }} not set up
+          for this session
+          <span class="muted" *ngIf="missingLadderPreview">(e.g. {{ missingLadderPreview }}).</span>
+          Offering ensure does not force every school to 1–12 — only adds what is missing when you choose.
+        </p>
+        <label class="noun-pick">
+          Level noun for new steps
+          <select [(ngModel)]="levelNoun" name="levelNoun" [disabled]="busy">
+            <option value="Grade">Grade</option>
+            <option value="Class">Class</option>
+            <option value="Standard">Standard</option>
+          </select>
+        </label>
+        <div class="form-actions">
+          <button type="button" class="btn primary" (click)="addStandardClasses()" [disabled]="busy">
+            Add {{ missingLadder.length }} missing {{ levelNoun.toLowerCase() }} level{{ missingLadder.length === 1 ? '' : 's' }}
+          </button>
+        </div>
+      </div>
+      <div class="form-actions" *ngIf="canManage && !missingLadder.length">
         <button type="button" class="btn ghost" (click)="addStandardClasses()" [disabled]="busy">
           Add missing standard classes
         </button>

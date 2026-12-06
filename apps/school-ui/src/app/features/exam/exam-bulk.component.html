@@ -65,6 +65,14 @@
     @if (loading) {
       <p class="panel">Loading classes…</p>
     } @else {
+      @if (showLadderGapHint) {
+        <p class="panel ladder-gap-hint" role="status">
+          {{ ladderGapCount }} class level{{ ladderGapCount === 1 ? '' : 's' }} are not set up for this session,
+          so they will not appear in this list.
+          <a routerLink="/admin/academic">Open Academic Structure</a>
+          to add the missing steps (optional — schools may omit levels on purpose).
+        </p>
+      }
       <section class="panel selector-grid" aria-label="Section grid filters">
         <label>Class
           <select [(ngModel)]="classId" (ngModelChange)="onClassChange()" name="gridClassId">
@@ -161,6 +169,20 @@
     @if (loading) {
       <p class="panel">Loading classes…</p>
     } @else {
+      @if (showLadderGapHint) {
+        <p class="panel ladder-gap-hint" role="status">
+          {{ ladderGapCount }} class level{{ ladderGapCount === 1 ? '' : 's' }} are not set up for this session,
+          so they will not appear in this list.
+          <a routerLink="/admin/academic">Open Academic Structure</a>
+          to add the missing steps (optional — schools may omit levels on purpose).
+        </p>
+      }
+      @if (!classOptions.length) {
+        <p class="panel" role="status">
+          No active classes for this session.
+          <a routerLink="/admin/academic">Set up classes in Academic Structure</a>.
+        </p>
+      }
       <section class="panel selector-grid" aria-label="Marks filters">
         <label>Class
           <select [(ngModel)]="classId" (ngModelChange)="onClassChange()" name="classId">

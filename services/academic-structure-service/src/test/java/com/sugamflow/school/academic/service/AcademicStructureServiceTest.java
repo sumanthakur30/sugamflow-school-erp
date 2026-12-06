@@ -15,6 +15,7 @@ import com.sugamflow.school.academic.persistence.repo.TeachingAssignmentReposito
 import com.sugamflow.school.academic.web.AcademicException;
 import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.common.tenant.TenantScope;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -78,11 +79,13 @@ class AcademicStructureServiceTest {
     List<String> names =
         service.classCatalog().stream().map(row -> String.valueOf(row.get("name"))).toList();
 
-    assertTrue(names.contains("Nursery") == false);
+    assertFalse(names.contains("Nursery"));
     assertTrue(names.contains("Grade 7"));
     assertFalse(names.contains("Class 7"));
     assertTrue(names.indexOf("LKG") < names.indexOf("Grade 7"));
-    assertTrue(names.contains("Class 12"));
+    // Existing Grade rows drive suggested noun (D2) — not Class N beside Grade 7.
+    assertTrue(names.contains("Grade 12"));
+    assertFalse(names.contains("Class 12"));
   }
 
   @Test
@@ -95,6 +98,80 @@ class AcademicStructureServiceTest {
     AcademicException error =
         assertThrows(AcademicException.class, () -> service.createClass(Map.of("name", "Class 7")));
     assertEquals("Class already exists: Grade 7", error.getMessage());
+  }
+
+  @Test
+  void listClassesOrdersByLadderSequenceNotAlpha() {
+    TenantContext.set(new TenantScope("NAT-01", "main", "2025-26", "admin_NAT-01", "ADMIN"));
+    when(classes.findByOrganizationIdAndBranchIdAndAcademicSessionIdOrderBySequenceNoAscNameAsc(
+            "NAT-01", "main", "2025-26"))
+        .thenReturn(
+            List.of(
+                cls("Grade 10", "ACTIVE", 10),
+                cls("Grade 2", "ACTIVE", 2),
+                cls("Grade 1", "INACTIVE", 1)));
+
+    List<String> names =
+        service.listClasses().stream().map(row -> String.valueOf(row.get("name"))).toList();
+
+    assertEquals(List.of("Grade 1", "Grade 2", "Grade 10"), names);
+  }
+
+  @Test
+  void ensureLadderCreatesMissingStepsWithInferredGradeNoun() {
+    TenantContext.set(new TenantScope("NAT-01", "main", "2025-26", "admin_NAT-01", "ADMIN"));
+    List<AcademicClassEntity> stored = new ArrayList<>();
+    stored.add(cls("Grade 1", "ACTIVE", 1));
+    stored.add(cls("Grade 7", "ACTIVE", 7));
+    when(classes.findByOrganizationIdAndBranchIdAndAcademicSessionIdOrderBySequenceNoAscNameAsc(
+            "NAT-01", "main", "2025-26"))
+        .thenAnswer(inv -> List.copyOf(stored));
+    when(classes.save(any(AcademicClassEntity.class)))
+        .thenAnswer(
+            inv -> {
+              AcademicClassEntity e = inv.getArgument(0);
+              stored.removeIf(row -> row.getId() != null && row.getId().equals(e.getId()));
+              stored.add(e);
+              return e;
+            });
+
+    @SuppressWarnings("unchecked")
+    Map<String, Object> result =
+        service.ensureLadder(Map.of("keys", List.of("class:2", "class:6")));
+
+    assertEquals("Grade", result.get("levelNoun"));
+    assertEquals(2, result.get("createdCount"));
+    @SuppressWarnings("unchecked")
+    List<Map<String, Object>> created = (List<Map<String, Object>>) result.get("created");
+    assertEquals("Grade 2", created.get(0).get("name"));
+    assertEquals("Grade 6", created.get(1).get("name"));
+    assertEquals(50, created.get(0).get("sequenceNo"));
+    assertEquals(90, created.get(1).get("sequenceNo"));
+  }
+
+  @Test
+  void ensureLadderSkipsExistingAndDoesNotForceFullLadderWhenKeysEmptyStillOffersMissing() {
+    TenantContext.set(new TenantScope("NAT-01", "main", "2025-26", "admin_NAT-01", "ADMIN"));
+    List<AcademicClassEntity> stored = new ArrayList<>();
+    // Full numbered ladder already present — ensure should create only nursery/lkg/ukg gaps.
+    for (int i = 1; i <= 12; i++) {
+      stored.add(cls("Grade " + i, "ACTIVE", i));
+    }
+    when(classes.findByOrganizationIdAndBranchIdAndAcademicSessionIdOrderBySequenceNoAscNameAsc(
+            "NAT-01", "main", "2025-26"))
+        .thenAnswer(inv -> List.copyOf(stored));
+    when(classes.save(any(AcademicClassEntity.class)))
+        .thenAnswer(
+            inv -> {
+              AcademicClassEntity e = inv.getArgument(0);
+              stored.removeIf(row -> row.getId() != null && row.getId().equals(e.getId()));
+              stored.add(e);
+              return e;
+            });
+
+    Map<String, Object> result = service.ensureLadder(Map.of());
+    assertEquals("Grade", result.get("levelNoun"));
+    assertEquals(3, result.get("createdCount")); // Nursery, LKG, UKG
   }
 
   private static AcademicClassEntity cls(String name, String status, int sequence) {
