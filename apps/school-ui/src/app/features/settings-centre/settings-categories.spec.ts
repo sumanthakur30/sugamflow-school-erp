@@ -1,4 +1,5 @@
 import {
+  ID_CARD_FIELDS_ROUTE,
   MANAGE_INSTITUTION_SETTINGS,
   SETTINGS_CATEGORIES,
   canEditSettings,
@@ -121,9 +122,35 @@ describe('searchSettings', () => {
     expect(hit?.route).toBe('/admin/finance-workspace?tab=structure');
   });
 
+  it('IC-CFG-5 finds ID Card fields under printing_branding and forms_fields (D11)', () => {
+    const hits = searchSettings('id card fields', all, {});
+    const screens = hits.filter((h) => h.kind === 'screen' && h.label === 'ID Card fields');
+    expect(screens.length >= 2).toBe(true);
+    expect(screens.every((h) => h.route === ID_CARD_FIELDS_ROUTE)).toBe(true);
+    expect(screens.some((h) => h.categoryKey === 'printing_branding')).toBe(true);
+    expect(screens.some((h) => h.categoryKey === 'forms_fields')).toBe(true);
+
+    const byKeyword = searchSettings('showOnIdCard', all, {});
+    expect(byKeyword.some((h) => h.categoryKey === 'printing_branding')).toBe(true);
+    expect(byKeyword.some((h) => h.categoryKey === 'forms_fields')).toBe(true);
+  });
+
   it('only searches the categories it is given', () => {
     const teacherOnly = visibleCategories('TEACHER', []);
     expect(searchSettings('subscription', teacherOnly, {}).some((h) => h.categoryKey === 'subscription')).toBe(false);
+  });
+});
+
+describe('IC-CFG-5 ID Card fields deep-links', () => {
+  it('wires printing_branding and forms_fields to the Configure fields desk route', () => {
+    const printing = findCategory('printing_branding')!;
+    const forms = findCategory('forms_fields')!;
+    expect(printing.links.some((l) => l.route === ID_CARD_FIELDS_ROUTE && l.label === 'ID Card fields')).toBe(
+      true,
+    );
+    expect(forms.links.some((l) => l.route === ID_CARD_FIELDS_ROUTE && l.label === 'ID Card fields')).toBe(true);
+    expect(forms.usedBy).toContain('ID Cards');
+    expect(ID_CARD_FIELDS_ROUTE).toBe('/admin/id-cards?configure=fields');
   });
 });
 
