@@ -266,10 +266,12 @@ public final class IdCardLineComposer {
         if (IdCardLineOrder.isClassKey(field.key)) {
           String[] gradeSection =
               gradeAndSection(safeAnswers, stringOr(safeValues.get("classSection"), ""));
-          lines.add(idLine(field.key, field.label, classLine(gradeSection[0], gradeSection[1])));
+          addLineIfPresent(
+              lines, field.key, field.label, classLine(gradeSection[0], gradeSection[1]));
           continue;
         }
-        lines.add(idLine(field.key, field.label, idCardValue(field, safeAnswers, safeValues)));
+        addLineIfPresent(
+            lines, field.key, field.label, idCardValue(field, safeAnswers, safeValues));
       }
     } else {
       Field classField = null;
@@ -286,19 +288,19 @@ public final class IdCardLineComposer {
       if (classField != null) {
         String[] gradeSection =
             gradeAndSection(safeAnswers, stringOr(safeValues.get("classSection"), ""));
-        lines.add(
-            idLine(classField.key, classField.label, classLine(gradeSection[0], gradeSection[1])));
+        addLineIfPresent(
+            lines, classField.key, classField.label, classLine(gradeSection[0], gradeSection[1]));
       }
       for (Field field : ordered) {
         if (!field.on || skipLegacyLine(field)) {
           continue;
         }
-        lines.add(idLine(field.key, field.label, idCardValue(field, safeAnswers, safeValues)));
+        addLineIfPresent(
+            lines, field.key, field.label, idCardValue(field, safeAnswers, safeValues));
       }
     }
 
-    boolean anyFilled =
-        lines.stream().anyMatch(line -> !present(stringOr(line.get("value"), "")).isEmpty());
+    boolean anyFilled = !lines.isEmpty();
     if (!anyFilled) {
       // D6 safety net when zero enabled fields yield values (or none enabled).
       List<Map<String, Object>> fallback =
@@ -405,41 +407,31 @@ public final class IdCardLineComposer {
     return lines;
   }
 
+  /**
+   * Keep filled lines only (no empty ― padding). Cap at {@link IdCardLineOrder#MAX_ID_CARD_LINES}.
+   */
   private static List<Map<String, Object>> fitIdCardLines(List<Map<String, Object>> lines) {
     List<Map<String, Object>> filled = new ArrayList<>();
-    List<Map<String, Object>> blank = new ArrayList<>();
     for (Map<String, Object> line : lines) {
       if (present(stringOr(line.get("value"), "")).isEmpty()) {
-        blank.add(line);
-      } else {
-        filled.add(line);
+        continue;
       }
-    }
-    blank.sort(
-        java.util.Comparator.comparingInt(
-            line -> blankLinePriority(stringOr(line.get("key"), ""))));
-    List<Map<String, Object>> fitted = new ArrayList<>(filled);
-    for (Map<String, Object> line : blank) {
-      if (fitted.size() >= IdCardLineOrder.MAX_ID_CARD_LINES) {
+      filled.add(line);
+      if (filled.size() >= IdCardLineOrder.MAX_ID_CARD_LINES) {
         break;
       }
-      fitted.add(line);
     }
-    if (fitted.size() > IdCardLineOrder.MAX_ID_CARD_LINES) {
-      return new ArrayList<>(fitted.subList(0, IdCardLineOrder.MAX_ID_CARD_LINES));
-    }
-    return fitted;
+    return filled;
   }
 
-  private static int blankLinePriority(String key) {
-    return switch (key) {
-      case "dob", "dateOfBirth" -> 0;
-      case "bloodGroup" -> 1;
-      case "fatherName" -> 2;
-      case "motherName" -> 3;
-      case "mobile", "mobileNo" -> 4;
-      default -> 10;
-    };
+  /** Skip enabled fields with no value — do not print label + em-dash on the card. */
+  private static void addLineIfPresent(
+      List<Map<String, Object>> lines, String key, String label, String value) {
+    String presentValue = present(value);
+    if (presentValue.isEmpty()) {
+      return;
+    }
+    lines.add(idLine(key, label, presentValue));
   }
 
   private static Map<String, Object> idLine(String key, String label, String value) {

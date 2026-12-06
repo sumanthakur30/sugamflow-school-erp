@@ -117,6 +117,32 @@ class IdCardLineComposerTest {
   }
 
   @Test
+  void composeOmitsEmptyEnabledFields() {
+    Map<String, IdCardLineComposer.Field> fields = new LinkedHashMap<>();
+    IdCardLineComposer.absorb(
+        fields,
+        form(
+            field("admissionNo", "Admission No", true, 0),
+            field("dateOfBirth", "Date of Birth", true, 1),
+            field("bloodGroup", "Blood Group", true, 2),
+            field("guardianFullName", "Guardian Name", true, 3),
+            field("mobile", "Mobile", true, 4)));
+    Map<String, Object> values = new LinkedHashMap<>();
+    values.put("admissionNo", "ADM-1");
+    values.put("mobile", "9310880575");
+    // dob / blood / guardian intentionally missing
+    IdCardLineComposer.ComposeResult result =
+        IdCardLineComposer.compose(fields.values(), Map.of(), values);
+    assertFalse(result.usedFallback());
+    assertEquals(
+        List.of("admissionNo", "mobile"),
+        result.lines().stream().map(l -> String.valueOf(l.get("key"))).toList());
+    assertTrue(
+        result.lines().stream()
+            .noneMatch(l -> "—".equals(String.valueOf(l.get("value")))));
+  }
+
+  @Test
   void parentAbsorbRemapsKeysAndSkipsCollisions() {
     Map<String, IdCardLineComposer.Field> fields = new LinkedHashMap<>();
     IdCardLineComposer.absorb(fields, form(field("admissionNo", "Admission No", true, null)));
