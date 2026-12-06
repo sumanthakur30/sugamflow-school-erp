@@ -20,8 +20,19 @@
   @if (loading) {
     <p class="panel">Loading classes and fees…</p>
   } @else if (!classes.length) {
-    <p class="panel">This campus has no classes yet. <a routerLink="/admin/academic">Add classes</a>, then set the fees.</p>
+    <p class="panel">
+      This campus has no active classes for this session.
+      <a routerLink="/admin/academic">Set up classes in Academic Structure</a>, then set the fees.
+    </p>
   } @else {
+    @if (ladderGapCount > 0) {
+      <p class="panel" role="status">
+        {{ ladderGapCount }} class level{{ ladderGapCount === 1 ? '' : 's' }} are not set up for this session,
+        so they are missing from this fee grid.
+        <a routerLink="/admin/academic">Open Academic Structure</a>
+        to add the missing steps (optional — schools may omit levels on purpose).
+      </p>
+    }
     <div class="panel">
       <div class="actions">
         <button type="button" [class.secondary]="view !== 'class'" (click)="view = 'class'">By class</button>

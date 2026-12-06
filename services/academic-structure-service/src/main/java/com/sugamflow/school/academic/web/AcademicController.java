@@ -47,8 +47,19 @@ public class AcademicController {
   }
 
   @GetMapping("/class-catalog")
-  public ApiResponse<List<Map<String, Object>>> classCatalog() {
-    return ApiResponse.ok(service.classCatalog());
+  public ApiResponse<List<Map<String, Object>>> classCatalog(
+      @RequestParam(name = "levelNoun", required = false) String levelNoun) {
+    return ApiResponse.ok(service.classCatalog(levelNoun));
+  }
+
+  /**
+   * Offer missing ladder steps for the current session (D10 — optional ensure, not forced).
+   * Body: {@code levelNoun} (Grade|Class|Standard), optional {@code keys} ladder keys.
+   */
+  @PostMapping("/classes/ensure-ladder")
+  public ApiResponse<Map<String, Object>> ensureLadder(
+      @RequestBody(required = false) Map<String, Object> body) {
+    return ApiResponse.ok(service.ensureLadder(body == null ? Map.of() : body));
   }
 
   @PostMapping("/classes")

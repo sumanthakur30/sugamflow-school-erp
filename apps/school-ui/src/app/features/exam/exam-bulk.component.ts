@@ -1,16 +1,22 @@
 import { Component, Input, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { ApiService } from '../../core/api.service';
 import { AuthSessionService } from '../../core/auth-session.service';
+import {
+  activeClassesInOrder,
+  suggestedCatalogGaps,
+} from '../../shared/academic/academic-class-order';
 import { canPublishSubmittedExam } from './exam-publish.util';
 
 interface AcademicClass {
   id: string;
   name: string;
+  sequenceNo?: number;
+  status?: string;
 }
 interface AcademicSection {
   id: string;
@@ -89,7 +95,7 @@ const ELEVATED = new Set(['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN', 'PRINCIPAL']);
 @Component({
   selector: 'sf-exam-bulk',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './exam-bulk.component.html',
   styleUrls: ['../../shared/admin-page.scss', './exam-bulk.component.scss'],
 })
@@ -109,6 +115,7 @@ export class ExamBulkComponent implements OnInit {
   role = '';
 
   classes: AcademicClass[] = [];
+  ladderGapCount = 0;
   sections: AcademicSection[] = [];
   subjects: AcademicSubject[] = [];
   assignments: Assignment[] = [];
@@ -231,12 +238,17 @@ export class ExamBulkComponent implements OnInit {
   }
 
   get classOptions(): AcademicClass[] {
-    if (!this.isTeacher || !this.teacherScope.sectionIds) return this.classes;
+    const active = activeClassesInOrder(this.classes);
+    if (!this.isTeacher || !this.teacherScope.sectionIds) return active;
     const allowed = new Set(this.teacherScope.sectionIds);
     const classIds = new Set(
       this.sections.filter((s) => allowed.has(s.id)).map((s) => s.classId),
     );
-    return this.classes.filter((c) => classIds.has(c.id));
+    return active.filter((c) => classIds.has(c.id));
+  }
+
+  get showLadderGapHint(): boolean {
+    return this.ladderGapCount > 0 && this.elevated;
   }
 
   get sectionOptions(): AcademicSection[] {
@@ -1021,6 +1033,7 @@ export class ExamBulkComponent implements OnInit {
     this.loading = true;
     forkJoin({
       classes: this.api.get<AcademicClass[]>('/api/academic/classes').pipe(catchError(() => of([]))),
+      classCatalog: this.api.get<any[]>('/api/academic/class-catalog').pipe(catchError(() => of([]))),
       sections: this.api.get<AcademicSection[]>('/api/academic/sections').pipe(catchError(() => of([]))),
       subjects: this.api.get<AcademicSubject[]>('/api/academic/subjects').pipe(catchError(() => of([]))),
       assignments: this.api.get<Assignment[]>('/api/academic/assignments').pipe(catchError(() => of([]))),
@@ -1028,6 +1041,7 @@ export class ExamBulkComponent implements OnInit {
       scope: this.api.get<TeacherScope>('/api/academic/teacher-scope').pipe(catchError(() => of({}))),
     }).subscribe((catalog) => {
       this.classes = catalog.classes ?? [];
+      this.ladderGapCount = suggestedCatalogGaps(catalog.classCatalog).length;
       this.sections = catalog.sections ?? [];
       this.subjects = catalog.subjects ?? [];
       this.assignments = catalog.assignments ?? [];

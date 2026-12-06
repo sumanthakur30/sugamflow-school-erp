@@ -8,6 +8,10 @@ import java.util.regex.Pattern;
 /**
  * Mode-aware academic ladder. K-12 class steps remain the default.
  * College mode uses semester progression suggestions without touching class tables.
+ *
+ * <p>Numbered steps share a stable key ({@code class:N}) whether the school labels them
+ * Grade, Class, or Standard. Display names for new / suggested rows follow the school's
+ * chosen level noun so Grade N and Class N do not collide in UX.
  */
 public final class AcademicLadder {
 
@@ -93,6 +97,85 @@ public final class AcademicLadder {
       }
     }
     return null;
+  }
+
+  /**
+   * Display name for a ladder step using the school's level noun for numbered rows.
+   * Nursery / LKG / UKG keep their fixed names.
+   */
+  public static String displayName(Step step, String levelNoun) {
+    if (step == null) {
+      return "";
+    }
+    if (step.key().startsWith("class:")) {
+      int number = Integer.parseInt(step.key().substring("class:".length()));
+      return normalizeLevelNoun(levelNoun) + " " + number;
+    }
+    return step.name();
+  }
+
+  /** Grade / Class / Standard — defaults to Class when unset. */
+  public static String normalizeLevelNoun(String raw) {
+    if (raw == null || raw.isBlank()) {
+      return "Class";
+    }
+    String normalized = raw.trim().toLowerCase(Locale.ROOT).replaceAll("[._-]+", " ").replaceAll("\\s+", " ");
+    if (normalized.startsWith("grade")) {
+      return "Grade";
+    }
+    if (normalized.startsWith("standard") || normalized.equals("std")) {
+      return "Standard";
+    }
+    if (normalized.startsWith("class")) {
+      return "Class";
+    }
+    return "Class";
+  }
+
+  /**
+   * Infer the level noun from existing numbered class names so ensure / catalog
+   * stay consistent with rows already saved (avoids Grade 7 + Class 8 drift).
+   */
+  public static String inferLevelNoun(Iterable<String> names) {
+    int grade = 0;
+    int clazz = 0;
+    int standard = 0;
+    if (names != null) {
+      for (String name : names) {
+        if (name == null || name.isBlank()) {
+          continue;
+        }
+        String key = key(name);
+        if (!key.startsWith("class:")) {
+          continue;
+        }
+        String normalized =
+            name.trim().toLowerCase(Locale.ROOT).replaceAll("[._-]+", " ").replaceAll("\\s+", " ");
+        if (normalized.startsWith("grade")) {
+          grade++;
+        } else if (normalized.startsWith("standard") || normalized.startsWith("std ")) {
+          standard++;
+        } else if (normalized.startsWith("class")) {
+          clazz++;
+        }
+      }
+    }
+    if (grade >= clazz && grade >= standard && grade > 0) {
+      return "Grade";
+    }
+    if (standard >= clazz && standard > 0) {
+      return "Standard";
+    }
+    if (clazz > 0) {
+      return "Class";
+    }
+    return "Class";
+  }
+
+  /** Prefer ladder sequence when the name matches a known step. */
+  public static int effectiveSequence(String name, int stored) {
+    Step step = find(key(name));
+    return step != null ? step.sequence() : stored;
   }
 
   private static Step numbered(int number) {

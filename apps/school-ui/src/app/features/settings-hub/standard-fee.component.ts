@@ -20,6 +20,10 @@ import {
   standardFeesSaveHasPricedLines,
   validateStandardFeeMatrix,
 } from './standard-fee-matrix';
+import {
+  academicClassSequence,
+  suggestedCatalogGaps,
+} from '../../shared/academic/academic-class-order';
 import { mapHttpError } from '../../shared/ui/http-error.util';
 
 const STANDARD_FEES: FeeCategory[] = [
@@ -79,6 +83,7 @@ export class StandardFeeComponent implements OnInit {
   // Class buttons rebuild the amount inputs so each class shows its own fees.
   view: 'class' | 'fee' = 'class';
   classes: SchoolClass[] = [];
+  ladderGapCount = 0;
   categories: FeeCategory[] = [];
   selectedClass = '';
   selectedFee = '';
@@ -103,14 +108,16 @@ export class StandardFeeComponent implements OnInit {
     this.error = '';
     forkJoin({
       classes: this.api.get<any[]>('/api/academic/classes').pipe(catchError(() => of(null))),
+      classCatalog: this.api.get<any[]>('/api/academic/class-catalog').pipe(catchError(() => of([]))),
       heads: this.api.get<any[]>('/api/fee/finance/heads').pipe(catchError(() => of([]))),
       structures: this.api.get<any[]>('/api/fee/finance/structures').pipe(catchError(() => of([]))),
-    }).subscribe(({ classes, heads, structures }) => {
+    }).subscribe(({ classes, classCatalog, heads, structures }) => {
       this.loading = false;
       if (!classes) {
         this.error = 'Classes could not be loaded.';
         return;
       }
+      this.ladderGapCount = suggestedCatalogGaps(classCatalog).length;
       this.classes = (classes || [])
         .map((row) => ({
           name: String(row?.name || '').trim(),
@@ -118,8 +125,15 @@ export class StandardFeeComponent implements OnInit {
           status: String(row?.status || 'ACTIVE').toUpperCase(),
         }))
         .filter((row) => row.name && row.status !== 'INACTIVE' && row.status !== 'SUGGESTED')
-        .sort((a, b) => a.sequenceNo - b.sequenceNo || a.name.localeCompare(b.name))
-        .map(({ name, sequenceNo }) => ({ name, sequenceNo }));
+        .sort(
+          (a, b) =>
+            academicClassSequence(a.name, a.sequenceNo) - academicClassSequence(b.name, b.sequenceNo) ||
+            a.name.localeCompare(b.name),
+        )
+        .map(({ name, sequenceNo }) => ({
+          name,
+          sequenceNo: academicClassSequence(name, sequenceNo),
+        }));
       this.knownHeads = (heads || [])
         .map((row) => {
           const payload = row?.payload || {};
