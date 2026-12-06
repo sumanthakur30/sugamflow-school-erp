@@ -85,18 +85,21 @@ public final class StandardFeePlan {
     List<ClassDraft> clearing = new ArrayList<>();
 
     for (ClassDraft draft : classes) {
-      if (activeCount(draft, byHead) == 0) {
-        clearing.add(draft);
+      // Amounts typed without Use still count: activate them so we create a structure
+      // instead of silently clearing the class (FeeStructureRules needs ≥1 active line).
+      ClassDraft normalized = activatePricedLinesWhenNoneActive(draft, byHead);
+      if (activeCount(normalized, byHead) == 0) {
+        clearing.add(normalized);
         continue;
       }
-      String key = reuseKey(draft.className().trim(), sessionId, rows, used);
+      String key = reuseKey(normalized.className().trim(), sessionId, rows, used);
       if (key == null) {
-        key = freshKey(draft.className().trim(), taken);
+        key = freshKey(normalized.className().trim(), taken);
         taken.add(key);
       }
       used.add(key);
       Existing current = find(rows, key);
-      Map<String, Object> payload = structurePayload(draft, byHead, key, sessionId, current);
+      Map<String, Object> payload = structurePayload(normalized, byHead, key, sessionId, current);
       FeeStructureRules.validate(payload);
       if (current == null || !same(current.payload(), payload)) {
         structures.add(payload);
@@ -154,6 +157,37 @@ public final class StandardFeePlan {
       out.add(new ClassDraft(text(map.get("className")), lines));
     }
     return out;
+  }
+
+  private static ClassDraft activatePricedLinesWhenNoneActive(
+      ClassDraft draft, Map<String, Category> byHead) {
+    // Validate / count first so duplicate or unknown heads still fail the same way.
+    if (activeCount(draft, byHead) > 0) {
+      return draft;
+    }
+    List<LineDraft> lines = draft.lines() == null ? List.of() : draft.lines();
+    boolean anyPriced = false;
+    for (LineDraft line : lines) {
+      if (line != null && line.amount() != null && line.amount().compareTo(BigDecimal.ZERO) > 0) {
+        anyPriced = true;
+        break;
+      }
+    }
+    if (!anyPriced) {
+      return draft;
+    }
+    List<LineDraft> activated = new ArrayList<>(lines.size());
+    for (LineDraft line : lines) {
+      if (line == null) {
+        continue;
+      }
+      if (!line.active() && line.amount().compareTo(BigDecimal.ZERO) > 0) {
+        activated.add(new LineDraft(line.headKey(), line.amount(), true));
+      } else {
+        activated.add(line);
+      }
+    }
+    return new ClassDraft(draft.className(), activated);
   }
 
   private static int activeCount(ClassDraft draft, Map<String, Category> byHead) {

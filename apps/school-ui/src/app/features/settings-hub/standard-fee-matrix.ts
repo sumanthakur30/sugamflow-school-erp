@@ -120,6 +120,40 @@ export function bindStandardFeeMatrix(input: {
   return { categories, cells, structureKeyByClass, preferredClass };
 }
 
+/**
+ * For each class with no Use-ticked rows, tick Use on every positive amount.
+ * Matches fee-service: a class with only inactive amounts used to be cleared silently.
+ * Classes that already have at least one active fee keep intentional inactive lines.
+ */
+export function activatePricedCells(
+  cells: Map<string, AmountCell>,
+  classes: SchoolClass[],
+  categories: FeeCategory[],
+): number {
+  let enabled = 0;
+  for (const cls of classes) {
+    let hasActive = false;
+    const pricedInactive: AmountCell[] = [];
+    for (const fee of categories) {
+      const cell = cells.get(cellKey(cls.name, fee.headKey)) || { amount: '', active: false };
+      const amount = cell.amount.trim() === '' ? 0 : Number(cell.amount);
+      if (cell.active && Number.isFinite(amount) && amount > 0) {
+        hasActive = true;
+      } else if (!cell.active && Number.isFinite(amount) && amount > 0) {
+        pricedInactive.push(cell);
+      }
+    }
+    if (hasActive || !pricedInactive.length) {
+      continue;
+    }
+    for (const cell of pricedInactive) {
+      cell.active = true;
+      enabled++;
+    }
+  }
+  return enabled;
+}
+
 export function buildStandardFeesSaveBody(input: {
   sessionId: string;
   categories: FeeCategory[];
@@ -153,12 +187,20 @@ export function buildStandardFeesSaveBody(input: {
   };
 }
 
+/** True when at least one class has an active priced line (something to persist). */
+export function standardFeesSaveHasPricedLines(body: ReturnType<typeof buildStandardFeesSaveBody>): boolean {
+  return body.classes.some((cls) => cls.lines.some((line) => line.active && line.amount > 0));
+}
+
 /** Validate matrix before save; returns an error message or null. */
 export function validateStandardFeeMatrix(input: {
   categories: FeeCategory[];
   classes: SchoolClass[];
   cells: Map<string, AmountCell>;
 }): { error: string; className?: string } | null {
+  if (!input.categories.length) {
+    return { error: 'Add at least one fee type before saving.' };
+  }
   for (const cls of input.classes) {
     for (const fee of input.categories) {
       const cell = input.cells.get(cellKey(cls.name, fee.headKey)) || { amount: '', active: false };

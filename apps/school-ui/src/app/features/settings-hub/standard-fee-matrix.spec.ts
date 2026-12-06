@@ -1,7 +1,9 @@
 import {
+  activatePricedCells,
   bindStandardFeeMatrix,
   buildStandardFeesSaveBody,
   cellKey,
+  standardFeesSaveHasPricedLines,
   validateStandardFeeMatrix,
 } from './standard-fee-matrix';
 
@@ -89,5 +91,50 @@ describe('standard fee matrix façade', () => {
     });
     expect(problem?.error).toContain('Tuition Fee');
     expect(problem?.className).toBe('Grade 8');
+  });
+
+  it('auto-enables Use for priced cells so Grade 1 amounts are not dropped on save', () => {
+    const categories = [
+      { headKey: 'TUITION', label: 'Tuition Fee', frequency: 'M' },
+      { headKey: 'ANNUAL', label: 'Annual Fee', frequency: 'Y' },
+    ];
+    const classes = [{ name: 'Grade 1' }, { name: 'Grade 8' }];
+    const cells = new Map([
+      [cellKey('Grade 1', 'TUITION'), { amount: '1500', active: false }],
+      [cellKey('Grade 1', 'ANNUAL'), { amount: '2000', active: false }],
+      // Intentional inactive amount while another fee is already active — leave alone.
+      [cellKey('Grade 8', 'TUITION'), { amount: '12000', active: true }],
+      [cellKey('Grade 8', 'ANNUAL'), { amount: '500', active: false }],
+    ]);
+    expect(activatePricedCells(cells, classes, categories)).toBe(2);
+    expect(cells.get(cellKey('Grade 1', 'TUITION'))?.active).toBe(true);
+    expect(cells.get(cellKey('Grade 1', 'ANNUAL'))?.active).toBe(true);
+    expect(cells.get(cellKey('Grade 8', 'ANNUAL'))?.active).toBe(false);
+
+    const body = buildStandardFeesSaveBody({
+      sessionId: '2025-26',
+      categories,
+      classes,
+      cells,
+    });
+    expect(standardFeesSaveHasPricedLines(body)).toBe(true);
+    expect(body.classes.find((c) => c.className === 'Grade 1')?.lines).toEqual([
+      { headKey: 'TUITION', amount: 1500, active: true },
+      { headKey: 'ANNUAL', amount: 2000, active: true },
+    ]);
+  });
+
+  it('blocks empty save when no amounts and no Use are set', () => {
+    const cells = new Map([[cellKey('Grade 1', 'TUITION'), { amount: '', active: false }]]);
+    const body = buildStandardFeesSaveBody({
+      sessionId: '2025-26',
+      categories: [{ headKey: 'TUITION', label: 'Tuition Fee', frequency: 'M' }],
+      classes: [{ name: 'Grade 1' }],
+      cells,
+    });
+    expect(standardFeesSaveHasPricedLines(body)).toBe(false);
+    expect(validateStandardFeeMatrix({ categories: [], classes: [{ name: 'Grade 1' }], cells })?.error).toContain(
+      'Add at least one fee type',
+    );
   });
 });

@@ -123,6 +123,27 @@ class StandardFeePlanTest {
     assertTrue(error.getMessage().contains("LKG"));
   }
 
+  @Test
+  void amountsWithoutUseStillCreateAClassStructure() {
+    // Matches Standard fees UI: user typed amounts but left Use unchecked.
+    StandardFeePlan.Result result =
+        StandardFeePlan.build(
+            "2026-27",
+            FEES,
+            List.of(draft("Grade 1", line("ADMISSION", 2500, false), line("TUITION", 1200, false))),
+            List.of());
+
+    assertEquals(1, result.structures().size());
+    assertEquals("std_grade_1", result.structures().get(0).get("definitionKey"));
+    Map<?, ?> admission = line(result.structures().get(0), "ADMISSION");
+    assertEquals(new BigDecimal("2500"), admission.get("amount"));
+    assertEquals(true, admission.get("active"));
+    Map<?, ?> tuition = line(result.structures().get(0), "TUITION");
+    assertEquals(new BigDecimal("1200"), tuition.get("amount"));
+    assertEquals(true, tuition.get("active"));
+    assertTrue(result.retireKeys().isEmpty());
+  }
+
   @SuppressWarnings("unchecked")
   private static Map<String, Object> line(Map<String, Object> structure, String head) {
     for (Object item : (List<?>) structure.get("lines")) {
