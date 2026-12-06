@@ -976,7 +976,10 @@ public class StudentDocumentService {
       StudentRecordEntity student,
       Map<String, Object> answers,
       Map<String, Object> values) {
-    Map<String, IdCardLineComposer.Field> fields = absorbIdCardFieldCatalog(scope, student);
+    Map<String, IdCardLineComposer.Field> fields = absorbIdCardFieldCatalog(scope, student, null);
+    if (resolveIncludeParentForm(scope, null)) {
+      IdCardLineComposer.putGuardianIdCardValues(values, answers);
+    }
     return IdCardLineComposer.compose(fields.values(), answers, values).lines();
   }
 
@@ -1009,7 +1012,13 @@ public class StudentDocumentService {
       }
     }
 
-    Map<String, IdCardLineComposer.Field> fields = absorbIdCardFieldCatalog(scope, student);
+    Boolean includeParentOverride = null;
+    if (req.containsKey("includeParentForm")) {
+      includeParentOverride = truthy(req.get("includeParentForm"));
+    }
+    boolean includeParent = resolveIncludeParentForm(scope, includeParentOverride);
+    Map<String, IdCardLineComposer.Field> fields =
+        absorbIdCardFieldCatalog(scope, student, includeParentOverride);
     IdCardLineComposer.applyOverrides(fields, req.get("fieldOverrides"));
 
     Map<String, Object> answers;
@@ -1052,6 +1061,9 @@ public class StudentDocumentService {
       }
       name = stringOr(values.get("fullName"), "Student");
     }
+    if (includeParent) {
+      IdCardLineComposer.putGuardianIdCardValues(values, answers);
+    }
 
     IdCardLineComposer.ComposeResult composed =
         IdCardLineComposer.compose(fields.values(), answers, values);
@@ -1061,6 +1073,7 @@ public class StudentDocumentService {
     out.put("usedFallback", composed.usedFallback());
     out.put("source", "server");
     out.put("subjectType", "STUDENT");
+    out.put("includeParentForm", includeParent);
     out.put("maxLines", IdCardLineOrder.MAX_ID_CARD_LINES);
     return out;
   }
@@ -1119,6 +1132,16 @@ public class StudentDocumentService {
 
   private Map<String, IdCardLineComposer.Field> absorbIdCardFieldCatalog(
       TenantScope scope, StudentRecordEntity student) {
+    return absorbIdCardFieldCatalog(scope, student, null);
+  }
+
+  /**
+   * IC-CFG-6 / D7 — absorb student + admission always; absorb {@code parent_master} only when
+   * {@code idCardIncludeParentForm} is on (or preview override). Parent keys remap to guardian*
+   * so they never collide with student chrome (fullName / mobile).
+   */
+  private Map<String, IdCardLineComposer.Field> absorbIdCardFieldCatalog(
+      TenantScope scope, StudentRecordEntity student, Boolean includeParentOverride) {
     Map<String, IdCardLineComposer.Field> fields = new LinkedHashMap<>();
     if (student != null) {
       String studentForm = student.getFormKey();
@@ -1128,7 +1151,46 @@ public class StudentDocumentService {
     }
     IdCardLineComposer.absorb(fields, loadForm(scope, "student_master"));
     IdCardLineComposer.absorb(fields, loadForm(scope, "admission_form"));
+    if (resolveIncludeParentForm(scope, includeParentOverride)) {
+      String parentFormKey = resolveParentFormKey(scope);
+      IdCardLineComposer.absorb(
+          fields, loadForm(scope, parentFormKey), IdCardLineComposer.PARENT_TO_ID_CARD_KEY);
+    }
     return fields;
+  }
+
+  @SuppressWarnings("unchecked")
+  private boolean resolveIncludeParentForm(TenantScope scope, Boolean override) {
+    if (override != null) {
+      return override;
+    }
+    try {
+      Map<String, Object> module = engines.getModuleSettings(scope, "student");
+      Object settings = module.get("settings");
+      if (settings instanceof Map<?, ?> sm) {
+        return truthy(sm.get("idCardIncludeParentForm"));
+      }
+      return truthy(module.get("idCardIncludeParentForm"));
+    } catch (RuntimeException ex) {
+      return false;
+    }
+  }
+
+  @SuppressWarnings("unchecked")
+  private String resolveParentFormKey(TenantScope scope) {
+    try {
+      Map<String, Object> module = engines.getModuleSettings(scope, "student");
+      Object settings = module.get("settings");
+      if (settings instanceof Map<?, ?> sm && sm.get("parentFormKey") != null) {
+        String key = String.valueOf(sm.get("parentFormKey")).trim();
+        if (!key.isEmpty()) {
+          return key;
+        }
+      }
+    } catch (RuntimeException ignored) {
+      // default
+    }
+    return "parent_master";
   }
 
   /** Values map for line compose — mirrors issue payload fields without photo bytes / lines. */
@@ -1212,87 +1274,53 @@ public class StudentDocumentService {
     return "";
   }
 
-  @SuppressWarnings("unchecked")
+  /**
+   * IC-CFG-6 — derive bind allow-list from the same absorb catalog as lines (trims prior
+   * single-form hardcoded walk). Empty set = do not filter payload keys.
+   */
   private java.util.Set<String> idCardAllowedKeys(TenantScope scope) {
     java.util.Set<String> keys = new java.util.LinkedHashSet<>();
     try {
-      Map<String, Object> module = engines.getModuleSettings(scope, "student");
-      String formKey = "student_master";
-      if (module != null) {
-        Object settings = module.get("settings");
-        if (settings instanceof Map<?, ?> sm && sm.get("formKey") != null) {
-          String fk = String.valueOf(sm.get("formKey")).trim();
-          if (!fk.isEmpty()) {
-            formKey = fk;
-          }
-        } else if (module.get("formKey") != null) {
-          String fk = String.valueOf(module.get("formKey")).trim();
-          if (!fk.isEmpty()) {
-            formKey = fk;
-          }
-        }
-      }
-      Map<String, Object> form = engines.getForm(scope, formKey);
-      if (form == null) {
-        return keys;
-      }
-      Object sectionsObj = form.get("sections");
-      if (!(sectionsObj instanceof List<?> sections)) {
-        return keys;
-      }
+      Map<String, IdCardLineComposer.Field> fields = absorbIdCardFieldCatalog(scope, null, null);
       boolean sawFlag = false;
-      for (Object sectionObj : sections) {
-        if (!(sectionObj instanceof Map<?, ?>)) {
+      for (IdCardLineComposer.Field field : fields.values()) {
+        if (field == null || field.key == null || field.key.isBlank()) {
           continue;
         }
-        Map<String, Object> section = (Map<String, Object>) sectionObj;
-        Object fieldsObj = section.get("fields");
-        if (!(fieldsObj instanceof List<?> fields)) {
+        sawFlag = true;
+        if (!field.on) {
           continue;
         }
-        for (Object fieldObj : fields) {
-          if (!(fieldObj instanceof Map<?, ?>)) {
-            continue;
-          }
-          Map<String, Object> field = (Map<String, Object>) fieldObj;
-          if (!field.containsKey("showOnIdCard")) {
-            continue;
-          }
-          sawFlag = true;
-          if (!truthy(field.get("showOnIdCard"))) {
-            continue;
-          }
-          String key = String.valueOf(field.get("key")).trim();
-          if (key.isEmpty()) {
-            continue;
-          }
-          keys.add(key);
-          // Template bind aliases
-          if ("fullName".equals(key)) {
-            keys.add("name");
-          }
-          if ("classApplied".equals(key) || "classSection".equals(key) || "classGrade".equals(key) || "sectionLetter".equals(key)) {
-            keys.add("classSection");
-            keys.add("classApplied");
-            keys.add("grade");
-            keys.add("section");
-          }
-          if ("dateOfBirth".equals(key) || "dob".equals(key)) {
-            keys.add("dob");
-            keys.add("dateOfBirth");
-          }
-          if ("mobile".equals(key) || "mobileNo".equals(key)) {
-            keys.add("mobile");
-            keys.add("mobileNo");
-          }
-          if ("penNumber".equals(key) || "pen".equals(key)) {
-            keys.add("pen");
-            keys.add("penNumber");
-          }
-          if (key.startsWith("emergency")) {
-            keys.add("emergencyNo");
-            keys.add("emergencyContact");
-          }
+        String key = field.key.trim();
+        keys.add(key);
+        // Minimal template bind aliases (shared chrome / dual names).
+        if ("fullName".equals(key)) {
+          keys.add("name");
+        }
+        if (IdCardLineOrder.isClassKey(key) || "sectionLetter".equals(key)) {
+          keys.add("classSection");
+          keys.add("classApplied");
+          keys.add("grade");
+          keys.add("section");
+        }
+        if ("dateOfBirth".equals(key) || "dob".equals(key)) {
+          keys.add("dob");
+          keys.add("dateOfBirth");
+        }
+        if ("mobile".equals(key) || "mobileNo".equals(key)) {
+          keys.add("mobile");
+          keys.add("mobileNo");
+        }
+        if ("penNumber".equals(key) || "pen".equals(key)) {
+          keys.add("pen");
+          keys.add("penNumber");
+        }
+        if (key.startsWith("emergency")) {
+          keys.add("emergencyNo");
+          keys.add("emergencyContact");
+        }
+        if ("guardianMobile".equals(key)) {
+          keys.add("guardianMobile");
         }
       }
       if (!sawFlag) {

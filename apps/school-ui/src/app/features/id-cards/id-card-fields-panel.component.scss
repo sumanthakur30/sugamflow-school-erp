@@ -72,6 +72,20 @@
     margin-bottom: 0.65rem;
   }
 
+  .icf-include-parent {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.45rem;
+    margin: 0 0 0.65rem;
+    font-size: 0.9rem;
+    line-height: 1.4;
+    cursor: pointer;
+
+    input {
+      margin-top: 0.2rem;
+    }
+  }
+
   .icf-hint,
   .icf-ro,
   .tiny-hint {

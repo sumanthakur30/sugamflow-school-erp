@@ -116,6 +116,35 @@ class IdCardLineComposerTest {
     assertEquals("Teacher", result.lines().get(0).get("value"));
   }
 
+  @Test
+  void parentAbsorbRemapsKeysAndSkipsCollisions() {
+    Map<String, IdCardLineComposer.Field> fields = new LinkedHashMap<>();
+    IdCardLineComposer.absorb(fields, form(field("admissionNo", "Admission No", true, null)));
+    IdCardLineComposer.absorb(
+        fields,
+        form(
+            field("fullName", "Guardian Name", true, 0),
+            field("mobile", "Guardian Mobile", true, 1),
+            field("userId", "Login", true, 2)),
+        IdCardLineComposer.PARENT_TO_ID_CARD_KEY);
+    assertTrue(fields.containsKey("guardianFullName"));
+    assertTrue(fields.containsKey("guardianMobile"));
+    assertFalse(fields.containsKey("fullName"));
+    assertFalse(fields.containsKey("userId"));
+    Map<String, Object> answers = new LinkedHashMap<>();
+    answers.put(
+        "guardians",
+        List.of(Map.of("fullName", "Rohit Sharma", "mobile", "99999", "isPrimary", true)));
+    Map<String, Object> values = new LinkedHashMap<>(IdCardLineComposer.sampleStudentValues());
+    IdCardLineComposer.putGuardianIdCardValues(values, answers);
+    IdCardLineComposer.ComposeResult result =
+        IdCardLineComposer.compose(fields.values(), answers, values);
+    assertFalse(result.usedFallback());
+    assertEquals(
+        List.of("guardianFullName", "guardianMobile", "admissionNo"),
+        result.lines().stream().map(l -> String.valueOf(l.get("key"))).toList());
+  }
+
   private static Map<String, Object> form(Map<String, Object>... fields) {
     return Map.of("sections", List.of(Map.of("id", "main", "fields", List.of((Object[]) fields))));
   }

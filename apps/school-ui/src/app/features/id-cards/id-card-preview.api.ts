@@ -26,6 +26,8 @@ export interface IdCardFieldOverride {
 export interface IdCardPreviewRequest {
   /** IC-CFG-4 — STAFF absorbs employee_master only; default STUDENT. */
   subjectType?: 'STUDENT' | 'STAFF';
+  /** IC-CFG-6 — draft override for idCardIncludeParentForm (student only). */
+  includeParentForm?: boolean;
   studentId?: string | null;
   student?: Record<string, unknown>;
   staff?: Record<string, unknown>;

@@ -4,8 +4,11 @@ import {
   DEFAULT_STAFF_SHOW_ON_ID_CARD_KEYS,
   EMPLOYEE_MASTER_FORM_KEY,
   MAX_ID_CARD_LINES,
+  PARENT_MASTER_FORM_KEY,
+  PARENT_TO_ID_CARD_KEY,
   SAMPLE_ID_CARD_STAFF,
   STUDENT_MASTER_FORM_KEY,
+  applyParentShowOnIdCardFlags,
   applyShowOnIdCardFlags,
   composeMockIdCardLines,
   disabledIdCardRows,
@@ -17,6 +20,7 @@ import {
   parseIdCardOrder,
   reorderIdCardRows,
   resetShowOnIdCardDefaults,
+  rowsFromParentFormForIdCard,
   setShowOnIdCard,
   sortIdCardRows,
   toggleableIdCardRows,
@@ -192,6 +196,38 @@ describe('id-card-fields.util', () => {
     const after = toggleableIdCardRows(rows).map((r) => r.key);
     expect(after[1]).toBe(before[0]);
     expect(after[0]).toBe(before[1]);
+  });
+
+  it('IC-CFG-6 remaps parent_master onto guardian* without colliding with student fullName', () => {
+    const parentForm = {
+      formKey: PARENT_MASTER_FORM_KEY,
+      sections: [
+        {
+          id: 'main',
+          title: 'Guardian',
+          fields: [
+            { key: 'fullName', label: 'Guardian Name', type: 'TEXTBOX', enabled: true, showOnIdCard: true },
+            { key: 'mobile', label: 'Guardian Mobile', type: 'PHONE', enabled: true, showOnIdCard: true },
+            { key: 'userId', label: 'Login', type: 'TEXTBOX', enabled: true, showOnIdCard: true },
+          ],
+        },
+      ],
+    };
+    const parentRows = rowsFromParentFormForIdCard(parentForm);
+    expect(parentRows.some((r) => r.key === 'fullName')).toBe(false);
+    expect(parentRows.some((r) => r.key === 'guardianFullName')).toBe(true);
+    expect(parentRows.some((r) => r.key === 'guardianMobile')).toBe(true);
+    expect(parentRows.some((r) => r.key === 'userId')).toBe(false);
+
+    const withParent = mergeIdCardFieldRows([
+      { formKey: STUDENT_MASTER_FORM_KEY, form: studentForm },
+      { formKey: ADMISSION_FORM_KEY, form: admissionForm },
+      { formKey: PARENT_MASTER_FORM_KEY, form: parentForm, keyRemap: PARENT_TO_ID_CARD_KEY },
+    ]);
+    expect(withParent.some((r) => r.key === 'guardianFullName')).toBe(true);
+    const stamped = applyParentShowOnIdCardFlags(parentForm, withParent);
+    const mobile = stamped.sections?.[0]?.fields?.find((f) => f.key === 'mobile');
+    expect(mobile?.showOnIdCard).toBe(true);
   });
 
   it('keeps employee_master staff rows separate from student forms (D3)', () => {

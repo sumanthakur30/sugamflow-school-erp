@@ -19,10 +19,13 @@ import {
   IdCardFieldRow,
   IdCardMockLine,
   MAX_ID_CARD_LINES,
+  PARENT_MASTER_FORM_KEY,
+  PARENT_TO_ID_CARD_KEY,
   SAMPLE_ID_CARD_STAFF,
   SAMPLE_ID_CARD_STUDENT,
   STUDENT_MASTER_FORM_KEY,
   advancedFormBuilderHref,
+  applyParentShowOnIdCardFlags,
   applyShowOnIdCardFlags,
   composeMockIdCardLines,
   disabledIdCardRows,
@@ -58,6 +61,7 @@ export class IdCardFieldsPanelComponent implements OnInit, OnChanges, OnDestroy 
   readonly studentMasterKey = STUDENT_MASTER_FORM_KEY;
   readonly admissionKey = ADMISSION_FORM_KEY;
   readonly employeeMasterKey = EMPLOYEE_MASTER_FORM_KEY;
+  readonly parentMasterKey = PARENT_MASTER_FORM_KEY;
 
   subjectTab: 'STUDENT' | 'STAFF' = 'STUDENT';
   /** Active tab rows — never a mixed student+staff list (D3). */
@@ -67,6 +71,11 @@ export class IdCardFieldsPanelComponent implements OnInit, OnChanges, OnDestroy 
   private liveStudent: DynamicFormDefinition = { formKey: STUDENT_MASTER_FORM_KEY, sections: [] };
   private liveAdmission: DynamicFormDefinition = { formKey: ADMISSION_FORM_KEY, sections: [] };
   private liveEmployee: DynamicFormDefinition = { formKey: EMPLOYEE_MASTER_FORM_KEY, sections: [] };
+  private liveParent: DynamicFormDefinition = { formKey: PARENT_MASTER_FORM_KEY, sections: [] };
+  private studentModuleDoc: Record<string, unknown> = {};
+
+  /** IC-CFG-6 / D7 — absorb parent_master only when on (default off). Student tab only. */
+  includeParentForm = false;
 
   loading = signal(false);
   saving = signal(false);
@@ -154,9 +163,36 @@ export class IdCardFieldsPanelComponent implements OnInit, OnChanges, OnDestroy 
   }
 
   get formHintKeys(): string {
-    return this.subjectTab === 'STAFF'
-      ? this.employeeMasterKey
+    if (this.subjectTab === 'STAFF') {
+      return this.employeeMasterKey;
+    }
+    return this.includeParentForm
+      ? `${this.studentMasterKey} / ${this.admissionKey} / ${this.parentMasterKey}`
       : `${this.studentMasterKey} / ${this.admissionKey}`;
+  }
+
+  get parentBuilderHref(): string {
+    return advancedFormBuilderHref(PARENT_MASTER_FORM_KEY);
+  }
+
+  setIncludeParentForm(on: boolean): void {
+    if (!this.canEdit || this.saving() || this.subjectTab !== 'STUDENT') {
+      return;
+    }
+    if (this.includeParentForm === on) {
+      return;
+    }
+    this.persistActiveRows();
+    this.includeParentForm = on;
+    this.rebuildStudentRows();
+    this.rows = this.studentRows;
+    this.markDirty();
+    this.info.set(
+      on
+        ? 'Parent / guardian form fields included (remapped to guardian*). Save to publish.'
+        : 'Parent form excluded from ID card lines. Save to publish.',
+    );
+    this.refreshServerPreview();
   }
 
   close(): void {
@@ -289,7 +325,10 @@ export class IdCardFieldsPanelComponent implements OnInit, OnChanges, OnDestroy 
       subjectType: isStaff ? 'STAFF' : 'STUDENT',
       ...(isStaff
         ? { staff: { ...SAMPLE_ID_CARD_STAFF } }
-        : { student: { ...SAMPLE_ID_CARD_STUDENT } }),
+        : {
+            student: { ...SAMPLE_ID_CARD_STUDENT },
+            includeParentForm: this.includeParentForm,
+          }),
       fieldOverrides: overrides,
     }).subscribe((preview) => {
       if (!preview) {
@@ -346,18 +385,32 @@ export class IdCardFieldsPanelComponent implements OnInit, OnChanges, OnDestroy 
 
     const studentPayload = applyShowOnIdCardFlags(this.liveStudent, this.studentRows, STUDENT_MASTER_FORM_KEY);
     const admissionPayload = applyShowOnIdCardFlags(this.liveAdmission, this.studentRows, ADMISSION_FORM_KEY);
+    const parentPayload = applyParentShowOnIdCardFlags(this.liveParent, this.studentRows);
 
     this.persistForm(STUDENT_MASTER_FORM_KEY, studentPayload)
-      .pipe(switchMap(() => this.persistForm(ADMISSION_FORM_KEY, admissionPayload)))
+      .pipe(
+        switchMap(() => this.persistForm(ADMISSION_FORM_KEY, admissionPayload)),
+        switchMap(() =>
+          this.includeParentForm
+            ? this.persistForm(PARENT_MASTER_FORM_KEY, parentPayload)
+            : of(null),
+        ),
+        switchMap(() => this.persistIncludeParentSetting()),
+      )
       .subscribe({
         next: () => {
           this.liveStudent = studentPayload;
           this.liveAdmission = admissionPayload;
+          if (this.includeParentForm) {
+            this.liveParent = parentPayload;
+          }
           this.studentDirty = false;
           this.dirty.set(false);
           this.saving.set(false);
           this.info.set(
-            'Published showOnIdCard + idCardOrder on student_master and admission_form. Form Builder reflects the same flags after reload.',
+            this.includeParentForm
+              ? 'Published student/admission/parent ID card fields and idCardIncludeParentForm=on.'
+              : 'Published student/admission ID card fields; parent form excluded (idCardIncludeParentForm=off).',
           );
         },
         error: (err) => {
@@ -381,15 +434,21 @@ export class IdCardFieldsPanelComponent implements OnInit, OnChanges, OnDestroy 
       student: this.loadFormBundle(STUDENT_MASTER_FORM_KEY),
       admission: this.loadFormBundle(ADMISSION_FORM_KEY),
       employee: this.loadFormBundle(EMPLOYEE_MASTER_FORM_KEY),
+      parent: this.loadFormBundle(PARENT_MASTER_FORM_KEY).pipe(
+        catchError(() => of({ formKey: PARENT_MASTER_FORM_KEY, sections: [] } as DynamicFormDefinition)),
+      ),
+      module: this.api
+        .get<Record<string, unknown>>('/api/config/modules/student')
+        .pipe(catchError(() => of({} as Record<string, unknown>))),
     }).subscribe({
-      next: ({ student, admission, employee }) => {
+      next: ({ student, admission, employee, parent, module }) => {
         this.liveStudent = student;
         this.liveAdmission = admission;
         this.liveEmployee = employee;
-        this.studentRows = mergeIdCardFieldRows([
-          { formKey: STUDENT_MASTER_FORM_KEY, form: student },
-          { formKey: ADMISSION_FORM_KEY, form: admission },
-        ]);
+        this.liveParent = parent;
+        this.studentModuleDoc = module || {};
+        this.includeParentForm = this.readIncludeParentFromModule(module);
+        this.rebuildStudentRows();
         this.staffRows = mergeIdCardFieldRows([
           { formKey: EMPLOYEE_MASTER_FORM_KEY, form: employee },
         ]);
@@ -409,6 +468,45 @@ export class IdCardFieldsPanelComponent implements OnInit, OnChanges, OnDestroy 
         this.error.set(err?.error?.message ?? 'Could not load ID card form fields.');
       },
     });
+  }
+
+  private rebuildStudentRows(): void {
+    const forms: Array<{
+      formKey: string;
+      form: DynamicFormDefinition | null;
+      keyRemap?: Record<string, string>;
+    }> = [
+      { formKey: STUDENT_MASTER_FORM_KEY, form: this.liveStudent },
+      { formKey: ADMISSION_FORM_KEY, form: this.liveAdmission },
+    ];
+    if (this.includeParentForm) {
+      forms.push({
+        formKey: PARENT_MASTER_FORM_KEY,
+        form: this.liveParent,
+        keyRemap: PARENT_TO_ID_CARD_KEY,
+      });
+    }
+    this.studentRows = mergeIdCardFieldRows(forms);
+  }
+
+  private readIncludeParentFromModule(module: Record<string, unknown> | null | undefined): boolean {
+    const settings = (module?.['settings'] as Record<string, unknown> | undefined) || module || {};
+    const raw = settings['idCardIncludeParentForm'];
+    return raw === true || String(raw).toLowerCase() === 'true';
+  }
+
+  private persistIncludeParentSetting() {
+    const settings = {
+      ...(((this.studentModuleDoc['settings'] as Record<string, unknown> | undefined) ||
+        {}) as Record<string, unknown>),
+      idCardIncludeParentForm: this.includeParentForm,
+    };
+    const body = { ...this.studentModuleDoc, settings };
+    return this.api.put<Record<string, unknown>>('/api/config/modules/student', body).pipe(
+      catchError((err) => {
+        throw err;
+      }),
+    );
   }
 
   private persistActiveRows(): void {
