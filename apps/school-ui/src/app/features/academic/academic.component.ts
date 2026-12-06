@@ -8,11 +8,13 @@ import { catchError } from 'rxjs/operators';
 import { ApiService } from '../../core/api.service';
 import { TenantContextService } from '../../core/tenant-context.service';
 import { ModuleBootstrapService } from '../../core/module-bootstrap.service';
+import { TerminologyService } from '../../core/terminology.service';
+import { TermPipe } from '../../shared/terminology/term.pipe';
 
 @Component({
   selector: 'sf-academic',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, TermPipe],
   templateUrl: './academic.component.html',
   styleUrls: ['../../shared/admin-page.scss', './academic.component.scss'],
 })
@@ -21,6 +23,7 @@ export class AcademicComponent implements OnInit, OnDestroy {
   private readonly dialog = inject(DialogService);
   private readonly tenantContext = inject(TenantContextService);
   private readonly modules = inject(ModuleBootstrapService);
+  private readonly terminology = inject(TerminologyService);
   private campusReadySub?: Subscription;
 
   loading = true;
@@ -206,6 +209,11 @@ export class AcademicComponent implements OnInit, OnDestroy {
       if (sample?.name.toLowerCase().startsWith('grade')) this.levelNoun = 'Grade';
       else if (sample?.name.toLowerCase().startsWith('standard')) this.levelNoun = 'Standard';
       else this.levelNoun = 'Class';
+    } else {
+      const noun = this.terminology.term('class');
+      if (noun === 'Grade' || noun === 'Standard' || noun === 'Class') {
+        this.levelNoun = noun;
+      }
     }
   }
 

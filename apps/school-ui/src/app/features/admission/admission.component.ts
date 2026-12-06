@@ -16,6 +16,8 @@ import { ApiService, PageResult } from '../../core/api.service';
 import { AuthSessionService } from '../../core/auth-session.service';
 import { TenantContextService } from '../../core/tenant-context.service';
 import { AdmissionBootstrapService } from '../../core/admission-bootstrap.service';
+import { TerminologyService } from '../../core/terminology.service';
+import { TermPipe } from '../../shared/terminology/term.pipe';
 import { ListToolbarComponent } from '../../shared/list-toolbar/list-toolbar.component';
 import { ListPagerComponent } from '../../shared/list-toolbar/list-pager.component';
 import {
@@ -82,6 +84,7 @@ type FormField = {
     ListToolbarComponent,
     ListPagerComponent,
     DynamicFormComponent,
+    TermPipe,
   ],
   templateUrl: './admission.component.html',
   styleUrls: [
@@ -96,6 +99,7 @@ export class AdmissionComponent implements OnInit, OnDestroy {
   private readonly auth = inject(AuthSessionService);
   private readonly tenantContext = inject(TenantContextService);
   private readonly admissionBootstrap = inject(AdmissionBootstrapService);
+  private readonly terminology = inject(TerminologyService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly cdr = inject(ChangeDetectorRef);
@@ -1228,7 +1232,7 @@ export class AdmissionComponent implements OnInit, OnDestroy {
       return this.classAppliedLabel(fromPartsGrade, fromPartsSection);
     }
     if (fromPartsGrade !== '—') {
-      return `Grade ${fromPartsGrade}`;
+      return `${this.terminology.term('class')} ${fromPartsGrade}`;
     }
 
     const raw = this.formatAnswer(app?.answers?.classApplied ?? app?.answers?.classSection);
@@ -1239,7 +1243,7 @@ export class AdmissionComponent implements OnInit, OnDestroy {
       return this.classAppliedLabel(parsed.grade, parsed.section);
     }
     if (/^\d{1,2}$/.test(raw.trim())) {
-      return `Grade ${raw.trim()}`;
+      return `${this.terminology.term('class')} ${raw.trim()}`;
     }
     // Roman / free-text class names (e.g. IV, Nursery)
     return raw;
@@ -1365,7 +1369,7 @@ export class AdmissionComponent implements OnInit, OnDestroy {
   }
 
   classAppliedLabel(grade = this.classGrade, section = this.classSectionLetter): string {
-    return classAppliedLabel(grade, section);
+    return classAppliedLabel(grade, section, this.terminology.term('class'));
   }
 
   private syncClassAppliedAnswer(): void {

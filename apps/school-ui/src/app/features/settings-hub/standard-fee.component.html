@@ -41,7 +41,7 @@
       <p class="muted">{{ categories.length }} fee {{ categories.length === 1 ? 'type' : 'types' }}</p>
 
       @if (view === 'class') {
-        <p>Class</p>
+        <p>{{ 'class' | term }}</p>
         <div class="choices">
           @for (cls of classes; track cls.name) {
             <button type="button" [class.secondary]="selectedClass !== cls.name" (click)="selectedClass = cls.name">
@@ -131,7 +131,7 @@
             <table>
               <thead>
                 <tr>
-                  <th>Class</th>
+                  <th>{{ 'class' | term }}</th>
                   <th class="use">Use</th>
                   <th class="amount">Amount</th>
                 </tr>

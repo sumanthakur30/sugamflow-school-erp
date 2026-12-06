@@ -198,9 +198,9 @@
             </select>
           </label>
           <label>
-            Class / Section
+            {{ 'class' | term }} / {{ 'section' | term }}
             <select [(ngModel)]="classSection" name="classSection">
-              <option value="">All classes / sections</option>
+              <option value="">All {{ 'class' | term:true | lowercase }} / {{ 'section' | term:true | lowercase }}</option>
               @for (section of classSectionOptions; track section) {
                 <option [value]="section">{{ section }}</option>
               }
