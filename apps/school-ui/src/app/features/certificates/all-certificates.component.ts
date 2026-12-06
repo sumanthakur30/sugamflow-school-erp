@@ -9,6 +9,7 @@ import { ListStatusOption } from '../../shared/list-toolbar/list-controls';
 import { ListPagerComponent } from '../../shared/list-toolbar/list-pager.component';
 import { ListToolbarComponent } from '../../shared/list-toolbar/list-toolbar.component';
 import { SfPageHeaderComponent } from '../../shared/ui';
+import { PdfPreviewService } from '../../shared/ui/pdf-preview.service';
 import { documentVerifyHref } from '../id-cards/document-verify-href.util';
 
 export interface CertificateRegisterRow {
@@ -108,6 +109,7 @@ export class AllCertificatesComponent implements OnInit {
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthSessionService);
   private readonly route = inject(ActivatedRoute);
+  private readonly pdfPreview = inject(PdfPreviewService);
 
   readonly breadcrumbs = [
     { label: 'Home', link: '/admin/dashboard' },
@@ -272,12 +274,12 @@ export class AllCertificatesComponent implements OnInit {
     this.api.getBlob(`/api/student/documents/${doc.id}/pdf`).subscribe({
       next: (blob) => {
         this.busy.set(false);
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = doc.fileName || `certificate-${doc.referenceNo || doc.id}.pdf`;
-        a.click();
-        URL.revokeObjectURL(url);
+        const fileName =
+          doc.fileName || `certificate-${doc.referenceNo || doc.id}.pdf`;
+        this.pdfPreview.openBlob(blob, {
+          fileName,
+          title: `${this.documentLabel(doc.documentType)} · ${doc.referenceNo || doc.id}`,
+        });
       },
       error: (err) => {
         this.busy.set(false);

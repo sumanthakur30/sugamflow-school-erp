@@ -8,6 +8,7 @@ import { TenantContextService } from '../../core/tenant-context.service';
 import { ModuleBootstrapService } from '../../core/module-bootstrap.service';
 import { TerminologyService } from '../../core/terminology.service';
 import { TermPipe } from '../../shared/terminology/term.pipe';
+import { PdfPreviewService } from '../../shared/ui/pdf-preview.service';
 import { fetchIdCardPreviewLines } from '../id-cards/id-card-preview.api';
 
 export interface ReportElement {
@@ -157,6 +158,7 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
   private readonly tenantContext = inject(TenantContextService);
   private readonly modules = inject(ModuleBootstrapService);
   private readonly route = inject(ActivatedRoute);
+  private readonly pdfPreview = inject(PdfPreviewService);
   private campusReadySub?: Subscription;
   private templateQuerySub?: Subscription;
 
@@ -526,8 +528,8 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
           this.busy = false;
           this.openPdf(res);
           this.status = this.previewLabel
-            ? `Preview PDF opened for ${this.previewLabel}`
-            : 'Preview PDF opened';
+            ? `Preview ready for ${this.previewLabel}`
+            : 'Preview ready';
         },
         error: (err) => {
           this.busy = false;
@@ -555,8 +557,8 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
           this.busy = false;
           this.openPdf(res);
           this.status = this.previewLabel
-            ? `Rendered saved template for ${this.previewLabel}`
-            : 'Rendered saved template';
+            ? `Rendered preview for ${this.previewLabel}`
+            : 'Rendered preview ready';
         },
         error: (err) => {
           this.busy = false;
@@ -633,15 +635,17 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
       this.error = 'PDF payload missing';
       return;
     }
-    const binary = atob(res.contentBase64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) {
-      bytes[i] = binary.charCodeAt(i);
+    const fileName = res.fileName || `${this.selectedKey || 'report'}.pdf`;
+    try {
+      this.pdfPreview.openBase64(res.contentBase64, {
+        fileName,
+        title: this.previewLabel
+          ? `Preview — ${this.previewLabel}`
+          : fileName.replace(/\.pdf$/i, ''),
+      });
+    } catch {
+      this.error = 'PDF payload missing';
     }
-    const blob = new Blob([bytes], { type: 'application/pdf' });
-    const url = URL.createObjectURL(blob);
-    window.open(url, '_blank');
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
 
   private cloneTemplate(t: ReportTemplate): ReportTemplate {

@@ -5,6 +5,7 @@ import { forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { ApiService } from '../../core/api.service';
 import { AuthSessionService } from '../../core/auth-session.service';
+import { PdfPreviewService } from '../../shared/ui/pdf-preview.service';
 import { StudentLookupComponent } from '../../shared/student-lookup/student-lookup.component';
 import { StudentLookupRow } from '../../shared/student-lookup/student-lookup.models';
 
@@ -37,6 +38,7 @@ interface PayRow {
 export class FeeCounterComponent implements OnInit {
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthSessionService);
+  private readonly pdfPreview = inject(PdfPreviewService);
 
   @Output() collected = new EventEmitter<void>();
 
@@ -517,16 +519,20 @@ export class FeeCounterComponent implements OnInit {
     if (!this.receiptId) return;
     this.api.getBlob(`/api/fee/collections/${this.receiptId}/receipt`).subscribe({
       next: (blob) => {
-        const url = URL.createObjectURL(blob);
+        const fileName = `${this.receiptNo || 'fee-receipt'}.pdf`;
         if (download) {
+          const url = URL.createObjectURL(blob);
           const link = document.createElement('a');
           link.href = url;
-          link.download = `${this.receiptNo || 'fee-receipt'}.pdf`;
+          link.download = fileName;
           link.click();
-        } else {
-          window.open(url, '_blank', 'noopener');
+          setTimeout(() => URL.revokeObjectURL(url), 60_000);
+          return;
         }
-        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        this.pdfPreview.openBlob(blob, {
+          fileName,
+          title: `Fee receipt · ${this.receiptNo || this.receiptId}`,
+        });
       },
       error: () => {
         this.error = 'The receipt file is not ready yet.';
