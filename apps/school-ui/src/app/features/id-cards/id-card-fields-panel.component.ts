@@ -22,9 +22,12 @@ import {
   composeMockIdCardLines,
   disabledIdCardRows,
   enabledOnCardCount,
+  hasAnyIdCardOrder,
   mergeIdCardFieldRows,
   mockCardName,
+  moveIdCardRow,
   overLineCap,
+  reorderIdCardRows,
   resetShowOnIdCardDefaults,
   setShowOnIdCard,
   toggleableIdCardRows,
@@ -60,6 +63,8 @@ export class IdCardFieldsPanelComponent implements OnInit, OnChanges {
   info = signal('');
   dirty = signal(false);
   private loaded = false;
+  private dragFromIndex: number | null = null;
+  dragOverIndex: number | null = null;
 
   ngOnInit(): void {
     if (this.open) {
@@ -97,6 +102,10 @@ export class IdCardFieldsPanelComponent implements OnInit, OnChanges {
     return overLineCap(this.rows);
   }
 
+  get hasCustomOrder(): boolean {
+    return hasAnyIdCardOrder(this.rows);
+  }
+
   get studentBuilderHref(): string {
     return advancedFormBuilderHref(STUDENT_MASTER_FORM_KEY);
   }
@@ -126,13 +135,71 @@ export class IdCardFieldsPanelComponent implements OnInit, OnChanges {
     this.info.set('');
   }
 
+  moveRow(row: IdCardFieldRow, delta: -1 | 1): void {
+    if (!this.canEdit || this.saving()) {
+      return;
+    }
+    const next = moveIdCardRow(this.rows, row.key, delta);
+    if (next === this.rows) {
+      return;
+    }
+    this.rows = next;
+    this.dirty.set(true);
+    this.info.set('');
+  }
+
+  onDragStart(index: number, event: DragEvent): void {
+    if (!this.canEdit || this.saving()) {
+      event.preventDefault();
+      return;
+    }
+    this.dragFromIndex = index;
+    event.dataTransfer?.setData('text/plain', String(index));
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move';
+    }
+  }
+
+  onDragOver(index: number, event: DragEvent): void {
+    if (!this.canEdit || this.dragFromIndex == null) {
+      return;
+    }
+    event.preventDefault();
+    this.dragOverIndex = index;
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = 'move';
+    }
+  }
+
+  onDrop(index: number, event: DragEvent): void {
+    event.preventDefault();
+    if (!this.canEdit || this.saving() || this.dragFromIndex == null) {
+      this.clearDrag();
+      return;
+    }
+    const from = this.dragFromIndex;
+    this.rows = reorderIdCardRows(this.rows, from, index);
+    this.dirty.set(true);
+    this.info.set('');
+    this.clearDrag();
+  }
+
+  onDragEnd(): void {
+    this.clearDrag();
+  }
+
+  private clearDrag(): void {
+    this.dragFromIndex = null;
+    this.dragOverIndex = null;
+  }
+
   resetDefaults(): void {
     if (!this.canEdit || this.saving()) {
       return;
     }
     this.rows = resetShowOnIdCardDefaults(this.rows);
     this.dirty.set(true);
-    this.info.set('Reset to seed / recommended showOnIdCard defaults. Save to publish.');
+    this.info.set('Reset to seed / recommended showOnIdCard defaults (order cleared). Save to publish.');
   }
 
   reload(): void {
@@ -160,7 +227,7 @@ export class IdCardFieldsPanelComponent implements OnInit, OnChanges {
           this.saving.set(false);
           this.dirty.set(false);
           this.info.set(
-            'Published student ID card field flags on student_master and admission_form. Form Builder shows the same showOnIdCard values after reload.',
+            'Published showOnIdCard + idCardOrder on student_master and admission_form. Form Builder reflects the same flags after reload.',
           );
         },
         error: (err) => {
@@ -235,7 +302,7 @@ export class IdCardFieldsPanelComponent implements OnInit, OnChanges {
         }
         return this.api
           .post<FormVersionSummary>(`/api/forms/${encodeURIComponent(formKey)}/versions`, {
-            changeNote: 'ID Card Fields — showOnIdCard',
+            changeNote: 'ID Card Fields — showOnIdCard / idCardOrder',
             layoutMode: stamped.layoutMode || 'SINGLE',
             payload: stamped,
           })
@@ -249,7 +316,7 @@ export class IdCardFieldsPanelComponent implements OnInit, OnChanges {
       formKey,
       title: stamped.title || formKey,
       layoutMode: stamped.layoutMode || 'SINGLE',
-      changeNote: 'ID Card Fields — showOnIdCard',
+      changeNote: 'ID Card Fields — showOnIdCard / idCardOrder',
       sections: stamped.sections,
       validationRules: stamped.validationRules,
       conditionalVisibility: stamped.conditionalVisibility,

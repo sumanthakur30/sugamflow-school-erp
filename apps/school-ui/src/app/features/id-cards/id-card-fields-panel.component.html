@@ -73,11 +73,17 @@
           <p class="icf-hint">
             {{ enabledCount }} line field{{ enabledCount === 1 ? '' : 's' }} enabled
             (cap {{ maxLines }} printed lines; name / photo stay in card chrome).
+            Drag to set print order — persists as <code>idCardOrder</code>.
           </p>
+          @if (hasCustomOrder) {
+            <p class="icf-order-note muted">
+              Custom print order is active — issue and designer preview ignore section absorb order.
+            </p>
+          }
           @if (overCap) {
             <p class="icf-cap-warn" role="status">
-              More than {{ maxLines }} line fields are on — issue / preview will keep the first
-              {{ maxLines }} after fill heuristics (MAX_ID_CARD_LINES).
+              More than {{ maxLines }} line fields are on — issue / preview keep the first
+              {{ maxLines }} in order (MAX_ID_CARD_LINES).
             </p>
           }
           @if (!canEdit) {
@@ -89,8 +95,18 @@
         </div>
 
         <ul class="icf-fields" role="list">
-          @for (row of toggleRows; track row.key) {
-            <li class="icf-field" [class.chrome]="row.chrome">
+          @for (row of toggleRows; track row.key; let i = $index) {
+            <li
+              class="icf-field"
+              [class.chrome]="row.chrome"
+              [class.drag-over]="dragOverIndex === i"
+              [attr.draggable]="canEdit && !saving()"
+              (dragstart)="onDragStart(i, $event)"
+              (dragover)="onDragOver(i, $event)"
+              (drop)="onDrop(i, $event)"
+              (dragend)="onDragEnd()"
+            >
+              <span class="icf-drag" aria-hidden="true" title="Drag to reorder">⋮⋮</span>
               <label>
                 <input
                   type="checkbox"
@@ -104,9 +120,32 @@
               <span class="icf-meta muted">
                 <code>{{ row.key }}</code>
                 · {{ row.sectionTitle }}
+                @if (row.idCardOrder != null) {
+                  · #{{ row.idCardOrder }}
+                }
                 @if (row.chrome) {
                   · card chrome
                 }
+              </span>
+              <span class="icf-move">
+                <button
+                  type="button"
+                  class="tiny"
+                  title="Move up"
+                  [disabled]="!canEdit || saving() || i === 0"
+                  (click)="moveRow(row, -1)"
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  class="tiny"
+                  title="Move down"
+                  [disabled]="!canEdit || saving() || i === toggleRows.length - 1"
+                  (click)="moveRow(row, 1)"
+                >
+                  ↓
+                </button>
               </span>
             </li>
           }
@@ -157,7 +196,9 @@
 
       <aside class="icf-preview" aria-label="Live ID card mock preview">
         <h4>Live mock preview</h4>
-        <p class="muted tiny-hint">Client mock for CFG-1 — full issue fidelity lands in CFG-3.</p>
+        <p class="muted tiny-hint">
+          Client mock — order follows toggles / idCardOrder; full issue fidelity lands in CFG-3.
+        </p>
         <div class="cr80" aria-hidden="true">
           <div class="cr80-chrome">
             <div class="cr80-photo">Photo</div>

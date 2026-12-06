@@ -29,6 +29,8 @@ export interface IdCardFieldRow {
   formKeys: string[];
   enabled: boolean;
   showOnIdCard: boolean;
+  /** Integer print order when set (D4). Null = absorb / section order. */
+  idCardOrder: number | null;
   /** Name / photo live in card chrome — still toggleable on the form. */
   chrome: boolean;
 }
@@ -77,6 +79,25 @@ function text(raw: unknown, fallback = ''): string {
   return value || fallback;
 }
 
+/** Parse form metadata idCardOrder; invalid / missing → null. */
+export function parseIdCardOrder(raw: unknown): number | null {
+  if (raw == null || raw === '') return null;
+  const n = typeof raw === 'number' ? raw : Number(String(raw).trim());
+  if (!Number.isFinite(n)) return null;
+  return Math.trunc(n);
+}
+
+/** Prefer the lower defined order when merging forms. */
+export function mergeIdCardOrder(a: number | null, b: number | null): number | null {
+  if (a == null) return b;
+  if (b == null) return a;
+  return Math.min(a, b);
+}
+
+export function hasAnyIdCardOrder(rows: IdCardFieldRow[]): boolean {
+  return rows.some((r) => r.idCardOrder != null);
+}
+
 function isFileLike(type: string): boolean {
   const t = type.toUpperCase();
   return t === 'IMAGE' || t === 'FILE' || t === 'ATTACHMENT' || t === 'PHOTO';
@@ -89,6 +110,19 @@ function isChromeKey(key: string): boolean {
     key === 'studentName' ||
     key === 'photo' ||
     key === 'studentPhoto'
+  );
+}
+
+function isClassKey(key: string): boolean {
+  return key === 'classApplied' || key === 'classSection' || key === 'classGrade';
+}
+
+function isSkippedLineKey(key: string): boolean {
+  return (
+    isChromeKey(key) ||
+    key === 'section' ||
+    key === 'sectionLetter' ||
+    isClassKey(key)
   );
 }
 
@@ -115,6 +149,7 @@ export function rowsFromForm(
         formKeys: [formKey],
         enabled: field?.enabled !== false,
         showOnIdCard: truthy(field?.showOnIdCard),
+        idCardOrder: parseIdCardOrder((field as { idCardOrder?: unknown })?.idCardOrder),
         chrome: isChromeKey(key),
       });
     }
@@ -124,7 +159,7 @@ export function rowsFromForm(
 
 /**
  * Merge student_master + admission_form: OR showOnIdCard, keep enabled if any form enables it.
- * Disabled-only keys stay in the list but are not suggested as enabled for the card.
+ * idCardOrder: lower defined wins. Disabled-only keys stay listed but are not suggested.
  */
 export function mergeIdCardFieldRows(forms: Array<{ formKey: string; form: DynamicFormDefinition | null }>): IdCardFieldRow[] {
   const byKey = new Map<string, IdCardFieldRow>();
@@ -144,17 +179,37 @@ export function mergeIdCardFieldRows(forms: Array<{ formKey: string; form: Dynam
       if (row.enabled) {
         existing.enabled = true;
       }
+      existing.idCardOrder = mergeIdCardOrder(existing.idCardOrder, row.idCardOrder);
       if (!existing.label || existing.label === existing.key) {
         existing.label = row.label;
       }
     }
   }
-  return [...byKey.values()];
+  return sortIdCardRows([...byKey.values()]);
+}
+
+/**
+ * D4 — when any idCardOrder is set, ignore section absorb order and sort by integer order.
+ * Null orders sort after numbered ones (stable by key).
+ */
+export function sortIdCardRows(rows: IdCardFieldRow[]): IdCardFieldRow[] {
+  if (!hasAnyIdCardOrder(rows)) {
+    return rows;
+  }
+  return [...rows].sort((a, b) => {
+    const ao = a.idCardOrder;
+    const bo = b.idCardOrder;
+    if (ao == null && bo == null) return a.key.localeCompare(b.key);
+    if (ao == null) return 1;
+    if (bo == null) return -1;
+    if (ao !== bo) return ao - bo;
+    return a.key.localeCompare(b.key);
+  });
 }
 
 /** Toggleable rows for the Student panel — disabled form fields are excluded (not suggested). */
 export function toggleableIdCardRows(rows: IdCardFieldRow[]): IdCardFieldRow[] {
-  return rows.filter((r) => r.enabled);
+  return sortIdCardRows(rows.filter((r) => r.enabled));
 }
 
 export function disabledIdCardRows(rows: IdCardFieldRow[]): IdCardFieldRow[] {
@@ -173,15 +228,58 @@ export function setShowOnIdCard(rows: IdCardFieldRow[], key: string, on: boolean
   return rows.map((r) => (r.key === key ? { ...r, showOnIdCard: on } : r));
 }
 
-/** Reset enabled fields to ensureFieldVisibilityFlags / seed recommended defaults. */
+/**
+ * Reorder toggleable rows by moving fromIndex → toIndex, then stamp sequential idCardOrder
+ * across the full enabled list (D4). Disabled rows keep prior orders / null.
+ */
+export function reorderIdCardRows(
+  rows: IdCardFieldRow[],
+  fromIndex: number,
+  toIndex: number,
+): IdCardFieldRow[] {
+  const enabled = toggleableIdCardRows(rows);
+  if (
+    fromIndex < 0 ||
+    toIndex < 0 ||
+    fromIndex >= enabled.length ||
+    toIndex >= enabled.length ||
+    fromIndex === toIndex
+  ) {
+    return rows;
+  }
+  const nextEnabled = [...enabled];
+  const [moved] = nextEnabled.splice(fromIndex, 1);
+  nextEnabled.splice(toIndex, 0, moved);
+  const orderByKey = new Map(nextEnabled.map((r, i) => [r.key, i] as const));
+  return sortIdCardRows(
+    rows.map((r) => {
+      if (!orderByKey.has(r.key)) {
+        return r;
+      }
+      return { ...r, idCardOrder: orderByKey.get(r.key)! };
+    }),
+  );
+}
+
+/** Move one enabled row up/down (accessibility alternative to drag). */
+export function moveIdCardRow(rows: IdCardFieldRow[], key: string, delta: -1 | 1): IdCardFieldRow[] {
+  const enabled = toggleableIdCardRows(rows);
+  const from = enabled.findIndex((r) => r.key === key);
+  if (from < 0) return rows;
+  const to = from + delta;
+  return reorderIdCardRows(rows, from, to);
+}
+
+/** Reset enabled fields to seed showOnIdCard defaults and clear custom order. */
 export function resetShowOnIdCardDefaults(rows: IdCardFieldRow[]): IdCardFieldRow[] {
   return rows.map((r) => ({
     ...r,
     showOnIdCard: r.enabled && DEFAULT_SHOW_ON_ID_CARD_KEYS.has(r.key),
+    idCardOrder: null,
   }));
 }
 
-/** Stamp showOnIdCard onto one form payload for keys that exist on that form. */
+/** Stamp showOnIdCard + idCardOrder onto one form payload for keys that exist on that form. */
 export function applyShowOnIdCardFlags(
   form: DynamicFormDefinition,
   rows: IdCardFieldRow[],
@@ -197,7 +295,11 @@ export function applyShowOnIdCardFlags(
       if (!row) {
         return { ...field };
       }
-      return { ...field, showOnIdCard: row.showOnIdCard };
+      return {
+        ...field,
+        showOnIdCard: row.showOnIdCard,
+        idCardOrder: row.idCardOrder,
+      };
     });
     return { ...section, fields };
   });
@@ -209,7 +311,7 @@ export function advancedFormBuilderHref(formKey: string): string {
 }
 
 function mockValue(key: string, student: IdCardMockStudent): string {
-  if (key === 'classApplied' || key === 'classSection' || key === 'classGrade') {
+  if (isClassKey(key)) {
     return student.classApplied || '—';
   }
   const direct = student[key];
@@ -218,14 +320,30 @@ function mockValue(key: string, student: IdCardMockStudent): string {
 }
 
 /**
- * Client mock preview lines for CFG-1 (full fidelity = CFG-3).
- * Name/photo are chrome; class is first when enabled; cap at MAX_ID_CARD_LINES.
+ * Client mock preview lines (CFG-1/2). When any idCardOrder is set, honor it and skip the
+ * legacy class-first heuristic. Cap at MAX_ID_CARD_LINES.
  */
 export function composeMockIdCardLines(
   rows: IdCardFieldRow[],
   student: IdCardMockStudent = SAMPLE_ID_CARD_STUDENT,
 ): IdCardMockLine[] {
   const shown = toggleableIdCardRows(rows).filter((r) => r.showOnIdCard);
+  const ordered = hasAnyIdCardOrder(shown);
+
+  if (ordered) {
+    const lines: IdCardMockLine[] = [];
+    for (const field of shown) {
+      if (field.chrome) continue;
+      if (field.key === 'section' || field.key === 'sectionLetter') continue;
+      lines.push({
+        key: field.key,
+        label: isClassKey(field.key) ? field.label || 'Class' : field.label || field.key,
+        value: mockValue(field.key, student),
+      });
+    }
+    return lines.slice(0, MAX_ID_CARD_LINES);
+  }
+
   const lines: IdCardMockLine[] = [];
   const classField =
     shown.find((f) => f.key === 'classApplied' || f.key === 'classSection') ??
@@ -238,16 +356,7 @@ export function composeMockIdCardLines(
     });
   }
   for (const field of shown) {
-    if (field.chrome) continue;
-    if (
-      field.key === 'classApplied' ||
-      field.key === 'classSection' ||
-      field.key === 'classGrade' ||
-      field.key === 'sectionLetter' ||
-      field.key === 'section'
-    ) {
-      continue;
-    }
+    if (isSkippedLineKey(field.key) || field.chrome) continue;
     lines.push({
       key: field.key,
       label: field.label || field.key,
