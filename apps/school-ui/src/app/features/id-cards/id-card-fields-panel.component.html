@@ -83,11 +83,16 @@
             </label>
           }
           <p class="icf-hint">
-            {{ enabledCount }} line field{{ enabledCount === 1 ? '' : 's' }} enabled on
+            {{ enabledCount }} selected · up to {{ maxLines }} print on
             <code>{{ formHintKeys }}</code>
-            (cap {{ maxLines }} printed lines; name / photo stay in card chrome).
+            (name / photo stay in card chrome).
             Drag to set print order — persists as <code>idCardOrder</code>.
           </p>
+          @if (dirty()) {
+            <p class="icf-unsaved" role="status">
+              Unsaved changes — Save to publish for issue / PDF (preview already uses this draft).
+            </p>
+          }
           @if (hasCustomOrder) {
             <p class="icf-order-note muted">
               Custom print order is active — issue and designer preview ignore section absorb order.
@@ -135,6 +140,9 @@
                 · {{ row.sectionTitle }}
                 @if (row.idCardOrder != null) {
                   · #{{ row.idCardOrder }}
+                }
+                @if (printSlot(row); as slot) {
+                  · prints {{ slot }}/{{ maxLines }}
                 }
                 @if (row.chrome) {
                   · card chrome
@@ -236,7 +244,7 @@
             <div class="cr80-name">{{ previewName }}</div>
           </div>
           <dl class="cr80-lines">
-            @for (line of previewLines; track line.key) {
+            @for (line of previewLines; track line.key + '-' + $index) {
               <div class="cr80-line">
                 <dt>{{ line.label }}</dt>
                 <dd>{{ line.value }}</dd>

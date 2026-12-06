@@ -804,10 +804,11 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
         if (!hasId && !hasReports) {
           continue;
         }
-        const key = this.text(field.key);
-        if (!key) {
+        const rawKey = this.text(field.key);
+        if (!rawKey) {
           continue;
         }
+        const key = this.canonicalIdCardKey(rawKey);
         const onId = field.showOnIdCard === true || String(field.showOnIdCard).toLowerCase() === 'true';
         const onReports =
           field.showInReports === true || String(field.showInReports).toLowerCase() === 'true';
@@ -830,6 +831,12 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
             existing.showInReports = true;
           }
           existing.idCardOrder = this.mergeIdCardOrder(existing.idCardOrder ?? null, order);
+          if (!existing.label || existing.label === existing.key) {
+            const label = this.text(field.label);
+            if (label) {
+              existing.label = label;
+            }
+          }
         }
       }
     }
@@ -969,9 +976,35 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
   }
 
   private composeIdCardLines(fields: IdCardField[], student: Record<string, unknown>): IdCardLine[] {
-    const shown = this.sortIdCardFields(fields.filter((field) => field.showOnIdCard));
+    // Offline fallback only — prefer server IdCardLineComposer via preview-lines (IC-CFG-3).
+    // Mirror composer: alias collapse, omit empty, cap 8, D6 hardcoded defaults only when zero filled.
+    const byCanon = new Map<string, IdCardField>();
+    for (const field of fields) {
+      if (!field.showOnIdCard) continue;
+      const canon = this.canonicalIdCardKey(field.key);
+      const existing = byCanon.get(canon);
+      if (!existing) {
+        byCanon.set(canon, { ...field, key: canon });
+        continue;
+      }
+      existing.showOnIdCard = true;
+      if (existing.idCardOrder == null) {
+        existing.idCardOrder = field.idCardOrder ?? null;
+      } else if (field.idCardOrder != null) {
+        existing.idCardOrder = Math.min(existing.idCardOrder, field.idCardOrder);
+      }
+      if (!existing.label || existing.label === existing.key) {
+        existing.label = field.label || existing.label;
+      }
+    }
+    const shown = this.sortIdCardFields([...byCanon.values()]);
     const useCustomOrder = shown.some((f) => f.idCardOrder != null);
     const lines: IdCardLine[] = [];
+    const pushPresent = (line: IdCardLine) => {
+      if (this.blankDash(line.value)) {
+        lines.push({ ...line, value: this.blankDash(line.value) });
+      }
+    };
 
     if (useCustomOrder) {
       for (const field of shown) {
@@ -980,52 +1013,72 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
         }
         if (this.isClassIdCardKey(field.key)) {
           const klass = this.classDisplay(student);
-          lines.push({
+          pushPresent({
             key: field.key,
             label: this.fieldLabel(field, this.terminology.term('class')),
             value: klass.classSection,
           });
           continue;
         }
-        lines.push({
+        pushPresent({
           key: field.key,
           label: this.fieldLabel(field, field.key),
           value: this.idCardValue(field, student),
         });
       }
-      const capped = lines.slice(0, 8);
-      if (capped.some((line) => this.blankDash(line.value))) {
-        return capped;
+    } else {
+      const classField =
+        shown.find((field) => field.key === 'classApplied' || field.key === 'classSection') ??
+        shown.find((field) => field.key === 'classGrade');
+      if (classField) {
+        const klass = this.classDisplay(student);
+        pushPresent({
+          key: classField.key,
+          label: this.fieldLabel(classField, this.terminology.term('class')),
+          value: klass.classSection,
+        });
       }
-      return this.fitIdCardLines(this.defaultIdCardLines(student));
+      for (const field of shown) {
+        if (this.skipIdCardLine(field)) {
+          continue;
+        }
+        pushPresent({
+          key: field.key,
+          label: this.fieldLabel(field, field.key),
+          value: this.idCardValue(field, student),
+        });
+      }
     }
+    if (lines.length) {
+      return lines.slice(0, 8);
+    }
+    // D6 — only when no enabled field produced a value.
+    return this.defaultIdCardLines(student)
+      .filter((line) => this.blankDash(line.value))
+      .slice(0, 8)
+      .map((line) => ({ ...line, value: this.blankDash(line.value) }));
+  }
 
-    const classField =
-      shown.find((field) => field.key === 'classApplied' || field.key === 'classSection') ??
-      shown.find((field) => field.key === 'classGrade');
-    if (classField) {
-      const klass = this.classDisplay(student);
-      lines.push({
-        key: classField.key,
-        label: this.fieldLabel(classField, this.terminology.term('class')),
-        value: klass.classSection,
-      });
+  private canonicalIdCardKey(key: string): string {
+    const k = String(key ?? '').trim();
+    switch (k) {
+      case 'dob':
+      case 'birthDate':
+        return 'dateOfBirth';
+      case 'mobileNo':
+      case 'contactNo':
+      case 'contactNumber':
+      case 'phone':
+      case 'studentMobile':
+        return 'mobile';
+      case 'pen':
+        return 'penNumber';
+      case 'name':
+      case 'studentName':
+        return 'fullName';
+      default:
+        return k;
     }
-    for (const field of shown) {
-      if (this.skipIdCardLine(field)) {
-        continue;
-      }
-      lines.push({
-        key: field.key,
-        label: this.fieldLabel(field, field.key),
-        value: this.idCardValue(field, student),
-      });
-    }
-    const fitted = this.fitIdCardLines(lines);
-    if (fitted.some((line) => this.blankDash(line.value))) {
-      return fitted;
-    }
-    return this.fitIdCardLines(this.defaultIdCardLines(student));
   }
 
   private isClassIdCardKey(key: string): boolean {

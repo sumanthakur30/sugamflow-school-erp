@@ -98,6 +98,7 @@ public final class IdCardLineComposer {
           }
           key = mapped;
         }
+        key = IdCardLineOrder.canonicalKey(key);
         boolean on = truthy(field.get("showOnIdCard"));
         Integer order = IdCardLineOrder.parseOrder(field.get("idCardOrder"));
         Field existing = fields.get(key);
@@ -116,7 +117,8 @@ public final class IdCardLineComposer {
           existing.order = IdCardLineOrder.mergeOrder(existing.order, order);
           if (existing.label == null
               || existing.label.isBlank()
-              || existing.label.equals(existing.key)) {
+              || existing.label.equals(existing.key)
+              || "dob".equalsIgnoreCase(existing.label)) {
             String label = stringOr(field.get("label"), "");
             if (!label.isBlank()) {
               existing.label = label;
@@ -185,20 +187,22 @@ public final class IdCardLineComposer {
 
   /**
    * Overlay draft panel toggles/order onto absorbed fields (CFG-1/2 live preview before save).
-   * Keys not already present are added when {@code showOnIdCard} is true.
+   * Keys are canonicalized (dob→dateOfBirth, …). Alias rows in one batch OR {@code showOnIdCard}
+   * and keep the lower {@code idCardOrder}.
    */
   @SuppressWarnings("unchecked")
   public static void applyOverrides(Map<String, Field> fields, Object rawOverrides) {
     if (!(rawOverrides instanceof List<?> list) || fields == null) {
       return;
     }
+    java.util.Set<String> touched = new java.util.HashSet<>();
     for (Object item : list) {
       if (!(item instanceof Map<?, ?> raw)) {
         continue;
       }
       Map<String, Object> row = (Map<String, Object>) raw;
-      String key = stringOr(row.get("key"), "");
-      if (key.isBlank()) {
+      String key = IdCardLineOrder.canonicalKey(stringOr(row.get("key"), ""));
+      if (key == null || key.isBlank()) {
         continue;
       }
       boolean hasShow = row.containsKey("showOnIdCard");
@@ -219,15 +223,25 @@ public final class IdCardLineComposer {
         created.on = on;
         created.order = order;
         fields.put(key, created);
+        touched.add(key);
       } else {
         if (hasShow) {
-          existing.on = on;
+          if (touched.contains(key)) {
+            existing.on = existing.on || on;
+          } else {
+            existing.on = on;
+            touched.add(key);
+          }
         }
         if (row.containsKey("idCardOrder")) {
-          existing.order = order;
+          existing.order = IdCardLineOrder.mergeOrder(existing.order, order);
         }
         String label = stringOr(row.get("label"), "");
-        if (!label.isBlank()) {
+        if (!label.isBlank()
+            && (existing.label == null
+                || existing.label.isBlank()
+                || existing.label.equals(existing.key)
+                || "dob".equalsIgnoreCase(existing.label))) {
           existing.label = label;
         }
         String type = stringOr(row.get("type"), "");
@@ -450,7 +464,11 @@ public final class IdCardLineComposer {
       Field field, Map<String, Object> answers, Map<String, Object> values) {
     String key = field.key;
     if ("dob".equals(key) || "dateOfBirth".equals(key)) {
-      return dobLabel(firstAnswer(answers, "dateOfBirth", "dob", "birthDate"));
+      String raw = firstAnswer(answers, "dateOfBirth", "dob", "birthDate");
+      if (raw.isBlank()) {
+        raw = stringOr(values.get("dateOfBirth"), stringOr(values.get("dob"), ""));
+      }
+      return dobLabel(raw);
     }
     String type = field.type == null ? "" : field.type.toUpperCase(Locale.ROOT);
     if ("CHECKBOX".equals(type)) {

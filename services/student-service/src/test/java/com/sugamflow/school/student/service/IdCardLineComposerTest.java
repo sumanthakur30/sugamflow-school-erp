@@ -143,6 +143,49 @@ class IdCardLineComposerTest {
   }
 
   @Test
+  void dobAndDateOfBirthCollapseToOneLine() {
+    Map<String, IdCardLineComposer.Field> fields = new LinkedHashMap<>();
+    IdCardLineComposer.absorb(
+        fields,
+        form(
+            field("dob", "DOB", true, 0),
+            field("dateOfBirth", "Date of Birth", true, 1),
+            field("bloodGroup", "Blood Group", true, 2)));
+    assertEquals(2, fields.size());
+    assertTrue(fields.containsKey("dateOfBirth"));
+    assertFalse(fields.containsKey("dob"));
+    IdCardLineComposer.ComposeResult result =
+        IdCardLineComposer.compose(
+            fields.values(), Map.of(), IdCardLineComposer.sampleStudentValues());
+    assertFalse(result.usedFallback());
+    assertEquals(
+        List.of("dateOfBirth", "bloodGroup"),
+        result.lines().stream().map(l -> String.valueOf(l.get("key"))).toList());
+  }
+
+  @Test
+  void overrideAliasesCollapseAndHonorOff() {
+    Map<String, IdCardLineComposer.Field> fields = new LinkedHashMap<>();
+    IdCardLineComposer.absorb(
+        fields,
+        form(
+            field("dob", "DOB", true, null),
+            field("mobileNo", "Mobile No", true, null),
+            field("admissionNo", "Admission No", true, null)));
+    IdCardLineComposer.applyOverrides(
+        fields,
+        List.of(
+            Map.of("key", "dateOfBirth", "showOnIdCard", false),
+            Map.of("key", "mobile", "showOnIdCard", false),
+            Map.of("key", "admissionNo", "showOnIdCard", true, "idCardOrder", 0)));
+    IdCardLineComposer.ComposeResult result =
+        IdCardLineComposer.compose(
+            fields.values(), Map.of(), IdCardLineComposer.sampleStudentValues());
+    assertEquals(1, result.lines().size());
+    assertEquals("admissionNo", result.lines().get(0).get("key"));
+  }
+
+  @Test
   void parentAbsorbRemapsKeysAndSkipsCollisions() {
     Map<String, IdCardLineComposer.Field> fields = new LinkedHashMap<>();
     IdCardLineComposer.absorb(fields, form(field("admissionNo", "Admission No", true, null)));

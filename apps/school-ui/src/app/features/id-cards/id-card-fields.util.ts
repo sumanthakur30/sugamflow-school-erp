@@ -176,6 +176,32 @@ function isChromeKey(key: string): boolean {
   );
 }
 
+/**
+ * Collapse dual-named form keys onto one catalog key (matches IdCardLineOrder.canonicalKey).
+ * Prevents Date of Birth / Mobile printing twice when both aliases are showOnIdCard.
+ */
+export function canonicalIdCardKey(key: string): string {
+  const k = String(key ?? '').trim();
+  switch (k) {
+    case 'dob':
+    case 'birthDate':
+      return 'dateOfBirth';
+    case 'mobileNo':
+    case 'contactNo':
+    case 'contactNumber':
+    case 'phone':
+    case 'studentMobile':
+      return 'mobile';
+    case 'pen':
+      return 'penNumber';
+    case 'name':
+    case 'studentName':
+      return 'fullName';
+    default:
+      return k;
+  }
+}
+
 function isClassKey(key: string): boolean {
   return key === 'classApplied' || key === 'classSection' || key === 'classGrade';
 }
@@ -209,6 +235,7 @@ export function rowsFromForm(
         if (!mapped) continue;
         key = mapped;
       }
+      key = canonicalIdCardKey(key);
       const type = text(field?.type, 'TEXTBOX');
       if (isFileLike(type)) continue;
       rows.push({
@@ -373,7 +400,7 @@ export function applyShowOnIdCardFlags(
   const sections: DynamicFormSection[] = (form.sections ?? []).map((section) => {
     const fields: DynamicFormField[] = (section.fields ?? []).map((field) => {
       const key = text(field.key);
-      const row = byKey.get(key);
+      const row = byKey.get(key) ?? byKey.get(canonicalIdCardKey(key));
       if (!row) {
         return { ...field };
       }
@@ -434,13 +461,18 @@ export function composeMockIdCardLines(
 ): IdCardMockLine[] {
   const shown = toggleableIdCardRows(rows).filter((r) => r.showOnIdCard);
   const ordered = hasAnyIdCardOrder(shown);
+  const pushIfPresent = (lines: IdCardMockLine[], line: IdCardMockLine) => {
+    const value = String(line.value ?? '').trim();
+    if (!value || value === '—') return;
+    lines.push({ ...line, value });
+  };
 
   if (ordered) {
     const lines: IdCardMockLine[] = [];
     for (const field of shown) {
       if (field.chrome) continue;
       if (field.key === 'section' || field.key === 'sectionLetter') continue;
-      lines.push({
+      pushIfPresent(lines, {
         key: field.key,
         label: isClassKey(field.key) ? field.label || 'Class' : field.label || field.key,
         value: mockValue(field.key, sample),
@@ -454,7 +486,7 @@ export function composeMockIdCardLines(
     shown.find((f) => f.key === 'classApplied' || f.key === 'classSection') ??
     shown.find((f) => f.key === 'classGrade');
   if (classField) {
-    lines.push({
+    pushIfPresent(lines, {
       key: classField.key,
       label: classField.label || 'Class',
       value: mockValue(classField.key, sample),
@@ -462,7 +494,7 @@ export function composeMockIdCardLines(
   }
   for (const field of shown) {
     if (isSkippedLineKey(field.key) || field.chrome) continue;
-    lines.push({
+    pushIfPresent(lines, {
       key: field.key,
       label: field.label || field.key,
       value: mockValue(field.key, sample),
@@ -482,7 +514,17 @@ function mockValue(key: string, sample: Record<string, string | undefined>): str
   if (isClassKey(key)) {
     return sample['classApplied'] || '—';
   }
-  const direct = sample[key];
+  const canon = canonicalIdCardKey(key);
+  const direct = sample[canon] || sample[key];
   if (direct) return direct;
+  if (canon === 'dateOfBirth') {
+    return sample['dateOfBirth'] || sample['dob'] || '—';
+  }
+  if (canon === 'mobile') {
+    return sample['mobile'] || sample['mobileNo'] || '—';
+  }
+  if (canon === 'penNumber') {
+    return sample['penNumber'] || sample['pen'] || '—';
+  }
   return '—';
 }

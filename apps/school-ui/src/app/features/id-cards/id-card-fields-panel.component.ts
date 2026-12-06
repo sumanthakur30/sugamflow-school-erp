@@ -150,6 +150,19 @@ export class IdCardFieldsPanelComponent implements OnInit, OnChanges, OnDestroy 
     return hasAnyIdCardOrder(this.rows);
   }
 
+  /** 1-based print slot among selected non-chrome lines, or null if off / chrome / beyond cap. */
+  printSlot(row: IdCardFieldRow): number | null {
+    if (!row?.showOnIdCard || row.chrome) {
+      return null;
+    }
+    const selected = toggleableIdCardRows(this.rows).filter((r) => r.showOnIdCard && !r.chrome);
+    const idx = selected.findIndex((r) => r.key === row.key);
+    if (idx < 0 || idx >= this.maxLines) {
+      return null;
+    }
+    return idx + 1;
+  }
+
   get studentBuilderHref(): string {
     return advancedFormBuilderHref(STUDENT_MASTER_FORM_KEY);
   }

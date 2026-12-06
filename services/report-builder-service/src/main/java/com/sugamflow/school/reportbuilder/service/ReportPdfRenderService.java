@@ -819,12 +819,17 @@ public class ReportPdfRenderService {
     if (!(student instanceof Map<?, ?> studentMap)) {
       return;
     }
-    Object raw = studentMap.get("idCardLines");
-    List<?> lines = raw instanceof List<?> list ? list : List.of();
-    if (lines.isEmpty() || lines.stream().noneMatch(ReportPdfRenderService::lineHasValue)) {
+    // Prefer IdCardLineComposer output. Hardcoded fallback only for legacy payloads that never
+    // stamped idCardLines — never reinject Class/DOB/Blood/Mobile when the key is present but empty
+    // (selected fields with no values must stay blank; D6 already ran upstream when appropriate).
+    List<?> lines;
+    if (studentMap.containsKey("idCardLines")) {
+      Object raw = studentMap.get("idCardLines");
+      lines = raw instanceof List<?> list ? list : List.of();
+    } else {
       lines = fallbackIdCardLines(studentMap);
     }
-    if (lines.isEmpty()) {
+    if (lines.isEmpty() || lines.stream().noneMatch(ReportPdfRenderService::lineHasValue)) {
       return;
     }
     int count = lines.size();
