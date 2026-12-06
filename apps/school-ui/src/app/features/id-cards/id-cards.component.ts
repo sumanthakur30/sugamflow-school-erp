@@ -10,6 +10,8 @@ import { ListToolbarComponent } from '../../shared/list-toolbar/list-toolbar.com
 import { SfPageHeaderComponent } from '../../shared/ui';
 import { CertificateTypeRow } from '../certificates/certificate-types.component';
 import { CertificateRegisterRow } from '../certificates/all-certificates.component';
+import { canEditSettings } from '../settings-centre/settings-categories';
+import { IdCardFieldsPanelComponent } from './id-card-fields-panel.component';
 import { formatAcademicSessionLabel } from './id-cards.util';
 
 interface CertificateTypePage {
@@ -42,6 +44,7 @@ interface CertificateRegisterPage {
     SfPageHeaderComponent,
     ListToolbarComponent,
     ListPagerComponent,
+    IdCardFieldsPanelComponent,
   ],
   templateUrl: './id-cards.component.html',
   styleUrls: ['../../shared/admin-page.scss', './id-cards.component.scss'],
@@ -103,6 +106,9 @@ export class IdCardsComponent implements OnInit {
   issuedLoading = signal(false);
   issuedError = signal('');
 
+  /** IC-CFG-1 — Configure fields / ID Card Settings panel. */
+  showFieldsPanel = false;
+
   ngOnInit(): void {
     this.reload();
     this.reloadIssued();
@@ -114,6 +120,21 @@ export class IdCardsComponent implements OnInit {
 
   get canManageCertificates(): boolean {
     return this.auth.hasPermission('MANAGE_CERTIFICATES');
+  }
+
+  /** D9 — field panel edits use config-admin / MANAGE_INSTITUTION_SETTINGS. */
+  get canConfigureIdCardFields(): boolean {
+    return canEditSettings(this.auth.getRole(), this.auth.getPermissions());
+  }
+
+  openFieldsPanel(): void {
+    this.showFieldsPanel = true;
+    this.info.set('');
+    this.error.set('');
+  }
+
+  closeFieldsPanel(): void {
+    this.showFieldsPanel = false;
   }
 
   get hasNext(): boolean {

@@ -1,0 +1,270 @@
+import { CommonModule } from '@angular/common';
+import { Component, EventEmitter, Input, OnChanges, OnInit, Output, SimpleChanges, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { catchError, forkJoin, of, switchMap } from 'rxjs';
+import { ApiService } from '../../core/api.service';
+import { DynamicFormDefinition } from '../../shared/dynamic-form';
+import {
+  FormVersionSummary,
+  draftSaveBody,
+  isDraftVersion,
+  pickOpenVersion,
+} from '../form-builder/form-version.util';
+import {
+  ADMISSION_FORM_KEY,
+  IdCardFieldRow,
+  MAX_ID_CARD_LINES,
+  SAMPLE_ID_CARD_STUDENT,
+  STUDENT_MASTER_FORM_KEY,
+  advancedFormBuilderHref,
+  applyShowOnIdCardFlags,
+  composeMockIdCardLines,
+  disabledIdCardRows,
+  enabledOnCardCount,
+  mergeIdCardFieldRows,
+  mockCardName,
+  overLineCap,
+  resetShowOnIdCardDefaults,
+  setShowOnIdCard,
+  toggleableIdCardRows,
+} from './id-card-fields.util';
+
+@Component({
+  selector: 'sf-id-card-fields-panel',
+  standalone: true,
+  imports: [CommonModule, FormsModule, RouterLink],
+  templateUrl: './id-card-fields-panel.component.html',
+  styleUrls: ['./id-card-fields-panel.component.scss'],
+})
+export class IdCardFieldsPanelComponent implements OnInit, OnChanges {
+  private readonly api = inject(ApiService);
+
+  /** When false, toggles/save are read-only (D9). */
+  @Input() canEdit = false;
+  @Input() open = false;
+  @Output() closed = new EventEmitter<void>();
+
+  readonly maxLines = MAX_ID_CARD_LINES;
+  readonly studentMasterKey = STUDENT_MASTER_FORM_KEY;
+  readonly admissionKey = ADMISSION_FORM_KEY;
+
+  subjectTab: 'STUDENT' | 'STAFF' = 'STUDENT';
+  rows: IdCardFieldRow[] = [];
+  private liveStudent: DynamicFormDefinition = { formKey: STUDENT_MASTER_FORM_KEY, sections: [] };
+  private liveAdmission: DynamicFormDefinition = { formKey: ADMISSION_FORM_KEY, sections: [] };
+
+  loading = signal(false);
+  saving = signal(false);
+  error = signal('');
+  info = signal('');
+  dirty = signal(false);
+  private loaded = false;
+
+  ngOnInit(): void {
+    if (this.open) {
+      this.ensureLoaded();
+    }
+  }
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['open']?.currentValue === true) {
+      this.ensureLoaded();
+    }
+  }
+
+  get toggleRows(): IdCardFieldRow[] {
+    return toggleableIdCardRows(this.rows);
+  }
+
+  get disabledRows(): IdCardFieldRow[] {
+    return disabledIdCardRows(this.rows);
+  }
+
+  get previewLines() {
+    return composeMockIdCardLines(this.rows, SAMPLE_ID_CARD_STUDENT);
+  }
+
+  get previewName(): string {
+    return mockCardName(SAMPLE_ID_CARD_STUDENT);
+  }
+
+  get enabledCount(): number {
+    return enabledOnCardCount(this.rows);
+  }
+
+  get overCap(): boolean {
+    return overLineCap(this.rows);
+  }
+
+  get studentBuilderHref(): string {
+    return advancedFormBuilderHref(STUDENT_MASTER_FORM_KEY);
+  }
+
+  get admissionBuilderHref(): string {
+    return advancedFormBuilderHref(ADMISSION_FORM_KEY);
+  }
+
+  close(): void {
+    this.closed.emit();
+  }
+
+  selectStudentTab(): void {
+    this.subjectTab = 'STUDENT';
+  }
+
+  selectStaffTab(): void {
+    this.subjectTab = 'STAFF';
+  }
+
+  toggle(row: IdCardFieldRow, on: boolean): void {
+    if (!this.canEdit || this.saving()) {
+      return;
+    }
+    this.rows = setShowOnIdCard(this.rows, row.key, on);
+    this.dirty.set(true);
+    this.info.set('');
+  }
+
+  resetDefaults(): void {
+    if (!this.canEdit || this.saving()) {
+      return;
+    }
+    this.rows = resetShowOnIdCardDefaults(this.rows);
+    this.dirty.set(true);
+    this.info.set('Reset to seed / recommended showOnIdCard defaults. Save to publish.');
+  }
+
+  reload(): void {
+    this.loaded = false;
+    this.ensureLoaded(true);
+  }
+
+  save(): void {
+    if (!this.canEdit || this.saving() || !this.rows.length) {
+      return;
+    }
+    this.saving.set(true);
+    this.error.set('');
+    this.info.set('');
+
+    const studentPayload = applyShowOnIdCardFlags(this.liveStudent, this.rows, STUDENT_MASTER_FORM_KEY);
+    const admissionPayload = applyShowOnIdCardFlags(this.liveAdmission, this.rows, ADMISSION_FORM_KEY);
+
+    this.persistForm(STUDENT_MASTER_FORM_KEY, studentPayload)
+      .pipe(switchMap(() => this.persistForm(ADMISSION_FORM_KEY, admissionPayload)))
+      .subscribe({
+        next: () => {
+          this.liveStudent = studentPayload;
+          this.liveAdmission = admissionPayload;
+          this.saving.set(false);
+          this.dirty.set(false);
+          this.info.set(
+            'Published student ID card field flags on student_master and admission_form. Form Builder shows the same showOnIdCard values after reload.',
+          );
+        },
+        error: (err) => {
+          this.saving.set(false);
+          this.error.set(err?.error?.message ?? 'Could not save ID card field settings.');
+        },
+      });
+  }
+
+  private ensureLoaded(force = false): void {
+    if (this.loaded && !force) {
+      return;
+    }
+    this.loading.set(true);
+    this.error.set('');
+    if (force) {
+      this.info.set('');
+    }
+
+    forkJoin({
+      student: this.loadFormBundle(STUDENT_MASTER_FORM_KEY),
+      admission: this.loadFormBundle(ADMISSION_FORM_KEY),
+    }).subscribe({
+      next: ({ student, admission }) => {
+        this.liveStudent = student;
+        this.liveAdmission = admission;
+        this.rows = mergeIdCardFieldRows([
+          { formKey: STUDENT_MASTER_FORM_KEY, form: student },
+          { formKey: ADMISSION_FORM_KEY, form: admission },
+        ]);
+        this.loaded = true;
+        this.dirty.set(false);
+        this.loading.set(false);
+      },
+      error: (err) => {
+        this.loading.set(false);
+        this.rows = [];
+        this.error.set(err?.error?.message ?? 'Could not load student / admission form fields.');
+      },
+    });
+  }
+
+  private loadFormBundle(formKey: string) {
+    return forkJoin({
+      form: this.api.get<DynamicFormDefinition>(`/api/forms/${encodeURIComponent(formKey)}`),
+      versions: this.api
+        .get<FormVersionSummary[]>(`/api/forms/${encodeURIComponent(formKey)}/versions`)
+        .pipe(catchError(() => of([] as FormVersionSummary[]))),
+    }).pipe(
+      switchMap(({ form, versions }) => {
+        const open = pickOpenVersion(versions);
+        const payload =
+          open?.payload && typeof open.payload === 'object'
+            ? (open.payload as DynamicFormDefinition)
+            : form;
+        const merged: DynamicFormDefinition = {
+          ...(payload || form || {}),
+          formKey,
+          sections: Array.isArray(payload?.sections) ? payload!.sections! : form?.sections ?? [],
+        };
+        return of(merged);
+      }),
+    );
+  }
+
+  private persistForm(formKey: string, stamped: DynamicFormDefinition) {
+    return this.api.get<FormVersionSummary[]>(`/api/forms/${encodeURIComponent(formKey)}/versions`).pipe(
+      switchMap((versions) => {
+        const draft = (versions ?? []).find((v) => isDraftVersion(v));
+        if (draft) {
+          return this.updateAndPublish(formKey, draft.version, stamped);
+        }
+        return this.api
+          .post<FormVersionSummary>(`/api/forms/${encodeURIComponent(formKey)}/versions`, {
+            changeNote: 'ID Card Fields — showOnIdCard',
+            layoutMode: stamped.layoutMode || 'SINGLE',
+            payload: stamped,
+          })
+          .pipe(switchMap((created) => this.updateAndPublish(formKey, created.version, stamped)));
+      }),
+    );
+  }
+
+  private updateAndPublish(formKey: string, version: number, stamped: DynamicFormDefinition) {
+    const body = draftSaveBody({
+      formKey,
+      title: stamped.title || formKey,
+      layoutMode: stamped.layoutMode || 'SINGLE',
+      changeNote: 'ID Card Fields — showOnIdCard',
+      sections: stamped.sections,
+      validationRules: stamped.validationRules,
+      conditionalVisibility: stamped.conditionalVisibility,
+      publicConfig: (stamped as { publicConfig?: unknown }).publicConfig,
+      listColumns: stamped.listColumns ?? [],
+    });
+    return this.api
+      .put<FormVersionSummary>(`/api/forms/${encodeURIComponent(formKey)}/versions/${version}`, body)
+      .pipe(
+        switchMap(() =>
+          this.api.post<FormVersionSummary>(
+            `/api/forms/${encodeURIComponent(formKey)}/versions/${version}/publish`,
+            {},
+          ),
+        ),
+      );
+  }
+}

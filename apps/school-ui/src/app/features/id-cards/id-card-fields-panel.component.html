@@ -1,0 +1,180 @@
+<section class="id-card-fields-panel panel" aria-labelledby="id-card-fields-heading">
+  <div class="icf-head">
+    <div>
+      <h3 id="id-card-fields-heading">ID Card Settings — Configure fields</h3>
+      <p class="muted">
+        Toggle which student form fields print on Identity cards. Flags persist as
+        <code>showOnIdCard</code> on <code>{{ studentMasterKey }}</code> and
+        <code>{{ admissionKey }}</code> (same as Form Builder). Staff field config arrives in a later
+        slice.
+      </p>
+    </div>
+    <div class="icf-head-actions">
+      <a class="tiny" [routerLink]="['/admin/forms']" [queryParams]="{ form: studentMasterKey }">
+        Form Builder
+      </a>
+      <button type="button" class="tiny" (click)="reload()" [disabled]="loading() || saving()">
+        Refresh
+      </button>
+      <button type="button" class="tiny" (click)="close()">Close</button>
+    </div>
+  </div>
+
+  <div class="subject-tabs" role="tablist" aria-label="ID card subject">
+    <button
+      type="button"
+      class="tiny"
+      role="tab"
+      [class.active]="subjectTab === 'STUDENT'"
+      [attr.aria-selected]="subjectTab === 'STUDENT'"
+      (click)="selectStudentTab()"
+    >
+      Student
+    </button>
+    <button
+      type="button"
+      class="tiny"
+      role="tab"
+      [class.active]="subjectTab === 'STAFF'"
+      [attr.aria-selected]="subjectTab === 'STAFF'"
+      (click)="selectStaffTab()"
+    >
+      Staff
+      <span class="coming">soon</span>
+    </button>
+  </div>
+
+  @if (error()) {
+    <p class="error" role="alert">{{ error() }}</p>
+  }
+  @if (info()) {
+    <p class="status" role="status">{{ info() }}</p>
+  }
+
+  @if (subjectTab === 'STAFF') {
+    <div class="icf-staff-soon">
+      <p>
+        Staff / teacher field toggles ship in <strong>IC-CFG-4</strong> via
+        <code>employee_master</code> <code>showOnIdCard</code>. Issue for staff already works from
+        this desk; field config is not editable here yet.
+      </p>
+    </div>
+  } @else if (loading()) {
+    <p class="muted">Loading student form fields…</p>
+  } @else if (!toggleRows.length) {
+    <p class="muted">
+      No enabled student fields found. Define fields in
+      <a [href]="studentBuilderHref">Form Builder</a>, then refresh.
+    </p>
+  } @else {
+    <div class="icf-layout">
+      <div class="icf-list">
+        <div class="icf-toolbar">
+          <p class="icf-hint">
+            {{ enabledCount }} line field{{ enabledCount === 1 ? '' : 's' }} enabled
+            (cap {{ maxLines }} printed lines; name / photo stay in card chrome).
+          </p>
+          @if (overCap) {
+            <p class="icf-cap-warn" role="status">
+              More than {{ maxLines }} line fields are on — issue / preview will keep the first
+              {{ maxLines }} after fill heuristics (MAX_ID_CARD_LINES).
+            </p>
+          }
+          @if (!canEdit) {
+            <p class="icf-ro muted">
+              View only — need config-admin role or MANAGE_INSTITUTION_SETTINGS to edit. Issuing
+              cards still uses MANAGE_CERTIFICATES.
+            </p>
+          }
+        </div>
+
+        <ul class="icf-fields" role="list">
+          @for (row of toggleRows; track row.key) {
+            <li class="icf-field" [class.chrome]="row.chrome">
+              <label>
+                <input
+                  type="checkbox"
+                  [name]="'idcard_' + row.key"
+                  [checked]="row.showOnIdCard"
+                  [disabled]="!canEdit || saving()"
+                  (change)="toggle(row, $any($event.target).checked)"
+                />
+                <span class="icf-label">{{ row.label }}</span>
+              </label>
+              <span class="icf-meta muted">
+                <code>{{ row.key }}</code>
+                · {{ row.sectionTitle }}
+                @if (row.chrome) {
+                  · card chrome
+                }
+              </span>
+            </li>
+          }
+        </ul>
+
+        @if (disabledRows.length) {
+          <details class="icf-disabled">
+            <summary>
+              {{ disabledRows.length }} disabled form field{{ disabledRows.length === 1 ? '' : 's' }}
+              (not suggested)
+            </summary>
+            <p class="muted">
+              These fields are off in Form Builder (<code>enabled=false</code>) and are not offered
+              as ID card lines until re-enabled there.
+            </p>
+            <ul>
+              @for (row of disabledRows; track row.key) {
+                <li>
+                  {{ row.label }} <code>{{ row.key }}</code>
+                </li>
+              }
+            </ul>
+          </details>
+        }
+
+        <div class="icf-actions">
+          <button
+            type="button"
+            class="btn secondary"
+            (click)="resetDefaults()"
+            [disabled]="!canEdit || saving() || loading()"
+          >
+            Reset to defaults
+          </button>
+          <button
+            type="button"
+            class="btn primary"
+            (click)="save()"
+            [disabled]="!canEdit || saving() || loading() || !dirty()"
+          >
+            {{ saving() ? 'Saving…' : 'Save' }}
+          </button>
+          <a class="tiny" [routerLink]="['/admin/forms']" [queryParams]="{ form: admissionKey }">
+            Admission form
+          </a>
+        </div>
+      </div>
+
+      <aside class="icf-preview" aria-label="Live ID card mock preview">
+        <h4>Live mock preview</h4>
+        <p class="muted tiny-hint">Client mock for CFG-1 — full issue fidelity lands in CFG-3.</p>
+        <div class="cr80" aria-hidden="true">
+          <div class="cr80-chrome">
+            <div class="cr80-photo">Photo</div>
+            <div class="cr80-name">{{ previewName }}</div>
+          </div>
+          <dl class="cr80-lines">
+            @for (line of previewLines; track line.key) {
+              <div class="cr80-line">
+                <dt>{{ line.label }}</dt>
+                <dd>{{ line.value }}</dd>
+              </div>
+            } @empty {
+              <p class="muted">No line fields enabled — issue may use safety-net defaults.</p>
+            }
+          </dl>
+        </div>
+      </aside>
+    </div>
+  }
+</section>
