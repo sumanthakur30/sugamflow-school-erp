@@ -2,8 +2,12 @@ import { Component, OnInit, inject } from '@angular/core';
 import { DialogService } from '../../shared/ui/dialog.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { forkJoin, of } from 'rxjs';
+import { catchError } from 'rxjs/operators';
 import { ApiService } from '../../core/api.service';
 import { AuthSessionService } from '../../core/auth-session.service';
+import { TermPipe } from '../../shared/terminology/term.pipe';
+import { sectionFilterLabelsFromAcademic } from '../../shared/academic/academic-class-choices';
 import {
   ACADEMIC_YEARS,
   CALENDARS,
@@ -50,7 +54,7 @@ interface Draft {
 @Component({
   selector: 'sf-school-calendar',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, TermPipe],
   templateUrl: './school-calendar.component.html',
   styleUrls: ['./school-calendar.component.scss'],
 })
@@ -74,6 +78,8 @@ export class SchoolCalendarComponent implements OnInit {
   year = academicYearFor(new Date());
   search = '';
   classFilter = '';
+  /** Academic section/class labels — no hardcoded Class 8-A / 10-A (TERM-6). */
+  classFilterOptions: string[] = [];
   enabled: Record<string, boolean> = Object.fromEntries(CALENDARS.map((row) => [row.id, true]));
   events: CalEvent[] = [];
   workingDays = ['MON', 'TUE', 'WED', 'THU', 'FRI'];
@@ -93,6 +99,7 @@ export class SchoolCalendarComponent implements OnInit {
   ngOnInit(): void {
     if (window.innerWidth < 720) this.view = 'agenda';
     this.events = this.readStored();
+    this.loadClassFilterOptions();
     this.api.get<any>('/api/academic/calendar').subscribe({
       next: (calendar) => {
         this.calendarApiReady = true;
@@ -102,6 +109,23 @@ export class SchoolCalendarComponent implements OnInit {
         this.calendarApiReady = false;
         this.notice = 'Campus holiday list is unavailable. This calendar is using the events saved in this browser.';
       },
+    });
+  }
+
+  private loadClassFilterOptions(): void {
+    forkJoin({
+      sections: this.api.get<any[]>('/api/academic/sections').pipe(catchError(() => of([]))),
+      classes: this.api.get<any[]>('/api/academic/classes').pipe(catchError(() => of([]))),
+    }).subscribe(({ sections, classes }) => {
+      const fromApi = sectionFilterLabelsFromAcademic(sections, classes);
+      const fromEvents = new Set<string>();
+      for (const event of this.events) {
+        const name = String(event.className || '').trim();
+        if (name) fromEvents.add(name);
+      }
+      this.classFilterOptions = [...new Set([...fromApi, ...fromEvents])].sort((a, b) =>
+        a.localeCompare(b, undefined, { numeric: true }),
+      );
     });
   }
 

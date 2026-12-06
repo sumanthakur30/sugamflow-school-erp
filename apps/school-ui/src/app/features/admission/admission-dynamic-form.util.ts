@@ -207,10 +207,5 @@ export function classAppliedLabel(grade: string, section: string, classNoun = 'G
   return `${noun} ${grade}-${section}`;
 }
 
-export function parseClassLabel(label: string): { grade: string; section: string } | null {
-  const m = String(label || '').match(/^(?:grade\s*)?(\d{1,2})\s*[-–]?\s*([A-Za-z])$/i);
-  if (!m) return null;
-  const grade = String(Number(m[1]));
-  if (Number(grade) < 1 || Number(grade) > 12) return null;
-  return { grade, section: m[2].toUpperCase() };
-}
+/** @deprecated Prefer shared academic parseClassLabel — re-exported for existing imports. */
+export { parseClassLabel } from '../../shared/academic/academic-class-choices';

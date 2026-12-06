@@ -53,6 +53,63 @@ class InstitutionProfileServiceTest {
     assertEquals("Student", labels.get("student"));
   }
 
+  /** Scenario E — college mode nouns; K-12 class tables remain a separate academic concern. */
+  @Test
+  void scenarioE_collegeModeLabelsProgramSemesterCourse() {
+    Map<String, String> labels =
+        InstitutionProfileService.labelsFor(InstitutionProfileService.COLLEGE_HIGHER_ED);
+    assertEquals("Program", labels.get("class"));
+    assertEquals("Semester", labels.get("section"));
+    assertEquals("Course", labels.get("subject"));
+    Map<String, String> school =
+        InstitutionProfileService.labelsFor(InstitutionProfileService.SCHOOL_K12);
+    assertEquals("Class", school.get("class"));
+    assertEquals("Section", school.get("section"));
+  }
+
+  /** Scenario D — overrides update chrome; reset restores mode defaults; API keys unchanged. */
+  @Test
+  void scenarioD_terminologyOverridesClassAndSectionThenReset() {
+    TenantContext.set(new TenantScope("NAT-01", "main", "2025-26", "admin_NAT-01", "ADMIN"));
+    InstitutionProfileEntity entity = entity("NAT-01", "main");
+    when(repo.findByOrganizationIdAndBranchId("NAT-01", "main")).thenReturn(Optional.of(entity));
+    when(repo.save(any(InstitutionProfileEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+    Map<String, Object> detail =
+        service.saveTerminology(
+            Map.of("overrides", Map.of("class", "Grade", "section", "Division")));
+    assertEquals("Grade", ((Map<?, ?>) detail.get("labels")).get("class"));
+    assertEquals("Division", ((Map<?, ?>) detail.get("labels")).get("section"));
+    assertEquals("Subject", ((Map<?, ?>) detail.get("labels")).get("subject"));
+
+    Map<String, Object> reset = service.saveTerminology(Map.of("reset", true));
+    assertTrue(((Map<?, ?>) reset.get("overrides")).isEmpty());
+    assertEquals("Class", ((Map<?, ?>) reset.get("labels")).get("class"));
+    assertEquals("Section", ((Map<?, ?>) reset.get("labels")).get("section"));
+  }
+
+  /** Scenario F — org A terminology never leaks to org B; teacher cannot PUT. */
+  @Test
+  void scenarioF_tenantIsolationAndNonAdminCannotPutTerminology() {
+    TenantContext.set(new TenantScope("ORG-A", "main", "2025-26", "admin_A", "ADMIN"));
+    InstitutionProfileEntity orgA = entity("ORG-A", "main");
+    orgA.setPayload(
+        new LinkedHashMap<>(
+            Map.of("preset", "small", "terminology", Map.of("class", "Grade"))));
+    when(repo.findByOrganizationIdAndBranchId("ORG-A", "main")).thenReturn(Optional.of(orgA));
+    assertEquals("Grade", service.terminology().get("class"));
+
+    TenantContext.set(new TenantScope("ORG-B", "main", "2025-26", "admin_B", "ADMIN"));
+    InstitutionProfileEntity orgB = entity("ORG-B", "main");
+    when(repo.findByOrganizationIdAndBranchId("ORG-B", "main")).thenReturn(Optional.of(orgB));
+    assertEquals("Class", service.terminology().get("class"));
+
+    TenantContext.set(new TenantScope("ORG-B", "main", "2025-26", "teacher_B", "TEACHER"));
+    assertThrows(
+        SecurityException.class,
+        () -> service.saveTerminology(Map.of("overrides", Map.of("class", "Grade"))));
+  }
+
   @Test
   void terminologyGetMergesPersistedOverrides() {
     TenantContext.set(new TenantScope("NAT-01", "main", "2025-26", "admin_NAT-01", "ADMIN"));
