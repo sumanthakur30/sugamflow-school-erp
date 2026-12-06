@@ -16,7 +16,7 @@
   } @else {
     <div class="panel filters grid two">
       <label>
-        Section
+        {{ 'section' | term }}
         <select
           [(ngModel)]="sectionId"
           (ngModelChange)="refreshDefinitions()"
@@ -28,7 +28,7 @@
         </select>
       </label>
       <label>
-        Subject
+        {{ 'subject' | term }}
         <select
           [(ngModel)]="subjectId"
           (ngModelChange)="refreshDefinitions()"

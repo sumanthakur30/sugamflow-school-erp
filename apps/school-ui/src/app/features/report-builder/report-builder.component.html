@@ -137,7 +137,7 @@
                             <span>{{ hit.designation || hit.department || 'Staff' }}</span>
                           } @else {
                             <span>Admission No: {{ hit.admissionNo || '—' }}</span>
-                            <span>Class: {{ hit.classSection || '—' }}</span>
+                            <span>{{ 'class' | term }}: {{ hit.classSection || '—' }}</span>
                             <span>Father: {{ hit.fatherName || hit.parentName || '—' }}</span>
                           }
                         </button>
@@ -156,28 +156,28 @@
               </label>
               @if (documentSubject === 'student') {
                 <label>
-                  Class
+                  {{ 'class' | term }}
                   <select
                     name="filterClass"
                     [(ngModel)]="filterClassId"
                     (ngModelChange)="onClassFilterChange()"
                     [disabled]="catalogsBusy"
                   >
-                    <option value="">{{ catalogsBusy ? 'Loading classes…' : 'All Classes' }}</option>
+                    <option value="">{{ catalogsBusy ? ('Loading ' + ('class' | term:true | lowercase) + '…') : ('All ' + ('class' | term:true)) }}</option>
                     @for (klass of classes; track klass.id) {
                       <option [value]="klass.id">{{ klass.name }}</option>
                     }
                   </select>
                 </label>
                 <label>
-                  Section
+                  {{ 'section' | term }}
                   <select
                     name="filterSection"
                     [(ngModel)]="filterSectionId"
                     (ngModelChange)="onSectionFilterChange()"
                     [disabled]="catalogsBusy"
                   >
-                    <option value="">All Sections</option>
+                    <option value="">All {{ 'section' | term:true }}</option>
                     @for (section of sectionChoices; track section.id) {
                       <option [value]="section.id">
                         {{ filterClassId ? section.name || section.studentLabel : section.studentLabel || section.name }}
@@ -437,18 +437,18 @@
               </select>
             </label>
             <label>
-              Class
+              {{ 'class' | term }}
               <select name="bulkClass" [(ngModel)]="bulkClassId" (ngModelChange)="onBulkClassChange()">
-                <option value="">Select a class</option>
+                <option value="">Select a {{ 'class' | term | lowercase }}</option>
                 @for (klass of classes; track klass.id) {
                   <option [value]="klass.id">{{ klass.name }}</option>
                 }
               </select>
             </label>
             <label>
-              Section
+              {{ 'section' | term }}
               <select name="bulkSection" [(ngModel)]="bulkSectionId" (ngModelChange)="loadBulkStudents()">
-                <option value="">All Sections</option>
+                <option value="">All {{ 'section' | term:true }}</option>
                 @for (section of bulkSectionChoices; track section.id) {
                   <option [value]="section.id">{{ section.name || section.studentLabel }}</option>
                 }

@@ -13,16 +13,9 @@ export interface ExamDateSheet {
   subjectNames: string[];
 }
 
-export const DATE_SHEET_CLASSES = [
-  'PlayGroup-A',
-  'Nursery-A',
-  'Class 2-A',
-  'Class 5-A',
-];
-
 export const DATE_SHEET_STATUSES: DateSheetStatus[] = ['Published', 'Draft', 'Closed'];
 
-/** Sample schedules used until a date-sheet list API exists. */
+/** Sample schedules used until a date-sheet list API exists (className is display only). */
 export const DATE_SHEET_SEED: ExamDateSheet[] = [
   {
     id: 'ds-half-yearly',

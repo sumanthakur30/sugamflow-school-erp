@@ -60,6 +60,44 @@ public class ConfigEngineClient {
 
   private final TtlCache<String, Boolean> featureFlagCache = TtlCache.forConfig();
   private final TtlCache<String, Map<String, Object>> moduleSettingsCache = TtlCache.forConfig();
+  private final TtlCache<String, Map<String, Object>> terminologyCache = TtlCache.forConfig();
+
+  /** Effective institution terminology labels (defaults ⊕ overrides). */
+  public Map<String, Object> getTerminologyLabels(TenantScope scope) {
+    String cacheKey = scope.organizationId() + "|" + scope.branchId() + "|terminology";
+    Map<String, Object> body =
+        terminologyCache.get(
+            cacheKey,
+            key ->
+                get(
+                    properties.getIntegrations().getSettingsBaseUrl()
+                        + "/api/config/institution/terminology",
+                    scope));
+    if (body == null) {
+      return Map.of("class", "Class", "section", "Section", "subject", "Subject");
+    }
+    Object labels = body.get("labels");
+    if (labels instanceof Map<?, ?> map && !map.isEmpty()) {
+      Map<String, Object> out = new LinkedHashMap<>();
+      map.forEach((k, v) -> out.put(String.valueOf(k), v));
+      out.putIfAbsent("class", "Class");
+      out.putIfAbsent("section", "Section");
+      out.putIfAbsent("subject", "Subject");
+      return out;
+    }
+    Map<String, Object> out = new LinkedHashMap<>(body);
+    out.putIfAbsent("class", "Class");
+    return out;
+  }
+
+  public String terminologyNoun(TenantScope scope, String key, String fallback) {
+    Object value = getTerminologyLabels(scope).get(key);
+    if (value == null) {
+      return fallback;
+    }
+    String text = String.valueOf(value).trim();
+    return text.isEmpty() ? fallback : text;
+  }
 
   public boolean isFeatureEnabled(TenantScope scope, String flag) {
     String cacheKey = scope.organizationId() + "|" + flag;

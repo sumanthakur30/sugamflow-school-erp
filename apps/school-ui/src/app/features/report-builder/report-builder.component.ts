@@ -6,6 +6,8 @@ import { ActivatedRoute } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { TenantContextService } from '../../core/tenant-context.service';
 import { ModuleBootstrapService } from '../../core/module-bootstrap.service';
+import { TerminologyService } from '../../core/terminology.service';
+import { TermPipe } from '../../shared/terminology/term.pipe';
 import { fetchIdCardPreviewLines } from '../id-cards/id-card-preview.api';
 
 export interface ReportElement {
@@ -145,12 +147,13 @@ interface BulkStudent {
 @Component({
   selector: 'sf-report-builder',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, TermPipe],
   templateUrl: './report-builder.component.html',
   styleUrls: ['../../shared/admin-page.scss', './report-builder.component.scss'],
 })
 export class ReportBuilderComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
+  private readonly terminology = inject(TerminologyService);
   private readonly tenantContext = inject(TenantContextService);
   private readonly modules = inject(ModuleBootstrapService);
   private readonly route = inject(ActivatedRoute);
@@ -975,7 +978,7 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
           const klass = this.classDisplay(student);
           lines.push({
             key: field.key,
-            label: this.fieldLabel(field, 'Class'),
+            label: this.fieldLabel(field, this.terminology.term('class')),
             value: klass.classSection,
           });
           continue;
@@ -998,7 +1001,11 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
       shown.find((field) => field.key === 'classGrade');
     if (classField) {
       const klass = this.classDisplay(student);
-      lines.push({ key: classField.key, label: this.fieldLabel(classField, 'Class'), value: klass.classSection });
+      lines.push({
+        key: classField.key,
+        label: this.fieldLabel(classField, this.terminology.term('class')),
+        value: klass.classSection,
+      });
     }
     for (const field of shown) {
       if (this.skipIdCardLine(field)) {
@@ -1042,8 +1049,12 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
     const klass = this.classDisplay(student);
     const father = this.text(student['fatherName']) || this.guardianName(student, 'Father');
     return [
-      { key: 'classApplied', label: 'Class', value: klass.classSection },
-      { key: 'admissionNo', label: 'Admission No', value: this.dash(this.text(student['admissionNo'])) },
+      { key: 'classApplied', label: this.terminology.term('class'), value: klass.classSection },
+      {
+        key: 'admissionNo',
+        label: this.terminology.term('admissionNo'),
+        value: this.dash(this.text(student['admissionNo'])),
+      },
       {
         key: 'dateOfBirth',
         label: 'Date of birth',
@@ -2276,7 +2287,7 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
       sections.push({
         id: String(row.id),
         classId,
-        name: name || studentLabel || 'Section',
+        name: name || studentLabel || this.terminology.term('section'),
         studentLabel: studentLabel || match,
         matchLike: this.likeLiteral(match),
       });

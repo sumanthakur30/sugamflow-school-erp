@@ -16,7 +16,7 @@
   } @else {
     <div class="panel filters">
       <label>
-        Section
+        {{ 'section' | term }}
         <select [(ngModel)]="sectionId" (ngModelChange)="refresh()" name="sectionId">
           @for (s of sections; track s.id) {
             <option [value]="s.id">{{ s.studentLabel || s.name }}</option>

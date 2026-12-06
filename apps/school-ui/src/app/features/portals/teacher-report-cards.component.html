@@ -6,7 +6,7 @@
       <p class="muted">
         List and download section report cards from published (or draft) marks.
         Publish a submitted sheet from
-        <a routerLink="/admin/exam" [queryParams]="{ tab: 'class' }">Class marks</a>
+        <a routerLink="/admin/exam" [queryParams]="{ tab: 'class' }">{{ 'class' | term }} marks</a>
         before parents can see results.
       </p>
     }
@@ -28,7 +28,7 @@
   } @else {
     <div class="panel filters grid three">
       <label>
-        Section
+        {{ 'section' | term }}
         <select [(ngModel)]="sectionId" (ngModelChange)="load()" name="sectionId">
           @for (s of sections; track s.id) {
             <option [value]="s.id">{{ s.studentLabel || s.name }}</option>

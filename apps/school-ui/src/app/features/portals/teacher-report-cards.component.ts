@@ -4,12 +4,14 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { DailyLanguageService } from '../../core/daily-language.service';
+import { TerminologyService } from '../../core/terminology.service';
 import { ReportCardInsightsComponent } from '../../shared/report-card-insights/report-card-insights.component';
+import { TermPipe } from '../../shared/terminology/term.pipe';
 
 @Component({
   selector: 'sf-teacher-report-cards',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, ReportCardInsightsComponent],
+  imports: [CommonModule, FormsModule, RouterLink, ReportCardInsightsComponent, TermPipe],
   templateUrl: './teacher-report-cards.component.html',
   styleUrls: ['../../shared/admin-page.scss', './teacher-report-cards.component.scss'],
 })
@@ -17,6 +19,7 @@ export class TeacherReportCardsComponent implements OnInit {
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
   readonly language = inject(DailyLanguageService);
+  readonly terminology = inject(TerminologyService);
 
   /** True when opened from Examinations › Report cards (not teacher portal). */
   readonly adminDesk = this.router.url.includes('/admin/exam/report-cards');

@@ -5,6 +5,7 @@ import { RouterLink } from '@angular/router';
 import { forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { ApiService } from '../../core/api.service';
+import { TerminologyService } from '../../core/terminology.service';
 
 @Component({
   selector: 'sf-ask-school',
@@ -15,6 +16,7 @@ import { ApiService } from '../../core/api.service';
 })
 export class AskSchoolComponent {
   private readonly api = inject(ApiService);
+  private readonly terminology = inject(TerminologyService);
 
   question = '';
   asking = false;
@@ -76,11 +78,12 @@ export class AskSchoolComponent {
                 .includes(classHint.toLowerCase()),
             )
           : source;
-        this.columns = ['Student', 'Admission no', 'Class', 'Head', 'Due', 'Amount'];
+        const classNoun = this.terminology.term('class');
+        this.columns = ['Student', 'Admission no', classNoun, 'Head', 'Due', 'Amount'];
         this.rows = list.map((row) => ({
           Student: row.studentName || 'Student',
           'Admission no': row.admissionNo || '',
-          Class: row.classSection || '',
+          [classNoun]: row.classSection || '',
           Head: row.feeHead || '',
           Due: row.dueDate || '',
           Amount: row.amount ?? '',

@@ -11,10 +11,12 @@
       />
     </label>
     <label class="ds-field">
-      <span class="sr">Class</span>
-      <select [(ngModel)]="className" name="className">
-        <option value="">Select Class</option>
-        @for (name of classes; track name) {
+      <span class="sr">{{ 'class' | term }}</span>
+      <select [(ngModel)]="className" name="className" [disabled]="catalogLoading">
+        <option value="">
+          {{ catalogLoading ? ('Loading ' + ('class' | term:true | lowercase) + '…') : ('Select ' + ('class' | term)) }}
+        </option>
+        @for (name of classOptions; track name) {
           <option [value]="name">{{ name }}</option>
         }
       </select>
@@ -61,9 +63,12 @@
           <input [(ngModel)]="draft.title" name="draftTitle" required placeholder="half yearly" />
         </label>
         <label>
-          Class
+          {{ 'class' | term }}
           <select [(ngModel)]="draft.className" name="draftClass">
-            @for (name of classes; track name) {
+            @if (!classOptions.length) {
+              <option value="">{{ catalogError || ('No ' + ('class' | term:true | lowercase) + ' yet') }}</option>
+            }
+            @for (name of classOptions; track name) {
               <option [value]="name">{{ name }}</option>
             }
           </select>

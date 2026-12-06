@@ -361,7 +361,7 @@ public class NotificationTemplateService {
         "ADMISSION_APPROVED",
         "Admission offer — {{application.fullName}}",
         "Dear {{application.fullName}},\n\n"
-            + "Your admission to class {{application.classApplied}} has been approved.\n"
+            + "Your admission for {{application.classApplied}} has been approved.\n"
             + "Download your offer letter: {{context.offerLetterUrl}}\n\n"
             + "Organization: {{context.organizationId}}");
     ensurePlatformTemplate(
@@ -415,7 +415,7 @@ public class NotificationTemplateService {
         "Exam marks approved — {{exam.studentName}}",
         "Dear {{exam.studentName}},\n\n"
             + "Your {{exam.examName}} marks for {{exam.subject}} ({{exam.marksObtained}}/{{exam.maxMarks}}) "
-            + "in class {{exam.classSection}} have been approved.\n\n"
+            + "for {{exam.classSection}} have been approved.\n\n"
             + "Organization: {{context.organizationId}}");
     ensurePlatformTemplate(
         "library_approved",

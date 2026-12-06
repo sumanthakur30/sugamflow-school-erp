@@ -2,7 +2,9 @@ import { Component, Input, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
+import { TerminologyService } from '../../core/terminology.service';
 import { PhotoSrcDirective } from '../photo-src.directive';
+import { TermPipe } from '../terminology/term.pipe';
 import {
   ATTENDANCE_MARKS,
   AttendanceBulkResponse,
@@ -21,17 +23,17 @@ import {
 @Component({
   selector: 'sf-attendance-roster',
   standalone: true,
-  imports: [CommonModule, FormsModule, PhotoSrcDirective],
+  imports: [CommonModule, FormsModule, PhotoSrcDirective, TermPipe],
   templateUrl: './attendance-roster.component.html',
   styleUrls: ['../admin-page.scss', './attendance-roster.component.scss'],
 })
 export class AttendanceRosterComponent implements OnInit {
   private readonly api = inject(ApiService);
+  private readonly terminology = inject(TerminologyService);
   private rosterRequestId = 0;
 
-  @Input() title = 'Class attendance';
-  @Input() subtitle =
-    'Pick a class/section once, then mark Present / Absent for the whole roster.';
+  @Input() title = '';
+  @Input() subtitle = '';
   /** Deep link from pending attendance grid (/admin/attendance?sectionId=&date=). */
   @Input() presetSectionId = '';
   @Input() presetDate = '';
@@ -46,6 +48,17 @@ export class AttendanceRosterComponent implements OnInit {
     { value: 'HALF_DAY', label: 'Half day' },
     { value: 'NOT_MARKED', label: 'Not marked' },
   ];
+
+  get resolvedTitle(): string {
+    return this.title?.trim() || `${this.terminology.term('class')} attendance`;
+  }
+
+  get resolvedSubtitle(): string {
+    return (
+      this.subtitle?.trim() ||
+      `Pick a ${this.terminology.term('class').toLowerCase()}/${this.terminology.term('section').toLowerCase()} once, then mark Present / Absent for the whole roster.`
+    );
+  }
 
   loading = true;
   busy = false;

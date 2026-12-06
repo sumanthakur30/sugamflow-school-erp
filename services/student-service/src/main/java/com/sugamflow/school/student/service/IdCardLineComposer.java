@@ -381,9 +381,13 @@ public final class IdCardLineComposer {
       Map<String, Object> answers, Map<String, Object> values) {
     List<Map<String, Object>> lines = new ArrayList<>();
     String[] gradeSection = gradeAndSection(answers, stringOr(values.get("classSection"), ""));
-    lines.add(idLine("classApplied", "Class", classLine(gradeSection[0], gradeSection[1])));
+    String classNoun = stringOr(values.get("classNoun"), "Class");
+    lines.add(idLine("classApplied", classNoun, classLine(gradeSection[0], gradeSection[1])));
     lines.add(
-        idLine("admissionNo", "Admission No", dashIfBlank(stringOr(values.get("admissionNo"), ""))));
+        idLine(
+            "admissionNo",
+            stringOr(values.get("admissionNoNoun"), "Admission No"),
+            dashIfBlank(stringOr(values.get("admissionNo"), ""))));
     lines.add(
         idLine(
             "dateOfBirth",

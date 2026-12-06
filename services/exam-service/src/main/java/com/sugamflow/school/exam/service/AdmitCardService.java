@@ -5,6 +5,7 @@ import com.sugamflow.school.common.security.PersonaRoles;
 import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.common.tenant.TenantScope;
 import com.sugamflow.school.exam.integration.AcademicClient;
+import com.sugamflow.school.exam.integration.ConfigEngineClient;
 import com.sugamflow.school.exam.integration.StudentAccessClient;
 import com.sugamflow.school.exam.integration.StudentDirectoryClient;
 import com.sugamflow.school.exam.persistence.entity.ExamDefinitionEntity;
@@ -31,16 +32,19 @@ public class AdmitCardService {
   private final AcademicClient academic;
   private final StudentDirectoryClient directory;
   private final StudentAccessClient studentAccess;
+  private final ConfigEngineClient config;
 
   public AdmitCardService(
       ExamDefinitionRepository definitions,
       AcademicClient academic,
       StudentDirectoryClient directory,
-      StudentAccessClient studentAccess) {
+      StudentAccessClient studentAccess,
+      ConfigEngineClient config) {
     this.definitions = definitions;
     this.academic = academic;
     this.directory = directory;
     this.studentAccess = studentAccess;
+    this.config = config;
   }
 
   @Transactional(readOnly = true)
@@ -151,6 +155,10 @@ public class AdmitCardService {
     pack.put("sectionId", sectionId.toString());
     pack.put("sectionLabel", label);
     pack.put("termKey", term);
+    pack.put("classNoun", config.terminologyNoun(scope, "class", "Class"));
+    pack.put("sectionNoun", config.terminologyNoun(scope, "section", "Section"));
+    pack.put("subjectNoun", config.terminologyNoun(scope, "subject", "Subject"));
+    pack.put("classTeacherNoun", config.terminologyNoun(scope, "classTeacher", "Class Teacher"));
     pack.put("papers", papers);
     pack.put("students", students);
     pack.put("missingPhotoCount", missingPhotos);
