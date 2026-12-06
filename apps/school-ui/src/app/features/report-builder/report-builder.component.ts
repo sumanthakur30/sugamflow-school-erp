@@ -1960,6 +1960,7 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
     studentMap['emergencyContact'] = card.emergencyNo;
     studentMap['transportMode'] = this.transportLabel(answers);
     const rollNo = this.text(answers['rollNo']);
+    studentMap['rollNo'] = rollNo;
     studentMap['rollLine'] = rollNo
       ? `Roll  ${rollNo}  ·  ${admissionNo}`
       : `Adm  ${admissionNo}`;

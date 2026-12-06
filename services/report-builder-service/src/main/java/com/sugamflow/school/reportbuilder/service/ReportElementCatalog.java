@@ -216,7 +216,8 @@ public final class ReportElementCatalog {
     student.put("admissionNo", "ADM-1001");
     student.put("classApplied", "Grade 8");
     student.put("classSection", "Grade 8 - A");
-    student.put("rollLine", "Adm  ADM-1001");
+    student.put("rollNo", "8A12");
+    student.put("rollLine", "Roll  8A12  ·  ADM-1001");
     student.put("dob", "10/12/2007");
     student.put("dateOfBirth", "10/12/2007");
     student.put("bloodGroup", "O+");
@@ -257,6 +258,7 @@ public final class ReportElementCatalog {
     Map<String, Object> context = new LinkedHashMap<>();
     context.put("organizationId", "demo-school");
     context.put("organizationName", "Demo School");
+    context.put("schoolName", "Demo School");
     context.put("branchId", "main");
     context.put("branchName", "Main");
     context.put("academicSessionId", "2025-26");
@@ -271,12 +273,22 @@ public final class ReportElementCatalog {
     context.put("affiliation", "CBSE Aff. 123456");
     context.put("watermarkText", "Demo School");
     Map<String, Object> data = new LinkedHashMap<>();
+    Map<String, Object> exam = new LinkedHashMap<>();
+    exam.put("name", "Mid-Term Examination");
+    exam.put("termKey", "TERM1");
+    exam.put(
+        "papers",
+        List.of(
+            Map.of("name", "Mid-Term", "subject", "English", "examDate", "10 Mar 2026"),
+            Map.of("name", "Mid-Term", "subject", "Mathematics", "examDate", "12 Mar 2026"),
+            Map.of("name", "Mid-Term", "subject", "Science", "examDate", "14 Mar 2026")));
     data.put("student", student);
     data.put("employee", employee);
     data.put("staff", employee);
     data.put("application", application);
     data.put("payment", payment);
     data.put("marks", marks);
+    data.put("exam", exam);
     data.put("document", Map.of("type", "BONAFIDE", "referenceNo", "BNF-2025-26-0001"));
     data.put("context", context);
     data.put(
