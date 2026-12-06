@@ -122,7 +122,6 @@ export class AddStudentPanelComponent implements OnInit {
   readonly religions = ['Hindu', 'Muslim', 'Christian', 'Sikh', 'Other'];
   readonly motherTongues = ['Hindi', 'English', 'Urdu', 'Sanskrit', 'Other'];
   readonly admissionTypes = ['New', 'Transfer'];
-  private readonly defaultSections = ['A', 'B', 'C', 'D', 'E', 'F'];
   readonly contacts = [
     { value: 'FATHER', label: 'Father' },
     { value: 'MOTHER', label: 'Mother' },
@@ -562,14 +561,8 @@ export class AddStudentPanelComponent implements OnInit {
     const rows = selected?.id
       ? this.sections.filter((row) => !row.classId || row.classId === selected.id)
       : [];
-    const unique = this.uniqueNames(this.filterRows(rows, this.sectionQuery));
-    if (unique.length || !this.resolvedClass()) {
-      return unique;
-    }
-    const query = this.sectionQuery.trim().toLowerCase();
-    return this.defaultSections
-      .filter((name) => !query || name.toLowerCase().includes(query))
-      .map((name) => ({ id: '', name, suggested: true }));
+    // Academic sections only — no static A–F seed when the class has no sections yet (TERM-6).
+    return this.uniqueNames(this.filterRows(rows, this.sectionQuery));
   }
 
   onClassChange(): void {

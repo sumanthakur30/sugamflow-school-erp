@@ -10,7 +10,12 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Subscription, timer } from 'rxjs';
+import { Subscription, forkJoin, of, timer } from 'rxjs';
+import { catchError } from 'rxjs/operators';
+import {
+  gradeChoicesFromAcademic,
+  sectionLetterChoicesFromAcademic,
+} from '../../shared/academic/academic-class-choices';
 import { canManageAdmissions } from '../../core/admission-access.util';
 import { ApiService, PageResult } from '../../core/api.service';
 import { AuthSessionService } from '../../core/auth-session.service';
@@ -126,11 +131,9 @@ export class AdmissionComponent implements OnInit, OnDestroy {
   answers: DynamicAnswers = {};
   fieldErrors: Record<string, string> = {};
   readonly houseOptions = ['Red', 'Blue', 'Green', 'Yellow'];
-  /** Grade 1–10 + section letters for Class Applied picker. */
-  readonly defaultGrades = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
-  readonly defaultSections = ['A', 'B', 'C'];
-  gradeChoices: string[] = [...this.defaultGrades];
-  sectionChoices: string[] = [...this.defaultSections];
+  /** Derived from academic classes/sections only — no static 1–10 / A–C seed (TERM-6). */
+  gradeChoices: string[] = [];
+  sectionChoices: string[] = [];
   classGrade = '';
   classSectionLetter = '';
   applications: any[] = [];
@@ -1404,31 +1407,12 @@ export class AdmissionComponent implements OnInit, OnDestroy {
   }
 
   private loadClassOptions(): void {
-    this.api.get<any[]>('/api/academic/sections').subscribe({
-      next: (sections) => {
-        const grades = new Set(this.defaultGrades);
-        const letters = new Set(this.defaultSections);
-        for (const s of sections ?? []) {
-          const label = String(s.studentLabel || '').trim();
-          const parsed = parseClassLabel(label);
-          if (parsed) {
-            grades.add(parsed.grade);
-            letters.add(parsed.section);
-          }
-          const sectionName = String(s.name || '')
-            .trim()
-            .toUpperCase();
-          if (/^[A-Z]$/.test(sectionName)) {
-            letters.add(sectionName);
-          }
-        }
-        this.gradeChoices = [...grades].sort((a, b) => Number(a) - Number(b));
-        this.sectionChoices = [...letters].sort((a, b) => a.localeCompare(b));
-      },
-      error: () => {
-        this.gradeChoices = [...this.defaultGrades];
-        this.sectionChoices = [...this.defaultSections];
-      },
+    forkJoin({
+      sections: this.api.get<any[]>('/api/academic/sections').pipe(catchError(() => of([]))),
+      classes: this.api.get<any[]>('/api/academic/classes').pipe(catchError(() => of([]))),
+    }).subscribe(({ sections, classes }) => {
+      this.gradeChoices = gradeChoicesFromAcademic(sections, classes);
+      this.sectionChoices = sectionLetterChoicesFromAcademic(sections);
     });
   }
 

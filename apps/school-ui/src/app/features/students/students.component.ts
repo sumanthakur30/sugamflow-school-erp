@@ -3,10 +3,13 @@ import { DialogService } from '../../shared/ui/dialog.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Subscription } from 'rxjs';
+import { Subscription, forkJoin, of } from 'rxjs';
+import { catchError } from 'rxjs/operators';
 import { ApiService, PageResult } from '../../core/api.service';
 import { TenantContextService } from '../../core/tenant-context.service';
 import { ModuleBootstrapService } from '../../core/module-bootstrap.service';
+import { TerminologyService } from '../../core/terminology.service';
+import { TermPipe } from '../../shared/terminology/term.pipe';
 import { ListToolbarComponent } from '../../shared/list-toolbar/list-toolbar.component';
 import { ListPagerComponent } from '../../shared/list-toolbar/list-pager.component';
 import {
@@ -18,6 +21,10 @@ import {
   flattenFields,
 } from '../../shared/dynamic-form';
 import { isClassAppliedKey } from '../admission/admission-dynamic-form.util';
+import {
+  gradeChoicesFromAcademic,
+  sectionLetterChoicesFromAcademic,
+} from '../../shared/academic/academic-class-choices';
 import { AddStudentPanelComponent, StudentCreated } from './add-student-panel.component';
 import {
   studentDynamicFormsEnabled,
@@ -45,6 +52,7 @@ import { documentVerifyHref } from '../id-cards/document-verify-href.util';
     ListPagerComponent,
     AddStudentPanelComponent,
     DynamicFormComponent,
+    TermPipe,
   ],
   templateUrl: './students.component.html',
   styleUrls: [
@@ -61,6 +69,7 @@ export class StudentsComponent implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly tenantContext = inject(TenantContextService);
   private readonly modules = inject(ModuleBootstrapService);
+  private readonly terminology = inject(TerminologyService);
   private routeSub?: Subscription;
   private campusReadySub?: Subscription;
 
@@ -128,8 +137,9 @@ export class StudentsComponent implements OnInit, OnDestroy {
     maxPhotoKb: 512,
     maxDocumentKb: 2048,
   };
-  readonly defaultGrades = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
-  readonly defaultSections = ['A', 'B', 'C'];
+  /** Academic ladder only — no static 1–10 / A–C seed (TERM-6). */
+  gradeChoices: string[] = [];
+  sectionChoices: string[] = [];
   editClassGrade = '';
   editClassSection = '';
   readonly documentTypeOptions = [
@@ -233,7 +243,10 @@ export class StudentsComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.routeSub = this.route.queryParamMap.subscribe((params) => this.syncFromRoute(params));
-    this.campusReadySub = this.tenantContext.whenCampusReady().subscribe(() => this.reload());
+    this.campusReadySub = this.tenantContext.whenCampusReady().subscribe(() => {
+      this.reload();
+      this.loadClassOptions();
+    });
   }
 
   ngOnDestroy(): void {
@@ -799,7 +812,7 @@ export class StudentsComponent implements OnInit, OnDestroy {
     if (!this.editClassGrade || !this.editClassSection) {
       return;
     }
-    const label = `Grade ${this.editClassGrade}-${this.editClassSection}`;
+    const label = this.terminology.classAppliedLabel(this.editClassGrade, this.editClassSection);
     this.editAnswers['classApplied'] = label;
     this.editAnswers['classSection'] = label;
     this.editAnswers['classGrade'] = this.editClassGrade;
@@ -815,7 +828,7 @@ export class StudentsComponent implements OnInit, OnDestroy {
 
   private hydrateClassPicker(draft: Record<string, unknown>): void {
     const raw = String(draft['classApplied'] ?? draft['classSection'] ?? '');
-    const m = raw.match(/(?:grade\s*)?(\d{1,2})\s*[-–]?\s*([A-Za-z])/i);
+    const m = raw.match(/(?:(?:grade|class|std|standard|division)\s*)?(\d{1,2})\s*[-–]?\s*([A-Za-z])/i);
     if (m) {
       this.editClassGrade = String(Number(m[1]));
       this.editClassSection = m[2].toUpperCase();
@@ -823,6 +836,16 @@ export class StudentsComponent implements OnInit, OnDestroy {
       this.editClassGrade = '';
       this.editClassSection = '';
     }
+  }
+
+  private loadClassOptions(): void {
+    forkJoin({
+      sections: this.api.get<any[]>('/api/academic/sections').pipe(catchError(() => of([]))),
+      classes: this.api.get<any[]>('/api/academic/classes').pipe(catchError(() => of([]))),
+    }).subscribe(({ sections, classes }) => {
+      this.gradeChoices = gradeChoicesFromAcademic(sections, classes);
+      this.sectionChoices = sectionLetterChoicesFromAcademic(sections);
+    });
   }
 
   displayAadhaar(raw: unknown): string {

@@ -22,7 +22,8 @@ export interface OnlineClass {
 export const PLATFORMS: MeetingPlatform[] = ['Google Meet', 'Zoom', 'MS Teams', 'YouTube Live'];
 export const CLASS_STATUSES: ClassStatus[] = ['Scheduled', 'In Progress', 'Completed', 'Cancelled'];
 export const SESSION_WINDOWS: SessionWindow[] = ['Upcoming', 'Live Now', 'Past Sessions'];
-export const SECTION_OPTIONS = ['Class 5-A', 'Class 8-A', 'Class 10-A', 'Class 10-B', 'Class 12-A'];
+/** Retired as filter SOT (TERM-6). Editor loads labels from /api/academic/*. */
+export const SECTION_OPTIONS: string[] = [];
 export const SUBJECT_OPTIONS = ['Physics', 'Science', 'Chemistry', 'Mathematics', 'English'];
 export const TEACHER_OPTIONS = [
   'Dakshita',

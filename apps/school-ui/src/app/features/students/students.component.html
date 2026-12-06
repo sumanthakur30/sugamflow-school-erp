@@ -169,11 +169,11 @@
 
           @if (showEditClassPicker()) {
             <div class="class-picker edit-class-picker">
-              <span class="field-title">Class / section</span>
+              <span class="field-title">{{ 'class' | term }} / {{ 'section' | term | lowercase }}</span>
               <div class="class-picker-row">
-                <span class="class-picker-label">Grade</span>
+                <span class="class-picker-label">{{ 'class' | term }}</span>
                 <div class="class-picker-options">
-                  @for (g of defaultGrades; track g) {
+                  @for (g of gradeChoices; track g) {
                     <button
                       type="button"
                       class="class-opt"
@@ -187,9 +187,9 @@
                 </div>
               </div>
               <div class="class-picker-row">
-                <span class="class-picker-label">Section</span>
+                <span class="class-picker-label">{{ 'section' | term }}</span>
                 <div class="class-picker-options">
-                  @for (s of defaultSections; track s) {
+                  @for (s of sectionChoices; track s) {
                     <button
                       type="button"
                       class="class-opt"
@@ -206,7 +206,11 @@
                 class="class-picker-preview"
                 [class.ready]="!!(editAnswers['classApplied'] || editAnswers['classSection'])"
               >
-                {{ editAnswers['classApplied'] || editAnswers['classSection'] || 'Choose grade, then section' }}
+                @if (editAnswers['classApplied'] || editAnswers['classSection']) {
+                  {{ editAnswers['classApplied'] || editAnswers['classSection'] }}
+                } @else {
+                  Choose {{ 'class' | term | lowercase }}, then {{ 'section' | term | lowercase }}
+                }
               </div>
             </div>
           }

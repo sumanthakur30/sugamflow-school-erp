@@ -10,6 +10,7 @@ import {
   activeClassesInOrder,
   suggestedCatalogGaps,
 } from '../../shared/academic/academic-class-order';
+import { teacherScopedClasses } from '../../shared/academic/academic-class-choices';
 import { TermPipe } from '../../shared/terminology/term.pipe';
 import { canPublishSubmittedExam } from './exam-publish.util';
 
@@ -239,13 +240,10 @@ export class ExamBulkComponent implements OnInit {
   }
 
   get classOptions(): AcademicClass[] {
-    const active = activeClassesInOrder(this.classes);
-    if (!this.isTeacher || !this.teacherScope.sectionIds) return active;
-    const allowed = new Set(this.teacherScope.sectionIds);
-    const classIds = new Set(
-      this.sections.filter((s) => allowed.has(s.id)).map((s) => s.classId),
-    );
-    return active.filter((c) => classIds.has(c.id));
+    return teacherScopedClasses(activeClassesInOrder(this.classes), this.sections, {
+      isTeacher: this.isTeacher,
+      sectionIds: this.teacherScope.sectionIds,
+    });
   }
 
   get showLadderGapHint(): boolean {

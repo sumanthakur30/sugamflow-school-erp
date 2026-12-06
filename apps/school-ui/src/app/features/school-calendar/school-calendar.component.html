@@ -50,11 +50,12 @@
         </label>
       }
       <h3>Filter</h3>
-      <label>Class
+      <label>{{ 'class' | term }}
         <select [(ngModel)]="classFilter" name="classFilter">
-          <option value="">All classes</option>
-          <option value="Class 8-A">Class 8-A</option>
-          <option value="Class 10-A">Class 10-A</option>
+          <option value="">All {{ 'class' | term:true | lowercase }}</option>
+          @for (label of classFilterOptions; track label) {
+            <option [value]="label">{{ label }}</option>
+          }
         </select>
       </label>
       <h3>Upcoming</h3>

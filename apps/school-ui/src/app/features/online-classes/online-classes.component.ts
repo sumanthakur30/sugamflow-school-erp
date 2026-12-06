@@ -1,7 +1,11 @@
-import { Component, inject } from '@angular/core';
+import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DialogService } from '../../shared/ui/dialog.service';
 import { FormsModule } from '@angular/forms';
+import { forkJoin, of } from 'rxjs';
+import { catchError } from 'rxjs/operators';
+import { ApiService } from '../../core/api.service';
+import { sectionFilterLabelsFromAcademic } from '../../shared/academic/academic-class-choices';
 import {
   CLASS_STATUSES,
   ClassStatus,
@@ -9,7 +13,6 @@ import {
   ONLINE_CLASS_SEED,
   OnlineClass,
   PLATFORMS,
-  SECTION_OPTIONS,
   SESSION_WINDOWS,
   SUBJECT_OPTIONS,
   SessionWindow,
@@ -38,13 +41,14 @@ interface ClassDraft {
   templateUrl: './online-classes.component.html',
   styleUrls: ['./online-classes.component.scss'],
 })
-export class OnlineClassesComponent {
+export class OnlineClassesComponent implements OnInit {
   readonly pager = new ClientPager();
   private readonly dialog = inject(DialogService);
+  private readonly api = inject(ApiService);
   readonly platforms = PLATFORMS;
   readonly statuses = CLASS_STATUSES;
   readonly windows = SESSION_WINDOWS;
-  readonly sectionOptions = SECTION_OPTIONS;
+  sectionOptions: string[] = [];
   readonly subjectOptions = SUBJECT_OPTIONS;
   readonly teacherOptions = TEACHER_OPTIONS;
 
@@ -65,6 +69,10 @@ export class OnlineClassesComponent {
 
   recordingFor: OnlineClass | null = null;
   recordingUrl = '';
+
+  ngOnInit(): void {
+    this.loadSectionOptions();
+  }
 
   get visible(): OnlineClass[] {
     const q = this.query.trim().toLowerCase();
@@ -118,7 +126,11 @@ export class OnlineClassesComponent {
     const next = new Set(this.draft.sections);
     if (checked) next.add(name);
     else next.delete(name);
-    this.draft.sections = this.sectionOptions.filter((section) => next.has(section));
+    const ordered = this.sectionOptions.filter((section) => next.has(section));
+    for (const section of next) {
+      if (!ordered.includes(section)) ordered.push(section);
+    }
+    this.draft.sections = ordered;
   }
 
   save(): void {
@@ -133,7 +145,7 @@ export class OnlineClassesComponent {
       platform: this.draft.platform,
       startsAt: starts,
       durationMinutes: Number(this.draft.durationMinutes) || 40,
-      sections: this.draft.sections.length ? [...this.draft.sections] : ['Class 10-A'],
+      sections: [...this.draft.sections],
       teacher: this.draft.teacher,
       meetingUrl: this.draft.meetingUrl.trim() || this.placeholderLink(this.draft.platform),
       passcode: this.draft.passcode.trim(),
@@ -258,6 +270,24 @@ export class OnlineClassesComponent {
       .join('');
   }
 
+  private loadSectionOptions(): void {
+    forkJoin({
+      sections: this.api.get<any[]>('/api/academic/sections').pipe(catchError(() => of([]))),
+      classes: this.api.get<any[]>('/api/academic/classes').pipe(catchError(() => of([]))),
+    }).subscribe(({ sections, classes }) => {
+      const fromApi = sectionFilterLabelsFromAcademic(sections, classes);
+      const fromSeed = new Set<string>();
+      for (const row of this.classes) {
+        for (const section of row.sections || []) {
+          if (section?.trim()) fromSeed.add(section.trim());
+        }
+      }
+      this.sectionOptions = [...new Set([...fromApi, ...fromSeed])].sort((a, b) =>
+        a.localeCompare(b, undefined, { numeric: true }),
+      );
+    });
+  }
+
   private emptyDraft(): ClassDraft {
     const start = new Date(Date.now() + 60 * 60_000);
     start.setMinutes(0, 0, 0);
@@ -265,7 +295,7 @@ export class OnlineClassesComponent {
       title: '',
       subject: this.subjectOptions[0],
       platform: 'Google Meet',
-      sections: ['Class 10-A'],
+      sections: [],
       teacher: this.teacherOptions[0],
       startsAt: this.toLocalInput(start.toISOString()),
       durationMinutes: 40,

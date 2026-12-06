@@ -80,6 +80,7 @@ describe('admission-dynamic-form.util', () => {
 
   it('parses class labels', () => {
     expect(parseClassLabel('Grade 5-B')).toEqual({ grade: '5', section: 'B' });
+    expect(parseClassLabel('Class 5-B')).toEqual({ grade: '5', section: 'B' });
     expect(classAppliedLabel('5', 'B')).toBe('Grade 5-B');
     expect(classAppliedLabel('5', 'B', 'Class')).toBe('Class 5-B');
   });
