@@ -324,12 +324,21 @@ public class ReportTemplateService {
       return true;
     }
     String serialized = String.valueOf(payload);
+    // DOC-2: upgrade stock fee receipts that still lack the shared A4 chrome band.
+    if (!DocumentChromeTokens.hasChromeLayout(serialized)) {
+      return true;
+    }
     return !serialized.contains("{{payment.") && !serialized.contains("payment.studentName");
   }
 
   private static boolean hasRenderableElements(Map<String, Object> template) {
     Object raw = template.get("elements");
     return raw instanceof List<?> list && !list.isEmpty();
+  }
+
+  /** Package-visible for DOC-2 seed/chrome tests. */
+  Map<String, Object> templateForTests(String key) {
+    return template(key);
   }
 
   private Map<String, Object> template(String key) {
@@ -617,55 +626,59 @@ public class ReportTemplateService {
     Map<String, Object> t = new LinkedHashMap<>();
     t.put("templateKey", "transfer_certificate");
     t.put("name", "Transfer Certificate");
+    t.put("layoutVersion", DocumentChromeTokens.LAYOUT_VERSION);
     t.put("layout", Map.of("width", 794, "height", 1123, "units", "px", "paper", "A4"));
-    t.put(
-        "elements",
-        List.of(
-            element("heading", "TRANSFER CERTIFICATE", 40, 60, 18, 500, 28),
-            element(
-                "text",
-                "This is to certify that {{student.name}} (Admission No: {{student.admissionNo}})",
-                40,
-                120,
-                12,
-                520,
-                24),
-            element(
-                "text",
-                "was a student of {{student.classSection}} in session {{context.academicSessionId}}.",
-                40,
-                160,
-                11,
-                520,
-                36),
-            element(
-                "text",
-                "Leaving date: {{tc.leavingDate}} · Reason: {{tc.reason}}",
-                40,
-                210,
-                11,
-                520,
-                24),
-            element("text", "Remarks: {{tc.remarks}}", 40, 250, 10, 520, 48),
-            element(
-                "text",
-                "Certificate No: {{document.referenceNo}}",
-                40,
-                310,
-                11,
-                520,
-                24),
-            element(
-                "text",
-                "Organization: {{context.organizationId}} · Branch: {{context.branchId}}",
-                40,
-                350,
-                10,
-                520,
-                24),
-            element("qr", "{{context.verifyUrl}}", 40, 400, 11, 120, 120),
-            element("text", "Scan QR to verify authenticity", 180, 440, 10, 300, 24),
-            element("text", "Issued at {{tc.issuedAt}}", 40, 540, 10, 400, 24)));
+    List<Map<String, Object>> elements = new ArrayList<>();
+    DocumentChromeTokens.appendHeaderBand(elements);
+    int y = DocumentChromeTokens.CONTENT_START_Y;
+    elements.add(styled(element("heading", "TRANSFER CERTIFICATE", DocumentChromeTokens.MARGIN_X, y, 18, 600, 28), "bold", true));
+    y += 40;
+    elements.add(
+        element(
+            "text",
+            "This is to certify that {{student.name}} (Admission No: {{student.admissionNo}})",
+            DocumentChromeTokens.MARGIN_X,
+            y,
+            12,
+            700,
+            24));
+    y += 36;
+    elements.add(
+        element(
+            "text",
+            "was a student of {{student.classSection}} in session {{context.academicSessionId}}.",
+            DocumentChromeTokens.MARGIN_X,
+            y,
+            11,
+            700,
+            36));
+    y += 48;
+    elements.add(
+        element(
+            "text",
+            "Leaving date: {{tc.leavingDate}} · Reason: {{tc.reason}}",
+            DocumentChromeTokens.MARGIN_X,
+            y,
+            11,
+            700,
+            24));
+    y += 36;
+    elements.add(element("text", "Remarks: {{tc.remarks}}", DocumentChromeTokens.MARGIN_X, y, 10, 700, 48));
+    y += 60;
+    elements.add(
+        element(
+            "text",
+            "Certificate No: {{document.referenceNo}}",
+            DocumentChromeTokens.MARGIN_X,
+            y,
+            11,
+            700,
+            24));
+    y += 48;
+    DocumentChromeTokens.appendVerifyQr(elements, DocumentChromeTokens.MARGIN_X, y);
+    y += DocumentChromeTokens.QR_SIZE + 24;
+    elements.add(element("text", "Issued at {{tc.issuedAt}}", DocumentChromeTokens.MARGIN_X, y, 10, 400, 24));
+    t.put("elements", elements);
     t.put("charts", List.of());
     t.put("filters", List.of());
     t.put("calculatedFields", List.of());
@@ -677,38 +690,64 @@ public class ReportTemplateService {
     Map<String, Object> t = new LinkedHashMap<>();
     t.put("templateKey", "fee_receipt");
     t.put("name", "Fee Receipt");
+    t.put("layoutVersion", DocumentChromeTokens.LAYOUT_VERSION);
     t.put("layout", Map.of("width", 794, "height", 1123, "units", "px", "paper", "A4"));
-    t.put(
-        "elements",
-        List.of(
-            element("heading", "FEE RECEIPT", 40, 60, 18, 500, 28),
-            element(
-                "text",
-                "Received from {{payment.studentName}} ({{payment.admissionNo}})",
-                40,
-                120,
-                12,
-                520,
-                24),
-            element(
-                "text",
-                "Fee head: {{payment.feeHead}} · Amount: {{payment.amount}} · Mode: {{payment.paymentMode}}",
-                40,
-                160,
-                11,
-                520,
-                24),
-            element(
-                "text",
-                "Organization: {{context.organizationId}} · Branch: {{context.branchId}} · Session: {{context.academicSessionId}}",
-                40,
-                200,
-                10,
-                520,
-                24),
-            element("box", "", 40, 240, 11, 400, 80),
-            element("text", "Download: {{context.feeReceiptUrl}}", 40, 340, 10, 520, 24),
-            element("text", "Issued at {{context.issuedAt}}", 40, 380, 10, 400, 24)));
+    List<Map<String, Object>> elements = new ArrayList<>();
+    DocumentChromeTokens.appendHeaderBand(elements);
+    int y = DocumentChromeTokens.CONTENT_START_Y;
+    elements.add(styled(element("heading", "FEE RECEIPT", DocumentChromeTokens.MARGIN_X, y, 18, 500, 28), "bold", true));
+    y += 44;
+    elements.add(
+        element(
+            "text",
+            "Received from {{payment.studentName}} ({{payment.admissionNo}})",
+            DocumentChromeTokens.MARGIN_X,
+            y,
+            12,
+            700,
+            24));
+    y += 36;
+    elements.add(
+        element(
+            "text",
+            "Fee head: {{payment.feeHead}} · Amount: {{payment.amount}} · Mode: {{payment.paymentMode}}",
+            DocumentChromeTokens.MARGIN_X,
+            y,
+            11,
+            700,
+            24));
+    y += 36;
+    elements.add(
+        element(
+            "text",
+            "Session: {{context.sessionLabel}} · {{context.academicSessionId}} · Branch: {{context.branchId}}",
+            DocumentChromeTokens.MARGIN_X,
+            y,
+            10,
+            700,
+            24));
+    y += 40;
+    elements.add(
+        styled(
+            element("box", "", DocumentChromeTokens.MARGIN_X, y, 11, 400, 80),
+            "borderWidth",
+            0.8,
+            "borderColor",
+            "#9CA3AF"));
+    y += 100;
+    elements.add(
+        element(
+            "text",
+            "Download: {{context.feeReceiptUrl}}",
+            DocumentChromeTokens.MARGIN_X,
+            y,
+            10,
+            700,
+            24));
+    y += 36;
+    elements.add(
+        element("text", "Issued at {{context.issuedAt}}", DocumentChromeTokens.MARGIN_X, y, 10, 400, 24));
+    t.put("elements", elements);
     t.put("charts", List.of());
     t.put("filters", List.of());
     t.put("calculatedFields", List.of());
@@ -719,53 +758,54 @@ public class ReportTemplateService {
   private void ensureStudentDocumentTemplates() {
     refreshIdCardTemplates(idCardTemplate());
     refreshAdmitCardTemplates(admitCardTemplate());
-    upsertCanonicalTemplate("transfer_certificate", transferCertificateTemplate(), "TRANSFER CERTIFICATE");
-    upsertCanonicalTemplate(
+    refreshDocumentChromeTemplates(
+        "transfer_certificate", transferCertificateTemplate());
+    refreshDocumentChromeTemplates(
         "bonafide",
         certificateTemplate(
             "bonafide",
             "BONAFIDE CERTIFICATE",
-            "This is to certify that {{student.name}} (Admission No: {{student.admissionNo}}) is a bona fide student of {{student.classSection}}."),
-        "context.verifyUrl");
-    upsertCanonicalTemplate(
+            "This is to certify that {{student.name}} (Admission No: {{student.admissionNo}}) is a bona fide student of {{student.classSection}}."));
+    refreshDocumentChromeTemplates(
         "character_certificate",
         certificateTemplate(
             "character_certificate",
             "CHARACTER CERTIFICATE",
-            "This is to certify that {{student.name}} (Admission No: {{student.admissionNo}}) of {{student.classSection}} bears a good moral character."),
-        "context.verifyUrl");
+            "This is to certify that {{student.name}} (Admission No: {{student.admissionNo}}) of {{student.classSection}} bears a good moral character."));
+    refreshDocumentChromeTemplates(
+        "certificate",
+        certificateTemplate(
+            "certificate",
+            "CERTIFICATE",
+            "This is to certify that {{student.name}} (Admission No: {{student.admissionNo}}) of {{student.classSection}}."));
   }
 
   /** Slice 7 Higher-Ed templates. Additive; K-12 templates unchanged. */
   private void ensureCollegeDocumentTemplates() {
-    upsertCanonicalTemplate(
+    refreshDocumentChromeTemplates(
         "semester_grade_sheet",
         collegeCertificateTemplate(
             "semester_grade_sheet",
             "SEMESTER GRADE SHEET",
-            "This grade sheet certifies that {{student.name}} (PRN: {{student.prn}}) earned SGPA {{result.sgpa}} in {{result.termName}}."),
-        "result.sgpa");
-    upsertCanonicalTemplate(
+            "This grade sheet certifies that {{student.name}} (PRN: {{student.prn}}) earned SGPA {{result.sgpa}} in {{result.termName}}."));
+    refreshDocumentChromeTemplates(
         "consolidated_transcript",
         collegeCertificateTemplate(
             "consolidated_transcript",
             "CONSOLIDATED TRANSCRIPT",
-            "This transcript certifies that {{student.name}} (PRN: {{student.prn}}) has cumulative CGPA {{result.cgpa}} across {{result.cumulativeCredits}} credits."),
-        "result.cgpa");
-    upsertCanonicalTemplate(
+            "This transcript certifies that {{student.name}} (PRN: {{student.prn}}) has cumulative CGPA {{result.cgpa}} across {{result.cumulativeCredits}} credits."));
+    refreshDocumentChromeTemplates(
         "provisional_degree",
         collegeCertificateTemplate(
             "provisional_degree",
             "PROVISIONAL DEGREE CERTIFICATE",
-            "This is to certify that {{student.name}} (PRN: {{student.prn}}) has completed the requirements of {{student.program}} and is awarded a provisional degree."),
-        "student.program");
-    upsertCanonicalTemplate(
+            "This is to certify that {{student.name}} (PRN: {{student.prn}}) has completed the requirements of {{student.program}} and is awarded a provisional degree."));
+    refreshDocumentChromeTemplates(
         "migration_certificate",
         collegeCertificateTemplate(
             "migration_certificate",
             "MIGRATION CERTIFICATE",
-            "This is to certify that {{student.name}} (PRN: {{student.prn}}) is permitted to migrate from {{student.program}}. No dues are pending as on the date of issue."),
-        "context.verifyUrl");
+            "This is to certify that {{student.name}} (PRN: {{student.prn}}) is permitted to migrate from {{student.program}}. No dues are pending as on the date of issue."));
   }
 
   private Map<String, Object> collegeCertificateTemplate(String key, String title, String body) {
@@ -811,6 +851,41 @@ public class ReportTemplateService {
       ReportTemplateEntity created = new ReportTemplateEntity();
       created.setOrganizationId(null);
       created.setTemplateKey("id_card");
+      created.setPayload(canonical);
+      created.setUpdatedAt(Instant.now());
+      repo.save(created);
+    }
+  }
+
+  /**
+   * DOC-2 — upgrade A4 certificate/fee seeds missing {@link DocumentChromeTokens#LAYOUT_VERSION}.
+   * Does not touch CR80 ID-card keys. Org rows that already carry doc-chrome-v1 are left alone.
+   */
+  private void refreshDocumentChromeTemplates(String key, Map<String, Object> canonical) {
+    boolean hasGlobal = false;
+    for (ReportTemplateEntity row : repo.findByTemplateKey(key)) {
+      String payload = String.valueOf(row.getPayload());
+      if (DocumentChromeTokens.hasChromeLayout(payload)) {
+        if (row.getOrganizationId() == null) {
+          hasGlobal = true;
+        }
+        continue;
+      }
+      Map<String, Object> copy = new LinkedHashMap<>(canonical);
+      if (row.getOrganizationId() != null) {
+        copy.put("organizationId", row.getOrganizationId());
+      }
+      row.setPayload(copy);
+      row.setUpdatedAt(Instant.now());
+      repo.save(row);
+      if (row.getOrganizationId() == null) {
+        hasGlobal = true;
+      }
+    }
+    if (!hasGlobal) {
+      ReportTemplateEntity created = new ReportTemplateEntity();
+      created.setOrganizationId(null);
+      created.setTemplateKey(key);
       created.setPayload(canonical);
       created.setUpdatedAt(Instant.now());
       repo.save(created);
@@ -1166,31 +1241,44 @@ public class ReportTemplateService {
     Map<String, Object> t = new LinkedHashMap<>();
     t.put("templateKey", key);
     t.put("name", key.replace('_', ' '));
+    t.put("layoutVersion", DocumentChromeTokens.LAYOUT_VERSION);
     t.put("layout", Map.of("width", 794, "height", 1123, "units", "px", "paper", "A4"));
-    t.put(
-        "elements",
-        List.of(
-            element("heading", title, 40, 60, 18, 500, 28),
-            element("text", body, 40, 120, 12, 520, 60),
-            element(
-                "text",
-                "This certificate is issued on request. Reference: {{document.referenceNo}}",
-                40,
-                200,
-                11,
-                520,
-                36),
-            element(
-                "text",
-                "Organization: {{context.organizationId}} · Branch: {{context.branchId}} · Session: {{context.academicSessionId}}",
-                40,
-                260,
-                10,
-                520,
-                36),
-            element("qr", "{{context.verifyUrl}}", 40, 320, 11, 120, 120),
-            element("text", "Scan QR to verify authenticity", 180, 360, 10, 300, 24),
-            element("text", "Issued at {{context.issuedAt}}", 40, 470, 10, 400, 24)));
+    List<Map<String, Object>> elements = new ArrayList<>();
+    DocumentChromeTokens.appendHeaderBand(elements);
+    int y = DocumentChromeTokens.CONTENT_START_Y;
+    elements.add(
+        styled(
+            element("heading", title, DocumentChromeTokens.MARGIN_X, y, 18, 600, 28),
+            "bold",
+            true));
+    y += 44;
+    elements.add(element("text", body, DocumentChromeTokens.MARGIN_X, y, 12, 700, 60));
+    y += 72;
+    elements.add(
+        element(
+            "text",
+            "This certificate is issued on request. Reference: {{document.referenceNo}}",
+            DocumentChromeTokens.MARGIN_X,
+            y,
+            11,
+            700,
+            36));
+    y += 48;
+    elements.add(
+        element(
+            "text",
+            "Session: {{context.sessionLabel}} · {{context.academicSessionId}} · Branch: {{context.branchId}}",
+            DocumentChromeTokens.MARGIN_X,
+            y,
+            10,
+            700,
+            36));
+    y += 56;
+    DocumentChromeTokens.appendVerifyQr(elements, DocumentChromeTokens.MARGIN_X, y);
+    y += DocumentChromeTokens.QR_SIZE + 24;
+    elements.add(
+        element("text", "Issued at {{context.issuedAt}}", DocumentChromeTokens.MARGIN_X, y, 10, 400, 24));
+    t.put("elements", elements);
     t.put("charts", List.of());
     t.put("filters", List.of());
     t.put("calculatedFields", List.of());
@@ -1199,7 +1287,7 @@ public class ReportTemplateService {
   }
 
   /**
-   * DOC-1 premium A4 admit card. Chrome elements use printing roles so {@code drawPrintingChrome}
+   * DOC-1 premium A4 admit card. Uses shared DOC-2 chrome tokens so {@code drawPrintingChrome}
    * does not restamp address/affiliation over the title. Package-visible for seed tests.
    */
   Map<String, Object> admitCardTemplate() {
@@ -1207,6 +1295,7 @@ public class ReportTemplateService {
     t.put("templateKey", "admit_card");
     t.put("name", "Admit Card");
     t.put("layoutVersion", "admit-premium-v1");
+    t.put("chromeLayout", DocumentChromeTokens.LAYOUT_VERSION);
     t.put("layout", Map.of("width", 794, "height", 1123, "units", "px", "paper", "A4"));
     List<Map<String, Object>> elements = new ArrayList<>();
     // Outer frame
@@ -1219,40 +1308,17 @@ public class ReportTemplateService {
             "#1F2937",
             "fillColor",
             "#FFFFFF"));
-    // Reserved chrome band (roles suppress post-pass stamp → no city/title collision)
+    DocumentChromeTokens.appendHeaderBand(elements);
     elements.add(
         styled(
-            element("image", "", 44, 44, 11, 52, 52),
-            "role",
-            "logo",
-            "bind",
-            "context.logoUrl",
-            "objectFit",
-            "contain"));
-    elements.add(
-        styled(
-            element("text", "{{context.schoolName}}", 112, 48, 14, 480, 24),
-            "role",
-            "name",
+            element("heading", "ADMIT CARD", DocumentChromeTokens.MARGIN_X, DocumentChromeTokens.CONTENT_START_Y, 20, 520, 30),
             "bold",
             true));
-    elements.add(
-        styled(
-            element("text", "{{context.schoolAddress}}", 112, 74, 9, 480, 18),
-            "role",
-            "address"));
-    elements.add(
-        styled(
-            element("text", "{{context.affiliation}}", 112, 94, 9, 480, 18),
-            "role",
-            "affiliation"));
-    elements.add(styled(element("line", "", 44, 122, 11, 706, 2), "color", "#0F3D2E", "borderWidth", 1.4));
-    elements.add(styled(element("heading", "ADMIT CARD", 44, 136, 20, 520, 30), "bold", true));
     elements.add(
         element(
             "text",
             "Session: {{context.sessionLabel}} · {{context.academicSessionId}}",
-            44,
+            DocumentChromeTokens.MARGIN_X,
             172,
             10,
             500,
@@ -1260,7 +1326,7 @@ public class ReportTemplateService {
     // Photo (right) — empty bind draws placeholder box
     elements.add(
         styled(
-            element("image", "{{student.photoDirectUrl}}", 640, 136, 10, 100, 124),
+            element("image", "{{student.photoDirectUrl}}", 640, DocumentChromeTokens.CONTENT_START_Y, 10, 100, 124),
             "bind",
             "student.photoDirectUrl",
             "objectFit",
@@ -1271,16 +1337,32 @@ public class ReportTemplateService {
             "#9CA3AF"));
     elements.add(element("text", "Photo", 640, 264, 8, 100, 16));
     // Student meta (left)
-    elements.add(styled(element("text", "Name: {{student.name}}", 44, 210, 12, 560, 22), "bold", true));
-    elements.add(element("text", "Admission No: {{student.admissionNo}}", 44, 238, 11, 560, 20));
-    elements.add(element("text", "Class: {{student.classSection}}", 44, 264, 11, 560, 20));
-    elements.add(element("text", "Roll No: {{student.rollNo}}", 44, 290, 11, 280, 20));
-    elements.add(element("text", "Exam: {{exam.name}}", 44, 316, 11, 560, 20));
-    elements.add(styled(element("line", "", 44, 348, 11, 706, 1), "color", "#D1D5DB"));
-    elements.add(styled(element("text", "Examination schedule", 44, 362, 11, 400, 20), "bold", true));
     elements.add(
         styled(
-            element("table", "", 44, 390, 9, 706, 200),
+            element("text", "Name: {{student.name}}", DocumentChromeTokens.MARGIN_X, 210, 12, 560, 22),
+            "bold",
+            true));
+    elements.add(
+        element("text", "Admission No: {{student.admissionNo}}", DocumentChromeTokens.MARGIN_X, 238, 11, 560, 20));
+    elements.add(
+        element("text", "Class: {{student.classSection}}", DocumentChromeTokens.MARGIN_X, 264, 11, 560, 20));
+    elements.add(
+        element("text", "Roll No: {{student.rollNo}}", DocumentChromeTokens.MARGIN_X, 290, 11, 280, 20));
+    elements.add(
+        element("text", "Exam: {{exam.name}}", DocumentChromeTokens.MARGIN_X, 316, 11, 560, 20));
+    elements.add(
+        styled(
+            element("line", "", DocumentChromeTokens.MARGIN_X, 348, 11, DocumentChromeTokens.BAND_WIDTH, 1),
+            "color",
+            "#D1D5DB"));
+    elements.add(
+        styled(
+            element("text", "Examination schedule", DocumentChromeTokens.MARGIN_X, 362, 11, 400, 20),
+            "bold",
+            true));
+    elements.add(
+        styled(
+            element("table", "", DocumentChromeTokens.MARGIN_X, 390, 9, DocumentChromeTokens.BAND_WIDTH, 200),
             "rowsBind",
             "exam.papers",
             "header",
@@ -1298,15 +1380,14 @@ public class ReportTemplateService {
         element(
             "text",
             "Bring this card to the examination hall. Seating is as announced by the school.",
-            44,
+            DocumentChromeTokens.MARGIN_X,
             610,
             10,
             520,
             36));
-    // Compact QR (D6 ~64px)
-    elements.add(element("qr", "{{context.verifyUrl}}", 44, 668, 11, 64, 64));
-    elements.add(element("text", "Scan QR to verify", 124, 688, 9, 240, 20));
-    elements.add(element("text", "Issued at {{context.issuedAt}}", 44, 752, 9, 400, 18));
+    DocumentChromeTokens.appendVerifyQr(elements, DocumentChromeTokens.MARGIN_X, 668);
+    elements.add(
+        element("text", "Issued at {{context.issuedAt}}", DocumentChromeTokens.MARGIN_X, 752, 9, 400, 18));
     t.put("elements", elements);
     t.put("charts", List.of());
     t.put("filters", List.of());
