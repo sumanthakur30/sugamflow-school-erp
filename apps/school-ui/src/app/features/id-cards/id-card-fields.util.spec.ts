@@ -10,6 +10,7 @@ import {
   STUDENT_MASTER_FORM_KEY,
   applyParentShowOnIdCardFlags,
   applyShowOnIdCardFlags,
+  canonicalIdCardKey,
   composeMockIdCardLines,
   disabledIdCardRows,
   enabledOnCardCount,
@@ -263,5 +264,30 @@ describe('id-card-fields.util', () => {
     const preview = composeMockIdCardLines(staffRows, SAMPLE_ID_CARD_STAFF);
     expect(preview.some((l) => l.key === 'designation')).toBe(true);
     expect(preview[0]?.value).not.toBe('');
+  });
+
+  it('collapses dob + dateOfBirth aliases into one catalog row and one mock line', () => {
+    expect(canonicalIdCardKey('dob')).toBe('dateOfBirth');
+    expect(canonicalIdCardKey('mobileNo')).toBe('mobile');
+    const form = {
+      formKey: STUDENT_MASTER_FORM_KEY,
+      sections: [
+        {
+          id: 'profile',
+          title: 'Profile',
+          fields: [
+            { key: 'dob', label: 'DOB', type: 'DATE', enabled: true, showOnIdCard: true },
+            { key: 'dateOfBirth', label: 'Date of Birth', type: 'DATE', enabled: true, showOnIdCard: true },
+            { key: 'bloodGroup', label: 'Blood Group', type: 'DROPDOWN', enabled: true, showOnIdCard: true },
+          ],
+        },
+      ],
+    };
+    const rows = mergeIdCardFieldRows([{ formKey: STUDENT_MASTER_FORM_KEY, form }]);
+    expect(rows.filter((r) => r.key === 'dateOfBirth').length).toBe(1);
+    expect(rows.some((r) => r.key === 'dob')).toBe(false);
+    const preview = composeMockIdCardLines(rows);
+    expect(preview.filter((l) => l.key === 'dateOfBirth').length).toBe(1);
+    expect(preview.some((l) => l.key === 'dob')).toBe(false);
   });
 });

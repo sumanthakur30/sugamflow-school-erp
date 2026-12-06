@@ -92,6 +92,31 @@ public final class IdCardLineOrder {
     return "classApplied".equals(key) || "classSection".equals(key) || "classGrade".equals(key);
   }
 
+  /**
+   * Collapse dual-named form keys onto one catalog key so preview/PDF never print the same value
+   * twice (e.g. {@code dob} + {@code dateOfBirth} → Date of Birth twice).
+   */
+  public static String canonicalKey(String key) {
+    if (key == null || key.isBlank()) {
+      return key;
+    }
+    return switch (key.trim()) {
+      case "dob", "birthDate" -> "dateOfBirth";
+      case "mobileNo", "contactNo", "contactNumber", "phone", "studentMobile" -> "mobile";
+      case "pen" -> "penNumber";
+      case "name", "studentName" -> "fullName";
+      default -> key.trim();
+    };
+  }
+
+  /** True when {@code key} is an alias of an already-emitted canonical line key. */
+  public static boolean isAliasOf(String key, String canonical) {
+    if (key == null || canonical == null) {
+      return false;
+    }
+    return canonicalKey(key).equals(canonicalKey(canonical));
+  }
+
   public static boolean isChromeOrSkippedLine(String key, String type) {
     String k = key == null ? "" : key;
     String t = type == null ? "" : type.toUpperCase(Locale.ROOT);
