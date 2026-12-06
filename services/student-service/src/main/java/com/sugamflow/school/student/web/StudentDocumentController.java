@@ -105,6 +105,7 @@ public class StudentDocumentController {
   /**
    * IC-CFG-3 / D5 — Identity line preview using the same composer as issue. Optional {@code
    * studentId}, sample {@code student}/{@code answers}, and draft {@code fieldOverrides}.
+   * IC-CFG-4: {@code subjectType=STAFF} uses {@code employee_master} only.
    */
   @PostMapping("/id-card/preview-lines")
   public ApiResponse<Map<String, Object>> previewIdCardLines(

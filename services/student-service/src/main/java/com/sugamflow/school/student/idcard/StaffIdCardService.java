@@ -9,6 +9,7 @@ import com.sugamflow.school.student.integration.StaffClient;
 import com.sugamflow.school.student.persistence.entity.StudentDocumentEntity;
 import com.sugamflow.school.student.persistence.repo.StudentDocumentRepository;
 import com.sugamflow.school.student.service.CertificateNumberSeriesService;
+import com.sugamflow.school.student.service.IdCardLineComposer;
 import com.sugamflow.school.student.service.StudentDocumentService;
 import com.sugamflow.school.student.web.StudentException;
 import java.time.Instant;
@@ -182,6 +183,7 @@ public class StaffIdCardService {
     Instant now = Instant.now();
     String referenceNo = numberSeries.allocateForDocumentType(StudentDocumentService.TYPE_ID_CARD);
 
+    Map<String, Object> answers = staffAnswers(staff);
     String employeeNo = stringOr(staff.get("employeeNo"), firstAnswer(staff, "employeeNo"));
     String fullName = stringOr(staff.get("fullName"), firstAnswer(staff, "fullName"));
     if (fullName.isBlank()) {
@@ -189,6 +191,31 @@ public class StaffIdCardService {
     }
     String designation = stringOr(staff.get("designation"), firstAnswer(staff, "designation"));
     String department = stringOr(staff.get("department"), firstAnswer(staff, "department"));
+    String mobile = stringOr(staff.get("mobile"), firstAnswer(staff, "mobile"));
+    String email = stringOr(staff.get("email"), firstAnswer(staff, "email"));
+    String employmentType =
+        stringOr(staff.get("employmentType"), firstAnswer(staff, "employmentType"));
+    String joiningDate = stringOr(staff.get("joiningDate"), firstAnswer(staff, "joiningDate"));
+    String gender = stringOr(staff.get("gender"), firstAnswer(staff, "gender"));
+
+    Map<String, Object> values = new LinkedHashMap<>();
+    values.put("name", fullName);
+    values.put("fullName", fullName);
+    values.put("employeeNo", employeeNo);
+    values.put("designation", designation);
+    values.put("department", department);
+    values.put("mobile", mobile);
+    values.put("email", email);
+    values.put("employmentType", employmentType);
+    values.put("joiningDate", joiningDate);
+    values.put("gender", gender);
+    // Merge answers so composer can resolve any employee_master showOnIdCard key.
+    for (Map.Entry<String, Object> e : answers.entrySet()) {
+      values.putIfAbsent(e.getKey(), e.getValue());
+    }
+
+    List<Map<String, Object>> idCardLines = composeStaffIdCardLines(scope, answers, values);
+    StaffPhoto photo = resolveStaffPhoto(staff, answers);
 
     Map<String, Object> employeePayload = new LinkedHashMap<>();
     employeePayload.put("name", fullName);
@@ -196,14 +223,16 @@ public class StaffIdCardService {
     employeePayload.put("employeeNo", employeeNo);
     employeePayload.put("designation", designation.isBlank() ? "—" : designation);
     employeePayload.put("department", department.isBlank() ? "—" : department);
-    employeePayload.put("photoDirectUrl", "");
-    employeePayload.put("photoBase64", "");
+    employeePayload.put("photoDirectUrl", photo.directUrl());
+    employeePayload.put("photoBase64", photo.base64());
+    employeePayload.put("photoUrl", photo.directUrl());
+    employeePayload.put("idCardLines", idCardLines);
 
     // Student binds stay filled for templates that still use student.* tokens.
     Map<String, Object> studentAlias = new LinkedHashMap<>(employeePayload);
     studentAlias.put("admissionNo", employeeNo);
     studentAlias.put("classSection", designation.isBlank() ? department : designation);
-    studentAlias.put("idCardLines", staffIdCardLines(designation, department, employeeNo));
+    studentAlias.put("idCardLines", idCardLines);
 
     Map<String, Object> data = new LinkedHashMap<>();
     data.put("employee", employeePayload);
@@ -278,25 +307,85 @@ public class StaffIdCardService {
     return toStaffDto(documents.save(entity));
   }
 
-  private static List<Map<String, Object>> staffIdCardLines(
-      String designation, String department, String employeeNo) {
-    List<Map<String, Object>> lines = new ArrayList<>();
-    lines.add(line("designation", "Designation", blankDash(designation)));
-    lines.add(line("department", "Department", blankDash(department)));
-    lines.add(line("employeeNo", "Employee No", blankDash(employeeNo)));
-    return lines;
+  /**
+   * IC-CFG-4 / D3 — compose staff lines from {@code employee_master} showOnIdCard (+ idCardOrder).
+   * Never absorbs student_master / admission_form.
+   */
+  private List<Map<String, Object>> composeStaffIdCardLines(
+      TenantScope scope, Map<String, Object> answers, Map<String, Object> values) {
+    Map<String, IdCardLineComposer.Field> fields = new LinkedHashMap<>();
+    IdCardLineComposer.absorb(fields, loadEmployeeMasterForm(scope));
+    return IdCardLineComposer.compose(
+            fields.values(), answers, values, IdCardLineComposer.staffSafetyNetLines(values))
+        .lines();
   }
 
-  private static Map<String, Object> line(String key, String label, String value) {
-    Map<String, Object> m = new LinkedHashMap<>();
-    m.put("key", key);
-    m.put("label", label);
-    m.put("value", value);
-    return m;
+  private Map<String, Object> loadEmployeeMasterForm(TenantScope scope) {
+    try {
+      return engines.getForm(scope, "employee_master");
+    } catch (RuntimeException ex) {
+      return null;
+    }
   }
 
-  private static String blankDash(String v) {
-    return v == null || v.isBlank() ? "—" : v;
+  @SuppressWarnings("unchecked")
+  private static Map<String, Object> staffAnswers(Map<String, Object> staff) {
+    Object answers = staff.get("answers");
+    if (!(answers instanceof Map<?, ?> raw) || raw.isEmpty()) {
+      return Map.of();
+    }
+    Map<String, Object> out = new LinkedHashMap<>();
+    for (Map.Entry<?, ?> e : raw.entrySet()) {
+      if (e.getKey() != null) {
+        out.put(String.valueOf(e.getKey()), e.getValue());
+      }
+    }
+    return out;
+  }
+
+  /**
+   * IC-CFG-4 / D8 — wire staff photo when present on the staff record or answers (no student vault).
+   */
+  private static StaffPhoto resolveStaffPhoto(
+      Map<String, Object> staff, Map<String, Object> answers) {
+    String[] keys = {
+      "photoDirectUrl",
+      "photoUrl",
+      "photoBase64",
+      "photo",
+      "staffPhoto",
+      "employeePhoto"
+    };
+    for (String key : keys) {
+      String fromTop = stringOr(staff.get(key), "");
+      if (!fromTop.isBlank()) {
+        return normalizePhoto(fromTop);
+      }
+      String fromAnswers = stringOr(answers.get(key), "");
+      if (!fromAnswers.isBlank()) {
+        return normalizePhoto(fromAnswers);
+      }
+    }
+    return StaffPhoto.empty();
+  }
+
+  private static StaffPhoto normalizePhoto(String raw) {
+    String value = raw == null ? "" : raw.trim();
+    if (value.isEmpty() || "null".equalsIgnoreCase(value)) {
+      return StaffPhoto.empty();
+    }
+    if (value.startsWith("data:") || value.startsWith("http://") || value.startsWith("https://")) {
+      return new StaffPhoto(value, value.startsWith("data:") ? value : "");
+    }
+    // Bare base64 → data URL for report renderer binds.
+    String dataUrl = "data:image/jpeg;base64," + value;
+    return new StaffPhoto(dataUrl, dataUrl);
+  }
+
+  private record StaffPhoto(String directUrl, String base64) {
+    static StaffPhoto empty() {
+      return new StaffPhoto("", "");
+    }
   }
 
   static Map<String, Object> toStaffDto(StudentDocumentEntity e) {

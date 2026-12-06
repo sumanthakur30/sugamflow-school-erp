@@ -3,14 +3,17 @@
     <div>
       <h3 id="id-card-fields-heading">ID Card Settings — Configure fields</h3>
       <p class="muted">
-        Toggle which student form fields print on Identity cards. Flags persist as
-        <code>showOnIdCard</code> on <code>{{ studentMasterKey }}</code> and
-        <code>{{ admissionKey }}</code> (same as Form Builder). Staff field config arrives in a later
-        slice.
+        Toggle which form fields print on Identity cards. Student flags persist on
+        <code>{{ studentMasterKey }}</code> / <code>{{ admissionKey }}</code>; staff flags on
+        <code>{{ employeeMasterKey }}</code> only (never mixed — D3). Same metadata as Form Builder.
       </p>
     </div>
     <div class="icf-head-actions">
-      <a class="tiny" [routerLink]="['/admin/forms']" [queryParams]="{ form: studentMasterKey }">
+      <a
+        class="tiny"
+        [routerLink]="['/admin/forms']"
+        [queryParams]="{ form: subjectTab === 'STAFF' ? employeeMasterKey : studentMasterKey }"
+      >
         Form Builder
       </a>
       <button type="button" class="tiny" (click)="reload()" [disabled]="loading() || saving()">
@@ -40,7 +43,6 @@
       (click)="selectStaffTab()"
     >
       Staff
-      <span class="coming">soon</span>
     </button>
   </div>
 
@@ -51,27 +53,23 @@
     <p class="status" role="status">{{ info() }}</p>
   }
 
-  @if (subjectTab === 'STAFF') {
-    <div class="icf-staff-soon">
-      <p>
-        Staff / teacher field toggles ship in <strong>IC-CFG-4</strong> via
-        <code>employee_master</code> <code>showOnIdCard</code>. Issue for staff already works from
-        this desk; field config is not editable here yet.
-      </p>
-    </div>
-  } @else if (loading()) {
-    <p class="muted">Loading student form fields…</p>
+  @if (loading()) {
+    <p class="muted">
+      Loading {{ subjectTab === 'STAFF' ? 'employee_master' : 'student' }} form fields…
+    </p>
   } @else if (!toggleRows.length) {
     <p class="muted">
-      No enabled student fields found. Define fields in
-      <a [href]="studentBuilderHref">Form Builder</a>, then refresh.
+      No enabled {{ subjectTab === 'STAFF' ? 'staff' : 'student' }} fields found. Define fields in
+      <a [href]="subjectTab === 'STAFF' ? employeeBuilderHref : studentBuilderHref">Form Builder</a>,
+      then refresh.
     </p>
   } @else {
     <div class="icf-layout">
       <div class="icf-list">
         <div class="icf-toolbar">
           <p class="icf-hint">
-            {{ enabledCount }} line field{{ enabledCount === 1 ? '' : 's' }} enabled
+            {{ enabledCount }} line field{{ enabledCount === 1 ? '' : 's' }} enabled on
+            <code>{{ formHintKeys }}</code>
             (cap {{ maxLines }} printed lines; name / photo stay in card chrome).
             Drag to set print order — persists as <code>idCardOrder</code>.
           </p>
@@ -110,7 +108,7 @@
               <label>
                 <input
                   type="checkbox"
-                  [name]="'idcard_' + row.key"
+                  [name]="'idcard_' + subjectTab + '_' + row.key"
                   [checked]="row.showOnIdCard"
                   [disabled]="!canEdit || saving()"
                   (change)="toggle(row, $any($event.target).checked)"
@@ -188,9 +186,15 @@
           >
             {{ saving() ? 'Saving…' : 'Save' }}
           </button>
-          <a class="tiny" [routerLink]="['/admin/forms']" [queryParams]="{ form: admissionKey }">
-            Admission form
-          </a>
+          @if (subjectTab === 'STAFF') {
+            <a class="tiny" [routerLink]="['/admin/forms']" [queryParams]="{ form: employeeMasterKey }">
+              Employee master
+            </a>
+          } @else {
+            <a class="tiny" [routerLink]="['/admin/forms']" [queryParams]="{ form: admissionKey }">
+              Admission form
+            </a>
+          }
         </div>
       </div>
 
@@ -198,7 +202,7 @@
         <h4>Live mock preview</h4>
         <p class="muted tiny-hint">
           @if (previewSource === 'server') {
-            Server composer (same rules as issue)
+            Server composer (same rules as {{ subjectTab === 'STAFF' ? 'staff' : 'student' }} issue)
             @if (previewUsedFallback) {
               · D6 safety-net fallback
             }

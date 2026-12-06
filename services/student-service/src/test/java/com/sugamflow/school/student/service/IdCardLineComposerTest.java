@@ -83,6 +83,39 @@ class IdCardLineComposerTest {
     assertEquals("classApplied", result.lines().get(0).get("key"));
   }
 
+  @Test
+  void staffComposeHonorsEmployeeMasterOrder() {
+    Map<String, IdCardLineComposer.Field> fields = new LinkedHashMap<>();
+    IdCardLineComposer.absorb(
+        fields,
+        form(
+            field("employeeNo", "Employee No", true, 2),
+            field("designation", "Designation", true, 0),
+            field("department", "Department", true, 1),
+            field("fullName", "Full Name", true, 9)));
+    Map<String, Object> values = IdCardLineComposer.sampleStaffValues();
+    IdCardLineComposer.ComposeResult result =
+        IdCardLineComposer.compose(
+            fields.values(), values, values, IdCardLineComposer.staffSafetyNetLines(values));
+    assertFalse(result.usedFallback());
+    assertEquals(
+        List.of("designation", "department", "employeeNo"),
+        result.lines().stream().map(l -> String.valueOf(l.get("key"))).toList());
+  }
+
+  @Test
+  void staffZeroEnabledUsesStaffSafetyNetNotStudentFallback() {
+    Map<String, IdCardLineComposer.Field> fields = new LinkedHashMap<>();
+    IdCardLineComposer.absorb(fields, form(field("email", "Email", false, null)));
+    Map<String, Object> values = IdCardLineComposer.sampleStaffValues();
+    IdCardLineComposer.ComposeResult result =
+        IdCardLineComposer.compose(
+            fields.values(), Map.of(), values, IdCardLineComposer.staffSafetyNetLines(values));
+    assertTrue(result.usedFallback());
+    assertEquals("designation", result.lines().get(0).get("key"));
+    assertEquals("Teacher", result.lines().get(0).get("value"));
+  }
+
   private static Map<String, Object> form(Map<String, Object>... fields) {
     return Map.of("sections", List.of(Map.of("id", "main", "fields", List.of((Object[]) fields))));
   }

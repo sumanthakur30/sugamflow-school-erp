@@ -13,9 +13,13 @@ import {
 } from '../form-builder/form-version.util';
 import {
   ADMISSION_FORM_KEY,
+  DEFAULT_SHOW_ON_ID_CARD_KEYS,
+  DEFAULT_STAFF_SHOW_ON_ID_CARD_KEYS,
+  EMPLOYEE_MASTER_FORM_KEY,
   IdCardFieldRow,
   IdCardMockLine,
   MAX_ID_CARD_LINES,
+  SAMPLE_ID_CARD_STAFF,
   SAMPLE_ID_CARD_STUDENT,
   STUDENT_MASTER_FORM_KEY,
   advancedFormBuilderHref,
@@ -53,17 +57,24 @@ export class IdCardFieldsPanelComponent implements OnInit, OnChanges, OnDestroy 
   readonly maxLines = MAX_ID_CARD_LINES;
   readonly studentMasterKey = STUDENT_MASTER_FORM_KEY;
   readonly admissionKey = ADMISSION_FORM_KEY;
+  readonly employeeMasterKey = EMPLOYEE_MASTER_FORM_KEY;
 
   subjectTab: 'STUDENT' | 'STAFF' = 'STUDENT';
+  /** Active tab rows — never a mixed student+staff list (D3). */
   rows: IdCardFieldRow[] = [];
+  private studentRows: IdCardFieldRow[] = [];
+  private staffRows: IdCardFieldRow[] = [];
   private liveStudent: DynamicFormDefinition = { formKey: STUDENT_MASTER_FORM_KEY, sections: [] };
   private liveAdmission: DynamicFormDefinition = { formKey: ADMISSION_FORM_KEY, sections: [] };
+  private liveEmployee: DynamicFormDefinition = { formKey: EMPLOYEE_MASTER_FORM_KEY, sections: [] };
 
   loading = signal(false);
   saving = signal(false);
   error = signal('');
   info = signal('');
   dirty = signal(false);
+  private studentDirty = false;
+  private staffDirty = false;
   private loaded = false;
   private dragFromIndex: number | null = null;
   dragOverIndex: number | null = null;
@@ -103,14 +114,19 @@ export class IdCardFieldsPanelComponent implements OnInit, OnChanges, OnDestroy 
     if (this.serverPreviewLines?.length) {
       return this.serverPreviewLines;
     }
-    return composeMockIdCardLines(this.rows, SAMPLE_ID_CARD_STUDENT);
+    return composeMockIdCardLines(
+      this.rows,
+      this.subjectTab === 'STAFF' ? SAMPLE_ID_CARD_STAFF : SAMPLE_ID_CARD_STUDENT,
+    );
   }
 
   get previewName(): string {
     if (this.serverPreviewName) {
       return this.serverPreviewName;
     }
-    return mockCardName(SAMPLE_ID_CARD_STUDENT);
+    return this.subjectTab === 'STAFF'
+      ? mockCardName(SAMPLE_ID_CARD_STAFF, 'Staff')
+      : mockCardName(SAMPLE_ID_CARD_STUDENT, 'Student');
   }
 
   get enabledCount(): number {
@@ -133,16 +149,44 @@ export class IdCardFieldsPanelComponent implements OnInit, OnChanges, OnDestroy 
     return advancedFormBuilderHref(ADMISSION_FORM_KEY);
   }
 
+  get employeeBuilderHref(): string {
+    return advancedFormBuilderHref(EMPLOYEE_MASTER_FORM_KEY);
+  }
+
+  get formHintKeys(): string {
+    return this.subjectTab === 'STAFF'
+      ? this.employeeMasterKey
+      : `${this.studentMasterKey} / ${this.admissionKey}`;
+  }
+
   close(): void {
     this.closed.emit();
   }
 
   selectStudentTab(): void {
+    if (this.subjectTab === 'STUDENT') {
+      return;
+    }
+    this.persistActiveRows();
     this.subjectTab = 'STUDENT';
+    this.rows = this.studentRows;
+    this.dirty.set(this.studentDirty);
+    this.info.set('');
+    this.clearDrag();
+    this.refreshServerPreview();
   }
 
   selectStaffTab(): void {
+    if (this.subjectTab === 'STAFF') {
+      return;
+    }
+    this.persistActiveRows();
     this.subjectTab = 'STAFF';
+    this.rows = this.staffRows;
+    this.dirty.set(this.staffDirty);
+    this.info.set('');
+    this.clearDrag();
+    this.refreshServerPreview();
   }
 
   toggle(row: IdCardFieldRow, on: boolean): void {
@@ -150,7 +194,7 @@ export class IdCardFieldsPanelComponent implements OnInit, OnChanges, OnDestroy 
       return;
     }
     this.rows = setShowOnIdCard(this.rows, row.key, on);
-    this.dirty.set(true);
+    this.markDirty();
     this.info.set('');
     this.refreshServerPreview();
   }
@@ -164,7 +208,7 @@ export class IdCardFieldsPanelComponent implements OnInit, OnChanges, OnDestroy 
       return;
     }
     this.rows = next;
-    this.dirty.set(true);
+    this.markDirty();
     this.info.set('');
     this.refreshServerPreview();
   }
@@ -200,7 +244,7 @@ export class IdCardFieldsPanelComponent implements OnInit, OnChanges, OnDestroy 
     }
     const from = this.dragFromIndex;
     this.rows = reorderIdCardRows(this.rows, from, index);
-    this.dirty.set(true);
+    this.markDirty();
     this.info.set('');
     this.refreshServerPreview();
     this.clearDrag();
@@ -219,9 +263,15 @@ export class IdCardFieldsPanelComponent implements OnInit, OnChanges, OnDestroy 
     if (!this.canEdit || this.saving()) {
       return;
     }
-    this.rows = resetShowOnIdCardDefaults(this.rows);
-    this.dirty.set(true);
-    this.info.set('Reset to seed / recommended showOnIdCard defaults (order cleared). Save to publish.');
+    const defaults =
+      this.subjectTab === 'STAFF' ? DEFAULT_STAFF_SHOW_ON_ID_CARD_KEYS : DEFAULT_SHOW_ON_ID_CARD_KEYS;
+    this.rows = resetShowOnIdCardDefaults(this.rows, defaults);
+    this.markDirty();
+    this.info.set(
+      this.subjectTab === 'STAFF'
+        ? 'Reset to employee_master showOnIdCard defaults (order cleared). Save to publish.'
+        : 'Reset to seed / recommended showOnIdCard defaults (order cleared). Save to publish.',
+    );
     this.refreshServerPreview();
   }
 
@@ -234,8 +284,12 @@ export class IdCardFieldsPanelComponent implements OnInit, OnChanges, OnDestroy 
       showOnIdCard: r.showOnIdCard,
       idCardOrder: r.idCardOrder,
     }));
+    const isStaff = this.subjectTab === 'STAFF';
     this.previewSub = fetchIdCardPreviewLines(this.api, {
-      student: { ...SAMPLE_ID_CARD_STUDENT },
+      subjectType: isStaff ? 'STAFF' : 'STUDENT',
+      ...(isStaff
+        ? { staff: { ...SAMPLE_ID_CARD_STAFF } }
+        : { student: { ...SAMPLE_ID_CARD_STUDENT } }),
       fieldOverrides: overrides,
     }).subscribe((preview) => {
       if (!preview) {
@@ -261,12 +315,37 @@ export class IdCardFieldsPanelComponent implements OnInit, OnChanges, OnDestroy 
     if (!this.canEdit || this.saving() || !this.rows.length) {
       return;
     }
+    this.persistActiveRows();
     this.saving.set(true);
     this.error.set('');
     this.info.set('');
 
-    const studentPayload = applyShowOnIdCardFlags(this.liveStudent, this.rows, STUDENT_MASTER_FORM_KEY);
-    const admissionPayload = applyShowOnIdCardFlags(this.liveAdmission, this.rows, ADMISSION_FORM_KEY);
+    if (this.subjectTab === 'STAFF') {
+      const employeePayload = applyShowOnIdCardFlags(
+        this.liveEmployee,
+        this.staffRows,
+        EMPLOYEE_MASTER_FORM_KEY,
+      );
+      this.persistForm(EMPLOYEE_MASTER_FORM_KEY, employeePayload).subscribe({
+        next: () => {
+          this.liveEmployee = employeePayload;
+          this.staffDirty = false;
+          this.dirty.set(false);
+          this.saving.set(false);
+          this.info.set(
+            'Published showOnIdCard + idCardOrder on employee_master. Staff ID issue uses the same flags.',
+          );
+        },
+        error: (err) => {
+          this.saving.set(false);
+          this.error.set(err?.error?.message ?? 'Could not save staff ID card field settings.');
+        },
+      });
+      return;
+    }
+
+    const studentPayload = applyShowOnIdCardFlags(this.liveStudent, this.studentRows, STUDENT_MASTER_FORM_KEY);
+    const admissionPayload = applyShowOnIdCardFlags(this.liveAdmission, this.studentRows, ADMISSION_FORM_KEY);
 
     this.persistForm(STUDENT_MASTER_FORM_KEY, studentPayload)
       .pipe(switchMap(() => this.persistForm(ADMISSION_FORM_KEY, admissionPayload)))
@@ -274,8 +353,9 @@ export class IdCardFieldsPanelComponent implements OnInit, OnChanges, OnDestroy 
         next: () => {
           this.liveStudent = studentPayload;
           this.liveAdmission = admissionPayload;
-          this.saving.set(false);
+          this.studentDirty = false;
           this.dirty.set(false);
+          this.saving.set(false);
           this.info.set(
             'Published showOnIdCard + idCardOrder on student_master and admission_form. Form Builder reflects the same flags after reload.',
           );
@@ -300,25 +380,54 @@ export class IdCardFieldsPanelComponent implements OnInit, OnChanges, OnDestroy 
     forkJoin({
       student: this.loadFormBundle(STUDENT_MASTER_FORM_KEY),
       admission: this.loadFormBundle(ADMISSION_FORM_KEY),
+      employee: this.loadFormBundle(EMPLOYEE_MASTER_FORM_KEY),
     }).subscribe({
-      next: ({ student, admission }) => {
+      next: ({ student, admission, employee }) => {
         this.liveStudent = student;
         this.liveAdmission = admission;
-        this.rows = mergeIdCardFieldRows([
+        this.liveEmployee = employee;
+        this.studentRows = mergeIdCardFieldRows([
           { formKey: STUDENT_MASTER_FORM_KEY, form: student },
           { formKey: ADMISSION_FORM_KEY, form: admission },
         ]);
-        this.loaded = true;
+        this.staffRows = mergeIdCardFieldRows([
+          { formKey: EMPLOYEE_MASTER_FORM_KEY, form: employee },
+        ]);
+        this.studentDirty = false;
+        this.staffDirty = false;
+        this.rows = this.subjectTab === 'STAFF' ? this.staffRows : this.studentRows;
         this.dirty.set(false);
+        this.loaded = true;
         this.loading.set(false);
         this.refreshServerPreview();
       },
       error: (err) => {
         this.loading.set(false);
         this.rows = [];
-        this.error.set(err?.error?.message ?? 'Could not load student / admission form fields.');
+        this.studentRows = [];
+        this.staffRows = [];
+        this.error.set(err?.error?.message ?? 'Could not load ID card form fields.');
       },
     });
+  }
+
+  private persistActiveRows(): void {
+    if (this.subjectTab === 'STAFF') {
+      this.staffRows = this.rows;
+    } else {
+      this.studentRows = this.rows;
+    }
+  }
+
+  private markDirty(): void {
+    this.dirty.set(true);
+    if (this.subjectTab === 'STAFF') {
+      this.staffDirty = true;
+      this.staffRows = this.rows;
+    } else {
+      this.studentDirty = true;
+      this.studentRows = this.rows;
+    }
   }
 
   private loadFormBundle(formKey: string) {

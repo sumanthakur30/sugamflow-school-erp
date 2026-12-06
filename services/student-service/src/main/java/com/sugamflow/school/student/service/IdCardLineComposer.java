@@ -153,6 +153,18 @@ public final class IdCardLineComposer {
 
   public static ComposeResult compose(
       Iterable<Field> fields, Map<String, Object> answers, Map<String, Object> values) {
+    return compose(fields, answers, values, null);
+  }
+
+  /**
+   * @param safetyNetFallback optional D6 lines when no enabled field yields a value (staff uses
+   *     designation/department/employeeNo; null = student defaults).
+   */
+  public static ComposeResult compose(
+      Iterable<Field> fields,
+      Map<String, Object> answers,
+      Map<String, Object> values,
+      List<Map<String, Object>> safetyNetFallback) {
     Map<String, Object> safeAnswers = answers == null ? Map.of() : answers;
     Map<String, Object> safeValues = values == null ? Map.of() : values;
     List<Field> ordered = IdCardLineOrder.sorted(toList(fields));
@@ -202,12 +214,40 @@ public final class IdCardLineComposer {
         lines.stream().anyMatch(line -> !present(stringOr(line.get("value"), "")).isEmpty());
     if (!anyFilled) {
       // D6 safety net when zero enabled fields yield values (or none enabled).
-      return new ComposeResult(fitIdCardLines(defaultFallbackLines(safeAnswers, safeValues)), true);
+      List<Map<String, Object>> fallback =
+          safetyNetFallback != null && !safetyNetFallback.isEmpty()
+              ? safetyNetFallback
+              : defaultFallbackLines(safeAnswers, safeValues);
+      return new ComposeResult(fitIdCardLines(fallback), true);
     }
     if (useCustomOrder) {
       return new ComposeResult(new ArrayList<>(IdCardLineOrder.capLines(lines)), false);
     }
     return new ComposeResult(fitIdCardLines(lines), false);
+  }
+
+  /** IC-CFG-4 — previous hardcoded staff lines used as D6 safety net. */
+  public static List<Map<String, Object>> staffSafetyNetLines(Map<String, Object> values) {
+    Map<String, Object> v = values == null ? Map.of() : values;
+    List<Map<String, Object>> lines = new ArrayList<>();
+    lines.add(idLine("designation", "Designation", dashIfBlank(stringOr(v.get("designation"), ""))));
+    lines.add(idLine("department", "Department", dashIfBlank(stringOr(v.get("department"), ""))));
+    lines.add(idLine("employeeNo", "Employee No", dashIfBlank(stringOr(v.get("employeeNo"), ""))));
+    return lines;
+  }
+
+  public static Map<String, Object> sampleStaffValues() {
+    Map<String, Object> values = new LinkedHashMap<>();
+    values.put("fullName", "Anita Rao");
+    values.put("name", "Anita Rao");
+    values.put("employeeNo", "EMP-1042");
+    values.put("designation", "Teacher");
+    values.put("department", "Science");
+    values.put("mobile", "98765 10042");
+    values.put("email", "anita.rao@school.example");
+    values.put("employmentType", "Teaching");
+    values.put("joiningDate", "01/06/2019");
+    return values;
   }
 
   public static Map<String, Object> sampleStudentValues() {
