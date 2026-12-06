@@ -11,9 +11,11 @@ import {
   FeeCategory,
   KnownHead,
   SchoolClass,
+  activatePricedCells,
   bindStandardFeeMatrix,
   buildStandardFeesSaveBody,
   getOrCreateCell,
+  standardFeesSaveHasPricedLines,
   validateStandardFeeMatrix,
 } from './standard-fee-matrix';
 
@@ -225,9 +227,19 @@ export class StandardFeeComponent implements OnInit {
     }
   }
 
+  /** Typing an amount ticks Use so Save does not silently skip the class. */
+  onAmountChange(className: string, headKey: string): void {
+    const cell = this.cell(className, headKey);
+    const amount = cell.amount.trim() === '' ? 0 : Number(cell.amount);
+    if (Number.isFinite(amount) && amount > 0) {
+      cell.active = true;
+    }
+  }
+
   save(): void {
     this.error = '';
     this.status = '';
+    activatePricedCells(this.cells, this.classes, this.categories);
     const problem = validateStandardFeeMatrix({
       categories: this.categories,
       classes: this.classes,
@@ -247,6 +259,11 @@ export class StandardFeeComponent implements OnInit {
       classes: this.classes,
       cells: this.cells,
     });
+    if (!standardFeesSaveHasPricedLines(body)) {
+      this.error =
+        'Enter at least one fee amount (Use is ticked automatically when you type an amount), then save.';
+      return;
+    }
     this.busy = true;
     this.api.put<{ message?: string }>('/api/fee/finance/standard-fees', body).subscribe({
       next: (saved) => {
