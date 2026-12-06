@@ -57,6 +57,8 @@ export interface IdCardField {
   type: string;
   showOnIdCard: boolean;
   showInReports?: boolean;
+  /** IC-CFG-2 / D4 — integer print order when set. */
+  idCardOrder?: number | null;
 }
 
 export interface FieldToken {
@@ -770,6 +772,7 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
         const onId = field.showOnIdCard === true || String(field.showOnIdCard).toLowerCase() === 'true';
         const onReports =
           field.showInReports === true || String(field.showInReports).toLowerCase() === 'true';
+        const order = this.parseIdCardOrder(field.idCardOrder);
         const existing = fields.get(key);
         if (!existing) {
           fields.set(key, {
@@ -778,6 +781,7 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
             type: this.text(field.type) || 'TEXTBOX',
             showOnIdCard: onId,
             showInReports: onReports,
+            idCardOrder: order,
           });
         } else {
           if (onId) {
@@ -786,9 +790,43 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
           if (onReports) {
             existing.showInReports = true;
           }
+          existing.idCardOrder = this.mergeIdCardOrder(existing.idCardOrder ?? null, order);
         }
       }
     }
+  }
+
+  private parseIdCardOrder(raw: unknown): number | null {
+    if (raw == null || raw === '') {
+      return null;
+    }
+    const n = typeof raw === 'number' ? raw : Number(String(raw).trim());
+    if (!Number.isFinite(n)) {
+      return null;
+    }
+    return Math.trunc(n);
+  }
+
+  private mergeIdCardOrder(a: number | null, b: number | null): number | null {
+    if (a == null) return b;
+    if (b == null) return a;
+    return Math.min(a, b);
+  }
+
+  private sortIdCardFields(fields: IdCardField[]): IdCardField[] {
+    const anyOrder = fields.some((f) => f.idCardOrder != null);
+    if (!anyOrder) {
+      return fields;
+    }
+    return [...fields].sort((a, b) => {
+      const ao = a.idCardOrder;
+      const bo = b.idCardOrder;
+      if (ao == null && bo == null) return a.key.localeCompare(b.key);
+      if (ao == null) return 1;
+      if (bo == null) return -1;
+      if (ao !== bo) return ao - bo;
+      return a.key.localeCompare(b.key);
+    });
   }
 
   private normalizeCatalogTokens(raw: unknown[]): FieldToken[] {
@@ -892,10 +930,40 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
   }
 
   private composeIdCardLines(fields: IdCardField[], student: Record<string, unknown>): IdCardLine[] {
-    const shown = fields.filter((field) => field.showOnIdCard);
+    const shown = this.sortIdCardFields(fields.filter((field) => field.showOnIdCard));
+    const useCustomOrder = shown.some((f) => f.idCardOrder != null);
     const lines: IdCardLine[] = [];
-    const classField = shown.find((field) => field.key === 'classApplied' || field.key === 'classSection')
-      ?? shown.find((field) => field.key === 'classGrade');
+
+    if (useCustomOrder) {
+      for (const field of shown) {
+        if (this.skipIdCardLineChromeOnly(field)) {
+          continue;
+        }
+        if (this.isClassIdCardKey(field.key)) {
+          const klass = this.classDisplay(student);
+          lines.push({
+            key: field.key,
+            label: this.fieldLabel(field, 'Class'),
+            value: klass.classSection,
+          });
+          continue;
+        }
+        lines.push({
+          key: field.key,
+          label: this.fieldLabel(field, field.key),
+          value: this.idCardValue(field, student),
+        });
+      }
+      const capped = lines.slice(0, 8);
+      if (capped.some((line) => this.blankDash(line.value))) {
+        return capped;
+      }
+      return this.fitIdCardLines(this.defaultIdCardLines(student));
+    }
+
+    const classField =
+      shown.find((field) => field.key === 'classApplied' || field.key === 'classSection') ??
+      shown.find((field) => field.key === 'classGrade');
     if (classField) {
       const klass = this.classDisplay(student);
       lines.push({ key: classField.key, label: this.fieldLabel(classField, 'Class'), value: klass.classSection });
@@ -915,6 +983,26 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
       return fitted;
     }
     return this.fitIdCardLines(this.defaultIdCardLines(student));
+  }
+
+  private isClassIdCardKey(key: string): boolean {
+    return key === 'classApplied' || key === 'classSection' || key === 'classGrade';
+  }
+
+  /** Chrome / file skips only — class stays when custom idCardOrder is active (D4). */
+  private skipIdCardLineChromeOnly(field: IdCardField): boolean {
+    const type = field.type.toUpperCase();
+    return (
+      field.key === 'fullName' ||
+      field.key === 'name' ||
+      field.key === 'studentName' ||
+      field.key === 'photo' ||
+      field.key === 'studentPhoto' ||
+      field.key === 'section' ||
+      field.key === 'sectionLetter' ||
+      type === 'IMAGE' ||
+      type === 'FILE'
+    );
   }
 
   /** Used when the student and admission forms have not marked any ID-card fields. */

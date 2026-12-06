@@ -984,26 +984,45 @@ public class StudentDocumentService {
     }
     absorbIdCardFields(fields, loadForm(scope, "student_master"));
     absorbIdCardFields(fields, loadForm(scope, "admission_form"));
+    List<IdField> ordered = IdCardLineOrder.sorted(fields.values());
+    boolean useCustomOrder = IdCardLineOrder.hasAnyOrder(ordered);
     List<Map<String, Object>> lines = new ArrayList<>();
-    IdField classField = null;
-    for (IdField field : fields.values()) {
-      if (!field.on || !isClassKey(field.key)) {
-        continue;
+
+    if (useCustomOrder) {
+      // D4 — honor idCardOrder; class participates at its stamped index (no class-first boost).
+      for (IdField field : ordered) {
+        if (!field.on || IdCardLineOrder.isChromeOrSkippedLine(field.key, field.type)) {
+          continue;
+        }
+        if (IdCardLineOrder.isClassKey(field.key)) {
+          String[] gradeSection = gradeAndSection(answers, stringOr(values.get("classSection"), ""));
+          lines.add(idLine(field.key, field.label, classLine(gradeSection[0], gradeSection[1])));
+          continue;
+        }
+        lines.add(idLine(field.key, field.label, idCardValue(field, answers, values)));
       }
-      if (classField == null || "classApplied".equals(field.key) || "classSection".equals(field.key)) {
-        classField = field;
+    } else {
+      IdField classField = null;
+      for (IdField field : ordered) {
+        if (!field.on || !isClassKey(field.key)) {
+          continue;
+        }
+        if (classField == null || "classApplied".equals(field.key) || "classSection".equals(field.key)) {
+          classField = field;
+        }
+      }
+      if (classField != null) {
+        String[] gradeSection = gradeAndSection(answers, stringOr(values.get("classSection"), ""));
+        lines.add(idLine(classField.key, classField.label, classLine(gradeSection[0], gradeSection[1])));
+      }
+      for (IdField field : ordered) {
+        if (!field.on || skipIdCardLine(field)) {
+          continue;
+        }
+        lines.add(idLine(field.key, field.label, idCardValue(field, answers, values)));
       }
     }
-    if (classField != null) {
-      String[] gradeSection = gradeAndSection(answers, stringOr(values.get("classSection"), ""));
-      lines.add(idLine(classField.key, classField.label, classLine(gradeSection[0], gradeSection[1])));
-    }
-    for (IdField field : fields.values()) {
-      if (!field.on || skipIdCardLine(field)) {
-        continue;
-      }
-      lines.add(idLine(field.key, field.label, idCardValue(field, answers, values)));
-    }
+
     if (lines.stream().noneMatch(line -> !present(stringOr(line.get("value"), "")).isEmpty())) {
       lines.clear();
       String[] gradeSection = gradeAndSection(answers, stringOr(values.get("classSection"), ""));
@@ -1019,6 +1038,10 @@ public class StudentDocumentService {
         father = firstAnswer(answers, "fatherName", "parentName");
       }
       lines.add(idLine("fatherName", "Father", dashIfBlank(father)));
+      return fitIdCardLines(lines);
+    }
+    if (useCustomOrder) {
+      return new ArrayList<>(IdCardLineOrder.capLines(lines));
     }
     return fitIdCardLines(lines);
   }
@@ -1103,6 +1126,7 @@ public class StudentDocumentService {
           continue;
         }
         boolean on = truthy(field.get("showOnIdCard"));
+        Integer order = IdCardLineOrder.parseOrder(field.get("idCardOrder"));
         IdField existing = fields.get(key);
         if (existing == null) {
           IdField created = new IdField();
@@ -1110,9 +1134,13 @@ public class StudentDocumentService {
           created.label = stringOr(field.get("label"), key);
           created.type = stringOr(field.get("type"), "TEXTBOX");
           created.on = on;
+          created.order = order;
           fields.put(key, created);
-        } else if (on) {
-          existing.on = true;
+        } else {
+          if (on) {
+            existing.on = true;
+          }
+          existing.order = IdCardLineOrder.mergeOrder(existing.order, order);
         }
       }
     }
@@ -1237,13 +1265,24 @@ public class StudentDocumentService {
     return line;
   }
 
-  private static final int MAX_ID_CARD_LINES = 8;
+  private static final int MAX_ID_CARD_LINES = IdCardLineOrder.MAX_ID_CARD_LINES;
 
-  private static final class IdField {
+  private static final class IdField implements IdCardLineOrder.OrderedField {
     private String key;
     private String label;
     private String type;
     private boolean on;
+    private Integer order;
+
+    @Override
+    public String key() {
+      return key;
+    }
+
+    @Override
+    public Integer idCardOrder() {
+      return order;
+    }
   }
 
   @SuppressWarnings("unchecked")

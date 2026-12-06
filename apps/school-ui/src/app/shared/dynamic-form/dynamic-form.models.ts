@@ -67,6 +67,8 @@ export interface DynamicFormField {
   showOnPrint?: boolean;
   showInReports?: boolean;
   showOnIdCard?: boolean;
+  /** Print order on Identity cards when set (IC-CFG-2 / D4). */
+  idCardOrder?: number | null;
   /** Catalog key when the form field references a core catalog entry (D10). */
   catalogKey?: string | null;
   minValue?: number | null;

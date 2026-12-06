@@ -7,10 +7,15 @@ import {
   composeMockIdCardLines,
   disabledIdCardRows,
   enabledOnCardCount,
+  hasAnyIdCardOrder,
   mergeIdCardFieldRows,
+  moveIdCardRow,
   overLineCap,
+  parseIdCardOrder,
+  reorderIdCardRows,
   resetShowOnIdCardDefaults,
   setShowOnIdCard,
+  sortIdCardRows,
   toggleableIdCardRows,
 } from './id-card-fields.util';
 
@@ -23,7 +28,14 @@ describe('id-card-fields.util', () => {
         title: 'Student',
         fields: [
           { key: 'fullName', label: 'Full Name', type: 'TEXTBOX', enabled: true, showOnIdCard: true },
-          { key: 'admissionNo', label: 'Admission No', type: 'TEXTBOX', enabled: true, showOnIdCard: true },
+          {
+            key: 'admissionNo',
+            label: 'Admission No',
+            type: 'TEXTBOX',
+            enabled: true,
+            showOnIdCard: true,
+            idCardOrder: 2,
+          },
           { key: 'email', label: 'Email', type: 'EMAIL', enabled: true, showOnIdCard: false },
           { key: 'legacyId', label: 'Legacy', type: 'TEXTBOX', enabled: false, showOnIdCard: true },
           { key: 'studentPhoto', label: 'Photo', type: 'IMAGE', enabled: true, showOnIdCard: true },
@@ -39,15 +51,29 @@ describe('id-card-fields.util', () => {
         id: 'applicant',
         title: 'Applicant',
         fields: [
-          { key: 'admissionNo', label: 'Admission No', type: 'TEXTBOX', enabled: true, showOnIdCard: false },
-          { key: 'classApplied', label: 'Class', type: 'DROPDOWN', enabled: true, showOnIdCard: true },
+          {
+            key: 'admissionNo',
+            label: 'Admission No',
+            type: 'TEXTBOX',
+            enabled: true,
+            showOnIdCard: false,
+            idCardOrder: 5,
+          },
+          {
+            key: 'classApplied',
+            label: 'Class',
+            type: 'DROPDOWN',
+            enabled: true,
+            showOnIdCard: true,
+            idCardOrder: 0,
+          },
           { key: 'rollNo', label: 'Roll', type: 'TEXTBOX', enabled: true, showOnIdCard: false },
         ],
       },
     ],
   };
 
-  it('merges forms with OR showOnIdCard and skips file-like fields', () => {
+  it('merges forms with OR showOnIdCard, min idCardOrder, and skips file-like fields', () => {
     const rows = mergeIdCardFieldRows([
       { formKey: STUDENT_MASTER_FORM_KEY, form: studentForm },
       { formKey: ADMISSION_FORM_KEY, form: admissionForm },
@@ -55,8 +81,10 @@ describe('id-card-fields.util', () => {
     expect(rows.some((r) => r.key === 'studentPhoto')).toBe(false);
     const admission = rows.find((r) => r.key === 'admissionNo')!;
     expect(admission.showOnIdCard).toBe(true);
+    expect(admission.idCardOrder).toBe(2);
     expect(admission.formKeys).toEqual([STUDENT_MASTER_FORM_KEY, ADMISSION_FORM_KEY]);
     expect(rows.find((r) => r.key === 'classApplied')?.showOnIdCard).toBe(true);
+    expect(hasAnyIdCardOrder(rows)).toBe(true);
   });
 
   it('excludes disabled fields from toggleable list (not suggested as enabled)', () => {
@@ -65,29 +93,33 @@ describe('id-card-fields.util', () => {
     expect(disabledIdCardRows(rows).some((r) => r.key === 'legacyId')).toBe(true);
   });
 
-  it('applies toggles onto the owning form payload only', () => {
-    const rows = setShowOnIdCard(
-      mergeIdCardFieldRows([
-        { formKey: STUDENT_MASTER_FORM_KEY, form: studentForm },
-        { formKey: ADMISSION_FORM_KEY, form: admissionForm },
-      ]),
-      'rollNo',
-      true,
+  it('applies toggles and idCardOrder onto the owning form payload only', () => {
+    let rows = mergeIdCardFieldRows([
+      { formKey: STUDENT_MASTER_FORM_KEY, form: studentForm },
+      { formKey: ADMISSION_FORM_KEY, form: admissionForm },
+    ]);
+    rows = setShowOnIdCard(rows, 'rollNo', true);
+    rows = reorderIdCardRows(
+      rows,
+      toggleableIdCardRows(rows).findIndex((r) => r.key === 'rollNo'),
+      0,
     );
     const stamped = applyShowOnIdCardFlags(admissionForm, rows, ADMISSION_FORM_KEY);
     const roll = stamped.sections?.[0]?.fields?.find((f) => f.key === 'rollNo');
     expect(roll?.showOnIdCard).toBe(true);
+    expect(parseIdCardOrder((roll as { idCardOrder?: unknown })?.idCardOrder)).toBe(0);
     const studentStamped = applyShowOnIdCardFlags(studentForm, rows, STUDENT_MASTER_FORM_KEY);
     expect(studentStamped.sections?.[0]?.fields?.some((f) => f.key === 'rollNo')).toBe(false);
   });
 
-  it('resets to ensureFieldVisibilityFlags recommended defaults', () => {
+  it('resets to ensureFieldVisibilityFlags recommended defaults and clears order', () => {
     const rows = mergeIdCardFieldRows([
       { formKey: STUDENT_MASTER_FORM_KEY, form: studentForm },
       { formKey: ADMISSION_FORM_KEY, form: admissionForm },
     ]);
     const reset = resetShowOnIdCardDefaults(rows);
     for (const row of reset) {
+      expect(row.idCardOrder).toBe(null);
       if (!row.enabled) {
         expect(row.showOnIdCard).toBe(false);
         continue;
@@ -96,7 +128,7 @@ describe('id-card-fields.util', () => {
     }
   });
 
-  it('caps mock preview lines and counts non-chrome enabled fields for MAX_ID_CARD_LINES', () => {
+  it('honors drag reorder in mock preview and caps at MAX_ID_CARD_LINES', () => {
     let rows = mergeIdCardFieldRows([
       { formKey: STUDENT_MASTER_FORM_KEY, form: studentForm },
       { formKey: ADMISSION_FORM_KEY, form: admissionForm },
@@ -125,6 +157,7 @@ describe('id-card-fields.util', () => {
             formKeys: [STUDENT_MASTER_FORM_KEY],
             enabled: true,
             showOnIdCard: true,
+            idCardOrder: null,
             chrome: false,
           },
         ];
@@ -132,8 +165,29 @@ describe('id-card-fields.util', () => {
         rows = setShowOnIdCard(rows, key, true);
       }
     }
+    rows = sortIdCardRows(
+      rows.map((r, i) => (r.enabled ? { ...r, idCardOrder: i, showOnIdCard: !r.chrome } : r)),
+    );
+    // Put bloodGroup first via move
+    const enabled = toggleableIdCardRows(rows);
+    const from = enabled.findIndex((r) => r.key === 'bloodGroup');
+    rows = reorderIdCardRows(rows, from, 0);
+    const preview = composeMockIdCardLines(rows);
+    expect(preview[0]?.key).toBe('bloodGroup');
     expect(enabledOnCardCount(rows)).toBeGreaterThan(MAX_ID_CARD_LINES);
     expect(overLineCap(rows)).toBe(true);
-    expect(composeMockIdCardLines(rows).length > MAX_ID_CARD_LINES).toBe(false);
+    expect(preview.length > MAX_ID_CARD_LINES).toBe(false);
+  });
+
+  it('moves rows with up/down helpers', () => {
+    let rows = mergeIdCardFieldRows([
+      { formKey: STUDENT_MASTER_FORM_KEY, form: studentForm },
+      { formKey: ADMISSION_FORM_KEY, form: admissionForm },
+    ]);
+    const before = toggleableIdCardRows(rows).map((r) => r.key);
+    rows = moveIdCardRow(rows, before[0], 1);
+    const after = toggleableIdCardRows(rows).map((r) => r.key);
+    expect(after[1]).toBe(before[0]);
+    expect(after[0]).toBe(before[1]);
   });
 });
