@@ -114,7 +114,16 @@ public class CertificateTypeService {
     out.put("totalPages", totalPages);
     out.put("hasNext", pageIndex + 1 < totalPages);
     out.put("featureEnabled", true);
+    out.put("themes", CertificateThemeCatalog.themes());
     return out;
+  }
+
+  /** DOC-3 theme catalog for Certificate Types UI (Classic / Formal). */
+  @Transactional(readOnly = true)
+  public List<Map<String, Object>> listThemes() {
+    TenantScope scope = TenantContext.require();
+    requireFeature(scope);
+    return CertificateThemeCatalog.themes();
   }
 
   @Transactional(readOnly = true)
@@ -146,8 +155,11 @@ public class CertificateTypeService {
     }
     String category = stringOr(body.get("category"), "Other");
     String status = normalizeWritableStatus(stringOr(body.get("status"), STATUS_DRAFT));
+    String theme = stringOr(body.get("theme"), CertificateThemeCatalog.CLASSIC);
     String templateKey =
-        normalizeKey(stringOr(body.get("templateKey"), typeKey));
+        body.containsKey("templateKey")
+            ? normalizeKey(stringOr(body.get("templateKey"), typeKey))
+            : CertificateThemeCatalog.resolveTemplateKey(typeKey, theme);
     if (templateKey.isBlank()) {
       templateKey = typeKey;
     }
@@ -157,6 +169,9 @@ public class CertificateTypeService {
             stringOr(
                 body.get("cloneFromTemplateKey"),
                 stringOr(body.get("cloneFrom"), "")));
+    if (cloneFrom.isBlank() && CertificateThemeCatalog.isFormalKey(templateKey)) {
+      cloneFrom = CertificateThemeCatalog.stripFormalSuffix(typeKey);
+    }
     ensureTemplateExists(org, templateKey, title, cloneFrom);
 
     Instant now = Instant.now();
@@ -204,6 +219,21 @@ public class CertificateTypeService {
       }
       if (body.containsKey("status")) {
         row.setStatus(normalizeWritableStatus(stringOr(body.get("status"), row.getStatus())));
+      }
+      if (body.containsKey("theme") && !body.containsKey("templateKey")) {
+        String theme = stringOr(body.get("theme"), CertificateThemeCatalog.CLASSIC);
+        String templateKey =
+            CertificateThemeCatalog.resolveTemplateKey(row.getTypeKey(), theme);
+        ensureTemplateExists(
+            scope.organizationId(),
+            templateKey,
+            row.getTitle(),
+            CertificateThemeCatalog.stripFormalSuffix(row.getTypeKey()));
+        row.setTemplateKey(templateKey);
+        String thumb = generateThumbnail(scope.organizationId(), templateKey);
+        if (thumb != null) {
+          row.setThumbnailBase64(thumb);
+        }
       }
       if (body.containsKey("templateKey")) {
         String templateKey = normalizeKey(stringOr(body.get("templateKey"), row.getTemplateKey()));
@@ -462,6 +492,8 @@ public class CertificateTypeService {
     dto.put("category", row.getCategory());
     dto.put("status", row.getStatus());
     dto.put("templateKey", row.getTemplateKey());
+    dto.put("theme", CertificateThemeCatalog.inferTheme(row.getTemplateKey()));
+    dto.put("themesSupported", !CertificateThemeCatalog.isIdentityKey(row.getTypeKey()));
     dto.put("thumbnailBase64", row.getThumbnailBase64());
     dto.put("numberingSeriesId", row.getNumberingSeriesId());
     dto.put("createdAt", row.getCreatedAt() == null ? null : row.getCreatedAt().toString());

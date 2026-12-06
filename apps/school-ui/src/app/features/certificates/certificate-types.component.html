@@ -43,10 +43,18 @@
           </select>
         </label>
         <label>
-          <span class="field-title">Template key</span>
+          <span class="field-title">Theme</span>
+          <select [(ngModel)]="draft.theme">
+            @for (theme of themes; track theme.id) {
+              <option [value]="theme.id">{{ theme.label }}</option>
+            }
+          </select>
+        </label>
+        <label>
+          <span class="field-title">Template key (optional)</span>
           <input
             [(ngModel)]="draft.templateKey"
-            placeholder="Defaults to key — links report_template"
+            placeholder="Leave blank — Classic/Formal sets key"
           />
         </label>
       </div>
@@ -99,6 +107,23 @@
                 <td>
                   <strong>{{ row.title }}</strong>
                   <div class="muted meta">{{ row.typeKey }} · {{ row.templateKey }}</div>
+                  @if (row.themesSupported) {
+                    <div class="theme-row">
+                      <label class="sr-only" [attr.for]="'theme-' + row.typeKey">Theme</label>
+                      <select
+                        class="theme-select"
+                        [id]="'theme-' + row.typeKey"
+                        [ngModel]="row.theme || 'classic'"
+                        (ngModelChange)="setTheme(row, $event)"
+                        [disabled]="busy() || row.status === 'ARCHIVED'"
+                        title="Certificate layout theme"
+                      >
+                        @for (theme of themes; track theme.id) {
+                          <option [value]="theme.id">{{ theme.label }}</option>
+                        }
+                      </select>
+                    </div>
+                  }
                 </td>
                 <td class="col-design">
                   @if (row.thumbnailBase64) {

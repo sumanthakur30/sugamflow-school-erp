@@ -61,7 +61,8 @@ class DocumentChromeTokensTest {
     assertTrue(hasRole((List<?>) fee.get("elements"), "address"));
 
     Map<String, Object> bonafide = service.templateForTests("bonafide");
-    assertEquals(DocumentChromeTokens.LAYOUT_VERSION, bonafide.get("layoutVersion"));
+    // DOC-3: certificate layoutVersion is theme (cert-classic-v1); chrome lives on chromeLayout.
+    assertEquals(DocumentChromeTokens.LAYOUT_VERSION, bonafide.get("chromeLayout"));
     assertTrue(hasCompactQr((List<?>) bonafide.get("elements")));
 
     Map<String, Object> admit = service.admitCardTemplate();

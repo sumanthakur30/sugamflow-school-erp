@@ -183,6 +183,52 @@ class CertificateTypeServiceTest {
     assertTrue(
         items.stream()
             .allMatch(i -> CertificateTypeService.STATUS_PUBLISHED.equals(i.get("status"))));
+    @SuppressWarnings("unchecked")
+    List<Map<String, Object>> themes = (List<Map<String, Object>>) page.get("themes");
+    assertNotNull(themes);
+    assertEquals(2, themes.size());
+  }
+
+  @Test
+  void createWithFormalThemePointsAtFormalTemplateKey() {
+    service.list(null, null, 0, 10);
+    when(templates.get(eq("org-a"), eq("appreciation_formal"))).thenReturn(null);
+    when(templates.get(eq("org-a"), eq("appreciation")))
+        .thenReturn(
+            Map.of(
+                "templateKey",
+                "appreciation",
+                "name",
+                "appreciation",
+                "elements",
+                List.of(Map.of("type", "heading", "text", "Appreciation"))));
+
+    Map<String, Object> created =
+        service.create(
+            Map.of(
+                "typeKey", "appreciation",
+                "title", "Appreciation",
+                "category", "Other",
+                "status", "DRAFT",
+                "theme", "formal"));
+    assertEquals("appreciation_formal", created.get("templateKey"));
+    assertEquals("formal", created.get("theme"));
+    assertEquals(true, created.get("themesSupported"));
+    verify(templates).save(eq("org-a"), eq("appreciation_formal"), any());
+  }
+
+  @Test
+  void updateThemeSwitchesTemplateKeyWithoutTouchingIdentity() {
+    service.list(null, null, 0, 10);
+    when(templates.get(eq("org-a"), eq("bonafide_formal"))).thenReturn(null);
+
+    Map<String, Object> updated = service.update("bonafide", Map.of("theme", "formal"));
+    assertEquals("bonafide_formal", updated.get("templateKey"));
+    assertEquals("formal", updated.get("theme"));
+
+    Map<String, Object> idCard = service.update("id_card", Map.of("theme", "formal"));
+    assertEquals("id_card", idCard.get("templateKey"));
+    assertEquals(false, idCard.get("themesSupported"));
   }
 
   @Test
