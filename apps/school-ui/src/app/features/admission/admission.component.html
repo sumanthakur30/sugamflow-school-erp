@@ -59,17 +59,17 @@
 
       @if (showClassPicker()) {
         <section class="form-section panel">
-          <h3 class="form-section-title">Class applied</h3>
+          <h3 class="form-section-title">{{ 'class' | term }} applied</h3>
           <div class="field class-field" [class.invalid]="fieldInvalid('classApplied')">
             <div
               class="class-picker"
               [attr.aria-invalid]="fieldInvalid('classApplied')"
               role="group"
-              aria-label="Class applied"
+              [attr.aria-label]="('class' | term) + ' applied'"
             >
               <div class="class-picker-row">
-                <span class="class-picker-label">Grade</span>
-                <div class="class-picker-options" role="listbox" aria-label="Grade">
+                <span class="class-picker-label">{{ 'class' | term }}</span>
+                <div class="class-picker-options" role="listbox" [attr.aria-label]="'class' | term">
                   @for (g of gradeChoices; track g) {
                     <button
                       type="button"
@@ -86,8 +86,8 @@
                 </div>
               </div>
               <div class="class-picker-row">
-                <span class="class-picker-label">Section</span>
-                <div class="class-picker-options" role="listbox" aria-label="Section">
+                <span class="class-picker-label">{{ 'section' | term }}</span>
+                <div class="class-picker-options" role="listbox" [attr.aria-label]="'section' | term">
                   @for (s of sectionChoices; track s) {
                     <button
                       type="button"
@@ -107,9 +107,9 @@
                 @if (classAppliedLabel()) {
                   Applying for <strong>{{ classAppliedLabel() }}</strong>
                 } @else if (classGrade) {
-                  Pick a section for Grade {{ classGrade }}
+                  Pick a {{ 'section' | term | lowercase }} for {{ 'class' | term }} {{ classGrade }}
                 } @else {
-                  Choose grade, then section
+                  Choose {{ 'class' | term | lowercase }}, then {{ 'section' | term | lowercase }}
                 }
               </div>
             </div>

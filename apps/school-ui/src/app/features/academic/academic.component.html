@@ -1,9 +1,11 @@
 <section class="admin-page academic-page">
   <header class="page-head">
     <div>
-      <h1>Academic Structure</h1>
+      <h1>{{ 'academicStructure' | term }}</h1>
       <p class="muted">
-        Classes, sections, subjects, and teaching assignments. Section
+        {{ 'class' | term:true }}, {{ 'section' | term:true | lowercase }},
+        {{ 'subject' | term:true | lowercase }}, and teaching assignments.
+        {{ 'section' | term }}
         <strong>student label</strong> must match the class string on student records
         so teacher RBAC scopes correctly.
       </p>
@@ -23,10 +25,10 @@
   <div class="grid" *ngIf="!loading">
     <!-- Classes -->
     <article class="panel">
-      <h2>Classes</h2>
+      <h2>{{ 'class' | term:true }}</h2>
       <p class="muted">
         Exam Marks, fees, and admission use this list for the current session.
-        Deactivate a class to hide it from new pickers (history stays intact).
+        Deactivate a {{ 'class' | term | lowercase }} to hide it from new pickers (history stays intact).
         Grade 7 and Class 7 are the same ladder step — keep one noun.
       </p>
       <div class="ladder-gap" *ngIf="canManage && missingLadder.length">
@@ -75,13 +77,13 @@
           </div>
         </li>
       </ul>
-      <ng-template #noClasses><p class="muted">No classes yet.</p></ng-template>
+      <ng-template #noClasses><p class="muted">No {{ 'class' | term:true | lowercase }} yet.</p></ng-template>
 
       <div class="form" *ngIf="canManage">
-        <h3>{{ editingClassId ? 'Edit class' : 'Add class' }}</h3>
+        <h3>{{ editingClassId ? ('Edit ' + ('class' | term | lowercase)) : ('Add ' + ('class' | term | lowercase)) }}</h3>
         <label>
           Name
-          <input [(ngModel)]="classDraft.name" name="className" placeholder="Class 10" />
+          <input [(ngModel)]="classDraft.name" name="className" [placeholder]="('class' | term) + ' 10'" />
         </label>
         <label>
           Code
@@ -111,13 +113,13 @@
     <!-- Sections -->
     <article class="panel">
       <h2>
-        Sections
+        {{ 'section' | term:true }}
         <span class="muted" *ngIf="selectedClassId">· {{ className(selectedClassId) }}</span>
         <span class="muted" *ngIf="!selectedClassId">· all</span>
       </h2>
       <p class="hint">
         Tip: set student label to the same value as student <code>classSection</code> /
-        <code>classApplied</code> (e.g. <code>Class 10-A</code>).
+        <code>classApplied</code> (e.g. <code>{{ 'class' | term }} 10-A</code>).
       </p>
       <p class="panel-err" *ngIf="sectionsError">{{ sectionsError }}</p>
       <div class="table-wrap" *ngIf="sections.length; else noSections">
@@ -126,7 +128,7 @@
             <tr>
               <th>Name</th>
               <th>Student label</th>
-              <th>Class teacher</th>
+              <th>{{ 'classTeacher' | term }}</th>
               <th>Room</th>
               <th *ngIf="canManage"></th>
             </tr>
@@ -145,10 +147,10 @@
           </tbody>
         </table>
       </div>
-      <ng-template #noSections><p class="muted">No sections yet.</p></ng-template>
+      <ng-template #noSections><p class="muted">No {{ 'section' | term:true | lowercase }} yet.</p></ng-template>
 
       <div class="form" *ngIf="canManage">
-        <h3>{{ editingSectionId ? 'Edit section' : 'Add section' }}</h3>
+        <h3>{{ editingSectionId ? ('Edit ' + ('section' | term | lowercase)) : ('Add ' + ('section' | term | lowercase)) }}</h3>
         <p class="muted" *ngIf="!selectedClassId && !editingSectionId">
           Select a class on the left to add a section.
         </p>
@@ -173,7 +175,7 @@
             Will default to <code>{{ suggestedLabel() }}</code>
           </p>
           <label>
-            Class teacher username
+            {{ 'classTeacher' | term }} username
             <input
               [(ngModel)]="sectionDraft.classTeacherUsername"
               name="secTeacher"
@@ -208,7 +210,7 @@
 
     <!-- Subjects -->
     <article class="panel">
-      <h2>Subjects</h2>
+      <h2>{{ 'subject' | term:true }}</h2>
       <p class="panel-err" *ngIf="subjectsError">{{ subjectsError }}</p>
       <ul class="list" *ngIf="subjects.length; else noSubjects">
         <li *ngFor="let s of subjects">
@@ -222,10 +224,10 @@
           </div>
         </li>
       </ul>
-      <ng-template #noSubjects><p class="muted">No subjects yet.</p></ng-template>
+      <ng-template #noSubjects><p class="muted">No {{ 'subject' | term:true | lowercase }} yet.</p></ng-template>
 
       <div class="form" *ngIf="canManage">
-        <h3>{{ editingSubjectId ? 'Edit subject' : 'Add subject' }}</h3>
+        <h3>{{ editingSubjectId ? ('Edit ' + ('subject' | term | lowercase)) : ('Add ' + ('subject' | term | lowercase)) }}</h3>
         <label>
           Name
           <input [(ngModel)]="subjectDraft.name" name="subName" placeholder="Mathematics" />
@@ -263,7 +265,8 @@
     <article class="panel wide">
       <h2>Teaching assignments</h2>
       <p class="hint">
-        Assigns teachers to sections (and optionally subjects). Class-teacher flag updates the
+        Assigns teachers to {{ 'section' | term:true | lowercase }} (and optionally
+        {{ 'subject' | term:true | lowercase }}). {{ 'classTeacher' | term }} flag updates the
         section’s class teacher username used for RBAC.
       </p>
       <p class="panel-err" *ngIf="assignmentsError">{{ assignmentsError }}</p>
@@ -272,9 +275,9 @@
           <thead>
             <tr>
               <th>Teacher</th>
-              <th>Section</th>
-              <th>Subject</th>
-              <th>Class teacher</th>
+              <th>{{ 'section' | term }}</th>
+              <th>{{ 'subject' | term }}</th>
+              <th>{{ 'classTeacher' | term }}</th>
               <th *ngIf="canManage"></th>
             </tr>
           </thead>
@@ -297,7 +300,7 @@
 
       <div class="form row" *ngIf="canManage">
         <label>
-          Section
+          {{ 'section' | term }}
           <select [(ngModel)]="assignmentDraft.sectionId" name="asSec">
             <option value="">Select…</option>
             <option *ngFor="let s of allSections" [value]="s.id">
@@ -306,7 +309,7 @@
           </select>
         </label>
         <label>
-          Subject (optional)
+          {{ 'subject' | term }} (optional)
           <select [(ngModel)]="assignmentDraft.subjectId" name="asSub">
             <option value="">—</option>
             <option *ngFor="let s of subjects" [value]="s.id">{{ s.name }}</option>
@@ -322,7 +325,7 @@
         </label>
         <label class="check">
           <input type="checkbox" [(ngModel)]="assignmentDraft.classTeacher" name="asCt" />
-          Class teacher
+          {{ 'classTeacher' | term }}
         </label>
         <button type="button" class="btn primary" (click)="createAssignment()" [disabled]="busy">
           Assign

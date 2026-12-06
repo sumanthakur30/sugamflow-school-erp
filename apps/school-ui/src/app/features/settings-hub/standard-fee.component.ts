@@ -24,6 +24,7 @@ import {
   academicClassSequence,
   suggestedCatalogGaps,
 } from '../../shared/academic/academic-class-order';
+import { TermPipe } from '../../shared/terminology/term.pipe';
 import { mapHttpError } from '../../shared/ui/http-error.util';
 
 const STANDARD_FEES: FeeCategory[] = [
@@ -47,7 +48,7 @@ export const STRUCTURES_ADVANCED_QUERY = { tab: 'payments', fin: 'structures' };
 @Component({
   selector: 'sf-standard-fee',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, TermPipe],
   templateUrl: './standard-fee.component.html',
   styleUrls: ['../../shared/admin-page.scss'],
   styles: [

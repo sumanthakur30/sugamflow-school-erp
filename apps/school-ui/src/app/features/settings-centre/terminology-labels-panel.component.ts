@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { AuthSessionService } from '../../core/auth-session.service';
+import { TerminologyService } from '../../core/terminology.service';
 import { mapHttpError } from '../../shared/ui/http-error.util';
 import { canEditSettings } from './settings-categories';
 import {
@@ -155,6 +156,7 @@ const MAX_LEN = 64;
 export class TerminologyLabelsPanelComponent implements OnInit {
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthSessionService);
+  private readonly terminology = inject(TerminologyService);
 
   readonly canEdit = canEditSettings(this.auth.getRole(), this.auth.getPermissions());
 
@@ -236,6 +238,7 @@ export class TerminologyLabelsPanelComponent implements OnInit {
         this.rows.set(rowsFromDetail(detail));
         this.dirty.set(false);
         this.message.set('Terminology labels saved for this campus.');
+        this.terminology.reload();
       },
       error: (err) => {
         this.busy.set(false);
@@ -255,6 +258,7 @@ export class TerminologyLabelsPanelComponent implements OnInit {
         this.rows.set(rowsFromDetail(detail));
         this.dirty.set(false);
         this.message.set('Reset to mode defaults.');
+        this.terminology.reload();
       },
       error: (err) => {
         this.busy.set(false);

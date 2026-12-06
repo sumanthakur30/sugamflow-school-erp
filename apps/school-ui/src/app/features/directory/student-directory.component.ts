@@ -20,6 +20,7 @@ import { AuthSessionService } from '../../core/auth-session.service';
 import { canManageStudents } from '../../core/student-access.util';
 import { TenantContextService } from '../../core/tenant-context.service';
 import { ModuleBootstrapService } from '../../core/module-bootstrap.service';
+import { TerminologyService } from '../../core/terminology.service';
 import { bindDirectorySummary } from './directory-summary.util';
 import { ListToolbarComponent } from '../../shared/list-toolbar/list-toolbar.component';
 import { PhotoSrcDirective } from '../../shared/photo-src.directive';
@@ -34,6 +35,7 @@ import {
   pageMeta,
   sortRows,
 } from '../../shared/list-toolbar/list-controls';
+import { TermPipe } from '../../shared/terminology/term.pipe';
 import {
   SfCellTemplateDirective,
   SfColumn,
@@ -62,6 +64,7 @@ import {
     SfDataTableComponent,
     SfCellTemplateDirective,
     SfPaginationComponent,
+    TermPipe,
   ],
   templateUrl: './student-directory.component.html',
   styleUrls: [
@@ -77,6 +80,7 @@ export class StudentDirectoryComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly tenantContext = inject(TenantContextService);
   private readonly modules = inject(ModuleBootstrapService);
+  private readonly terminology = inject(TerminologyService);
   private readonly destroyRef = inject(DestroyRef);
 
   /** SPM-9 / D12 — student writes + parent generate. */
@@ -139,14 +143,18 @@ export class StudentDirectoryComponent implements OnInit, OnDestroy {
   statusMsg = '';
   sortBy = 'updatedAt';
   sortDir: 'ASC' | 'DESC' = 'DESC';
-  readonly sortOptions: ListSortOption[] = [
-    { key: 'updatedAt', label: 'Updated' },
-    { key: 'fullName', label: 'Student Name' },
-    { key: 'admissionNo', label: 'Admission No' },
-    { key: 'classSection', label: 'Class / Section' },
-    { key: 'status', label: 'Status' },
-    { key: 'mobile', label: 'Mobile' },
-  ];
+  get sortOptions(): ListSortOption[] {
+    const classNoun = this.terminology.term('class');
+    const sectionNoun = this.terminology.term('section');
+    return [
+      { key: 'updatedAt', label: 'Updated' },
+      { key: 'fullName', label: 'Student Name' },
+      { key: 'admissionNo', label: this.terminology.term('admissionNo') },
+      { key: 'classSection', label: `${classNoun} / ${sectionNoun}` },
+      { key: 'status', label: 'Status' },
+      { key: 'mobile', label: 'Mobile' },
+    ];
+  }
 
   /** API catalog uses fullName; keep studentName as alias for older configs. */
   private readonly preferredKeys = [
@@ -238,7 +246,10 @@ export class StudentDirectoryComponent implements OnInit, OnDestroy {
     if (this.q.trim()) chips.push({ key: 'q', label: `Search: ${this.q.trim()}` });
     if (this.status) chips.push({ key: 'status', label: `Status: ${this.status}` });
     if (this.classSection.trim()) {
-      chips.push({ key: 'classSection', label: `Class: ${this.classSection.trim()}` });
+      chips.push({
+        key: 'classSection',
+        label: `${this.terminology.term('class')}: ${this.classSection.trim()}`,
+      });
     }
     if (this.gender) chips.push({ key: 'gender', label: `Gender: ${this.gender}` });
     if (this.transport) chips.push({ key: 'transport', label: 'Transport' });

@@ -10,6 +10,7 @@ import {
   activeClassesInOrder,
   suggestedCatalogGaps,
 } from '../../shared/academic/academic-class-order';
+import { TermPipe } from '../../shared/terminology/term.pipe';
 import { canPublishSubmittedExam } from './exam-publish.util';
 
 interface AcademicClass {
@@ -95,7 +96,7 @@ const ELEVATED = new Set(['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN', 'PRINCIPAL']);
 @Component({
   selector: 'sf-exam-bulk',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, TermPipe],
   templateUrl: './exam-bulk.component.html',
   styleUrls: ['../../shared/admin-page.scss', './exam-bulk.component.scss'],
 })

@@ -197,9 +197,14 @@ export function toPublicFormDefinition(schema: any): DynamicFormDefinition {
   );
 }
 
-export function classAppliedLabel(grade: string, section: string): string {
+/**
+ * Applied class chrome for admission pickers (D8).
+ * Pass the institution terminology `class` noun (defaults to Grade for CBSE-style demos).
+ */
+export function classAppliedLabel(grade: string, section: string, classNoun = 'Grade'): string {
   if (!grade || !section) return '';
-  return `Grade ${grade}-${section}`;
+  const noun = String(classNoun || 'Grade').trim() || 'Grade';
+  return `${noun} ${grade}-${section}`;
 }
 
 export function parseClassLabel(label: string): { grade: string; section: string } | null {

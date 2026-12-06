@@ -21,6 +21,7 @@ import { findCategory, settingsPaletteEntries, visibleCategories } from '../feat
 import { NavPrefsService } from './nav-prefs.service';
 import { AcademicSessionSwitcherComponent } from './academic-session-switcher.component';
 import { InstitutionPresetService } from '../core/institution-preset.service';
+import { TerminologyService } from '../core/terminology.service';
 import { roleKey, roleLabel as displayRole } from '../core/role-label';
 import { SfIconComponent } from '../shared/ui/icon.component';
 import { SfBreadcrumbsComponent, SfCrumb } from '../shared/ui/layout-primitives.component';
@@ -82,6 +83,7 @@ export class ShellComponent implements OnInit {
   private readonly runtimeHealth = inject(ModuleRuntimeHealthService);
   private readonly api = inject(ApiService);
   private readonly presets = inject(InstitutionPresetService);
+  private readonly terminology = inject(TerminologyService);
   private readonly dialogs = inject(DialogService);
   readonly prefs = inject(NavPrefsService);
   readonly themeService = inject(ThemeService);
@@ -254,6 +256,7 @@ export class ShellComponent implements OnInit {
         }
       });
     this.presets.load();
+    this.terminology.load();
     this.presets.preset$.subscribe(() => this.refreshNav());
     this.entitlements.load().subscribe(() => {
       this.refreshNav();
