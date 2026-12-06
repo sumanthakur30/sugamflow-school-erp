@@ -15,9 +15,12 @@ import {
   bindStandardFeeMatrix,
   buildStandardFeesSaveBody,
   getOrCreateCell,
+  normalizeCellAmount,
+  parseCellAmount,
   standardFeesSaveHasPricedLines,
   validateStandardFeeMatrix,
 } from './standard-fee-matrix';
+import { mapHttpError } from '../../shared/ui/http-error.util';
 
 const STANDARD_FEES: FeeCategory[] = [
   { headKey: 'ADMISSION', label: 'Admission Fee', frequency: 'OT' },
@@ -138,8 +141,15 @@ export class StandardFeeComponent implements OnInit {
       this.cells = bound.cells;
       this.structureKeyByClass = bound.structureKeyByClass;
       this.categories = bound.categories;
-      this.selectedClass = bound.preferredClass;
-      this.selectedFee = this.categories[0]?.headKey || '';
+      // Keep the class the clerk was editing across post-save reload when it still exists.
+      const keep =
+        this.selectedClass && this.classes.some((cls) => cls.name === this.selectedClass)
+          ? this.selectedClass
+          : '';
+      this.selectedClass = keep || bound.preferredClass;
+      this.selectedFee = this.categories.some((fee) => fee.headKey === this.selectedFee)
+        ? this.selectedFee
+        : this.categories[0]?.headKey || '';
     });
   }
 
@@ -168,7 +178,7 @@ export class StandardFeeComponent implements OnInit {
     return this.categories.reduce((sum, fee) => {
       const cell = this.cell(className, fee.headKey);
       if (!cell.active) return sum;
-      const amount = Number(cell.amount);
+      const amount = parseCellAmount(cell.amount);
       return sum + (Number.isFinite(amount) ? amount : 0);
     }, 0);
   }
@@ -230,7 +240,9 @@ export class StandardFeeComponent implements OnInit {
   /** Typing an amount ticks Use so Save does not silently skip the class. */
   onAmountChange(className: string, headKey: string): void {
     const cell = this.cell(className, headKey);
-    const amount = cell.amount.trim() === '' ? 0 : Number(cell.amount);
+    // number inputs may bind a number/null — normalize before any .trim()-style parse.
+    normalizeCellAmount(cell);
+    const amount = parseCellAmount(cell.amount);
     if (Number.isFinite(amount) && amount > 0) {
       cell.active = true;
     }
@@ -239,43 +251,54 @@ export class StandardFeeComponent implements OnInit {
   save(): void {
     this.error = '';
     this.status = '';
-    activatePricedCells(this.cells, this.classes, this.categories);
-    const problem = validateStandardFeeMatrix({
-      categories: this.categories,
-      classes: this.classes,
-      cells: this.cells,
-    });
-    if (problem) {
-      this.error = problem.error;
-      if (problem.className) {
-        this.selectedClass = problem.className;
-        this.view = 'class';
+    try {
+      for (const cell of this.cells.values()) {
+        normalizeCellAmount(cell);
       }
-      return;
-    }
-    const body = buildStandardFeesSaveBody({
-      sessionId: this.sessionId,
-      categories: this.categories,
-      classes: this.classes,
-      cells: this.cells,
-    });
-    if (!standardFeesSaveHasPricedLines(body)) {
+      activatePricedCells(this.cells, this.classes, this.categories);
+      const problem = validateStandardFeeMatrix({
+        categories: this.categories,
+        classes: this.classes,
+        cells: this.cells,
+      });
+      if (problem) {
+        this.error = problem.error;
+        if (problem.className) {
+          this.selectedClass = problem.className;
+          this.view = 'class';
+        }
+        return;
+      }
+      const body = buildStandardFeesSaveBody({
+        sessionId: this.sessionId,
+        categories: this.categories,
+        classes: this.classes,
+        cells: this.cells,
+      });
+      if (!standardFeesSaveHasPricedLines(body)) {
+        this.error =
+          'Enter at least one fee amount (Use is ticked automatically when you type an amount), then save.';
+        return;
+      }
+      this.busy = true;
+      this.api.put<{ message?: string }>('/api/fee/finance/standard-fees', body).subscribe({
+        next: (saved) => {
+          this.busy = false;
+          this.status = saved?.message || 'Saved. Fee receipts and dues already recorded are unchanged.';
+          this.load();
+        },
+        error: (err) => {
+          this.busy = false;
+          this.error = mapHttpError(err, 'The fee structure was not saved.').message;
+        },
+      });
+    } catch (err) {
+      this.busy = false;
       this.error =
-        'Enter at least one fee amount (Use is ticked automatically when you type an amount), then save.';
-      return;
+        err instanceof Error && err.message
+          ? err.message
+          : 'The fee structure was not saved. Check the amounts and try again.';
     }
-    this.busy = true;
-    this.api.put<{ message?: string }>('/api/fee/finance/standard-fees', body).subscribe({
-      next: (saved) => {
-        this.busy = false;
-        this.status = saved?.message || 'Saved. Fee receipts and dues already recorded are unchanged.';
-        this.load();
-      },
-      error: (err) => {
-        this.busy = false;
-        this.error = err?.error?.message || 'The fee structure was not saved.';
-      },
-    });
   }
 
   private bindCells(): void {
