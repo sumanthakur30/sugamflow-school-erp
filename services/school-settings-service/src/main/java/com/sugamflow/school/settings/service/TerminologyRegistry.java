@@ -12,11 +12,13 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Curated institution terminology keys (D5) and merge/validation helpers. Settings owns the SOT
- * (D7); overrides live on {@code institution_profile.payload.terminology}.
+ * (D7); singular overrides live on {@code institution_profile.payload.terminology}, optional
+ * plurals on {@code payload.terminologyPlurals}.
  */
 public final class TerminologyRegistry {
 
   public static final String PAYLOAD_KEY = "terminology";
+  public static final String PLURALS_PAYLOAD_KEY = "terminologyPlurals";
   public static final int MAX_LABEL_LENGTH = 64;
 
   /** Stable v1 keys (~14). Order is the Settings preview strip order. */
@@ -49,7 +51,7 @@ public final class TerminologyRegistry {
     return InstitutionProfileService.labelsFor(institutionMode);
   }
 
-  /** Effective labels = mode defaults ⊕ sparse tenant overrides (known keys only). */
+  /** Effective singular labels = mode defaults ⊕ sparse tenant overrides (known keys only). */
   public static Map<String, String> effective(String institutionMode, Map<String, String> overrides) {
     Map<String, String> out = new LinkedHashMap<>(modeDefaults(institutionMode));
     if (overrides == null || overrides.isEmpty()) {
@@ -64,11 +66,68 @@ public final class TerminologyRegistry {
     return out;
   }
 
+  /** Effective plurals = derived from singular labels ⊕ sparse plural overrides. */
+  public static Map<String, String> effectivePlurals(
+      Map<String, String> singularLabels, Map<String, String> pluralOverrides) {
+    Map<String, String> out = new LinkedHashMap<>();
+    if (singularLabels != null) {
+      for (Map.Entry<String, String> entry : singularLabels.entrySet()) {
+        out.put(entry.getKey(), defaultPlural(entry.getValue()));
+      }
+    }
+    if (pluralOverrides != null) {
+      for (String key : KEYS) {
+        String value = pluralOverrides.get(key);
+        if (value != null && !value.isBlank()) {
+          out.put(key, value.trim());
+        }
+      }
+    }
+    return out;
+  }
+
+  public static String defaultPlural(String singular) {
+    if (singular == null || singular.isBlank()) {
+      return "";
+    }
+    String s = singular.trim();
+    String lower = s.toLowerCase(Locale.ROOT);
+    if (lower.endsWith("ss")
+        || lower.endsWith("x")
+        || lower.endsWith("z")
+        || lower.endsWith("ch")
+        || lower.endsWith("sh")) {
+      return s + "es";
+    }
+    if (lower.endsWith("s")) {
+      // Already looks plural / invariant (Exams, Tests).
+      return s;
+    }
+    if (lower.endsWith("y")
+        && s.length() > 1
+        && "aeiou".indexOf(Character.toLowerCase(s.charAt(s.length() - 2))) < 0) {
+      return s.substring(0, s.length() - 1) + "ies";
+    }
+    if (lower.endsWith(".") || lower.contains("/")) {
+      // Abbreviations / compound labels stay as-is (Roll No., Parent/Guardian).
+      return s;
+    }
+    return s + "s";
+  }
+
   public static Map<String, String> readOverrides(Map<String, Object> payload) {
+    return readLabelMap(payload, PAYLOAD_KEY);
+  }
+
+  public static Map<String, String> readPluralOverrides(Map<String, Object> payload) {
+    return readLabelMap(payload, PLURALS_PAYLOAD_KEY);
+  }
+
+  private static Map<String, String> readLabelMap(Map<String, Object> payload, String payloadKey) {
     if (payload == null) {
       return Map.of();
     }
-    Object raw = payload.get(PAYLOAD_KEY);
+    Object raw = payload.get(payloadKey);
     if (!(raw instanceof Map<?, ?> map) || map.isEmpty()) {
       return Map.of();
     }
@@ -94,11 +153,19 @@ public final class TerminologyRegistry {
    * fail the request. Blank values drop that key (clear one override).
    */
   public static Map<String, String> validateOverrides(Object raw) {
+    return validateLabelMap(raw, "terminology overrides");
+  }
+
+  public static Map<String, String> validatePlurals(Object raw) {
+    return validateLabelMap(raw, "terminology plurals");
+  }
+
+  private static Map<String, String> validateLabelMap(Object raw, String what) {
     if (raw == null) {
       return Map.of();
     }
     if (!(raw instanceof Map<?, ?> map)) {
-      throw badRequest("terminology overrides must be an object of known keys");
+      throw badRequest(what + " must be an object of known keys");
     }
     Map<String, String> out = new LinkedHashMap<>();
     for (Map.Entry<?, ?> entry : map.entrySet()) {
@@ -120,7 +187,6 @@ public final class TerminologyRegistry {
         throw badRequest(
             "Terminology label for '" + key + "' exceeds " + MAX_LABEL_LENGTH + " characters");
       }
-      // Soft guard against HTML injection in chrome labels.
       if (value.indexOf('<') >= 0 || value.indexOf('>') >= 0) {
         throw badRequest("Terminology label for '" + key + "' must not contain < or >");
       }
@@ -130,28 +196,48 @@ public final class TerminologyRegistry {
   }
 
   public static void writeOverrides(Map<String, Object> payload, Map<String, String> overrides) {
+    writeLabelMap(payload, PAYLOAD_KEY, overrides);
+  }
+
+  public static void writePluralOverrides(Map<String, Object> payload, Map<String, String> plurals) {
+    writeLabelMap(payload, PLURALS_PAYLOAD_KEY, plurals);
+  }
+
+  private static void writeLabelMap(
+      Map<String, Object> payload, String payloadKey, Map<String, String> labels) {
     if (payload == null) {
       throw new IllegalArgumentException("payload is required");
     }
-    if (overrides == null || overrides.isEmpty()) {
-      payload.remove(PAYLOAD_KEY);
+    if (labels == null || labels.isEmpty()) {
+      payload.remove(payloadKey);
       return;
     }
-    payload.put(PAYLOAD_KEY, new LinkedHashMap<>(overrides));
+    payload.put(payloadKey, new LinkedHashMap<>(labels));
   }
 
   public static Map<String, Object> detail(
-      String institutionMode, Map<String, String> overrides) {
+      String institutionMode,
+      Map<String, String> overrides,
+      Map<String, String> pluralOverrides) {
     String mode = InstitutionProfileService.normalizeMode(institutionMode);
     Map<String, String> defaults = modeDefaults(mode);
     Map<String, String> cleanOverrides = overrides == null ? Map.of() : overrides;
+    Map<String, String> cleanPlurals = pluralOverrides == null ? Map.of() : pluralOverrides;
+    Map<String, String> labels = effective(mode, cleanOverrides);
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("institutionMode", mode);
     out.put("keys", KEYS);
     out.put("defaults", defaults);
     out.put("overrides", cleanOverrides);
-    out.put("labels", effective(mode, cleanOverrides));
+    out.put("pluralOverrides", cleanPlurals);
+    out.put("labels", labels);
+    out.put("plurals", effectivePlurals(labels, cleanPlurals));
     return out;
+  }
+
+  /** @deprecated Prefer {@link #detail(String, Map, Map)}. */
+  public static Map<String, Object> detail(String institutionMode, Map<String, String> overrides) {
+    return detail(institutionMode, overrides, Map.of());
   }
 
   private static ResponseStatusException badRequest(String message) {
