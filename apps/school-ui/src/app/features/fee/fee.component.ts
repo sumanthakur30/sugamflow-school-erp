@@ -1,5 +1,6 @@
 import { Component, HostListener, OnDestroy, OnInit, inject } from '@angular/core';
 import { DialogService } from '../../shared/ui/dialog.service';
+import { PdfPreviewService } from '../../shared/ui/pdf-preview.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -55,6 +56,7 @@ type DueFilter = '' | 'has_due' | 'no_due' | 'due_gt_500';
 export class FeeComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
   private readonly dialog = inject(DialogService);
+  private readonly pdfPreview = inject(PdfPreviewService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly auth = inject(AuthSessionService);
@@ -642,12 +644,11 @@ export class FeeComponent implements OnInit, OnDestroy {
     this.error = '';
     this.api.getBlob(`/api/fee/collections/${row.id}/receipt`).subscribe({
       next: (blob) => {
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = `${this.collectionIdShort(row)}.pdf`;
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 30_000);
+        const fileName = `${this.collectionIdShort(row)}.pdf`;
+        this.pdfPreview.openBlob(blob, {
+          fileName,
+          title: `Fee receipt · ${this.collectionIdShort(row)}`,
+        });
       },
       error: () => {
         this.error = 'The receipt file is not ready yet.';

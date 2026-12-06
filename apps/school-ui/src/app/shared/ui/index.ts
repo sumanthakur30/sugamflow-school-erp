@@ -2,6 +2,9 @@ export * from './icon.component';
 export * from './dialog.service';
 export * from './dialog-host.component';
 export * from './modal.component';
+export * from './pdf-preview.service';
+export * from './pdf-preview.util';
+export * from './pdf-preview-host.component';
 export * from './panel-primitives.component';
 export * from './layout-primitives.component';
 export {

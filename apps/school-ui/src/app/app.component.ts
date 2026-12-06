@@ -3,12 +3,13 @@ import { RouterOutlet } from '@angular/router';
 import { AuthSessionService } from './core/auth-session.service';
 import { ThemeService } from './core/theme.service';
 import { SfDialogHostComponent } from './shared/ui/dialog-host.component';
+import { SfPdfPreviewHostComponent } from './shared/ui/pdf-preview-host.component';
 
 @Component({
   selector: 'sf-root',
   standalone: true,
-  imports: [RouterOutlet, SfDialogHostComponent],
-  template: `<router-outlet /><sf-dialog-host />`,
+  imports: [RouterOutlet, SfDialogHostComponent, SfPdfPreviewHostComponent],
+  template: `<router-outlet /><sf-dialog-host /><sf-pdf-preview-host />`,
 })
 export class AppComponent implements OnInit {
   private readonly auth = inject(AuthSessionService);
