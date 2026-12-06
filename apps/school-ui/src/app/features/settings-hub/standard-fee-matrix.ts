@@ -17,8 +17,39 @@ export interface SchoolClass {
 }
 
 export interface AmountCell {
-  amount: string;
+  /**
+   * Bound to `<input type="number">` — Angular may store a number or null after edit.
+   * Always parse with {@link parseCellAmount}; never call `.trim()` directly.
+   */
+  amount: string | number | null;
   active: boolean;
+}
+
+/** Safe numeric parse for matrix cells (string | number | null from number inputs). */
+export function parseCellAmount(raw: string | number | null | undefined): number {
+  if (raw === null || raw === undefined) {
+    return 0;
+  }
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) ? raw : NaN;
+  }
+  const text = String(raw).trim();
+  if (text === '') {
+    return 0;
+  }
+  const amount = Number(text);
+  return Number.isFinite(amount) ? amount : NaN;
+}
+
+/** Keep cell.amount as a string so later Save/validate never see a bare number. */
+export function normalizeCellAmount(cell: AmountCell): void {
+  if (cell.amount === null || cell.amount === undefined) {
+    cell.amount = '';
+    return;
+  }
+  if (typeof cell.amount === 'number') {
+    cell.amount = Number.isFinite(cell.amount) ? String(cell.amount) : '';
+  }
 }
 
 export interface KnownHead {
@@ -136,7 +167,7 @@ export function activatePricedCells(
     const pricedInactive: AmountCell[] = [];
     for (const fee of categories) {
       const cell = cells.get(cellKey(cls.name, fee.headKey)) || { amount: '', active: false };
-      const amount = cell.amount.trim() === '' ? 0 : Number(cell.amount);
+      const amount = parseCellAmount(cell.amount);
       if (cell.active && Number.isFinite(amount) && amount > 0) {
         hasActive = true;
       } else if (!cell.active && Number.isFinite(amount) && amount > 0) {
@@ -179,8 +210,12 @@ export function buildStandardFeesSaveBody(input: {
       lines: input.categories
         .map((fee) => {
           const cell = input.cells.get(cellKey(cls.name, fee.headKey)) || { amount: '', active: false };
-          const amount = cell.amount.trim() === '' ? 0 : Number(cell.amount);
-          return { headKey: fee.headKey, amount, active: cell.active };
+          const amount = parseCellAmount(cell.amount);
+          return {
+            headKey: fee.headKey,
+            amount: Number.isFinite(amount) ? amount : 0,
+            active: cell.active,
+          };
         })
         .filter((line) => line.active || line.amount > 0),
     })),
@@ -204,7 +239,7 @@ export function validateStandardFeeMatrix(input: {
   for (const cls of input.classes) {
     for (const fee of input.categories) {
       const cell = input.cells.get(cellKey(cls.name, fee.headKey)) || { amount: '', active: false };
-      const amount = cell.amount.trim() === '' ? 0 : Number(cell.amount);
+      const amount = parseCellAmount(cell.amount);
       if (!Number.isFinite(amount) || amount < 0) {
         return { error: `Amount for ${fee.label} in ${cls.name} must be a number.`, className: cls.name };
       }

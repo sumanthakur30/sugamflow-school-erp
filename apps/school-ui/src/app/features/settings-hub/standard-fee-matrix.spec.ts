@@ -3,6 +3,8 @@ import {
   bindStandardFeeMatrix,
   buildStandardFeesSaveBody,
   cellKey,
+  normalizeCellAmount,
+  parseCellAmount,
   standardFeesSaveHasPricedLines,
   validateStandardFeeMatrix,
 } from './standard-fee-matrix';
@@ -136,5 +138,46 @@ describe('standard fee matrix façade', () => {
     expect(validateStandardFeeMatrix({ categories: [], classes: [{ name: 'Grade 1' }], cells })?.error).toContain(
       'Add at least one fee type',
     );
+  });
+
+  it('parses number-input amounts so Save does not throw on .trim()', () => {
+    // Live Grade 7 bug: type=number ngModel stores numbers; prior code called amount.trim().
+    expect(parseCellAmount(7000)).toBe(7000);
+    expect(parseCellAmount(null)).toBe(0);
+    expect(parseCellAmount('1100')).toBe(1100);
+    const cell = { amount: 7000 as string | number | null, active: true };
+    normalizeCellAmount(cell);
+    expect(cell.amount).toBe('7000');
+
+    const cells = new Map([
+      [cellKey('Grade 7', 'TUITION'), { amount: 7000, active: true }],
+      [cellKey('Grade 7', 'MISC'), { amount: 1100, active: true }],
+      [cellKey('Grade 7', 'ANNUAL'), { amount: null, active: false }],
+    ]);
+    const problem = validateStandardFeeMatrix({
+      categories: [
+        { headKey: 'TUITION', label: 'Tuition Fee', frequency: 'M' },
+        { headKey: 'MISC', label: 'Other Fees', frequency: 'OT' },
+        { headKey: 'ANNUAL', label: 'Annual Fee', frequency: 'Y' },
+      ],
+      classes: [{ name: 'Grade 7' }],
+      cells,
+    });
+    expect(problem).toBe(null);
+    const body = buildStandardFeesSaveBody({
+      sessionId: '2025-26',
+      categories: [
+        { headKey: 'TUITION', label: 'Tuition Fee', frequency: 'M' },
+        { headKey: 'MISC', label: 'Other Fees', frequency: 'OT' },
+        { headKey: 'ANNUAL', label: 'Annual Fee', frequency: 'Y' },
+      ],
+      classes: [{ name: 'Grade 7' }],
+      cells,
+    });
+    expect(body.classes[0].lines).toEqual([
+      { headKey: 'TUITION', amount: 7000, active: true },
+      { headKey: 'MISC', amount: 1100, active: true },
+    ]);
+    expect(standardFeesSaveHasPricedLines(body)).toBe(true);
   });
 });
