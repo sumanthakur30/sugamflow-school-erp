@@ -15,11 +15,19 @@ export interface CertificateTypeRow {
   category: string;
   status: string;
   templateKey: string;
+  theme?: string;
+  themesSupported?: boolean;
   thumbnailBase64?: string | null;
   numberingSeriesId?: string | null;
   createdAt?: string | null;
   updatedAt?: string | null;
   designerPath?: string;
+}
+
+interface CertificateThemeOption {
+  id: string;
+  label: string;
+  description?: string;
 }
 
 interface CertificateTypePage {
@@ -30,6 +38,7 @@ interface CertificateTypePage {
   total?: number;
   totalPages?: number;
   hasNext?: boolean;
+  themes?: CertificateThemeOption[];
 }
 
 @Component({
@@ -74,12 +83,18 @@ export class CertificateTypesComponent implements OnInit {
   info = signal('');
   showAdd = false;
 
+  themes: CertificateThemeOption[] = [
+    { id: 'classic', label: 'Classic' },
+    { id: 'formal', label: 'Formal' },
+  ];
+
   draft = {
     typeKey: '',
     title: '',
     category: 'Academic',
     status: 'DRAFT',
     templateKey: '',
+    theme: 'classic',
   };
 
   ngOnInit(): void {
@@ -101,6 +116,9 @@ export class CertificateTypesComponent implements OnInit {
           this.totalElements = raw.totalElements ?? raw.total ?? this.rows.length;
           this.pageIndex = raw.page ?? this.pageIndex;
           this.pageSize = raw.size ?? this.pageSize;
+          if (raw.themes?.length) {
+            this.themes = raw.themes;
+          }
           this.loading.set(false);
         },
         error: (err) => {
@@ -145,6 +163,7 @@ export class CertificateTypesComponent implements OnInit {
       category: 'Academic',
       status: 'DRAFT',
       templateKey: '',
+      theme: 'classic',
     };
   }
 
@@ -167,7 +186,10 @@ export class CertificateTypesComponent implements OnInit {
         title,
         category: this.draft.category,
         status: this.draft.status,
-        templateKey: this.draft.templateKey.trim() || typeKey,
+        theme: this.draft.theme || 'classic',
+        ...(this.draft.templateKey.trim()
+          ? { templateKey: this.draft.templateKey.trim() }
+          : {}),
       })
       .subscribe({
         next: (row) => {
@@ -180,6 +202,35 @@ export class CertificateTypesComponent implements OnInit {
         error: (err) => {
           this.busy.set(false);
           this.error.set(err?.error?.message ?? 'Could not create certificate type.');
+        },
+      });
+  }
+
+  setTheme(row: CertificateTypeRow, theme: string): void {
+    if (!row.themesSupported || row.status === 'ARCHIVED') {
+      return;
+    }
+    if ((row.theme || 'classic') === theme) {
+      return;
+    }
+    this.busy.set(true);
+    this.error.set('');
+    this.api
+      .put<CertificateTypeRow>(
+        `/api/reports/certificate-types/${encodeURIComponent(row.typeKey)}`,
+        { theme },
+      )
+      .subscribe({
+        next: (updated) => {
+          this.busy.set(false);
+          this.info.set(
+            `Theme for “${updated.title}” set to ${updated.theme || theme}.`,
+          );
+          this.reload();
+        },
+        error: (err) => {
+          this.busy.set(false);
+          this.error.set(err?.error?.message ?? 'Could not update theme.');
         },
       });
   }

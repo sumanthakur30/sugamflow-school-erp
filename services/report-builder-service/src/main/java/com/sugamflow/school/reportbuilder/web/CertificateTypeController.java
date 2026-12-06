@@ -50,6 +50,16 @@ public class CertificateTypeController {
     }
   }
 
+  /** DOC-3 — Classic / Formal theme catalog for Certificate Types. */
+  @GetMapping("/themes")
+  public ApiResponse<List<Map<String, Object>>> themes() {
+    try {
+      return ApiResponse.ok(service.listThemes());
+    } catch (IllegalStateException ex) {
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, ex.getMessage());
+    }
+  }
+
   @GetMapping("/{typeKey}")
   public ApiResponse<Map<String, Object>> get(@PathVariable("typeKey") String typeKey) {
     try {

@@ -354,6 +354,41 @@ public class ReportTemplateService {
     if ("transfer_certificate".equals(key)) {
       return transferCertificateTemplate();
     }
+    if ("transfer_certificate_formal".equals(key)) {
+      return transferCertificateTemplate(key, CertificateThemeCatalog.FORMAL);
+    }
+    if (CertificateThemeCatalog.isFormalKey(key)) {
+      String base = CertificateThemeCatalog.stripFormalSuffix(key);
+      if ("bonafide".equals(base)) {
+        return certificateFormalTemplate(
+            key,
+            "BONAFIDE CERTIFICATE",
+            "This is to certify that {{student.name}} (Admission No: {{student.admissionNo}}) is a bona fide student of {{student.classSection}}.");
+      }
+      if ("character_certificate".equals(base)) {
+        return certificateFormalTemplate(
+            key,
+            "CHARACTER CERTIFICATE",
+            "This is to certify that {{student.name}} (Admission No: {{student.admissionNo}}) of {{student.classSection}} bears a good moral character.");
+      }
+      if ("certificate".equals(base)) {
+        return certificateFormalTemplate(
+            key,
+            "CERTIFICATE",
+            "This is to certify that {{student.name}} (Admission No: {{student.admissionNo}}) of {{student.classSection}}.");
+      }
+      if ("migration_certificate".equals(base)) {
+        return certificateFormalTemplate(
+            key,
+            "MIGRATION CERTIFICATE",
+            "This is to certify that {{student.name}} (PRN: {{student.prn}}) is permitted to migrate from {{student.program}}. No dues are pending as on the date of issue.");
+      }
+      // Generic formal wrapper for custom type keys.
+      return certificateFormalTemplate(
+          key,
+          base.replace('_', ' ').toUpperCase(),
+          "This is to certify that {{student.name}} (Admission No: {{student.admissionNo}}) of {{student.classSection}}.");
+    }
     if ("semester_grade_sheet".equals(key)) {
       return collegeCertificateTemplate(
           "semester_grade_sheet",
@@ -623,15 +658,40 @@ public class ReportTemplateService {
   }
 
   private Map<String, Object> transferCertificateTemplate() {
+    return transferCertificateTemplate("transfer_certificate", CertificateThemeCatalog.CLASSIC);
+  }
+
+  private Map<String, Object> transferCertificateTemplate(String key, String theme) {
+    if (CertificateThemeCatalog.FORMAL.equals(theme)) {
+      return certificateFormalTemplate(
+          key,
+          "TRANSFER CERTIFICATE",
+          "This is to certify that {{student.name}} (Admission No: {{student.admissionNo}}) was a student of {{student.classSection}}. Leaving date: {{tc.leavingDate}}. Reason: {{tc.reason}}. Remarks: {{tc.remarks}}. Certificate No: {{document.referenceNo}}.");
+    }
     Map<String, Object> t = new LinkedHashMap<>();
-    t.put("templateKey", "transfer_certificate");
+    t.put("templateKey", key);
     t.put("name", "Transfer Certificate");
-    t.put("layoutVersion", DocumentChromeTokens.LAYOUT_VERSION);
+    t.put("layoutVersion", CertificateThemeCatalog.CLASSIC_LAYOUT);
+    t.put("chromeLayout", DocumentChromeTokens.LAYOUT_VERSION);
+    t.put("theme", CertificateThemeCatalog.CLASSIC);
     t.put("layout", Map.of("width", 794, "height", 1123, "units", "px", "paper", "A4"));
     List<Map<String, Object>> elements = new ArrayList<>();
+    elements.add(
+        styled(
+            element("box", "", 28, 28, 0, 738, 1067),
+            "borderWidth",
+            1.2,
+            "borderColor",
+            "#1F2937",
+            "fillColor",
+            "#FFFFFF"));
     DocumentChromeTokens.appendHeaderBand(elements);
     int y = DocumentChromeTokens.CONTENT_START_Y;
-    elements.add(styled(element("heading", "TRANSFER CERTIFICATE", DocumentChromeTokens.MARGIN_X, y, 18, 600, 28), "bold", true));
+    elements.add(
+        styled(
+            element("heading", "TRANSFER CERTIFICATE", DocumentChromeTokens.MARGIN_X, y, 18, 600, 28),
+            "bold",
+            true));
     y += 40;
     elements.add(
         element(
@@ -676,7 +736,21 @@ public class ReportTemplateService {
             24));
     y += 48;
     DocumentChromeTokens.appendVerifyQr(elements, DocumentChromeTokens.MARGIN_X, y);
-    y += DocumentChromeTokens.QR_SIZE + 24;
+    y += DocumentChromeTokens.QR_SIZE + 36;
+    elements.add(styled(element("line", "", DocumentChromeTokens.MARGIN_X, y, 11, 220, 2), "color", "#334155"));
+    elements.add(
+        styled(
+            element("box", "", 560, y - 40, 0, 72, 72),
+            "borderWidth",
+            1,
+            "borderColor",
+            "#94A3B8",
+            "borderRadius",
+            36));
+    elements.add(element("text", "Seal", 560, y - 12, 9, 72, 18));
+    y += 12;
+    elements.add(element("text", "Authorized signatory", DocumentChromeTokens.MARGIN_X, y, 10, 240, 20));
+    y += 28;
     elements.add(element("text", "Issued at {{tc.issuedAt}}", DocumentChromeTokens.MARGIN_X, y, 10, 400, 24));
     t.put("elements", elements);
     t.put("charts", List.of());
@@ -758,26 +832,58 @@ public class ReportTemplateService {
   private void ensureStudentDocumentTemplates() {
     refreshIdCardTemplates(idCardTemplate());
     refreshAdmitCardTemplates(admitCardTemplate());
-    refreshDocumentChromeTemplates(
+    refreshCertificateThemeTemplates(
         "transfer_certificate", transferCertificateTemplate());
-    refreshDocumentChromeTemplates(
+    refreshCertificateThemeTemplates(
         "bonafide",
         certificateTemplate(
             "bonafide",
             "BONAFIDE CERTIFICATE",
             "This is to certify that {{student.name}} (Admission No: {{student.admissionNo}}) is a bona fide student of {{student.classSection}}."));
-    refreshDocumentChromeTemplates(
+    refreshCertificateThemeTemplates(
         "character_certificate",
         certificateTemplate(
             "character_certificate",
             "CHARACTER CERTIFICATE",
             "This is to certify that {{student.name}} (Admission No: {{student.admissionNo}}) of {{student.classSection}} bears a good moral character."));
-    refreshDocumentChromeTemplates(
+    refreshCertificateThemeTemplates(
         "certificate",
         certificateTemplate(
             "certificate",
             "CERTIFICATE",
             "This is to certify that {{student.name}} (Admission No: {{student.admissionNo}}) of {{student.classSection}}."));
+    ensureCertificateFormalVariants();
+  }
+
+  /** DOC-3 — seed Formal template keys so Certificate Types can point templateKey at them. */
+  private void ensureCertificateFormalVariants() {
+    refreshCertificateThemeTemplates(
+        "bonafide_formal",
+        certificateFormalTemplate(
+            "bonafide_formal",
+            "BONAFIDE CERTIFICATE",
+            "This is to certify that {{student.name}} (Admission No: {{student.admissionNo}}) is a bona fide student of {{student.classSection}}."));
+    refreshCertificateThemeTemplates(
+        "character_certificate_formal",
+        certificateFormalTemplate(
+            "character_certificate_formal",
+            "CHARACTER CERTIFICATE",
+            "This is to certify that {{student.name}} (Admission No: {{student.admissionNo}}) of {{student.classSection}} bears a good moral character."));
+    refreshCertificateThemeTemplates(
+        "transfer_certificate_formal",
+        transferCertificateTemplate("transfer_certificate_formal", CertificateThemeCatalog.FORMAL));
+    refreshCertificateThemeTemplates(
+        "certificate_formal",
+        certificateFormalTemplate(
+            "certificate_formal",
+            "CERTIFICATE",
+            "This is to certify that {{student.name}} (Admission No: {{student.admissionNo}}) of {{student.classSection}}."));
+    refreshCertificateThemeTemplates(
+        "migration_certificate_formal",
+        certificateFormalTemplate(
+            "migration_certificate_formal",
+            "MIGRATION CERTIFICATE",
+            "This is to certify that {{student.name}} (PRN: {{student.prn}}) is permitted to migrate from {{student.program}}. No dues are pending as on the date of issue."));
   }
 
   /** Slice 7 Higher-Ed templates. Additive; K-12 templates unchanged. */
@@ -862,10 +968,25 @@ public class ReportTemplateService {
    * Does not touch CR80 ID-card keys. Org rows that already carry doc-chrome-v1 are left alone.
    */
   private void refreshDocumentChromeTemplates(String key, Map<String, Object> canonical) {
+    refreshTemplateSeed(key, canonical, DocumentChromeTokens.LAYOUT_VERSION);
+  }
+
+  /**
+   * DOC-3 — upgrade Classic/Formal certificate seeds when the target layoutVersion is missing.
+   */
+  private void refreshCertificateThemeTemplates(String key, Map<String, Object> canonical) {
+    String version = String.valueOf(canonical.getOrDefault("layoutVersion", ""));
+    if (version.isBlank() || "null".equalsIgnoreCase(version)) {
+      version = CertificateThemeCatalog.CLASSIC_LAYOUT;
+    }
+    refreshTemplateSeed(key, canonical, version);
+  }
+
+  private void refreshTemplateSeed(String key, Map<String, Object> canonical, String marker) {
     boolean hasGlobal = false;
     for (ReportTemplateEntity row : repo.findByTemplateKey(key)) {
       String payload = String.valueOf(row.getPayload());
-      if (DocumentChromeTokens.hasChromeLayout(payload)) {
+      if (marker != null && !marker.isBlank() && payload.contains(marker)) {
         if (row.getOrganizationId() == null) {
           hasGlobal = true;
         }
@@ -1237,13 +1358,25 @@ public class ReportTemplateService {
     return normalizeTemplate(t);
   }
 
+  /** DOC-3 Classic certificate aesthetics (default for type keys without {@code _formal}). */
   private Map<String, Object> certificateTemplate(String key, String title, String body) {
     Map<String, Object> t = new LinkedHashMap<>();
     t.put("templateKey", key);
     t.put("name", key.replace('_', ' '));
-    t.put("layoutVersion", DocumentChromeTokens.LAYOUT_VERSION);
+    t.put("layoutVersion", CertificateThemeCatalog.CLASSIC_LAYOUT);
+    t.put("chromeLayout", DocumentChromeTokens.LAYOUT_VERSION);
+    t.put("theme", CertificateThemeCatalog.CLASSIC);
     t.put("layout", Map.of("width", 794, "height", 1123, "units", "px", "paper", "A4"));
     List<Map<String, Object>> elements = new ArrayList<>();
+    elements.add(
+        styled(
+            element("box", "", 28, 28, 0, 738, 1067),
+            "borderWidth",
+            1.2,
+            "borderColor",
+            "#1F2937",
+            "fillColor",
+            "#FFFFFF"));
     DocumentChromeTokens.appendHeaderBand(elements);
     int y = DocumentChromeTokens.CONTENT_START_Y;
     elements.add(
@@ -1252,8 +1385,8 @@ public class ReportTemplateService {
             "bold",
             true));
     y += 44;
-    elements.add(element("text", body, DocumentChromeTokens.MARGIN_X, y, 12, 700, 60));
-    y += 72;
+    elements.add(element("text", body, DocumentChromeTokens.MARGIN_X, y, 12, 700, 72));
+    y += 88;
     elements.add(
         element(
             "text",
@@ -1275,9 +1408,129 @@ public class ReportTemplateService {
             36));
     y += 56;
     DocumentChromeTokens.appendVerifyQr(elements, DocumentChromeTokens.MARGIN_X, y);
-    y += DocumentChromeTokens.QR_SIZE + 24;
+    y += DocumentChromeTokens.QR_SIZE + 36;
+    // Signature + seal placeholders
+    elements.add(styled(element("line", "", DocumentChromeTokens.MARGIN_X, y, 11, 220, 2), "color", "#334155"));
+    elements.add(
+        styled(
+            element("box", "", 560, y - 40, 0, 72, 72),
+            "borderWidth",
+            1,
+            "borderColor",
+            "#94A3B8",
+            "borderRadius",
+            36));
+    elements.add(element("text", "Seal", 560, y - 12, 9, 72, 18));
+    y += 12;
+    elements.add(element("text", "Authorized signatory", DocumentChromeTokens.MARGIN_X, y, 10, 240, 20));
+    y += 28;
     elements.add(
         element("text", "Issued at {{context.issuedAt}}", DocumentChromeTokens.MARGIN_X, y, 10, 400, 24));
+    t.put("elements", elements);
+    t.put("charts", List.of());
+    t.put("filters", List.of());
+    t.put("calculatedFields", List.of());
+    t.put("schedule", Map.of("enabled", false, "channels", List.of("EMAIL")));
+    return normalizeTemplate(t);
+  }
+
+  /** DOC-3 Formal certificate variant — double frame, centered title, seal block. */
+  private Map<String, Object> certificateFormalTemplate(String key, String title, String body) {
+    Map<String, Object> t = new LinkedHashMap<>();
+    t.put("templateKey", key);
+    t.put("name", key.replace('_', ' '));
+    t.put("layoutVersion", CertificateThemeCatalog.FORMAL_LAYOUT);
+    t.put("chromeLayout", DocumentChromeTokens.LAYOUT_VERSION);
+    t.put("theme", CertificateThemeCatalog.FORMAL);
+    t.put("layout", Map.of("width", 794, "height", 1123, "units", "px", "paper", "A4"));
+    List<Map<String, Object>> elements = new ArrayList<>();
+    elements.add(
+        styled(
+            element("box", "", 24, 24, 0, 746, 1075),
+            "borderWidth",
+            2.2,
+            "borderColor",
+            "#0F3D2E",
+            "fillColor",
+            "#FFFFFF"));
+    elements.add(
+        styled(
+            element("box", "", 36, 36, 0, 722, 1051),
+            "borderWidth",
+            0.8,
+            "borderColor",
+            "#94A3B8"));
+    DocumentChromeTokens.appendHeaderBand(elements);
+    int y = DocumentChromeTokens.CONTENT_START_Y + 8;
+    elements.add(
+        styled(
+            element("heading", title, 80, y, 22, 634, 32),
+            "bold",
+            true,
+            "align",
+            "center"));
+    y += 48;
+    elements.add(
+        styled(
+            element("line", "", 220, y, 11, 354, 2),
+            "color",
+            "#0F3D2E",
+            "borderWidth",
+            1.2));
+    y += 28;
+    elements.add(
+        styled(
+            element("text", body, 80, y, 13, 634, 90),
+            "align",
+            "center"));
+    y += 110;
+    elements.add(
+        styled(
+            element(
+                "text",
+                "Reference: {{document.referenceNo}}",
+                80,
+                y,
+                11,
+                634,
+                28),
+            "align",
+            "center"));
+    y += 40;
+    elements.add(
+        styled(
+            element(
+                "text",
+                "Session {{context.sessionLabel}} · {{context.academicSessionId}}",
+                80,
+                y,
+                10,
+                634,
+                24),
+            "align",
+            "center"));
+    y += 56;
+    DocumentChromeTokens.appendVerifyQr(elements, 365, y);
+    y += DocumentChromeTokens.QR_SIZE + 48;
+    elements.add(styled(element("line", "", 80, y, 11, 220, 2), "color", "#0F3D2E"));
+    elements.add(
+        styled(
+            element("box", "", 580, y - 48, 0, 88, 88),
+            "borderWidth",
+            1.4,
+            "borderColor",
+            "#0F3D2E",
+            "borderRadius",
+            44));
+    elements.add(styled(element("text", "School Seal", 580, y - 14, 9, 88, 18), "align", "center"));
+    y += 14;
+    elements.add(element("text", "Principal / Head of Institution", 80, y, 10, 280, 20));
+    y += 28;
+    elements.add(
+        styled(
+            element("text", "Issued at {{context.issuedAt}}", 80, y, 10, 634, 24),
+            "align",
+            "center"));
     t.put("elements", elements);
     t.put("charts", List.of());
     t.put("filters", List.of());
