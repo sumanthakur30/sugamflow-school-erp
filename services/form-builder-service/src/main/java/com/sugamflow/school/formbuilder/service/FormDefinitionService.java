@@ -413,13 +413,20 @@ public class FormDefinitionService {
 
   private void ensureParentMasterFormEnriched() {
     repo.findByOrganizationIdIsNullAndFormKey("parent_master").ifPresent(e -> {
-      String payload = String.valueOf(e.getPayload());
-      if (payload.contains("relation") && payload.contains("isPrimary")) {
+      Map<String, Object> payload = e.getPayload();
+      String raw = String.valueOf(payload);
+      if (!raw.contains("relation") || !raw.contains("isPrimary")) {
+        e.setPayload(parentMasterForm());
+        e.setUpdatedAt(Instant.now());
+        repo.save(e);
         return;
       }
-      e.setPayload(parentMasterForm());
-      e.setUpdatedAt(Instant.now());
-      repo.save(e);
+      // IC-CFG-6 — additive showOnIdCard flags (default off; absorbed only when include toggle on).
+      if (ensureFieldVisibilityFlags(payload)) {
+        e.setPayload(payload);
+        e.setUpdatedAt(Instant.now());
+        repo.save(e);
+      }
     });
   }
 
@@ -672,6 +679,7 @@ public class FormDefinitionService {
     Map<String, Object> form = new LinkedHashMap<>();
     form.put("formKey", "parent_master");
     form.put("title", "Parent / Guardian");
+    // showOnIdCard defaults false — IC-CFG-6 absorbs only when idCardIncludeParentForm is on.
     form.put(
         "sections",
         List.of(
@@ -684,12 +692,12 @@ public class FormDefinitionService {
                 false,
                 "fields",
                 List.of(
-                    field("fullName", "Full Name", "TEXTBOX", true),
-                    field("relation", "Relation", "TEXTBOX", true),
-                    field("mobile", "Mobile", "PHONE", true),
-                    field("email", "Email", "EMAIL", false),
-                    field("userId", "Linked Login Username", "TEXTBOX", false),
-                    field("isPrimary", "Primary Contact", "CHECKBOX", false)))));
+                    field("fullName", "Guardian Name", "TEXTBOX", true, true, false),
+                    field("relation", "Relation", "TEXTBOX", true, true, false),
+                    field("mobile", "Guardian Mobile", "PHONE", true, true, false),
+                    field("email", "Guardian Email", "EMAIL", false, true, false),
+                    field("userId", "Linked Login Username", "TEXTBOX", false, true, false),
+                    field("isPrimary", "Primary Contact", "CHECKBOX", false, true, false)))));
     form.put("validationRules", List.of());
     form.put("conditionalVisibility", List.of());
     return form;

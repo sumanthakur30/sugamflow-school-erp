@@ -602,6 +602,8 @@ public class SettingsConfigService {
     changed |= putIfAbsent(settings, "requiredFeatureFlag", "FEATURE_STUDENT_MASTER");
     changed |= putIfAbsent(settings, "parentFormKey", "parent_master");
     changed |= putIfAbsent(settings, "guardiansAnswerKey", "guardians");
+    // IC-CFG-6 / D7 — parent_master ID-card absorb off until explicitly enabled.
+    changed |= putIfAbsent(settings, "idCardIncludeParentForm", false);
     changed |= putIfAbsent(settings, "captureGuardiansOnEnroll", true);
     changed |= putIfAbsent(settings, "maxGuardians", 4);
     changed |=

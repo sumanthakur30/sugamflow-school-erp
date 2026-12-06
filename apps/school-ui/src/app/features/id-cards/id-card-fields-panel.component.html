@@ -67,6 +67,21 @@
     <div class="icf-layout">
       <div class="icf-list">
         <div class="icf-toolbar">
+          @if (subjectTab === 'STUDENT') {
+            <label class="icf-include-parent">
+              <input
+                type="checkbox"
+                name="idcard_include_parent"
+                [checked]="includeParentForm"
+                [disabled]="!canEdit || saving()"
+                (change)="setIncludeParentForm($any($event.target).checked)"
+              />
+              <span>
+                Include parent / guardian form fields
+                (<code>{{ parentMasterKey }}</code> → guardian* keys; default off — D7)
+              </span>
+            </label>
+          }
           <p class="icf-hint">
             {{ enabledCount }} line field{{ enabledCount === 1 ? '' : 's' }} enabled on
             <code>{{ formHintKeys }}</code>
@@ -194,6 +209,11 @@
             <a class="tiny" [routerLink]="['/admin/forms']" [queryParams]="{ form: admissionKey }">
               Admission form
             </a>
+            @if (includeParentForm) {
+              <a class="tiny" [routerLink]="['/admin/forms']" [queryParams]="{ form: parentMasterKey }">
+                Parent form
+              </a>
+            }
           }
         </div>
       </div>

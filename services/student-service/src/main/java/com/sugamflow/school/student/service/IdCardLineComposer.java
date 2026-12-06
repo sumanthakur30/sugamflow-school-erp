@@ -38,8 +38,31 @@ public final class IdCardLineComposer {
 
   public record ComposeResult(List<Map<String, Object>> lines, boolean usedFallback) {}
 
+  /**
+   * IC-CFG-6 / D7 — map parent_master keys onto non-colliding student catalog keys (matches student
+   * module {@code guardianFieldMap} defaults).
+   */
+  public static final Map<String, String> PARENT_TO_ID_CARD_KEY =
+      Map.of(
+          "fullName", "guardianFullName",
+          "name", "guardianFullName",
+          "relation", "guardianRelation",
+          "mobile", "guardianMobile",
+          "mobileNo", "guardianMobile",
+          "email", "guardianEmail");
+
   @SuppressWarnings("unchecked")
   public static void absorb(Map<String, Field> fields, Map<String, Object> form) {
+    absorb(fields, form, null);
+  }
+
+  /**
+   * @param keyRemap optional parent→catalog key map; null = use field keys as-is. Unmapped keys are
+   *     skipped when a remap is provided (avoids fullName/mobile colliding with student chrome).
+   */
+  @SuppressWarnings("unchecked")
+  public static void absorb(
+      Map<String, Field> fields, Map<String, Object> form, Map<String, String> keyRemap) {
     if (form == null || fields == null) {
       return;
     }
@@ -63,9 +86,17 @@ public final class IdCardLineComposer {
         if (!field.containsKey("showOnIdCard")) {
           continue;
         }
-        String key = stringOr(field.get("key"), "");
-        if (key.isBlank()) {
+        String rawKey = stringOr(field.get("key"), "");
+        if (rawKey.isBlank()) {
           continue;
+        }
+        String key = rawKey;
+        if (keyRemap != null) {
+          String mapped = keyRemap.get(rawKey);
+          if (mapped == null || mapped.isBlank()) {
+            continue;
+          }
+          key = mapped;
         }
         boolean on = truthy(field.get("showOnIdCard"));
         Integer order = IdCardLineOrder.parseOrder(field.get("idCardOrder"));
@@ -93,6 +124,62 @@ public final class IdCardLineComposer {
           }
         }
       }
+    }
+  }
+
+  /** Primary guardian row from student answers (CFG-6 value wiring). */
+  @SuppressWarnings("unchecked")
+  public static Map<String, Object> primaryGuardian(Map<String, Object> answers) {
+    Object raw = answers == null ? null : answers.get("guardians");
+    if (!(raw instanceof List<?> guardians) || guardians.isEmpty()) {
+      return Map.of();
+    }
+    Map<String, Object> fallback = Map.of();
+    for (Object row : guardians) {
+      if (!(row instanceof Map<?, ?> g)) {
+        continue;
+      }
+      Map<String, Object> guardian = new LinkedHashMap<>();
+      for (Map.Entry<?, ?> e : g.entrySet()) {
+        if (e.getKey() != null) {
+          guardian.put(String.valueOf(e.getKey()), e.getValue());
+        }
+      }
+      if (fallback.isEmpty()) {
+        fallback = guardian;
+      }
+      if (truthy(guardian.get("isPrimary"))) {
+        return guardian;
+      }
+    }
+    return fallback;
+  }
+
+  /** Put remapped guardian* values onto the compose values map from the primary guardian. */
+  public static void putGuardianIdCardValues(
+      Map<String, Object> values, Map<String, Object> answers) {
+    if (values == null) {
+      return;
+    }
+    Map<String, Object> guardian = primaryGuardian(answers);
+    if (guardian.isEmpty()) {
+      return;
+    }
+    String name = stringOr(guardian.get("fullName"), stringOr(guardian.get("name"), ""));
+    if (!name.isBlank()) {
+      values.putIfAbsent("guardianFullName", name);
+    }
+    String relation = stringOr(guardian.get("relation"), "");
+    if (!relation.isBlank()) {
+      values.putIfAbsent("guardianRelation", relation);
+    }
+    String mobile = stringOr(guardian.get("mobile"), stringOr(guardian.get("mobileNo"), ""));
+    if (!mobile.isBlank()) {
+      values.putIfAbsent("guardianMobile", mobile);
+    }
+    String email = stringOr(guardian.get("email"), "");
+    if (!email.isBlank()) {
+      values.putIfAbsent("guardianEmail", email);
     }
   }
 
@@ -392,6 +479,22 @@ public final class IdCardLineComposer {
     if (raw.isEmpty() && "motherName".equals(key)) {
       raw = guardianName(answers, "Mother");
     }
+    if (raw.isEmpty()
+        && ("guardianFullName".equals(key)
+            || "guardianRelation".equals(key)
+            || "guardianMobile".equals(key)
+            || "guardianEmail".equals(key))) {
+      Map<String, Object> guardian = primaryGuardian(answers);
+      if ("guardianFullName".equals(key)) {
+        raw = present(stringOr(guardian.get("fullName"), stringOr(guardian.get("name"), "")));
+      } else if ("guardianRelation".equals(key)) {
+        raw = present(stringOr(guardian.get("relation"), ""));
+      } else if ("guardianMobile".equals(key)) {
+        raw = present(stringOr(guardian.get("mobile"), stringOr(guardian.get("mobileNo"), "")));
+      } else {
+        raw = present(stringOr(guardian.get("email"), ""));
+      }
+    }
     if (raw.isEmpty() && ("penNumber".equals(key) || "pen".equals(key))) {
       raw = present(stringOr(values.get("pen"), ""));
       if (raw.isEmpty()) {
@@ -416,6 +519,10 @@ public final class IdCardLineComposer {
       case "apaarId" -> new String[] {"apaarId", "apaarNumber"};
       case "fatherName" -> new String[] {"fatherName", "parentName"};
       case "motherName" -> new String[] {"motherName"};
+      case "guardianFullName" -> new String[] {"guardianFullName", "fullName", "name"};
+      case "guardianRelation" -> new String[] {"guardianRelation", "relation"};
+      case "guardianMobile" -> new String[] {"guardianMobile", "mobile", "mobileNo"};
+      case "guardianEmail" -> new String[] {"guardianEmail", "email"};
       case "dob", "dateOfBirth" -> new String[] {"dateOfBirth", "dob", "birthDate"};
       default -> new String[] {key};
     };

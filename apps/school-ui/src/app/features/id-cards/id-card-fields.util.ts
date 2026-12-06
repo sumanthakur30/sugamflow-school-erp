@@ -6,6 +6,27 @@ export const MAX_ID_CARD_LINES = 8;
 export const STUDENT_MASTER_FORM_KEY = 'student_master';
 export const ADMISSION_FORM_KEY = 'admission_form';
 export const EMPLOYEE_MASTER_FORM_KEY = 'employee_master';
+export const PARENT_MASTER_FORM_KEY = 'parent_master';
+
+/**
+ * IC-CFG-6 / D7 — parent_master keys remapped onto non-colliding student ID catalog keys
+ * (matches student module guardianFieldMap defaults).
+ */
+export const PARENT_TO_ID_CARD_KEY: Record<string, string> = {
+  fullName: 'guardianFullName',
+  name: 'guardianFullName',
+  relation: 'guardianRelation',
+  mobile: 'guardianMobile',
+  mobileNo: 'guardianMobile',
+  email: 'guardianEmail',
+};
+
+export const ID_CARD_TO_PARENT_KEY: Record<string, string> = {
+  guardianFullName: 'fullName',
+  guardianRelation: 'relation',
+  guardianMobile: 'mobile',
+  guardianEmail: 'email',
+};
 
 /**
  * Seed / ensureFieldVisibilityFlags recommended keys (FormDefinitionService).
@@ -62,7 +83,11 @@ export interface IdCardMockStudent {
   bloodGroup: string;
   mobile: string;
   fatherName: string;
-  [key: string]: string;
+  guardianFullName?: string;
+  guardianRelation?: string;
+  guardianMobile?: string;
+  guardianEmail?: string;
+  [key: string]: string | undefined;
 }
 
 export const SAMPLE_ID_CARD_STUDENT: IdCardMockStudent = {
@@ -77,6 +102,10 @@ export const SAMPLE_ID_CARD_STUDENT: IdCardMockStudent = {
   bloodGroup: 'B+',
   mobile: '98765 43210',
   fatherName: 'Rohit Sharma',
+  guardianFullName: 'Rohit Sharma',
+  guardianRelation: 'Father',
+  guardianMobile: '98765 43210',
+  guardianEmail: 'rohit.sharma@example.com',
 };
 
 export interface IdCardMockStaff {
@@ -164,6 +193,7 @@ function isSkippedLineKey(key: string): boolean {
 export function rowsFromForm(
   form: DynamicFormDefinition | null | undefined,
   formKey: string,
+  keyRemap?: Record<string, string>,
 ): IdCardFieldRow[] {
   const rows: IdCardFieldRow[] = [];
   const sections = Array.isArray(form?.sections) ? form!.sections! : [];
@@ -171,15 +201,21 @@ export function rowsFromForm(
     const sectionTitle = text(section?.title, text(section?.id, 'Fields'));
     const fields = Array.isArray(section?.fields) ? section.fields! : [];
     for (const field of fields) {
-      const key = text(field?.key);
-      if (!key) continue;
+      const rawKey = text(field?.key);
+      if (!rawKey) continue;
+      let key = rawKey;
+      if (keyRemap) {
+        const mapped = keyRemap[rawKey];
+        if (!mapped) continue;
+        key = mapped;
+      }
       const type = text(field?.type, 'TEXTBOX');
       if (isFileLike(type)) continue;
       rows.push({
         key,
         label: text(field?.label, key),
         type,
-        sectionTitle,
+        sectionTitle: keyRemap ? `Parent / ${sectionTitle}` : sectionTitle,
         formKeys: [formKey],
         enabled: field?.enabled !== false,
         showOnIdCard: truthy(field?.showOnIdCard),
@@ -191,14 +227,23 @@ export function rowsFromForm(
   return rows;
 }
 
+/** IC-CFG-6 — parent_master rows remapped for the student ID catalog (never mixed with staff). */
+export function rowsFromParentFormForIdCard(
+  form: DynamicFormDefinition | null | undefined,
+): IdCardFieldRow[] {
+  return rowsFromForm(form, PARENT_MASTER_FORM_KEY, PARENT_TO_ID_CARD_KEY);
+}
+
 /**
  * Merge student_master + admission_form: OR showOnIdCard, keep enabled if any form enables it.
  * idCardOrder: lower defined wins. Disabled-only keys stay listed but are not suggested.
  */
-export function mergeIdCardFieldRows(forms: Array<{ formKey: string; form: DynamicFormDefinition | null }>): IdCardFieldRow[] {
+export function mergeIdCardFieldRows(
+  forms: Array<{ formKey: string; form: DynamicFormDefinition | null; keyRemap?: Record<string, string> }>,
+): IdCardFieldRow[] {
   const byKey = new Map<string, IdCardFieldRow>();
-  for (const { formKey, form } of forms) {
-    for (const row of rowsFromForm(form, formKey)) {
+  for (const { formKey, form, keyRemap } of forms) {
+    for (const row of rowsFromForm(form, formKey, keyRemap)) {
       const existing = byKey.get(row.key);
       if (!existing) {
         byKey.set(row.key, { ...row, formKeys: [...row.formKeys] });
@@ -343,6 +388,38 @@ export function applyShowOnIdCardFlags(
   return { ...form, sections };
 }
 
+/** Stamp parent_master using catalog (guardian*) keys from the panel. */
+export function applyParentShowOnIdCardFlags(
+  form: DynamicFormDefinition,
+  rows: IdCardFieldRow[],
+): DynamicFormDefinition {
+  const byCatalog = new Map(
+    rows
+      .filter((r) => r.formKeys.includes(PARENT_MASTER_FORM_KEY))
+      .map((r) => [r.key, r] as const),
+  );
+  const sections: DynamicFormSection[] = (form.sections ?? []).map((section) => {
+    const fields: DynamicFormField[] = (section.fields ?? []).map((field) => {
+      const parentKey = text(field.key);
+      const catalogKey = PARENT_TO_ID_CARD_KEY[parentKey];
+      if (!catalogKey) {
+        return { ...field };
+      }
+      const row = byCatalog.get(catalogKey);
+      if (!row) {
+        return { ...field };
+      }
+      return {
+        ...field,
+        showOnIdCard: row.showOnIdCard,
+        idCardOrder: row.idCardOrder,
+      };
+    });
+    return { ...section, fields };
+  });
+  return { ...form, sections };
+}
+
 export function advancedFormBuilderHref(formKey: string): string {
   return `/admin/forms?form=${encodeURIComponent(formKey)}`;
 }
@@ -353,7 +430,7 @@ export function advancedFormBuilderHref(formKey: string): string {
  */
 export function composeMockIdCardLines(
   rows: IdCardFieldRow[],
-  sample: Record<string, string> = SAMPLE_ID_CARD_STUDENT,
+  sample: Record<string, string | undefined> = SAMPLE_ID_CARD_STUDENT,
 ): IdCardMockLine[] {
   const shown = toggleableIdCardRows(rows).filter((r) => r.showOnIdCard);
   const ordered = hasAnyIdCardOrder(shown);
@@ -401,7 +478,7 @@ export function mockCardName(
   return sample.fullName || fallback;
 }
 
-function mockValue(key: string, sample: Record<string, string>): string {
+function mockValue(key: string, sample: Record<string, string | undefined>): string {
   if (isClassKey(key)) {
     return sample['classApplied'] || '—';
   }
