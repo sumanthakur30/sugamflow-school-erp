@@ -6,6 +6,7 @@ import { ActivatedRoute } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { TenantContextService } from '../../core/tenant-context.service';
 import { ModuleBootstrapService } from '../../core/module-bootstrap.service';
+import { fetchIdCardPreviewLines } from '../id-cards/id-card-preview.api';
 
 export interface ReportElement {
   id: string;
@@ -184,6 +185,10 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
   /** Runtime preview only. Never written back onto template elements. */
   previewContext: Record<string, unknown> | null = null;
   previewLabel = '';
+  /** IC-CFG-3 — student id for server line composer (issue fidelity). */
+  previewStudentId: string | null = null;
+  serverIdCardLines: IdCardLine[] | null = null;
+  private idCardPreviewSub: Subscription | null = null;
   photoWarning = '';
   personQuery = '';
   searchHits: PersonHit[] = [];
@@ -246,6 +251,7 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
     this.campusReadySub?.unsubscribe();
     this.templateQuerySub?.unsubscribe();
     this.searchSub?.unsubscribe();
+    this.idCardPreviewSub?.unsubscribe();
     if (this.searchTimer) {
       clearTimeout(this.searchTimer);
     }
@@ -730,6 +736,9 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
   }
 
   get idCardLines(): IdCardLine[] {
+    if (this.serverIdCardLines?.length) {
+      return this.serverIdCardLines;
+    }
     const student = ((this.previewContext ?? this.samplePreviewData)['student'] ?? {}) as Record<string, unknown>;
     return this.composeIdCardLines(this.idCardFormFields, student);
   }
@@ -743,6 +752,29 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
       this.absorbIdCardFields(fields, admissionForm);
       this.idCardFormFields = [...fields.values()];
       this.mergeShowInReportsTokens(studentForm);
+      this.refreshServerIdCardLines();
+    });
+  }
+
+  /** IC-CFG-3 — Identity canvas lines from the same server composer as issue. */
+  private refreshServerIdCardLines(): void {
+    this.idCardPreviewSub?.unsubscribe();
+    const student = ((this.previewContext ?? this.samplePreviewData)['student'] ?? {}) as Record<
+      string,
+      unknown
+    >;
+    this.idCardPreviewSub = fetchIdCardPreviewLines(this.api, {
+      studentId: this.previewStudentId,
+      student: student && typeof student === 'object' ? student : undefined,
+      fieldOverrides: this.idCardFormFields.map((f) => ({
+        key: f.key,
+        label: f.label,
+        type: f.type,
+        showOnIdCard: f.showOnIdCard,
+        idCardOrder: f.idCardOrder ?? null,
+      })),
+    }).subscribe((preview) => {
+      this.serverIdCardLines = preview?.lines?.length ? preview.lines : null;
     });
   }
 
@@ -1444,6 +1476,7 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
           designation: hit.designation || '',
           department: hit.department || '',
         };
+        this.previewStudentId = null;
         this.previewContext = {
           ...this.samplePreviewData,
           employee: person,
@@ -1458,17 +1491,22 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
         this.confirmedQuery = person.fullName;
         this.personQuery = person.fullName;
         this.photoWarning = '';
+        this.refreshServerIdCardLines();
       } else {
         const loaded = await this.loadStudentContext(hit.id);
+        this.previewStudentId = hit.id;
         this.previewContext = loaded.data;
         this.previewLabel = loaded.label;
         const name = this.text((loaded.data['student'] as Record<string, unknown>)?.['name']);
         this.confirmedQuery = name;
         this.personQuery = name;
         this.photoWarning = loaded.photoMissing ? 'Student photo is not available.' : '';
+        this.refreshServerIdCardLines();
       }
     } catch (err: any) {
       this.previewContext = null;
+      this.previewStudentId = null;
+      this.serverIdCardLines = null;
       this.previewLabel = '';
       this.error = err?.error?.message ?? 'Could not load this record';
     } finally {
@@ -1478,6 +1516,8 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
 
   clearPreviewPerson(): void {
     this.previewContext = null;
+    this.previewStudentId = null;
+    this.serverIdCardLines = null;
     this.previewLabel = '';
     this.photoWarning = '';
     this.personQuery = '';
@@ -1487,6 +1527,7 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
     this.searchError = '';
     this.searchHasNext = false;
     this.searchTotal = 0;
+    this.refreshServerIdCardLines();
   }
 
   openBulk(): void {
@@ -1661,18 +1702,25 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
     return this.withIdCardLines(this.previewContext);
   }
 
-  /** The canvas computes these lines. The PDF renderer only prints student.idCardLines. */
+  /**
+   * PDF preview payload — prefer IC-CFG-3 server composer lines (same as issue); client
+   * compose remains a fallback when the preview API is unavailable.
+   */
   private withIdCardLines(data: Record<string, unknown>): Record<string, unknown> {
     const student = data['student'];
     if (!student || typeof student !== 'object' || Array.isArray(student)) {
       return data;
     }
     const record = student as Record<string, unknown>;
+    const lines =
+      this.serverIdCardLines?.length
+        ? this.serverIdCardLines
+        : this.composeIdCardLines(this.idCardFormFields, record);
     return {
       ...data,
       student: {
         ...record,
-        idCardLines: this.composeIdCardLines(this.idCardFormFields, record),
+        idCardLines: lines,
       },
     };
   }

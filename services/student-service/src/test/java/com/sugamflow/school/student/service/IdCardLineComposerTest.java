@@ -1,0 +1,102 @@
+package com.sugamflow.school.student.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+/** IC-CFG-3 — shared Identity line composer (D5) + D6 fallback. */
+class IdCardLineComposerTest {
+
+  @Test
+  void composeHonorsCustomOrderAndCaps() {
+    Map<String, IdCardLineComposer.Field> fields = new LinkedHashMap<>();
+    IdCardLineComposer.absorb(
+        fields,
+        form(
+            field("admissionNo", "Admission No", true, 2),
+            field("bloodGroup", "Blood group", true, 0),
+            field("mobile", "Mobile", true, 1),
+            field("fullName", "Full Name", true, 9)));
+    Map<String, Object> values = IdCardLineComposer.sampleStudentValues();
+    IdCardLineComposer.ComposeResult result =
+        IdCardLineComposer.compose(fields.values(), values, values);
+    assertFalse(result.usedFallback());
+    assertEquals(
+        List.of("bloodGroup", "mobile", "admissionNo"),
+        result.lines().stream().map(l -> String.valueOf(l.get("key"))).toList());
+  }
+
+  @Test
+  void applyOverridesDriveLivePanelDraft() {
+    Map<String, IdCardLineComposer.Field> fields = new LinkedHashMap<>();
+    IdCardLineComposer.absorb(fields, form(field("admissionNo", "Admission No", true, null)));
+    IdCardLineComposer.applyOverrides(
+        fields,
+        List.of(
+            Map.of("key", "admissionNo", "showOnIdCard", false),
+            Map.of(
+                "key",
+                "bloodGroup",
+                "label",
+                "Blood group",
+                "showOnIdCard",
+                true,
+                "idCardOrder",
+                0)));
+    IdCardLineComposer.ComposeResult result =
+        IdCardLineComposer.compose(
+            fields.values(), Map.of(), IdCardLineComposer.sampleStudentValues());
+    assertEquals(1, result.lines().size());
+    assertEquals("bloodGroup", result.lines().get(0).get("key"));
+  }
+
+  @Test
+  void zeroEnabledFieldsUsesD6Fallback() {
+    Map<String, IdCardLineComposer.Field> fields = new LinkedHashMap<>();
+    IdCardLineComposer.absorb(fields, form(field("email", "Email", false, null)));
+    IdCardLineComposer.ComposeResult result =
+        IdCardLineComposer.compose(
+            fields.values(), Map.of(), IdCardLineComposer.sampleStudentValues());
+    assertTrue(result.usedFallback());
+    assertFalse(result.lines().isEmpty());
+    assertEquals("classApplied", result.lines().get(0).get("key"));
+  }
+
+  @Test
+  void unorderedKeepsClassFirstHeuristic() {
+    Map<String, IdCardLineComposer.Field> fields = new LinkedHashMap<>();
+    IdCardLineComposer.absorb(
+        fields,
+        form(
+            field("admissionNo", "Admission No", true, null),
+            field("classApplied", "Class", true, null),
+            field("mobile", "Mobile", true, null)));
+    IdCardLineComposer.ComposeResult result =
+        IdCardLineComposer.compose(
+            fields.values(), Map.of(), IdCardLineComposer.sampleStudentValues());
+    assertFalse(result.usedFallback());
+    assertEquals("classApplied", result.lines().get(0).get("key"));
+  }
+
+  private static Map<String, Object> form(Map<String, Object>... fields) {
+    return Map.of("sections", List.of(Map.of("id", "main", "fields", List.of((Object[]) fields))));
+  }
+
+  private static Map<String, Object> field(
+      String key, String label, boolean showOnIdCard, Integer order) {
+    Map<String, Object> f = new LinkedHashMap<>();
+    f.put("key", key);
+    f.put("label", label);
+    f.put("type", "TEXTBOX");
+    f.put("showOnIdCard", showOnIdCard);
+    if (order != null) {
+      f.put("idCardOrder", order);
+    }
+    return f;
+  }
+}

@@ -197,7 +197,14 @@
       <aside class="icf-preview" aria-label="Live ID card mock preview">
         <h4>Live mock preview</h4>
         <p class="muted tiny-hint">
-          Client mock — order follows toggles / idCardOrder; full issue fidelity lands in CFG-3.
+          @if (previewSource === 'server') {
+            Server composer (same rules as issue)
+            @if (previewUsedFallback) {
+              · D6 safety-net fallback
+            }
+          } @else {
+            Client mock fallback — server preview unavailable
+          }
         </p>
         <div class="cr80" aria-hidden="true">
           <div class="cr80-chrome">
