@@ -41,6 +41,12 @@ export const CONFIG_ADMIN_ROLES = [
 
 export const MANAGE_INSTITUTION_SETTINGS = 'MANAGE_INSTITUTION_SETTINGS';
 
+/**
+ * IC-CFG-5 / D11 — deep-link into ID Cards desk Configure fields panel.
+ * Opened when `/admin/id-cards?configure=fields` (no parallel Customization sidebar).
+ */
+export const ID_CARD_FIELDS_ROUTE = '/admin/id-cards?configure=fields';
+
 /** Roles allowed to open `/admin/settings`. Anyone not an owner or admin sees only the categories their role allows. */
 export const SETTINGS_VIEW_ROLES = [...CONFIG_ADMIN_ROLES, 'TEACHER', 'ACCOUNTANT', 'RECEPTION'];
 
@@ -199,9 +205,17 @@ export const SETTINGS_CATEGORIES: SettingsCategoryDef[] = [
       { label: 'App users', route: '/admin/app-users', feature: 'FEATURE_STUDENT_MASTER' },
     ]),
   def('forms_fields', 'Forms and fields', 'Custom fields and the dynamic form builder.',
-    'Organisation / campus / session', 'form field custom builder wizard tabs section',
-    ['Admission form', 'Student form', 'Staff form'],
-    [{ label: 'Form Builder', route: '/admin/forms', feature: 'FEATURE_FORM_BUILDER' }],
+    'Organisation / campus / session',
+    'form field custom builder wizard tabs section id card fields showOnIdCard idCardOrder student_master admission_form employee_master configure identity',
+    ['Admission form', 'Student form', 'Staff form', 'ID Cards'],
+    [
+      { label: 'Form Builder', route: '/admin/forms', feature: 'FEATURE_FORM_BUILDER' },
+      {
+        label: 'ID Card fields',
+        route: ID_CARD_FIELDS_ROUTE,
+        feature: 'FEATURE_REPORT_BUILDER',
+      },
+    ],
     { ownerAdminOnly: true }),
   def('workflows_rules', 'Workflows and rules', 'Approval workflows and automation rules.', 'Organisation / campus',
     'workflow approval rule automation sla condition inbox', ['Admission', 'Leave', 'Fee concessions', 'Approval Inbox'],
@@ -212,11 +226,17 @@ export const SETTINGS_CATEGORIES: SettingsCategoryDef[] = [
     ],
     { ownerAdminOnly: true }),
   def('printing_branding', 'Printing and branding', 'Theme, document visibility matrix and report templates.',
-    'Organisation / campus', 'print theme logo watermark id card admit card marksheet certificate receipt template design affiliation address',
+    'Organisation / campus',
+    'print theme logo watermark id card fields showOnIdCard idCardOrder configure identity admit card marksheet certificate receipt template design affiliation address',
     ['ID cards', 'Receipts', 'Report cards', 'Certificates'],
     [
       { label: 'Design Studio', route: '/admin/design-studio', feature: 'FEATURE_WHITE_LABEL' },
       { label: 'Document designer', route: '/admin/reports', feature: 'FEATURE_REPORT_BUILDER' },
+      {
+        label: 'ID Card fields',
+        route: ID_CARD_FIELDS_ROUTE,
+        feature: 'FEATURE_REPORT_BUILDER',
+      },
       { label: 'Reports hub', route: '/admin/reports-hub' },
     ],
     { ownerAdminOnly: true }),

@@ -1,7 +1,8 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Subscription } from 'rxjs';
 import { ApiService } from '../../core/api.service';
 import { AuthSessionService } from '../../core/auth-session.service';
 import { ListStatusOption } from '../../shared/list-toolbar/list-controls';
@@ -13,6 +14,7 @@ import { CertificateRegisterRow } from '../certificates/all-certificates.compone
 import { canEditSettings } from '../settings-centre/settings-categories';
 import { IdCardFieldsPanelComponent } from './id-card-fields-panel.component';
 import { formatAcademicSessionLabel } from './id-cards.util';
+import { isIdCardConfigureFieldsParam } from './id-cards-route.util';
 
 interface CertificateTypePage {
   items: CertificateTypeRow[];
@@ -49,10 +51,12 @@ interface CertificateRegisterPage {
   templateUrl: './id-cards.component.html',
   styleUrls: ['../../shared/admin-page.scss', './id-cards.component.scss'],
 })
-export class IdCardsComponent implements OnInit {
+export class IdCardsComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthSessionService);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private configureSub: Subscription | null = null;
 
   readonly breadcrumbs = [
     { label: 'Home', link: '/admin/dashboard' },
@@ -112,6 +116,16 @@ export class IdCardsComponent implements OnInit {
   ngOnInit(): void {
     this.reload();
     this.reloadIssued();
+    // IC-CFG-5 — Settings Centre deep-link `/admin/id-cards?configure=fields`.
+    this.configureSub = this.route.queryParamMap.subscribe((params) => {
+      if (isIdCardConfigureFieldsParam(params.get('configure'))) {
+        this.openFieldsPanel();
+      }
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.configureSub?.unsubscribe();
   }
 
   get sessionLabel(): string {
@@ -135,6 +149,14 @@ export class IdCardsComponent implements OnInit {
 
   closeFieldsPanel(): void {
     this.showFieldsPanel = false;
+    if (this.route.snapshot.queryParamMap.get('configure')) {
+      void this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams: { configure: null },
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      });
+    }
   }
 
   get hasNext(): boolean {
