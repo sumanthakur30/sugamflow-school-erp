@@ -983,12 +983,17 @@ public class StudentDocumentService {
   /**
    * IC-CFG-3 / D5 — server preview using the same line composer as issue. Optional {@code
    * studentId} loads live answers; otherwise sample/body student values are used. Optional {@code
-   * fieldOverrides} apply draft panel toggles/order before compose.
+   * fieldOverrides} apply draft panel toggles/order before compose. IC-CFG-4: {@code subjectType=
+   * STAFF} absorbs only {@code employee_master} (never student forms).
    */
   @Transactional(readOnly = true)
   public Map<String, Object> previewIdCardLines(Map<String, Object> body) {
     TenantScope scope = TenantContext.require();
     Map<String, Object> req = body == null ? Map.of() : body;
+    String subjectType = stringOr(req.get("subjectType"), "STUDENT").toUpperCase(Locale.ROOT);
+    if ("STAFF".equals(subjectType) || "EMPLOYEE".equals(subjectType) || "TEACHER".equals(subjectType)) {
+      return previewStaffIdCardLines(scope, req);
+    }
     StudentRecordEntity student = null;
     Object rawId = req.get("studentId");
     if (rawId != null && !String.valueOf(rawId).isBlank()) {
@@ -1055,6 +1060,59 @@ public class StudentDocumentService {
     out.put("name", name);
     out.put("usedFallback", composed.usedFallback());
     out.put("source", "server");
+    out.put("subjectType", "STUDENT");
+    out.put("maxLines", IdCardLineOrder.MAX_ID_CARD_LINES);
+    return out;
+  }
+
+  /** IC-CFG-4 — staff preview absorbs only employee_master (D3: never mix with student). */
+  private Map<String, Object> previewStaffIdCardLines(
+      TenantScope scope, Map<String, Object> req) {
+    Map<String, IdCardLineComposer.Field> fields = new LinkedHashMap<>();
+    IdCardLineComposer.absorb(fields, loadForm(scope, "employee_master"));
+    IdCardLineComposer.applyOverrides(fields, req.get("fieldOverrides"));
+
+    Map<String, Object> values = new LinkedHashMap<>(IdCardLineComposer.sampleStaffValues());
+    Object overlay = req.get("staff");
+    if (!(overlay instanceof Map<?, ?>)) {
+      overlay = req.get("employee");
+    }
+    if (!(overlay instanceof Map<?, ?>)) {
+      overlay = req.get("student"); // panel may reuse student key for sample map
+    }
+    if (overlay instanceof Map<?, ?> map) {
+      for (Map.Entry<?, ?> e : map.entrySet()) {
+        if (e.getKey() != null) {
+          values.put(String.valueOf(e.getKey()), e.getValue());
+        }
+      }
+    }
+    Map<String, Object> answers;
+    Object rawAnswers = req.get("answers");
+    if (rawAnswers instanceof Map<?, ?> map) {
+      answers = new LinkedHashMap<>();
+      for (Map.Entry<?, ?> e : map.entrySet()) {
+        if (e.getKey() != null) {
+          answers.put(String.valueOf(e.getKey()), e.getValue());
+        }
+      }
+    } else {
+      answers = new LinkedHashMap<>(values);
+    }
+    String name = stringOr(values.get("fullName"), stringOr(values.get("name"), "Staff"));
+
+    IdCardLineComposer.ComposeResult composed =
+        IdCardLineComposer.compose(
+            fields.values(),
+            answers,
+            values,
+            IdCardLineComposer.staffSafetyNetLines(values));
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("lines", composed.lines());
+    out.put("name", name);
+    out.put("usedFallback", composed.usedFallback());
+    out.put("source", "server");
+    out.put("subjectType", "STAFF");
     out.put("maxLines", IdCardLineOrder.MAX_ID_CARD_LINES);
     return out;
   }

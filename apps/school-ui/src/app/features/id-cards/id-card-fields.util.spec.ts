@@ -1,7 +1,10 @@
 import {
   ADMISSION_FORM_KEY,
   DEFAULT_SHOW_ON_ID_CARD_KEYS,
+  DEFAULT_STAFF_SHOW_ON_ID_CARD_KEYS,
+  EMPLOYEE_MASTER_FORM_KEY,
   MAX_ID_CARD_LINES,
+  SAMPLE_ID_CARD_STAFF,
   STUDENT_MASTER_FORM_KEY,
   applyShowOnIdCardFlags,
   composeMockIdCardLines,
@@ -189,5 +192,40 @@ describe('id-card-fields.util', () => {
     const after = toggleableIdCardRows(rows).map((r) => r.key);
     expect(after[1]).toBe(before[0]);
     expect(after[0]).toBe(before[1]);
+  });
+
+  it('keeps employee_master staff rows separate from student forms (D3)', () => {
+    const employeeForm = {
+      formKey: EMPLOYEE_MASTER_FORM_KEY,
+      sections: [
+        {
+          id: 'employee',
+          title: 'Employee',
+          fields: [
+            { key: 'fullName', label: 'Full Name', type: 'TEXTBOX', enabled: true, showOnIdCard: true },
+            { key: 'employeeNo', label: 'Employee No', type: 'TEXTBOX', enabled: true, showOnIdCard: true },
+            { key: 'designation', label: 'Designation', type: 'TEXTBOX', enabled: true, showOnIdCard: true },
+            { key: 'department', label: 'Department', type: 'TEXTBOX', enabled: true, showOnIdCard: true },
+            { key: 'mobile', label: 'Mobile', type: 'PHONE', enabled: true, showOnIdCard: false },
+            { key: 'staffPhoto', label: 'Staff Photograph', type: 'IMAGE', enabled: true, showOnIdCard: false },
+          ],
+        },
+      ],
+    };
+    const staffRows = mergeIdCardFieldRows([{ formKey: EMPLOYEE_MASTER_FORM_KEY, form: employeeForm }]);
+    const studentRows = mergeIdCardFieldRows([
+      { formKey: STUDENT_MASTER_FORM_KEY, form: studentForm },
+      { formKey: ADMISSION_FORM_KEY, form: admissionForm },
+    ]);
+    expect(staffRows.some((r) => r.key === 'admissionNo')).toBe(false);
+    expect(studentRows.some((r) => r.key === 'employeeNo')).toBe(false);
+    expect(staffRows.some((r) => r.key === 'staffPhoto')).toBe(false); // IMAGE chrome skipped
+    const reset = resetShowOnIdCardDefaults(staffRows, DEFAULT_STAFF_SHOW_ON_ID_CARD_KEYS);
+    for (const row of reset) {
+      expect(row.showOnIdCard).toBe(DEFAULT_STAFF_SHOW_ON_ID_CARD_KEYS.has(row.key));
+    }
+    const preview = composeMockIdCardLines(staffRows, SAMPLE_ID_CARD_STAFF);
+    expect(preview.some((l) => l.key === 'designation')).toBe(true);
+    expect(preview[0]?.value).not.toBe('');
   });
 });

@@ -5,6 +5,7 @@ export const MAX_ID_CARD_LINES = 8;
 
 export const STUDENT_MASTER_FORM_KEY = 'student_master';
 export const ADMISSION_FORM_KEY = 'admission_form';
+export const EMPLOYEE_MASTER_FORM_KEY = 'employee_master';
 
 /**
  * Seed / ensureFieldVisibilityFlags recommended keys (FormDefinitionService).
@@ -18,6 +19,14 @@ export const DEFAULT_SHOW_ON_ID_CARD_KEYS = new Set([
   'penNumber',
   'apaarId',
   'schoolStudentId',
+]);
+
+/** IC-CFG-4 — employee_master showOnIdCard seed defaults. */
+export const DEFAULT_STAFF_SHOW_ON_ID_CARD_KEYS = new Set([
+  'fullName',
+  'employeeNo',
+  'designation',
+  'department',
 ]);
 
 export interface IdCardFieldRow {
@@ -70,6 +79,29 @@ export const SAMPLE_ID_CARD_STUDENT: IdCardMockStudent = {
   fatherName: 'Rohit Sharma',
 };
 
+export interface IdCardMockStaff {
+  fullName: string;
+  employeeNo: string;
+  designation: string;
+  department: string;
+  mobile: string;
+  email: string;
+  employmentType: string;
+  joiningDate: string;
+  [key: string]: string;
+}
+
+export const SAMPLE_ID_CARD_STAFF: IdCardMockStaff = {
+  fullName: 'Anita Rao',
+  employeeNo: 'EMP-1042',
+  designation: 'Teacher',
+  department: 'Science',
+  mobile: '98765 10042',
+  email: 'anita.rao@school.example',
+  employmentType: 'Teaching',
+  joiningDate: '01/06/2019',
+};
+
 function truthy(raw: unknown): boolean {
   return raw === true || String(raw).toLowerCase() === 'true';
 }
@@ -109,7 +141,9 @@ function isChromeKey(key: string): boolean {
     key === 'name' ||
     key === 'studentName' ||
     key === 'photo' ||
-    key === 'studentPhoto'
+    key === 'studentPhoto' ||
+    key === 'staffPhoto' ||
+    key === 'employeePhoto'
   );
 }
 
@@ -271,10 +305,13 @@ export function moveIdCardRow(rows: IdCardFieldRow[], key: string, delta: -1 | 1
 }
 
 /** Reset enabled fields to seed showOnIdCard defaults and clear custom order. */
-export function resetShowOnIdCardDefaults(rows: IdCardFieldRow[]): IdCardFieldRow[] {
+export function resetShowOnIdCardDefaults(
+  rows: IdCardFieldRow[],
+  defaults: Set<string> = DEFAULT_SHOW_ON_ID_CARD_KEYS,
+): IdCardFieldRow[] {
   return rows.map((r) => ({
     ...r,
-    showOnIdCard: r.enabled && DEFAULT_SHOW_ON_ID_CARD_KEYS.has(r.key),
+    showOnIdCard: r.enabled && defaults.has(r.key),
     idCardOrder: null,
   }));
 }
@@ -310,22 +347,13 @@ export function advancedFormBuilderHref(formKey: string): string {
   return `/admin/forms?form=${encodeURIComponent(formKey)}`;
 }
 
-function mockValue(key: string, student: IdCardMockStudent): string {
-  if (isClassKey(key)) {
-    return student.classApplied || '—';
-  }
-  const direct = student[key];
-  if (direct) return direct;
-  return '—';
-}
-
 /**
  * Client mock preview lines (CFG-1/2). When any idCardOrder is set, honor it and skip the
  * legacy class-first heuristic. Cap at MAX_ID_CARD_LINES.
  */
 export function composeMockIdCardLines(
   rows: IdCardFieldRow[],
-  student: IdCardMockStudent = SAMPLE_ID_CARD_STUDENT,
+  sample: Record<string, string> = SAMPLE_ID_CARD_STUDENT,
 ): IdCardMockLine[] {
   const shown = toggleableIdCardRows(rows).filter((r) => r.showOnIdCard);
   const ordered = hasAnyIdCardOrder(shown);
@@ -338,7 +366,7 @@ export function composeMockIdCardLines(
       lines.push({
         key: field.key,
         label: isClassKey(field.key) ? field.label || 'Class' : field.label || field.key,
-        value: mockValue(field.key, student),
+        value: mockValue(field.key, sample),
       });
     }
     return lines.slice(0, MAX_ID_CARD_LINES);
@@ -352,7 +380,7 @@ export function composeMockIdCardLines(
     lines.push({
       key: classField.key,
       label: classField.label || 'Class',
-      value: mockValue(classField.key, student),
+      value: mockValue(classField.key, sample),
     });
   }
   for (const field of shown) {
@@ -360,12 +388,24 @@ export function composeMockIdCardLines(
     lines.push({
       key: field.key,
       label: field.label || field.key,
-      value: mockValue(field.key, student),
+      value: mockValue(field.key, sample),
     });
   }
   return lines.slice(0, MAX_ID_CARD_LINES);
 }
 
-export function mockCardName(student: IdCardMockStudent = SAMPLE_ID_CARD_STUDENT): string {
-  return student.fullName || 'Student';
+export function mockCardName(
+  sample: { fullName?: string } = SAMPLE_ID_CARD_STUDENT,
+  fallback = 'Student',
+): string {
+  return sample.fullName || fallback;
+}
+
+function mockValue(key: string, sample: Record<string, string>): string {
+  if (isClassKey(key)) {
+    return sample['classApplied'] || '—';
+  }
+  const direct = sample[key];
+  if (direct) return direct;
+  return '—';
 }

@@ -100,6 +100,8 @@ public final class IdCardLineOrder {
         || "studentName".equals(k)
         || "photo".equals(k)
         || "studentPhoto".equals(k)
+        || "staffPhoto".equals(k)
+        || "employeePhoto".equals(k)
         || "section".equals(k)
         || "sectionLetter".equals(k)
         || "IMAGE".equals(t)

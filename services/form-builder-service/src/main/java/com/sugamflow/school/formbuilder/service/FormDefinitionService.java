@@ -473,13 +473,36 @@ public class FormDefinitionService {
 
   private void ensureEmployeeMasterFormEnriched() {
     repo.findByOrganizationIdIsNullAndFormKey("employee_master").ifPresent(e -> {
-      String payload = String.valueOf(e.getPayload());
-      if (payload.contains("employeeNo") && payload.contains("department") && payload.contains("joiningDate")) {
+      Map<String, Object> payload = e.getPayload();
+      String raw = String.valueOf(payload);
+      boolean needsRebuild =
+          !raw.contains("employeeNo")
+              || !raw.contains("department")
+              || !raw.contains("joiningDate");
+      if (needsRebuild) {
+        e.setPayload(employeeMasterForm());
+        e.setUpdatedAt(Instant.now());
+        repo.save(e);
         return;
       }
-      e.setPayload(employeeMasterForm());
-      e.setUpdatedAt(Instant.now());
-      repo.save(e);
+      // IC-CFG-4 — additive staff photo + showOnIdCard defaults (D3/D8).
+      boolean changed =
+          ensureSectionFields(
+              payload,
+              "employee",
+              "Employee",
+              List.of(
+                  field("employeeNo", "Employee No", "TEXTBOX", false, true, true),
+                  field("fullName", "Full Name", "TEXTBOX", true, true, true),
+                  field("department", "Department", "TEXTBOX", true, true, true),
+                  field("designation", "Designation", "TEXTBOX", true, true, true),
+                  field("staffPhoto", "Staff Photograph", "IMAGE", false, true, false)));
+      changed |= ensureFieldVisibilityFlags(payload);
+      if (changed) {
+        e.setPayload(payload);
+        e.setUpdatedAt(Instant.now());
+        repo.save(e);
+      }
     });
   }
 
@@ -893,21 +916,38 @@ public class FormDefinitionService {
     Map<String, Object> form = new LinkedHashMap<>();
     form.put("formKey", "employee_master");
     form.put("title", "Employee Master");
-    form.put("sections", List.of(Map.of(
-        "id", "employee", "title", "Employee", "repeatable", false,
-        "fields", List.of(
-            field("employeeNo","Employee No","TEXTBOX",false),
-            field("fullName","Full Name","TEXTBOX",true),
-            field("mobile","Mobile","PHONE",true),
-            field("email","Email","EMAIL",false),
-            field("department","Department","TEXTBOX",true),
-            field("designation","Designation","TEXTBOX",true),
-            field("employmentType","Employment Type","TEXTBOX",true),
-            field("authUsername","Linked Login Username","TEXTBOX",false),
-            field("assignedClassSections","Assigned Class Sections","TEXTBOX",false),
-            field("gender","Gender","TEXTBOX",false),
-            field("joiningDate","Joining Date","TEXTBOX",true),
-            field("status","Status","TEXTBOX",false)))));
+    Map<String, Object> photo = field("staffPhoto", "Staff Photograph", "IMAGE", false, true, false);
+    form.put(
+        "sections",
+        List.of(
+            Map.of(
+                "id",
+                "employee",
+                "title",
+                "Employee",
+                "repeatable",
+                false,
+                "fields",
+                List.of(
+                    field("employeeNo", "Employee No", "TEXTBOX", false, true, true),
+                    field("fullName", "Full Name", "TEXTBOX", true, true, true),
+                    field("mobile", "Mobile", "PHONE", true, true, false),
+                    field("email", "Email", "EMAIL", false, true, false),
+                    field("department", "Department", "TEXTBOX", true, true, true),
+                    field("designation", "Designation", "TEXTBOX", true, true, true),
+                    field("employmentType", "Employment Type", "TEXTBOX", true, true, false),
+                    field("authUsername", "Linked Login Username", "TEXTBOX", false, true, false),
+                    field(
+                        "assignedClassSections",
+                        "Assigned Class Sections",
+                        "TEXTBOX",
+                        false,
+                        true,
+                        false),
+                    field("gender", "Gender", "TEXTBOX", false, true, false),
+                    field("joiningDate", "Joining Date", "TEXTBOX", true, true, false),
+                    field("status", "Status", "TEXTBOX", false, true, false),
+                    photo))));
     form.put("validationRules", List.of());
     form.put("conditionalVisibility", List.of());
     return form;
@@ -1023,7 +1063,11 @@ public class FormDefinitionService {
                   || "rollNo".equals(key)
                   || "penNumber".equals(key)
                   || "apaarId".equals(key)
-                  || "schoolStudentId".equals(key);
+                  || "schoolStudentId".equals(key)
+                  // IC-CFG-4 staff defaults (employee_master)
+                  || "employeeNo".equals(key)
+                  || "designation".equals(key)
+                  || "department".equals(key);
           field.put("showOnIdCard", onCard);
           changed = true;
         }
