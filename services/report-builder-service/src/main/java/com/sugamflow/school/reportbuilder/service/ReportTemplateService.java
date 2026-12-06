@@ -718,7 +718,7 @@ public class ReportTemplateService {
 
   private void ensureStudentDocumentTemplates() {
     refreshIdCardTemplates(idCardTemplate());
-    upsertCanonicalTemplate("admit_card", admitCardTemplate(), "ADMIT CARD");
+    refreshAdmitCardTemplates(admitCardTemplate());
     upsertCanonicalTemplate("transfer_certificate", transferCertificateTemplate(), "TRANSFER CERTIFICATE");
     upsertCanonicalTemplate(
         "bonafide",
@@ -811,6 +811,41 @@ public class ReportTemplateService {
       ReportTemplateEntity created = new ReportTemplateEntity();
       created.setOrganizationId(null);
       created.setTemplateKey("id_card");
+      created.setPayload(canonical);
+      created.setUpdatedAt(Instant.now());
+      repo.save(created);
+    }
+  }
+
+  /**
+   * DOC-1 — upgrade sparse legacy {@code admit_card} seeds to the premium layout. Skips rows that
+   * already carry {@code admit-premium-v1} (org customizations kept after upgrade).
+   */
+  private void refreshAdmitCardTemplates(Map<String, Object> canonical) {
+    boolean hasGlobal = false;
+    for (ReportTemplateEntity row : repo.findByTemplateKey("admit_card")) {
+      String payload = String.valueOf(row.getPayload());
+      if (payload.contains("admit-premium-v1")) {
+        if (row.getOrganizationId() == null) {
+          hasGlobal = true;
+        }
+        continue;
+      }
+      Map<String, Object> copy = new LinkedHashMap<>(canonical);
+      if (row.getOrganizationId() != null) {
+        copy.put("organizationId", row.getOrganizationId());
+      }
+      row.setPayload(copy);
+      row.setUpdatedAt(Instant.now());
+      repo.save(row);
+      if (row.getOrganizationId() == null) {
+        hasGlobal = true;
+      }
+    }
+    if (!hasGlobal) {
+      ReportTemplateEntity created = new ReportTemplateEntity();
+      created.setOrganizationId(null);
+      created.setTemplateKey("admit_card");
       created.setPayload(canonical);
       created.setUpdatedAt(Instant.now());
       repo.save(created);
@@ -1163,23 +1198,116 @@ public class ReportTemplateService {
     return normalizeTemplate(t);
   }
 
-  private Map<String, Object> admitCardTemplate() {
+  /**
+   * DOC-1 premium A4 admit card. Chrome elements use printing roles so {@code drawPrintingChrome}
+   * does not restamp address/affiliation over the title. Package-visible for seed tests.
+   */
+  Map<String, Object> admitCardTemplate() {
     Map<String, Object> t = new LinkedHashMap<>();
     t.put("templateKey", "admit_card");
     t.put("name", "Admit Card");
+    t.put("layoutVersion", "admit-premium-v1");
     t.put("layout", Map.of("width", 794, "height", 1123, "units", "px", "paper", "A4"));
-    t.put(
-        "elements",
-        List.of(
-            element("heading", "ADMIT CARD", 40, 48, 18, 420, 28),
-            element("text", "Name: {{student.name}}", 40, 110, 12, 420, 24),
-            element("text", "Admission No: {{student.admissionNo}}", 40, 140, 12, 420, 24),
-            element("text", "{{student.classSection}}", 40, 170, 12, 420, 24),
-            element("text", "Exam: {{exam.name}}", 40, 210, 12, 420, 24),
-            element("text", "Roll No: {{student.rollNo}}", 40, 240, 12, 420, 24),
-            element("text", "Session: {{context.academicSessionId}}", 40, 280, 11, 420, 24),
-            element("text", "Bring this card to the examination hall.", 40, 330, 11, 480, 24),
-            element("qr", "{{context.verifyUrl}}", 40, 380, 11, 100, 100)));
+    List<Map<String, Object>> elements = new ArrayList<>();
+    // Outer frame
+    elements.add(
+        styled(
+            element("box", "", 28, 28, 0, 738, 1067),
+            "borderWidth",
+            1.2,
+            "borderColor",
+            "#1F2937",
+            "fillColor",
+            "#FFFFFF"));
+    // Reserved chrome band (roles suppress post-pass stamp → no city/title collision)
+    elements.add(
+        styled(
+            element("image", "", 44, 44, 11, 52, 52),
+            "role",
+            "logo",
+            "bind",
+            "context.logoUrl",
+            "objectFit",
+            "contain"));
+    elements.add(
+        styled(
+            element("text", "{{context.schoolName}}", 112, 48, 14, 480, 24),
+            "role",
+            "name",
+            "bold",
+            true));
+    elements.add(
+        styled(
+            element("text", "{{context.schoolAddress}}", 112, 74, 9, 480, 18),
+            "role",
+            "address"));
+    elements.add(
+        styled(
+            element("text", "{{context.affiliation}}", 112, 94, 9, 480, 18),
+            "role",
+            "affiliation"));
+    elements.add(styled(element("line", "", 44, 122, 11, 706, 2), "color", "#0F3D2E", "borderWidth", 1.4));
+    elements.add(styled(element("heading", "ADMIT CARD", 44, 136, 20, 520, 30), "bold", true));
+    elements.add(
+        element(
+            "text",
+            "Session: {{context.sessionLabel}} · {{context.academicSessionId}}",
+            44,
+            172,
+            10,
+            500,
+            20));
+    // Photo (right) — empty bind draws placeholder box
+    elements.add(
+        styled(
+            element("image", "{{student.photoDirectUrl}}", 640, 136, 10, 100, 124),
+            "bind",
+            "student.photoDirectUrl",
+            "objectFit",
+            "cover",
+            "borderWidth",
+            1,
+            "borderColor",
+            "#9CA3AF"));
+    elements.add(element("text", "Photo", 640, 264, 8, 100, 16));
+    // Student meta (left)
+    elements.add(styled(element("text", "Name: {{student.name}}", 44, 210, 12, 560, 22), "bold", true));
+    elements.add(element("text", "Admission No: {{student.admissionNo}}", 44, 238, 11, 560, 20));
+    elements.add(element("text", "Class: {{student.classSection}}", 44, 264, 11, 560, 20));
+    elements.add(element("text", "Roll No: {{student.rollNo}}", 44, 290, 11, 280, 20));
+    elements.add(element("text", "Exam: {{exam.name}}", 44, 316, 11, 560, 20));
+    elements.add(styled(element("line", "", 44, 348, 11, 706, 1), "color", "#D1D5DB"));
+    elements.add(styled(element("text", "Examination schedule", 44, 362, 11, 400, 20), "bold", true));
+    elements.add(
+        styled(
+            element("table", "", 44, 390, 9, 706, 200),
+            "rowsBind",
+            "exam.papers",
+            "header",
+            true,
+            "borderWidth",
+            0.7,
+            "borderColor",
+            "#9CA3AF",
+            "columns",
+            List.of(
+                Map.of("key", "name", "label", "Exam", "width", 220),
+                Map.of("key", "subject", "label", "Subject", "width", 280),
+                Map.of("key", "examDate", "label", "Date", "width", 160))));
+    elements.add(
+        element(
+            "text",
+            "Bring this card to the examination hall. Seating is as announced by the school.",
+            44,
+            610,
+            10,
+            520,
+            36));
+    // Compact QR (D6 ~64px)
+    elements.add(element("qr", "{{context.verifyUrl}}", 44, 668, 11, 64, 64));
+    elements.add(element("text", "Scan QR to verify", 124, 688, 9, 240, 20));
+    elements.add(element("text", "Issued at {{context.issuedAt}}", 44, 752, 9, 400, 18));
+    t.put("elements", elements);
     t.put("charts", List.of());
     t.put("filters", List.of());
     t.put("calculatedFields", List.of());

@@ -24,5 +24,9 @@ class ReportElementCatalogFieldTokensTest {
     assertTrue(paths.contains("context.verifyUrl"));
     assertTrue(paths.contains("context.schoolAddress"));
     assertTrue(paths.contains("marks.rows"));
+    // DOC-1 admit card binds
+    assertTrue(paths.contains("exam.name"));
+    assertTrue(paths.contains("exam.papers"));
+    assertTrue(paths.contains("student.rollNo"));
   }
 }
