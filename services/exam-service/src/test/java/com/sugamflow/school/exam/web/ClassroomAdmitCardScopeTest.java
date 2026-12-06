@@ -19,6 +19,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.sugamflow.school.common.security.AccessScope;
 import com.sugamflow.school.common.tenant.TenantFilter;
 import com.sugamflow.school.exam.integration.AcademicClient;
+import com.sugamflow.school.exam.integration.ConfigEngineClient;
 import com.sugamflow.school.exam.integration.StudentAccessClient;
 import com.sugamflow.school.exam.integration.StudentDirectoryClient;
 import com.sugamflow.school.exam.persistence.entity.ClassroomItemEntity;
@@ -57,6 +58,7 @@ class ClassroomAdmitCardScopeTest {
   private AcademicClient academic;
   private StudentDirectoryClient directory;
   private AdmitCardPdfService pdf;
+  private ConfigEngineClient config;
   private MockMvc mvc;
 
   private ClassroomItemEntity study;
@@ -74,6 +76,11 @@ class ClassroomAdmitCardScopeTest {
     academic = mock(AcademicClient.class);
     directory = mock(StudentDirectoryClient.class);
     pdf = mock(AdmitCardPdfService.class);
+    config = mock(ConfigEngineClient.class);
+    when(config.terminologyNoun(any(), eq("class"), anyString())).thenReturn("Class");
+    when(config.terminologyNoun(any(), eq("section"), anyString())).thenReturn("Section");
+    when(config.terminologyNoun(any(), eq("subject"), anyString())).thenReturn("Subject");
+    when(config.terminologyNoun(any(), eq("classTeacher"), anyString())).thenReturn("Class Teacher");
 
     study = item("STUDY_MATERIAL", "PUBLISHED");
     draftStudy = item("STUDY_MATERIAL", "DRAFT");
@@ -144,7 +151,7 @@ class ClassroomAdmitCardScopeTest {
         MockMvcBuilders.standaloneSetup(
                 new ClassroomController(new ClassroomService(items, responses, access)),
                 new AdmitCardController(
-                    new AdmitCardService(definitions, academic, directory, access), pdf))
+                    new AdmitCardService(definitions, academic, directory, access, config), pdf))
             .setControllerAdvice(new ExamExceptionHandler())
             .addFilters(new TenantFilter())
             .build();

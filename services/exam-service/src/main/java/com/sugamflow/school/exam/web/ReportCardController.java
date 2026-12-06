@@ -3,6 +3,7 @@ package com.sugamflow.school.exam.web;
 import com.sugamflow.school.common.api.ApiResponse;
 import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.common.tenant.TenantScope;
+import com.sugamflow.school.exam.integration.ConfigEngineClient;
 import com.sugamflow.school.exam.service.ReportCardPdfService;
 import com.sugamflow.school.exam.service.ReportCardService;
 import com.sugamflow.school.exam.service.ReportCardInsightService;
@@ -24,14 +25,17 @@ public class ReportCardController {
   private final ReportCardService service;
   private final ReportCardPdfService pdfService;
   private final ReportCardInsightService insights;
+  private final ConfigEngineClient config;
 
   public ReportCardController(
       ReportCardService service,
       ReportCardPdfService pdfService,
-      ReportCardInsightService insights) {
+      ReportCardInsightService insights,
+      ConfigEngineClient config) {
     this.service = service;
     this.pdfService = pdfService;
     this.insights = insights;
+    this.config = config;
   }
 
   @GetMapping
@@ -131,6 +135,9 @@ public class ReportCardController {
 
   private ResponseEntity<byte[]> pdf(Map<String, Object> card) {
     TenantScope scope = TenantContext.require();
+    if (card != null) {
+      card.putIfAbsent("classNoun", config.terminologyNoun(scope, "class", "Class"));
+    }
     byte[] bytes = pdfService.render(card, scope.organizationId());
     @SuppressWarnings("unchecked")
     Map<String, Object> student = (Map<String, Object>) card.get("student");

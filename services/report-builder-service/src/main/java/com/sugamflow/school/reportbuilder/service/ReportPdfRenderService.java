@@ -861,7 +861,11 @@ public class ReportPdfRenderService {
   /** Prints the standard card rows when the form has not marked any ID-card fields. */
   private static List<Map<String, Object>> fallbackIdCardLines(Map<?, ?> student) {
     List<Map<String, Object>> lines = new ArrayList<>();
-    addFallback(lines, "classApplied", "Class", textOf(student, "classSection", "classApplied"));
+    String classNoun = textOf(student, "classNoun");
+    if (classNoun == null || classNoun.isBlank() || "—".equals(classNoun.trim())) {
+      classNoun = "Class";
+    }
+    addFallback(lines, "classApplied", classNoun, textOf(student, "classSection", "classApplied"));
     addFallback(lines, "admissionNo", "Admission No", textOf(student, "admissionNo"));
     addFallback(lines, "dateOfBirth", "Date of birth", textOf(student, "dob", "dateOfBirth"));
     addFallback(lines, "bloodGroup", "Blood group", textOf(student, "bloodGroup"));

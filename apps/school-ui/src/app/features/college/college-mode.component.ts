@@ -5,6 +5,7 @@ import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { ApiService } from '../../core/api.service';
 import { InstitutionPresetService } from '../../core/institution-preset.service';
+import { TerminologyService } from '../../core/terminology.service';
 
 type TabKey =
   | 'structure'
@@ -24,6 +25,7 @@ type TabKey =
 export class CollegeModeComponent implements OnInit, OnDestroy {
   private readonly presets = inject(InstitutionPresetService);
   private readonly api = inject(ApiService);
+  private readonly terminology = inject(TerminologyService);
   private sub?: Subscription;
 
   college = false;
@@ -41,14 +43,23 @@ export class CollegeModeComponent implements OnInit, OnDestroy {
   workloads: any[] = [];
   placements: any[] = [];
   transcript: any = null;
-  k12Compare = {
-    class: 'Class',
-    section: 'Section',
-    subject: 'Subject',
-    rollNo: 'Roll No.',
-    reportCard: 'Report Card',
-    transferCertificate: 'Transfer Certificate',
-  };
+  get k12Compare(): {
+    class: string;
+    section: string;
+    subject: string;
+    rollNo: string;
+    reportCard: string;
+    transferCertificate: string;
+  } {
+    return {
+      class: this.terminology.term('class'),
+      section: this.terminology.term('section'),
+      subject: this.terminology.term('subject'),
+      rollNo: this.terminology.term('rollNo'),
+      reportCard: this.terminology.term('reportCard'),
+      transferCertificate: this.terminology.term('transferCertificate'),
+    };
+  }
 
   deptForm = { code: '', name: '', headUsername: '' };
   programForm = { departmentId: '', code: '', name: '', degreeLevel: 'UG', durationTerms: 8 };

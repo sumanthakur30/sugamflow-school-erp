@@ -1,4 +1,5 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
+import { TerminologyService } from '../../core/terminology.service';
 import { AttendanceRosterComponent } from '../../shared/attendance-roster';
 
 @Component({
@@ -6,10 +7,17 @@ import { AttendanceRosterComponent } from '../../shared/attendance-roster';
   standalone: true,
   imports: [AttendanceRosterComponent],
   template: `
-    <sf-attendance-roster
-      title="Class attendance"
-      subtitle="Mark the section roster for a day (optional period). Submit when the roll is final."
-    />
+    <sf-attendance-roster [title]="classAttendanceTitle" [subtitle]="classAttendanceSubtitle" />
   `,
 })
-export class TeacherAttendanceComponent {}
+export class TeacherAttendanceComponent {
+  private readonly terminology = inject(TerminologyService);
+
+  get classAttendanceTitle(): string {
+    return `${this.terminology.term('class')} attendance`;
+  }
+
+  get classAttendanceSubtitle(): string {
+    return `Mark the ${this.terminology.term('section').toLowerCase()} roster for a day (optional period). Submit when the roll is final.`;
+  }
+}

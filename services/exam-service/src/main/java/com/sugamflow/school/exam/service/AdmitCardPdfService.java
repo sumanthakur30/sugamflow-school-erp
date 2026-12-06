@@ -66,15 +66,19 @@ public class AdmitCardPdfService {
         addStudentPhoto(doc, student);
         doc.add(new Paragraph("Student: " + nz(str(student.get("studentName")), "-"), body));
         doc.add(new Paragraph("Admission: " + nz(str(student.get("admissionNo")), "-"), body));
+        String classNoun = nz(str(pack.get("classNoun")), "Class");
+        String subjectNoun = nz(str(pack.get("subjectNoun")), "Subject");
+        String classTeacherNoun = nz(str(pack.get("classTeacherNoun")), "class teacher");
         Paragraph klass =
-            new Paragraph("Class: " + nz(str(student.get("classSection")), "-"), body);
+            new Paragraph(
+                classNoun + ": " + nz(str(student.get("classSection")), "-"), body);
         klass.setSpacingAfter(14f);
         doc.add(klass);
 
         PdfPTable table = new PdfPTable(new float[] {2.2f, 2f, 1.4f});
         table.setWidthPercentage(100);
         table.addCell("Exam");
-        table.addCell("Subject");
+        table.addCell(subjectNoun);
         table.addCell("Date");
         if (papers != null) {
           for (Map<String, Object> paper : papers) {
@@ -86,7 +90,9 @@ public class AdmitCardPdfService {
         doc.add(table);
         Paragraph note =
             new Paragraph(
-                "Bring this admit card to each paper listed above. Seating is as announced by the class teacher.",
+                "Bring this admit card to each paper listed above. Seating is as announced by the "
+                    + classTeacherNoun.toLowerCase()
+                    + ".",
                 FontFactory.getFont(FontFactory.HELVETICA_OBLIQUE, 9, Color.GRAY));
         note.setSpacingBefore(18f);
         doc.add(note);

@@ -1,10 +1,15 @@
-import { Component, inject } from '@angular/core';
+import { Component, OnInit, inject } from '@angular/core';
 import { DialogService } from '../../shared/ui/dialog.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { forkJoin, of } from 'rxjs';
+import { catchError } from 'rxjs/operators';
+import { ApiService } from '../../core/api.service';
+import { TerminologyService } from '../../core/terminology.service';
+import { activeClassesInOrder } from '../../shared/academic/academic-class-order';
+import { TermPipe } from '../../shared/terminology/term.pipe';
 import {
-  DATE_SHEET_CLASSES,
   DATE_SHEET_SEED,
   DATE_SHEET_STATUSES,
   DateSheetStatus,
@@ -23,18 +28,40 @@ interface SheetDraft {
   subjectNames: string;
 }
 
+interface AcademicClass {
+  id: string;
+  name: string;
+  sequenceNo?: number;
+  status?: string;
+}
+
+interface AcademicSection {
+  id: string;
+  classId: string;
+  name: string;
+  studentLabel?: string;
+  status?: string;
+}
+
 @Component({
   selector: 'sf-exam-date-sheet',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, TermPipe],
   templateUrl: './date-sheet.component.html',
   styleUrl: './date-sheet.component.scss',
 })
-export class ExamDateSheetComponent {
-  readonly classes = DATE_SHEET_CLASSES;
+export class ExamDateSheetComponent implements OnInit {
   readonly statuses = DATE_SHEET_STATUSES;
 
-  sheets: ExamDateSheet[] = DATE_SHEET_SEED.map((row) => ({ ...row, subjectNames: [...row.subjectNames] }));
+  /** Section studentLabels from academic API (D9) — not DATE_SHEET_CLASSES. */
+  classOptions: string[] = [];
+  catalogLoading = true;
+  catalogError = '';
+
+  sheets: ExamDateSheet[] = DATE_SHEET_SEED.map((row) => ({
+    ...row,
+    subjectNames: [...row.subjectNames],
+  }));
 
   query = '';
   className = '';
@@ -49,8 +76,13 @@ export class ExamDateSheetComponent {
   draft: SheetDraft = this.emptyDraft();
 
   private readonly dialog = inject(DialogService);
+  private readonly api = inject(ApiService);
+  private readonly terminology = inject(TerminologyService);
+  private readonly router = inject(Router);
 
-  constructor(private readonly router: Router) {}
+  ngOnInit(): void {
+    this.loadAcademicOptions();
+  }
 
   get visible(): ExamDateSheet[] {
     const q = this.applied.query.trim().toLowerCase();
@@ -128,14 +160,14 @@ export class ExamDateSheetComponent {
     const next: ExamDateSheet = {
       id: this.editingId || `ds-${Date.now()}`,
       title: title || 'Untitled date sheet',
-      className: this.draft.className || this.classes[0],
+      className: this.draft.className || this.classOptions[0] || '',
       year: this.draft.year.trim() || '2026',
       from: this.draft.from || this.draft.to || '2026-01-01',
       to: this.draft.to || this.draft.from || '2026-01-01',
       students: studentsRaw === '' ? null : Number(studentsRaw),
       subjects,
       status: this.draft.status,
-      subjectNames: names.length ? names : ['Subject'],
+      subjectNames: names.length ? names : [this.terminology.term('subject')],
     };
     if (this.editingId) {
       this.sheets = this.sheets.map((sheet) => (sheet.id === this.editingId ? next : sheet));
@@ -182,10 +214,70 @@ export class ExamDateSheetComponent {
     return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
   }
 
+  private loadAcademicOptions(): void {
+    this.catalogLoading = true;
+    this.catalogError = '';
+    forkJoin({
+      classes: this.api
+        .get<{ items?: AcademicClass[] } | AcademicClass[]>('/api/academic/classes')
+        .pipe(catchError(() => of([]))),
+      sections: this.api
+        .get<{ items?: AcademicSection[] } | AcademicSection[]>('/api/academic/sections')
+        .pipe(catchError(() => of([]))),
+    }).subscribe({
+      next: ({ classes, sections }) => {
+        const classRows = activeClassesInOrder(this.unwrapList<AcademicClass>(classes));
+        const classById = new Map(classRows.map((row) => [row.id, row]));
+        const sectionRows = this.unwrapList<AcademicSection>(sections).filter(
+          (s) => String(s.status || 'ACTIVE').toUpperCase() !== 'INACTIVE',
+        );
+        const labels = new Set<string>();
+        for (const section of sectionRows) {
+          const studentLabel = String(section.studentLabel || '').trim();
+          if (studentLabel) {
+            labels.add(studentLabel);
+            continue;
+          }
+          const parent = classById.get(section.classId);
+          const name = String(section.name || '').trim();
+          if (parent?.name && name) {
+            labels.add(`${parent.name}-${name}`);
+          } else if (parent?.name) {
+            labels.add(parent.name);
+          } else if (name) {
+            labels.add(name);
+          }
+        }
+        for (const row of classRows) {
+          if (row.name?.trim()) labels.add(row.name.trim());
+        }
+        // Keep demo seed rows filterable until a list API replaces them.
+        for (const sheet of this.sheets) {
+          if (sheet.className?.trim()) labels.add(sheet.className.trim());
+        }
+        this.classOptions = [...labels].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+        this.catalogLoading = false;
+      },
+      error: () => {
+        this.catalogLoading = false;
+        this.catalogError = 'Could not load academic classes for filters.';
+        this.classOptions = [
+          ...new Set(this.sheets.map((s) => s.className).filter(Boolean)),
+        ].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+      },
+    });
+  }
+
+  private unwrapList<T>(payload: { items?: T[] } | T[] | null | undefined): T[] {
+    if (Array.isArray(payload)) return payload;
+    if (payload && Array.isArray(payload.items)) return payload.items;
+    return [];
+  }
+
   private emptyDraft(): SheetDraft {
     return {
       title: '',
-      className: this.classes[0],
+      className: this.classOptions[0] || '',
       year: '2026',
       from: '',
       to: '',

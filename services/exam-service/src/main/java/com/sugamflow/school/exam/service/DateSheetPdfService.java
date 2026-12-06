@@ -46,9 +46,11 @@ public class DateSheetPdfService {
       Paragraph title = new Paragraph("Date sheet", titleFont);
       title.setAlignment(Element.ALIGN_CENTER);
       doc.add(title);
+      String classNoun = nz(pack.get("classNoun"), "Class");
+      String subjectNoun = nz(pack.get("subjectNoun"), "Subject");
       Paragraph meta =
           new Paragraph(
-              nz(pack.get("sectionLabel"), "Class")
+              nz(pack.get("sectionLabel"), classNoun)
                   + (pack.get("termKey") == null ? "" : " · " + pack.get("termKey")),
               subFont);
       meta.setAlignment(Element.ALIGN_CENTER);
@@ -58,11 +60,11 @@ public class DateSheetPdfService {
       PdfPTable table = new PdfPTable(new float[] {2.2f, 3f, 3f});
       table.setWidthPercentage(100);
       header(table, "Date", head);
-      header(table, "Subject", head);
+      header(table, subjectNoun, head);
       header(table, "Exam", head);
       for (Map<String, Object> paper : papers) {
         cell(table, nz(paper.get("examDate"), "To be announced"), body);
-        cell(table, nz(paper.get("subject"), "Subject"), body);
+        cell(table, nz(paper.get("subject"), subjectNoun), body);
         cell(table, nz(paper.get("name"), "Exam"), body);
       }
       doc.add(table);

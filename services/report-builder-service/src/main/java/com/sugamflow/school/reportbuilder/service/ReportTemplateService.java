@@ -388,13 +388,13 @@ public class ReportTemplateService {
       return certificateTemplate(
           "bonafide",
           "BONAFIDE CERTIFICATE",
-          "This is to certify that {{student.name}} (Admission No: {{student.admissionNo}}) is a bona fide student of class {{student.classSection}}.");
+          "This is to certify that {{student.name}} (Admission No: {{student.admissionNo}}) is a bona fide student of {{student.classSection}}.");
     }
     if ("character_certificate".equals(key)) {
       return certificateTemplate(
           "character_certificate",
           "CHARACTER CERTIFICATE",
-          "This is to certify that {{student.name}} (Admission No: {{student.admissionNo}}) of class {{student.classSection}} bears a good moral character.");
+          "This is to certify that {{student.name}} (Admission No: {{student.admissionNo}}) of {{student.classSection}} bears a good moral character.");
     }
     Map<String, Object> t = new LinkedHashMap<>();
     t.put("templateKey", key);
@@ -536,8 +536,8 @@ public class ReportTemplateService {
     elements.add(element("text", "Mobile: {{application.mobile}}", 40, 230, 11, 340, 22));
     elements.add(element("text", "Email: {{application.email}}", 400, 230, 11, 340, 22));
     elements.add(element("text", "Date of birth: {{application.dateOfBirth}}", 40, 260, 11, 340, 22));
-    elements.add(element("text", "Class applied: {{application.classApplied}}", 400, 260, 11, 340, 22));
-    elements.add(element("text", "Section: {{application.sectionLetter}}", 40, 290, 11, 340, 22));
+    elements.add(element("text", "Applied for: {{application.classApplied}}", 400, 260, 11, 340, 22));
+    elements.add(element("text", "Section letter: {{application.sectionLetter}}", 40, 290, 11, 340, 22));
     elements.add(element("text", "Roll no: {{application.rollNo}}", 400, 290, 11, 340, 22));
     elements.add(element("text", "Admission no: {{application.admissionNo}}", 40, 320, 11, 340, 22));
     elements.add(element("text", "Aadhaar: {{application.aadhaar}}", 400, 320, 11, 340, 22));
@@ -632,7 +632,7 @@ public class ReportTemplateService {
                 24),
             element(
                 "text",
-                "was a student of class {{student.classSection}} in session {{context.academicSessionId}}.",
+                "was a student of {{student.classSection}} in session {{context.academicSessionId}}.",
                 40,
                 160,
                 11,
@@ -725,14 +725,14 @@ public class ReportTemplateService {
         certificateTemplate(
             "bonafide",
             "BONAFIDE CERTIFICATE",
-            "This is to certify that {{student.name}} (Admission No: {{student.admissionNo}}) is a bona fide student of class {{student.classSection}}."),
+            "This is to certify that {{student.name}} (Admission No: {{student.admissionNo}}) is a bona fide student of {{student.classSection}}."),
         "context.verifyUrl");
     upsertCanonicalTemplate(
         "character_certificate",
         certificateTemplate(
             "character_certificate",
             "CHARACTER CERTIFICATE",
-            "This is to certify that {{student.name}} (Admission No: {{student.admissionNo}}) of class {{student.classSection}} bears a good moral character."),
+            "This is to certify that {{student.name}} (Admission No: {{student.admissionNo}}) of {{student.classSection}} bears a good moral character."),
         "context.verifyUrl");
   }
 
@@ -1174,7 +1174,7 @@ public class ReportTemplateService {
             element("heading", "ADMIT CARD", 40, 48, 18, 420, 28),
             element("text", "Name: {{student.name}}", 40, 110, 12, 420, 24),
             element("text", "Admission No: {{student.admissionNo}}", 40, 140, 12, 420, 24),
-            element("text", "Class: {{student.classSection}}", 40, 170, 12, 420, 24),
+            element("text", "{{student.classSection}}", 40, 170, 12, 420, 24),
             element("text", "Exam: {{exam.name}}", 40, 210, 12, 420, 24),
             element("text", "Roll No: {{student.rollNo}}", 40, 240, 12, 420, 24),
             element("text", "Session: {{context.academicSessionId}}", 40, 280, 11, 420, 24),

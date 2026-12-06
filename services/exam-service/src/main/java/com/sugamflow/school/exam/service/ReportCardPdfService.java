@@ -112,7 +112,7 @@ public class ReportCardPdfService {
       infoCell(info, nz(str(student.get("studentName")), "-"), valueFont);
       infoCell(info, "Admission", labelFont);
       infoCell(info, nz(str(student.get("admissionNo")), "-"), valueFont);
-      infoCell(info, "Class", labelFont);
+      infoCell(info, nz(str(card.get("classNoun")), "Class"), labelFont);
       infoCell(info, nz(str(student.get("classSection")), "-"), valueFont);
       infoCell(info, "Result", labelFont);
       infoCell(info, nz(str(student.get("result")), "-"), valueFont);

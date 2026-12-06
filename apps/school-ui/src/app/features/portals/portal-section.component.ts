@@ -5,6 +5,7 @@ import { ActivatedRoute } from '@angular/router';
 import { Subscription, combineLatest } from 'rxjs';
 import { ApiService } from '../../core/api.service';
 import { DailyLanguageService } from '../../core/daily-language.service';
+import { TerminologyService } from '../../core/terminology.service';
 import { isDemoOrganization } from '../../core/tenant-context.util';
 import { PortalContextService } from './portal-context.service';
 
@@ -74,9 +75,22 @@ export class PortalSectionComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
   private readonly portalCtx = inject(PortalContextService);
   readonly language = inject(DailyLanguageService);
+  private readonly terminology = inject(TerminologyService);
   private sub?: Subscription;
 
   labelFor(label: string): string {
+    if (label === 'Class') {
+      return this.terminology.term('class');
+    }
+    if (label === 'Subject') {
+      return this.terminology.term('subject');
+    }
+    if (label === 'Student') {
+      return this.terminology.term('student');
+    }
+    if (label === 'Admission no.') {
+      return this.terminology.term('admissionNo');
+    }
     const keys: Record<string, 'student' | 'date' | 'attendance' | 'class' | 'action'> = {
       Student: 'student',
       Date: 'date',

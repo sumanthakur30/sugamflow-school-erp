@@ -2,11 +2,12 @@ import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
+import { TermPipe } from '../../shared/terminology/term.pipe';
 
 @Component({
   selector: 'sf-teacher-gradebook',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, TermPipe],
   templateUrl: './teacher-gradebook.component.html',
   styleUrls: ['../../shared/admin-page.scss', './teacher-gradebook.component.scss'],
 })

@@ -1,8 +1,8 @@
 <section class="page roster-page">
   <header class="page-head roster-head">
     <div>
-      <h2>{{ title }}</h2>
-      <p>{{ roster?.sectionLabel ? 'Mark attendance for ' + roster?.sectionLabel : subtitle }}</p>
+      <h2>{{ resolvedTitle }}</h2>
+      <p>{{ roster?.sectionLabel ? 'Mark attendance for ' + roster?.sectionLabel : resolvedSubtitle }}</p>
     </div>
     @if (roster) {
       <span class="session-chip" [class.is-locked]="locked()">{{ sessionLabel() }}</span>
@@ -21,7 +21,7 @@
   } @else {
     <section class="panel filter-bar" aria-label="Attendance context">
       <label>
-        Class / Section
+        {{ 'class' | term }} / {{ 'section' | term }}
         <select [(ngModel)]="sectionId" (ngModelChange)="loadRoster()" name="sectionId">
           @for (section of sections; track section.id) {
             <option [value]="section.id">{{ section.studentLabel || section.name }}</option>
