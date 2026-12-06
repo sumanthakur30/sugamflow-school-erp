@@ -322,8 +322,10 @@ public class StudentDocumentService {
     context.put("academicSessionId", scope.academicSessionId());
     context.put("sessionLabel", sessionLabel(scope.academicSessionId()));
     context.put("issuedAt", CARD_DATE.format(now));
-    String expiresAt = stringOr(body.get("expiresAt"), "");
-    context.put("expiresAt", expiresAt.isBlank() ? "—" : shortDate(expiresAt));
+    String expiresAtRaw = stringOr(body.get("expiresAt"), "");
+    String expiresAtDisplay =
+        IdCardIssueDates.displayExpiresAt(expiresAtRaw, scope.academicSessionId());
+    context.put("expiresAt", expiresAtDisplay.isBlank() ? "—" : expiresAtDisplay);
     context.put("verifyUrl", verifyUrl);
     context.put("verificationToken", token);
     data.put("context", context);
@@ -359,8 +361,10 @@ public class StudentDocumentService {
     meta.put("subjectType", "STUDENT");
     meta.put("studentName", stringOr(studentDto.get("fullName"), ""));
     meta.put("classSection", stringOr(studentDto.get("classSection"), ""));
-    if (!expiresAt.isBlank()) {
-      meta.put("expiresAt", expiresAt);
+    String expiresAtMeta =
+        IdCardIssueDates.metaExpiresAt(expiresAtRaw, scope.academicSessionId());
+    if (!expiresAtMeta.isBlank()) {
+      meta.put("expiresAt", expiresAtMeta);
     }
     entity.setMeta(meta);
     return toDto(documents.save(entity));

@@ -9,6 +9,7 @@ import com.sugamflow.school.student.integration.StaffClient;
 import com.sugamflow.school.student.persistence.entity.StudentDocumentEntity;
 import com.sugamflow.school.student.persistence.repo.StudentDocumentRepository;
 import com.sugamflow.school.student.service.CertificateNumberSeriesService;
+import com.sugamflow.school.student.service.IdCardIssueDates;
 import com.sugamflow.school.student.service.IdCardLineComposer;
 import com.sugamflow.school.student.service.StudentDocumentService;
 import com.sugamflow.school.student.web.StudentException;
@@ -257,8 +258,10 @@ public class StaffIdCardService {
     context.put("academicSessionId", scope.academicSessionId());
     context.put("sessionLabel", sessionLabel(scope.academicSessionId()));
     context.put("issuedAt", CARD_DATE.format(now));
-    String expiresAt = stringOr(body.get("expiresAt"), "");
-    context.put("expiresAt", expiresAt.isBlank() ? "—" : expiresAt);
+    String expiresAtRaw = stringOr(body.get("expiresAt"), "");
+    String expiresAtDisplay =
+        IdCardIssueDates.displayExpiresAt(expiresAtRaw, scope.academicSessionId());
+    context.put("expiresAt", expiresAtDisplay.isBlank() ? "—" : expiresAtDisplay);
     context.put("verifyUrl", verifyUrl);
     context.put("verificationToken", token);
     context.put("logoUrl", "");
@@ -300,8 +303,10 @@ public class StaffIdCardService {
     meta.put("designation", designation);
     meta.put("department", department);
     meta.put("employeeNo", employeeNo);
-    if (!expiresAt.isBlank()) {
-      meta.put("expiresAt", expiresAt);
+    String expiresAtMeta =
+        IdCardIssueDates.metaExpiresAt(expiresAtRaw, scope.academicSessionId());
+    if (!expiresAtMeta.isBlank()) {
+      meta.put("expiresAt", expiresAtMeta);
     }
     entity.setMeta(meta);
     return toStaffDto(documents.save(entity));
