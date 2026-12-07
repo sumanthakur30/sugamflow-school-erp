@@ -103,6 +103,13 @@ interface LeadSummary {
         align-items: flex-start;
         justify-content: space-between;
         margin-bottom: 0.55rem;
+        position: relative;
+        z-index: 2;
+        overflow: visible;
+      }
+      .list-chrome-row sf-list-personalize {
+        flex: 0 0 auto;
+        margin-left: auto;
       }
       .toolbar {
         display: flex;
