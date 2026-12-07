@@ -17,13 +17,20 @@ import { StudentLookupRow } from '../../shared/student-lookup/student-lookup.mod
 import { SfErrorBannerComponent } from '../../shared/ui/error-banner.component';
 import { mapHttpError, type SfHttpErrorView } from '../../shared/ui/http-error.util';
 import { bootstrapErrorView } from '../../core/module-bootstrap.util';
+import { HostelWorkspaceComponent } from './hostel-workspace.component';
 
 type HostelView = 'beds' | 'allocate' | 'occupancies' | 'workflow';
 
 @Component({
   selector: 'sf-hostel',
   standalone: true,
-  imports: [CommonModule, FormsModule, StudentLookupComponent, SfErrorBannerComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    StudentLookupComponent,
+    SfErrorBannerComponent,
+    HostelWorkspaceComponent,
+  ],
   templateUrl: './hostel.component.html',
   styleUrls: [
     '../../shared/admin-page.scss',
