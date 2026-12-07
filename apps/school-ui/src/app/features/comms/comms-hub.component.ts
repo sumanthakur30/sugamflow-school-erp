@@ -11,6 +11,7 @@ import {
   pageMeta,
   sortRows,
 } from '../../shared/list-toolbar/list-controls';
+import { CommsWorkspaceComponent } from './comms-workspace.component';
 
 type CommsView = 'history' | 'compose';
 type StatusFilter = '' | 'SENT' | 'ATTENTION' | 'PARTIAL_FAILED' | 'FAILED' | 'QUEUED';
@@ -18,7 +19,7 @@ type StatusFilter = '' | 'SENT' | 'ATTENTION' | 'PARTIAL_FAILED' | 'FAILED' | 'Q
 @Component({
   selector: 'sf-comms-hub',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, CommsWorkspaceComponent],
   templateUrl: './comms-hub.component.html',
   styleUrls: [
     '../../shared/admin-page.scss',

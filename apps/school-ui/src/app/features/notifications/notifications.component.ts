@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
+import { CommsWorkspaceComponent } from '../comms/comms-workspace.component';
 
 type EventRouting = {
   event: string;
@@ -14,7 +15,7 @@ type EventRouting = {
 @Component({
   selector: 'sf-notifications',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, CommsWorkspaceComponent],
   templateUrl: './notifications.component.html',
   styleUrls: ['./notifications.component.scss', '../../shared/admin-page.scss'],
 })
