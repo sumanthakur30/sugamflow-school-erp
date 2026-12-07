@@ -29,6 +29,7 @@ import {
   statusLabel,
   tabMeta,
 } from './classroom.util';
+import { AcademicsWorkspaceComponent } from '../academic/academics-workspace.component';
 
 interface AcademicClass {
   id: string;
@@ -57,6 +58,7 @@ interface AcademicSubject {
     RouterLink,
     SfPageHeaderComponent,
     SfErrorBannerComponent,
+    AcademicsWorkspaceComponent,
   ],
   templateUrl: './classroom.component.html',
   styleUrls: ['../../shared/admin-page.scss', './classroom.component.scss'],
@@ -64,11 +66,8 @@ interface AcademicSubject {
 export class ClassroomComponent implements OnInit {
   private readonly api = inject(ApiService);
 
-  readonly breadcrumbs = [
-    { label: 'Home', link: '/admin/dashboard' },
-    { label: 'Academics' },
-    { label: 'Classroom' },
-  ];
+  /** Shell Module › Slot crumbs come from sf-academics-workspace (PRE-ACAD). */
+  readonly breadcrumbs: { label: string; link?: string }[] = [];
   readonly tabs = CLASSROOM_TABS;
   readonly mediaTypes = MEDIA_TYPES;
   readonly statusClass = statusClass;

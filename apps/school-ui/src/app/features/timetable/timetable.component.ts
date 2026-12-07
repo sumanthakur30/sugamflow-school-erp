@@ -16,6 +16,7 @@ import {
   opsSectionGateCtaLabel,
   opsSectionGateMessage,
 } from '../../shared/academic/ops-section-gate';
+import { AcademicsWorkspaceComponent } from '../academic/academics-workspace.component';
 
 interface SlotDraft {
   id?: string;
@@ -36,7 +37,7 @@ interface TeacherOption {
 @Component({
   selector: 'sf-timetable',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, AcademicsWorkspaceComponent],
   templateUrl: './timetable.component.html',
   styleUrls: ['../../shared/admin-page.scss', './timetable.component.scss'],
 })

@@ -36,11 +36,12 @@ import {
   sectionDisplayLabel,
   sectionStatusFeedback,
 } from './academic-structure-status.util';
+import { AcademicsWorkspaceComponent } from './academics-workspace.component';
 
 @Component({
   selector: 'sf-academic',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TermPipe],
+  imports: [CommonModule, FormsModule, RouterLink, TermPipe, AcademicsWorkspaceComponent],
   templateUrl: './academic.component.html',
   styleUrls: ['../../shared/admin-page.scss', './academic.component.scss'],
 })
