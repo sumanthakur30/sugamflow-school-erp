@@ -3,10 +3,19 @@ import { DialogService } from '../../shared/ui/dialog.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { Subscription } from 'rxjs';
+import { forkJoin, of, Subscription } from 'rxjs';
+import { catchError } from 'rxjs/operators';
 import { ApiService } from '../../core/api.service';
 import { TenantContextService } from '../../core/tenant-context.service';
 import { ModuleBootstrapService } from '../../core/module-bootstrap.service';
+import { TerminologyService } from '../../core/terminology.service';
+import {
+  OPS_SECTION_GATE_ROUTE,
+  campusNeedsOpsSectionGate,
+  classesWithoutSectionsNeedOpsGate,
+  opsSectionGateCtaLabel,
+  opsSectionGateMessage,
+} from '../../shared/academic/ops-section-gate';
 
 interface SlotDraft {
   id?: string;
@@ -36,7 +45,9 @@ export class TimetableComponent implements OnInit, OnDestroy {
   private readonly dialog = inject(DialogService);
   private readonly tenantContext = inject(TenantContextService);
   private readonly modules = inject(ModuleBootstrapService);
+  private readonly terminology = inject(TerminologyService);
   private campusReadySub?: Subscription;
+  readonly opsSectionGateRoute = OPS_SECTION_GATE_ROUTE;
 
   loading = true;
   canManage = false;
@@ -46,6 +57,8 @@ export class TimetableComponent implements OnInit, OnDestroy {
 
   periods: any[] = [];
   sections: any[] = [];
+  /** CSR-5: ACTIVE classes exist with no ACTIVE sections. */
+  sectionLessClasses = false;
   subjects: any[] = [];
   assignments: any[] = [];
   teachers: TeacherOption[] = [];
@@ -132,9 +145,13 @@ export class TimetableComponent implements OnInit, OnDestroy {
         done();
       },
     });
-    this.api.get<any[]>('/api/academic/sections').subscribe({
-      next: (items) => {
-        this.sections = items ?? [];
+    forkJoin({
+      sections: this.api.get<any[]>('/api/academic/sections').pipe(catchError(() => of([]))),
+      classes: this.api.get<any[]>('/api/academic/classes').pipe(catchError(() => of([]))),
+    }).subscribe({
+      next: ({ sections, classes }) => {
+        this.sections = sections ?? [];
+        this.sectionLessClasses = classesWithoutSectionsNeedOpsGate(classes, sections);
         done();
       },
       error: (err) => {
@@ -564,6 +581,26 @@ export class TimetableComponent implements OnInit, OnDestroy {
     return out.sort((a, b) =>
       String(a.studentLabel || a.name || '').localeCompare(String(b.studentLabel || b.name || '')),
     );
+  }
+
+  /** CSR-5 / D3a — schedule cannot run without a section UUID. */
+  get needsOpsSectionGate(): boolean {
+    return (
+      this.sectionLessClasses ||
+      campusNeedsOpsSectionGate(this.selectableSections())
+    );
+  }
+
+  get opsSectionGateMessage(): string {
+    return opsSectionGateMessage({
+      desk: 'timetable',
+      mode: 'campus',
+      sectionNoun: this.terminology.term('section'),
+    });
+  }
+
+  get opsSectionGateCta(): string {
+    return opsSectionGateCtaLabel(this.terminology.term('section'));
   }
 
   private isCleanSubjectName(name: unknown): boolean {

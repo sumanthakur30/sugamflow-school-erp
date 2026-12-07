@@ -8,6 +8,8 @@ export interface AttendanceSection {
   id: string;
   name?: string | null;
   studentLabel?: string | null;
+  /** Present when loaded from academic sections (CSR-5 ACTIVE filter). */
+  status?: string | null;
 }
 
 export interface AttendancePeriod {

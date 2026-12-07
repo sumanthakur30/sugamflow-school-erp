@@ -63,7 +63,10 @@
     </form>
 
     @if (!sections.length) {
-      <div class="panel">No sections found for this campus.</div>
+      <div class="panel ops-section-gate" role="status">
+        Attendance requires a section. Add a first section in Class &amp; Section Management.
+        <a class="linkish" routerLink="/admin/academic">+ Add First Section</a>
+      </div>
     } @else {
       <p class="muted note">
         Uses the same register export as the class roster. QR Code Logs and Geofence Attendance remain

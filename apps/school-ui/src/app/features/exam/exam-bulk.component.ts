@@ -11,7 +11,15 @@ import {
   suggestedCatalogGaps,
 } from '../../shared/academic/academic-class-order';
 import { teacherScopedClasses } from '../../shared/academic/academic-class-choices';
+import {
+  OPS_SECTION_GATE_ROUTE,
+  classesWithoutSectionsNeedOpsGate,
+  opsSectionGateCtaLabel,
+  opsSectionGateMessage,
+  selectedClassNeedsOpsSectionGate,
+} from '../../shared/academic/ops-section-gate';
 import { TermPipe } from '../../shared/terminology/term.pipe';
+import { TerminologyService } from '../../core/terminology.service';
 import { canPublishSubmittedExam } from './exam-publish.util';
 
 interface AcademicClass {
@@ -26,6 +34,7 @@ interface AcademicSection {
   name: string;
   studentLabel?: string;
   classTeacherUsername?: string;
+  status?: string;
 }
 interface AcademicSubject {
   id: string;
@@ -106,6 +115,8 @@ export class ExamBulkComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly session = inject(AuthSessionService);
+  private readonly terminology = inject(TerminologyService);
+  readonly opsSectionGateRoute = OPS_SECTION_GATE_ROUTE;
 
   @Input() view: 'home' | 'entry' = 'entry';
   gridMode = false;
@@ -258,6 +269,37 @@ export class ExamBulkComponent implements OnInit {
       rows = rows.filter((s) => allowed.has(s.id));
     }
     return rows;
+  }
+
+  /** CSR-5 / D3a — campus has classes but no operable sections. */
+  get needsCampusOpsSectionGate(): boolean {
+    return classesWithoutSectionsNeedOpsGate(this.classOptions, this.sections);
+  }
+
+  /** CSR-5 / D3a — selected class has zero ACTIVE sections. */
+  get needsClassOpsSectionGate(): boolean {
+    return selectedClassNeedsOpsSectionGate(this.classId, this.sections);
+  }
+
+  get opsSectionGateMessageCampus(): string {
+    return opsSectionGateMessage({
+      desk: 'exam',
+      mode: 'campus',
+      sectionNoun: this.terminology.term('section'),
+    });
+  }
+
+  get opsSectionGateMessageClass(): string {
+    return opsSectionGateMessage({
+      desk: 'exam',
+      mode: 'class',
+      classNoun: this.terminology.term('class'),
+      sectionNoun: this.terminology.term('section'),
+    });
+  }
+
+  get opsSectionGateCta(): string {
+    return opsSectionGateCtaLabel(this.terminology.term('section'));
   }
 
   get subjectOptions(): AcademicSubject[] {
