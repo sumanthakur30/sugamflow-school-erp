@@ -21,6 +21,7 @@ import {
   poolDraftValid,
   seatStatusClass,
 } from './merit-seat.util';
+import { AdmissionsWorkspaceComponent } from './admissions-workspace.component';
 
 type MeritDesk = {
   featureEnabled?: boolean;
@@ -51,6 +52,7 @@ type MeritRankResult = {
     SfPageHeaderComponent,
     SfSkeletonComponent,
     SfErrorBannerComponent,
+    AdmissionsWorkspaceComponent,
   ],
   templateUrl: './merit-seat.component.html',
   styleUrls: ['../../shared/admin-page.scss', './merit-seat.component.scss'],
@@ -61,11 +63,8 @@ export class MeritSeatComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 
-  readonly breadcrumbs = [
-    { label: 'Home', link: '/admin/dashboard' },
-    { label: 'Applications', link: '/admin/admission' },
-    { label: 'Merit & seats' },
-  ];
+  /** Shell Module › Slot crumbs come from sf-admissions-workspace (PRE-ADM). */
+  readonly breadcrumbs: { label: string; link?: string }[] = [];
 
   loading = signal(true);
   busy = signal(false);

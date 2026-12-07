@@ -24,6 +24,7 @@ import {
   ListPersonalizeApplyEvent,
   ListPersonalizeComponent,
 } from '../../shared/list-toolbar/list-personalize.component';
+import { AdmissionsWorkspaceComponent } from '../admission/admissions-workspace.component';
 
 const LEAD_CATALOG_COLUMNS: CatalogListColumn[] = [
   { key: 'student', label: 'Student', visible: true, sortable: true },
@@ -91,7 +92,7 @@ interface LeadSummary {
 @Component({
   selector: 'sf-leads',
   standalone: true,
-  imports: [CommonModule, FormsModule, ListPersonalizeComponent],
+  imports: [CommonModule, FormsModule, ListPersonalizeComponent, AdmissionsWorkspaceComponent],
   styleUrls: ['../../shared/admin-page.scss'],
   templateUrl: './leads.component.html',
   styles: [

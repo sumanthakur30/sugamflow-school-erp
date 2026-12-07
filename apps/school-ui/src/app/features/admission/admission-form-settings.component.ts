@@ -26,11 +26,19 @@ import {
   setAllEnabled,
   showWhenCandidateKeys,
 } from './admission-form-settings.util';
+import { AdmissionsWorkspaceComponent } from './admissions-workspace.component';
 
 @Component({
   selector: 'sf-admission-form-settings',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, SfPageHeaderComponent, SfSkeletonComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    RouterLink,
+    SfPageHeaderComponent,
+    SfSkeletonComponent,
+    AdmissionsWorkspaceComponent,
+  ],
   templateUrl: './admission-form-settings.component.html',
   styleUrls: ['../../shared/admin-page.scss', './admission-form-settings.component.scss'],
 })
@@ -38,11 +46,8 @@ export class AdmissionFormSettingsComponent implements OnInit {
   private readonly api = inject(ApiService);
   private readonly admissionBootstrap = inject(AdmissionBootstrapService);
 
-  readonly breadcrumbs = [
-    { label: 'Home', link: '/admin/dashboard' },
-    { label: 'Applications', link: '/admin/admission' },
-    { label: 'Form Settings' },
-  ];
+  /** Shell Module › Slot crumbs come from sf-admissions-workspace (PRE-ADM). */
+  readonly breadcrumbs: { label: string; link?: string }[] = [];
 
   formKey = ADMISSION_FORM_KEY;
   formTitle = 'Admission Application';
