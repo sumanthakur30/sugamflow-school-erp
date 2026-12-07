@@ -6,6 +6,7 @@ import { ApiService } from '../../core/api.service';
 import { AuthSessionService } from '../../core/auth-session.service';
 import { canManageStudents } from '../../core/student-access.util';
 import {
+  SfEmptyStateComponent,
   SfErrorBannerComponent,
   SfPageHeaderComponent,
   SfSkeletonComponent,
@@ -57,6 +58,7 @@ type WellnessDesk = {
     SfPageHeaderComponent,
     SfSkeletonComponent,
     SfErrorBannerComponent,
+    SfEmptyStateComponent,
   ],
   templateUrl: './wellness.component.html',
   styleUrls: ['../../shared/admin-page.scss', './wellness.component.scss'],

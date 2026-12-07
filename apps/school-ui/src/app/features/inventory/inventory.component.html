@@ -6,7 +6,6 @@
       <p>Track consumable stock, reorder levels, and tagged campus assets. Legacy Add-ons inventory notes remain available.</p>
     </div>
     <div class="actions">
-      <a routerLink="/admin/addons" class="secondary">Open Add-ons desk</a>
       <button type="button" class="secondary" (click)="reload()" [disabled]="loading || saving">
         {{ loading ? 'Loading…' : 'Reload' }}
       </button>

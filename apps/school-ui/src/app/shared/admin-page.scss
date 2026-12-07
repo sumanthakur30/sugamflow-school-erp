@@ -66,9 +66,40 @@ textarea {
 input:focus,
 select:focus,
 textarea:focus,
-button:focus-visible {
+button:focus-visible,
+a:focus-visible,
+a.btn:focus-visible,
+a.secondary:focus-visible,
+a.ghost:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--sf-primary, #176b45) 55%, #fff);
   outline-offset: 1px;
+}
+
+/* Shared ops-desk / table empty row (Library, Transport, Hostel, …) */
+.empty-cell {
+  padding: var(--sf-space-5, 1.5rem) var(--sf-space-4, 1rem) !important;
+  text-align: center;
+  color: var(--sf-text-muted, #64736a);
+}
+
+.empty-cell strong {
+  display: block;
+  color: var(--sf-text, #26352e);
+  margin-bottom: var(--sf-space-1, 0.25rem);
+}
+
+.empty-cell span {
+  display: block;
+  max-width: 42ch;
+  margin: 0 auto;
+  font-weight: 400;
+}
+
+.empty-hint {
+  margin: 0;
+  padding: var(--sf-space-4, 1rem) 0;
+  color: var(--sf-text-muted, #64736a);
+  text-align: center;
 }
 
 .actions {

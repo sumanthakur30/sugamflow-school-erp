@@ -1,7 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { InventoryWorkspaceComponent } from './inventory-workspace.component';
 
@@ -10,7 +9,7 @@ type InventoryTab = 'items' | 'assets';
 @Component({
   selector: 'sf-inventory',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, InventoryWorkspaceComponent],
+  imports: [CommonModule, FormsModule, InventoryWorkspaceComponent],
   templateUrl: './inventory.component.html',
   styleUrls: ['../../shared/admin-page.scss', './inventory.component.scss'],
 })

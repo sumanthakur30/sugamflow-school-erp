@@ -5,8 +5,6 @@
     subtitle="Templates, event automations, campaigns, and delivery logs — using the school notification stack (no second messaging system)."
     [breadcrumbs]="breadcrumbs"
   >
-    <a class="btn ghost" routerLink="/admin/comms">Messages</a>
-    <a class="btn ghost" routerLink="/admin/notifications">Notices</a>
     <button type="button" class="btn ghost" [disabled]="loading() || busy()" (click)="reload()">
       Refresh
     </button>
@@ -66,7 +64,8 @@
           </button>
         </div>
         @if (emptyHint) {
-          <p class="empty-hint">{{ emptyHint }}</p>
+          <sf-empty-state [compact]="true"
+          icon="comms" [title]="emptyHint" />
         } @else {
           <p class="muted tip">
             Use <strong>Preview (dry-run)</strong> to render templates without sending. Publish campaigns only when the
@@ -100,10 +99,12 @@
           </label>
         </form>
         @if (!filteredTemplates.length) {
-          <p class="empty-hint">
-            No WhatsApp templates yet. Enable WhatsApp on an event under Automations, or add WHATSAPP to a template via
-            Notices routing.
-          </p>
+          <sf-empty-state
+          [compact]="true"
+          icon="file"
+            title="No WhatsApp templates yet"
+            message="Enable WhatsApp on an event under Automations, or add WHATSAPP to a template via Notices routing."
+          />
         } @else {
           <div class="table-wrap">
             <table class="data-table">
@@ -161,7 +162,12 @@
           </label>
         </form>
         @if (!filteredAutomations.length) {
-          <p class="empty-hint">No automation rows match these filters.</p>
+          <sf-empty-state
+          [compact]="true"
+          icon="settings"
+            title="No automation rows match"
+            message="Try clearing filters or enable WhatsApp on an event."
+          />
         } @else {
           <div class="table-wrap">
             <table class="data-table">
@@ -234,7 +240,6 @@
             <button type="submit" [disabled]="!canPublishCampaign">
               {{ busy() ? 'Queuing…' : 'Queue WhatsApp campaign' }}
             </button>
-            <a class="btn ghost" routerLink="/admin/comms">Open Messages hub</a>
           </div>
         </form>
       </section>
@@ -263,7 +268,12 @@
           </label>
         </form>
         @if (!filteredCampaigns.length) {
-          <p class="empty-hint">No WhatsApp campaigns yet. Queue one above or publish from Messages with channel WhatsApp.</p>
+          <sf-empty-state
+          [compact]="true"
+          icon="comms"
+            title="No WhatsApp campaigns yet"
+            message="Queue one above or publish from Messages with channel WhatsApp."
+          />
         } @else {
           <div class="table-wrap">
             <table class="data-table">
@@ -320,7 +330,12 @@
           </label>
         </form>
         @if (!filteredLogs.length) {
-          <p class="empty-hint">No WhatsApp delivery rows yet. Logs appear after a WhatsApp campaign fans out.</p>
+          <sf-empty-state
+          [compact]="true"
+          icon="clock"
+            title="No WhatsApp delivery rows yet"
+            message="Logs appear after a WhatsApp campaign fans out."
+          />
         } @else {
           <div class="table-wrap">
             <table class="data-table">

@@ -4,7 +4,6 @@
     title="Merit & seat allocation"
     subtitle="Rank applications by score, offer seats up to class capacity, and manage the waitlist."
   >
-    <a class="btn ghost" routerLink="/admin/admission">Applications</a>
     <button type="button" class="btn ghost" [disabled]="loading() || busy()" (click)="reload()">
       Refresh
     </button>
@@ -54,7 +53,12 @@
           }
         </div>
       } @else {
-        <p class="empty-hint">{{ emptyHint || 'No seat pools yet.' }}</p>
+        <sf-empty-state
+          [compact]="true"
+          icon="admissions"
+          [title]="emptyHint || 'No seat pools yet'"
+          message="Create a capacity pool for a class label to rank and offer seats."
+        />
       }
 
       @if (canManage) {
@@ -152,12 +156,23 @@
       </div>
 
       @if (!selectedClass) {
-        <p class="empty-hint">Select or create a seat pool to see candidates.</p>
+        <sf-empty-state
+          [compact]="true"
+          icon="students"
+          title="Select a seat pool"
+          message="Pick or create a class pool to review ranked candidates."
+        />
       } @else if (!candidates.length) {
-        <p class="empty-hint">
-          No eligible applications for {{ selectedClass }} in this campus/session. Rejected
-          applications are excluded.
-        </p>
+        <sf-empty-state
+          [compact]="true"
+          icon="file"
+          title="No eligible applications"
+          [message]="
+            'No eligible applications for ' +
+            selectedClass +
+            ' in this campus/session. Rejected applications are excluded.'
+          "
+        />
       } @else {
         <div class="table-wrap">
           <table class="merit-table">

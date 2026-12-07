@@ -45,15 +45,13 @@ import {
       }
 
       @if (slots().length) {
-        <nav class="sf-mw-slots" role="tablist" [attr.aria-label]="(title() || moduleLabel()) + ' sections'">
+        <nav class="sf-mw-slots" [attr.aria-label]="(title() || moduleLabel()) + ' sections'">
           @for (slot of slots(); track slot.id) {
             <a
-              role="tab"
               class="sf-mw-slot"
               [routerLink]="slot.primary.path"
               [queryParams]="slot.primary.queryParams"
               [class.active]="slot.id === activeSlotId()"
-              [attr.aria-selected]="slot.id === activeSlotId()"
               [attr.aria-current]="slot.id === activeSlotId() ? 'page' : null"
               (click)="onSlotClick(slot.id, $event)"
             >
@@ -124,6 +122,12 @@ import {
     }
     .sf-mw-slot:hover {
       color: var(--sf-text, #26352e);
+    }
+    .sf-mw-slot:focus-visible,
+    .sf-mw-item:focus-visible {
+      outline: 2px solid color-mix(in srgb, var(--sf-primary, #176b45) 55%, #fff);
+      outline-offset: 2px;
+      border-radius: var(--sf-radius-sm, 0.45rem);
     }
     .sf-mw-slot.active {
       color: var(--sf-primary, #176b45);

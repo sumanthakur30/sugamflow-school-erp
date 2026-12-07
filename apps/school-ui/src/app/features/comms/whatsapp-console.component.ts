@@ -1,9 +1,9 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import {
+  SfEmptyStateComponent,
   SfErrorBannerComponent,
   SfPageHeaderComponent,
   SfSkeletonComponent,
@@ -37,10 +37,10 @@ import { CommsWorkspaceComponent } from './comms-workspace.component';
   imports: [
     CommonModule,
     FormsModule,
-    RouterLink,
     SfPageHeaderComponent,
     SfSkeletonComponent,
     SfErrorBannerComponent,
+    SfEmptyStateComponent,
     CommsWorkspaceComponent,
   ],
   templateUrl: './whatsapp-console.component.html',
