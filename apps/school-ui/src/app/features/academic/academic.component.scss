@@ -60,6 +60,10 @@
     font-size: 0.92rem;
   }
 
+  .ladder-quiet {
+    margin: 0 0 0.85rem;
+  }
+
   .noun-pick {
     display: flex;
     flex-direction: column;
@@ -80,11 +84,284 @@
   }
 
   .hint code,
-  td code {
+  td code,
+  .section-main code {
     font-size: 0.85em;
     background: color-mix(in srgb, var(--sf-primary) 10%, transparent);
     padding: 0.1rem 0.35rem;
     border-radius: 4px;
+  }
+
+  /* CSR-1 expandable class desk */
+  .classes-desk {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .desk-intro {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.75rem;
+    align-items: flex-start;
+  }
+
+  .desk-intro h2 {
+    margin: 0 0 0.35rem;
+  }
+
+  .desk-intro-copy {
+    flex: 1;
+    min-width: 16rem;
+  }
+
+  .desk-intro-actions {
+    flex-shrink: 0;
+  }
+
+  .class-card-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+
+  .class-card {
+    background: color-mix(in srgb, var(--sf-panel) 92%, transparent);
+    border: 1px solid color-mix(in srgb, var(--sf-menu) 18%, transparent);
+    border-radius: calc(var(--sf-radius) + 4px);
+    overflow: hidden;
+  }
+
+  .class-card.expanded {
+    border-color: color-mix(in srgb, var(--sf-primary) 35%, transparent);
+  }
+
+  .class-card-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.55rem;
+    padding: 0.85rem 1rem;
+    cursor: pointer;
+  }
+
+  .class-card-head:hover {
+    background: color-mix(in srgb, var(--sf-primary) 5%, transparent);
+  }
+
+  .expand-btn {
+    border: 0;
+    background: transparent;
+    color: var(--sf-primary);
+    padding: 0.15rem 0.2rem;
+    margin-top: 0.1rem;
+    cursor: pointer;
+    line-height: 1;
+  }
+
+  .chevron {
+    display: inline-block;
+    width: 1rem;
+    font-size: 0.95rem;
+  }
+
+  .class-card-title {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .title-row h3 {
+    margin: 0;
+    font-size: 1.05rem;
+  }
+
+  .meta-line {
+    margin: 0.2rem 0 0;
+    font-size: 0.86rem;
+  }
+
+  .class-card-body {
+    padding: 0 1rem 1rem 2.4rem;
+    border-top: 1px solid color-mix(in srgb, var(--sf-menu) 12%, transparent);
+  }
+
+  .sections-head {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin: 0.75rem 0 0.55rem;
+  }
+
+  .sections-head h4 {
+    margin: 0;
+    font-size: 0.88rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: color-mix(in srgb, var(--sf-text) 70%, #64748b);
+  }
+
+  .count-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.35rem;
+    height: 1.35rem;
+    padding: 0 0.35rem;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    background: color-mix(in srgb, var(--sf-primary) 14%, transparent);
+    color: var(--sf-primary);
+  }
+
+  .section-rows {
+    list-style: none;
+    margin: 0 0 0.65rem;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+
+  .section-rows li {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.55rem 0.7rem;
+    border: 1px solid color-mix(in srgb, var(--sf-menu) 14%, transparent);
+    border-radius: var(--sf-radius);
+    background: color-mix(in srgb, var(--sf-panel) 96%, #f8faf9);
+  }
+
+  .section-main {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    min-width: 0;
+  }
+
+  .section-side {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .add-section-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .direct-enrollment {
+    display: flex;
+    gap: 0.75rem;
+    align-items: flex-start;
+    margin: 0.35rem 0 0.25rem;
+    padding: 0.85rem 0.95rem;
+    border-radius: var(--sf-radius);
+    border: 1px dashed color-mix(in srgb, var(--sf-primary) 35%, transparent);
+    background: color-mix(in srgb, var(--sf-primary) 7%, transparent);
+  }
+
+  .direct-enrollment-icon {
+    flex-shrink: 0;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.8rem;
+    font-weight: 700;
+    font-style: italic;
+    background: color-mix(in srgb, var(--sf-primary) 18%, transparent);
+    color: var(--sf-primary);
+  }
+
+  .direct-enrollment-copy {
+    min-width: 0;
+  }
+
+  .direct-enrollment-copy strong {
+    display: block;
+    margin-bottom: 0.2rem;
+  }
+
+  .direct-enrollment-copy p {
+    margin: 0 0 0.45rem;
+    font-size: 0.9rem;
+    color: color-mix(in srgb, var(--sf-text) 72%, #64748b);
+  }
+
+  .add-first {
+    font-size: 0.9rem;
+    padding-left: 0;
+  }
+
+  .modal-back {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    background: color-mix(in srgb, #0f172a 42%, transparent);
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 4rem 1rem 2rem;
+    overflow: auto;
+  }
+
+  .modal {
+    width: min(32rem, 100%);
+    background: var(--sf-panel, #fff);
+    border-radius: calc(var(--sf-radius) + 4px);
+    border: 1px solid color-mix(in srgb, var(--sf-menu) 18%, transparent);
+    padding: 1.15rem 1.25rem 1.25rem;
+    box-shadow: 0 18px 40px color-mix(in srgb, #0f172a 18%, transparent);
+  }
+
+  .modal h3 {
+    margin: 0 0 0.85rem;
+    font-size: 1.05rem;
+  }
+
+  .modal-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 0.65rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .modal-grid label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    font-size: 0.85rem;
+  }
+
+  .optional-section {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 0.45rem;
+    font-weight: 600;
+    margin: 0 0 0.75rem;
+  }
+
+  .first-section-fields {
+    padding: 0.65rem 0.75rem;
+    margin-bottom: 0.85rem;
+    border-radius: var(--sf-radius);
+    background: color-mix(in srgb, var(--sf-primary) 6%, transparent);
+    border: 1px solid color-mix(in srgb, var(--sf-primary) 18%, transparent);
   }
 
   .list {
@@ -106,19 +383,15 @@
     padding: 0.45rem 0.55rem;
     border-radius: var(--sf-radius);
     border: 1px solid transparent;
-    cursor: pointer;
   }
 
   .list li:hover {
     background: color-mix(in srgb, var(--sf-primary) 6%, transparent);
   }
 
-  .list li.active {
-    border-color: color-mix(in srgb, var(--sf-primary) 45%, transparent);
-    background: color-mix(in srgb, var(--sf-primary) 10%, transparent);
-  }
-
   .list li.inactive-row,
+  .class-card.inactive-row,
+  .section-rows li.inactive-row,
   tr.inactive-row {
     opacity: 0.72;
   }
@@ -164,6 +437,7 @@
     display: flex;
     gap: 0.35rem;
     flex-shrink: 0;
+    flex-wrap: wrap;
   }
 
   .linkish {
@@ -278,6 +552,14 @@
   @media (max-width: 900px) {
     .grid {
       grid-template-columns: 1fr;
+    }
+
+    .class-card-body {
+      padding-left: 1rem;
+    }
+
+    .class-card-head {
+      flex-wrap: wrap;
     }
   }
 }

@@ -56,72 +56,194 @@
     </button>
   </nav>
 
-  <!-- Primary: Classes & Sections -->
-  <div class="grid" *ngIf="!loading && deskTab === 'classes'" role="tabpanel">
-    <article class="panel">
-      <h2>{{ 'class' | term:true }}</h2>
-      <p class="muted">
-        Exam Marks, fees, and admission use this list for the current session.
-        Deactivate a {{ 'class' | term | lowercase }} to hide it from new pickers (history stays intact).
-        Grade 7 and Class 7 are the same ladder step — keep one noun.
-      </p>
-      <div class="ladder-gap" *ngIf="canManage && missingLadder.length">
-        <p>
-          {{ missingLadder.length }} ladder step{{ missingLadder.length === 1 ? '' : 's' }} not set up
-          for this session
-          <span class="muted" *ngIf="missingLadderPreview">(e.g. {{ missingLadderPreview }}).</span>
-          Offering ensure does not force every school to 1–12 — only adds what is missing when you choose.
+  <!-- Primary: Classes & Sections (CSR-1 expandable desk) -->
+  <div class="classes-desk" *ngIf="!loading && deskTab === 'classes'" role="tabpanel">
+    <article class="panel desk-intro">
+      <div class="desk-intro-copy">
+        <h2>{{ 'class' | term:true }} &amp; {{ 'section' | term:true }}</h2>
+        <p class="muted">
+          {{ 'class' | term:true }} are primary. {{ 'section' | term:true }} are optional (0…N).
+          Deactivate to hide from new pickers; history stays intact.
+          Grade 7 and Class 7 are the same ladder step — keep one noun.
         </p>
-        <label class="noun-pick">
-          Level noun for new steps
-          <select [(ngModel)]="levelNoun" name="levelNoun" [disabled]="busy">
-            <option value="Grade">Grade</option>
-            <option value="Class">Class</option>
-            <option value="Standard">Standard</option>
-          </select>
-        </label>
-        <div class="form-actions">
-          <button type="button" class="btn primary" (click)="addStandardClasses()" [disabled]="busy">
-            Add {{ missingLadder.length }} missing {{ levelNoun.toLowerCase() }} level{{ missingLadder.length === 1 ? '' : 's' }}
-          </button>
-        </div>
       </div>
-      <div class="form-actions" *ngIf="canManage && !missingLadder.length">
-        <button type="button" class="btn ghost" (click)="addStandardClasses()" [disabled]="busy">
-          Add missing standard classes
+      <div class="desk-intro-actions" *ngIf="canManage">
+        <button type="button" class="btn primary" (click)="openAddClass()" [disabled]="busy">
+          + Add {{ 'class' | term }}
         </button>
       </div>
-      <p class="panel-err" *ngIf="classesError">{{ classesError }}</p>
-      <ul class="list" *ngIf="classes.length; else noClasses">
-        <li
-          *ngFor="let c of classes"
-          [class.active]="selectedClassId === c.id"
-          [class.inactive-row]="c.status === 'INACTIVE'"
-          (click)="selectClass(c.id)"
-        >
-          <div class="row-main">
-            <strong>{{ c.name }}</strong>
-            <span class="muted">
-              {{ c.code || '—' }} · seq {{ c.sequenceNo }}
-              <span *ngIf="c.status === 'INACTIVE'"> · inactive</span>
-            </span>
+    </article>
+
+    <div class="ladder-gap" *ngIf="canManage && missingLadder.length">
+      <p>
+        {{ missingLadder.length }} ladder step{{ missingLadder.length === 1 ? '' : 's' }} not set up
+        for this session
+        <span class="muted" *ngIf="missingLadderPreview">(e.g. {{ missingLadderPreview }}).</span>
+        Offering ensure does not force every school to 1–12 — only adds what is missing when you choose.
+      </p>
+      <label class="noun-pick">
+        Level noun for new steps
+        <select [(ngModel)]="levelNoun" name="levelNoun" [disabled]="busy">
+          <option value="Grade">Grade</option>
+          <option value="Class">Class</option>
+          <option value="Standard">Standard</option>
+        </select>
+      </label>
+      <div class="form-actions">
+        <button type="button" class="btn primary" (click)="addStandardClasses()" [disabled]="busy">
+          Add {{ missingLadder.length }} missing {{ levelNoun.toLowerCase() }} level{{ missingLadder.length === 1 ? '' : 's' }}
+        </button>
+      </div>
+    </div>
+    <div class="form-actions ladder-quiet" *ngIf="canManage && !missingLadder.length">
+      <button type="button" class="btn ghost" (click)="addStandardClasses()" [disabled]="busy">
+        Add missing standard classes
+      </button>
+    </div>
+
+    <p class="panel-err" *ngIf="classesError">{{ classesError }}</p>
+    <p class="panel-err" *ngIf="sectionsError">{{ sectionsError }}</p>
+
+    <div class="class-card-list" *ngIf="classes.length; else noClasses">
+      <article
+        class="class-card"
+        *ngFor="let c of classes"
+        [class.expanded]="isClassExpanded(c.id)"
+        [class.inactive-row]="c.status === 'INACTIVE'"
+      >
+        <header class="class-card-head" (click)="toggleClassExpanded(c.id)">
+          <button
+            type="button"
+            class="expand-btn"
+            [attr.aria-expanded]="isClassExpanded(c.id)"
+            [attr.aria-label]="(isClassExpanded(c.id) ? 'Collapse' : 'Expand') + ' ' + c.name"
+            (click)="toggleClassExpanded(c.id, $event)"
+          >
+            <span class="chevron" aria-hidden="true">{{ isClassExpanded(c.id) ? '▾' : '▸' }}</span>
+          </button>
+          <div class="class-card-title">
+            <div class="title-row">
+              <h3>{{ c.name }}</h3>
+              <span class="status-pill" [class.inactive]="c.status === 'INACTIVE'">
+                {{ c.status === 'INACTIVE' ? 'Inactive' : 'Active' }}
+              </span>
+            </div>
+            <p class="muted meta-line">
+              {{ sectionSummary(c.id) }}
+              <span *ngIf="c.code"> · {{ c.code }}</span>
+              <span> · seq {{ c.sequenceNo }}</span>
+            </p>
           </div>
           <div class="row-actions" *ngIf="canManage" (click)="$event.stopPropagation()">
-            <button type="button" class="linkish" (click)="startEditClass(c)">Edit</button>
-            <button type="button" class="linkish" (click)="setClassStatus(c)">
+            <button type="button" class="linkish" (click)="startEditClass(c, $event)">Edit</button>
+            <button type="button" class="linkish" (click)="setClassStatus(c, $event)">
               {{ c.status === 'INACTIVE' ? 'Activate' : 'Deactivate' }}
             </button>
-            <button type="button" class="linkish danger" (click)="deleteClass(c.id)">Delete</button>
+            <button type="button" class="linkish danger" (click)="deleteClass(c.id, $event)">Delete</button>
           </div>
-        </li>
-      </ul>
-      <ng-template #noClasses><p class="muted">No {{ 'class' | term:true | lowercase }} yet.</p></ng-template>
+        </header>
 
-      <div class="form" *ngIf="canManage">
-        <h3>{{ editingClassId ? ('Edit ' + ('class' | term | lowercase)) : ('Add ' + ('class' | term | lowercase)) }}</h3>
+        <div class="class-card-body" *ngIf="isClassExpanded(c.id)">
+          <div class="sections-head">
+            <h4>{{ 'section' | term:true }}</h4>
+            <span class="count-badge">{{ sectionsOf(c.id).length }}</span>
+          </div>
+
+          <ng-container *ngIf="sectionsOf(c.id).length; else directEnrollment">
+            <ul class="section-rows">
+              <li
+                *ngFor="let s of sectionsOf(c.id)"
+                [class.inactive-row]="s.status === 'INACTIVE'"
+              >
+                <div class="section-main">
+                  <strong>{{ s.name }}</strong>
+                  <span class="muted">
+                    <code>{{ s.studentLabel || '—' }}</code>
+                    <span *ngIf="s.classTeacherUsername"> · {{ s.classTeacherUsername }}</span>
+                    <span *ngIf="s.room"> · {{ s.room }}</span>
+                    <span *ngIf="s.capacity != null"> · cap {{ s.capacity }}</span>
+                  </span>
+                </div>
+                <div class="section-side">
+                  <span class="status-pill" [class.inactive]="s.status === 'INACTIVE'">
+                    {{ s.status === 'INACTIVE' ? 'Inactive' : 'Active' }}
+                  </span>
+                  <div class="row-actions" *ngIf="canManage">
+                    <button type="button" class="linkish" (click)="startEditSection(s)">Edit</button>
+                    <button type="button" class="linkish" (click)="setSectionStatus(s)">
+                      {{ s.status === 'INACTIVE' ? 'Activate' : 'Deactivate' }}
+                    </button>
+                    <button type="button" class="linkish danger" (click)="deleteSection(s.id)">Delete</button>
+                  </div>
+                </div>
+              </li>
+            </ul>
+            <button
+              type="button"
+              class="btn ghost add-section-btn"
+              *ngIf="canManage"
+              (click)="openAddSection(c.id)"
+              [disabled]="busy"
+            >
+              + Add {{ 'section' | term }}
+            </button>
+          </ng-container>
+
+          <ng-template #directEnrollment>
+            <div class="direct-enrollment" role="status">
+              <div class="direct-enrollment-icon" aria-hidden="true">i</div>
+              <div class="direct-enrollment-copy">
+                <strong>Direct class enrollment</strong>
+                <p>
+                  Students are enrolled directly into {{ c.name }}.
+                  {{ 'section' | term:true }} are optional and can be added later.
+                </p>
+                <button
+                  type="button"
+                  class="linkish add-first"
+                  *ngIf="canManage"
+                  (click)="openAddSection(c.id, true)"
+                  [disabled]="busy"
+                >
+                  + Add First {{ 'section' | term }}
+                </button>
+              </div>
+            </div>
+          </ng-template>
+        </div>
+      </article>
+    </div>
+    <ng-template #noClasses>
+      <article class="panel">
+        <p class="muted">No {{ 'class' | term:true | lowercase }} yet.</p>
+        <button
+          type="button"
+          class="btn primary"
+          *ngIf="canManage"
+          (click)="openAddClass()"
+          [disabled]="busy"
+        >
+          + Add {{ 'class' | term }}
+        </button>
+      </article>
+    </ng-template>
+  </div>
+
+  <!-- Smart create / edit class -->
+  <div
+    class="modal-back"
+    *ngIf="showClassForm"
+    (click)="cancelEditClass()"
+    role="presentation"
+  >
+    <form class="modal" (click)="$event.stopPropagation()" (ngSubmit)="saveClass()">
+      <h3>
+        {{ editingClassId ? ('Edit ' + ('class' | term | lowercase)) : ('Add ' + ('class' | term | lowercase)) }}
+      </h3>
+      <div class="modal-grid">
         <label>
           Name
-          <input [(ngModel)]="classDraft.name" name="className" [placeholder]="('class' | term) + ' 10'" />
+          <input [(ngModel)]="classDraft.name" name="className" [placeholder]="('class' | term) + ' 10'" required />
         </label>
         <label>
           Code
@@ -131,142 +253,99 @@
           Sequence
           <input type="number" [(ngModel)]="classDraft.sequenceNo" name="classSeq" />
         </label>
-        <div class="form-actions">
-          <button type="button" class="btn primary" (click)="saveClass()" [disabled]="busy">
-            {{ editingClassId ? 'Update' : 'Create' }}
-          </button>
-          <button
-            type="button"
-            class="btn ghost"
-            *ngIf="editingClassId"
-            (click)="cancelEditClass()"
-            [disabled]="busy"
-          >
-            Cancel
-          </button>
-        </div>
       </div>
-    </article>
+      <label class="check optional-section" *ngIf="!editingClassId">
+        <input type="checkbox" [(ngModel)]="addFirstSectionNow" name="addFirstSectionNow" />
+        Add first {{ 'section' | term | lowercase }} now (optional)
+      </label>
+      <div class="modal-grid first-section-fields" *ngIf="!editingClassId && addFirstSectionNow">
+        <label>
+          {{ 'section' | term }} name
+          <input [(ngModel)]="firstSectionDraft.name" name="firstSecName" placeholder="A" />
+        </label>
+        <label>
+          Code
+          <input [(ngModel)]="firstSectionDraft.code" name="firstSecCode" placeholder="A" />
+        </label>
+        <label>
+          Student label
+          <input
+            [(ngModel)]="firstSectionDraft.studentLabel"
+            name="firstSecLabel"
+            [placeholder]="suggestedFirstSectionLabel() || 'Class 10-A'"
+          />
+        </label>
+        <p class="hint" *ngIf="!firstSectionDraft.studentLabel && suggestedFirstSectionLabel()">
+          Will default to <code>{{ suggestedFirstSectionLabel() }}</code>
+        </p>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn primary" [disabled]="busy">
+          {{ editingClassId ? 'Update' : 'Create' }}
+        </button>
+        <button type="button" class="btn ghost" (click)="cancelEditClass()" [disabled]="busy">Cancel</button>
+      </div>
+    </form>
+  </div>
 
-    <article class="panel">
-      <h2>
-        {{ 'section' | term:true }}
-        <span class="muted" *ngIf="selectedClassId">· {{ className(selectedClassId) }}</span>
-        <span class="muted" *ngIf="!selectedClassId">· select a {{ 'class' | term | lowercase }}</span>
-      </h2>
+  <!-- Add / edit section -->
+  <div
+    class="modal-back"
+    *ngIf="showSectionForm"
+    (click)="cancelEditSection()"
+    role="presentation"
+  >
+    <form class="modal" (click)="$event.stopPropagation()" (ngSubmit)="saveSection()">
+      <h3>
+        {{ editingSectionId ? ('Edit ' + ('section' | term | lowercase)) : ('Add ' + ('section' | term | lowercase)) }}
+        <span class="muted" *ngIf="selectedClassId"> · {{ className(selectedClassId) }}</span>
+      </h3>
       <p class="hint">
-        Tip: student label defaults to
+        Student label defaults to
         <code>{{ suggestedLabel() || (className(selectedClassId) ? className(selectedClassId) + '-A' : 'Class 10-A') }}</code>
         so Admission Class Applied and teacher scope stay aligned.
       </p>
-      <p class="panel-err" *ngIf="sectionsError">{{ sectionsError }}</p>
-      <p class="muted" *ngIf="!selectedClassId">
-        Select a {{ 'class' | term | lowercase }} on the left to manage its {{ 'section' | term:true | lowercase }}.
-      </p>
-      <div class="table-wrap" *ngIf="selectedClassId && sections.length; else noSections">
-        <table>
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Student label</th>
-              <th>{{ 'classTeacher' | term }}</th>
-              <th>Room</th>
-              <th>Capacity</th>
-              <th>Status</th>
-              <th *ngIf="canManage"></th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              *ngFor="let s of sections"
-              [class.editing]="editingSectionId === s.id"
-              [class.inactive-row]="s.status === 'INACTIVE'"
-            >
-              <td>{{ s.name }}</td>
-              <td><code>{{ s.studentLabel }}</code></td>
-              <td>{{ s.classTeacherUsername || '—' }}</td>
-              <td>{{ s.room || '—' }}</td>
-              <td>{{ s.capacity ?? '—' }}</td>
-              <td>
-                <span class="status-pill" [class.inactive]="s.status === 'INACTIVE'">
-                  {{ s.status === 'INACTIVE' ? 'Inactive' : 'Active' }}
-                </span>
-              </td>
-              <td class="actions" *ngIf="canManage">
-                <button type="button" class="linkish" (click)="startEditSection(s)">Edit</button>
-                <button type="button" class="linkish" (click)="setSectionStatus(s)">
-                  {{ s.status === 'INACTIVE' ? 'Activate' : 'Deactivate' }}
-                </button>
-                <button type="button" class="linkish danger" (click)="deleteSection(s.id)">Delete</button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+      <div class="modal-grid">
+        <label>
+          Name
+          <input [(ngModel)]="sectionDraft.name" name="secName" placeholder="A" required />
+        </label>
+        <label>
+          Code
+          <input [(ngModel)]="sectionDraft.code" name="secCode" placeholder="A" />
+        </label>
+        <label>
+          Student label
+          <input
+            [(ngModel)]="sectionDraft.studentLabel"
+            name="secLabel"
+            [placeholder]="suggestedLabel() || 'Class 10-A'"
+          />
+        </label>
+        <label>
+          {{ 'classTeacher' | term }} username
+          <input
+            [(ngModel)]="sectionDraft.classTeacherUsername"
+            name="secTeacher"
+            placeholder="teacher1"
+          />
+        </label>
+        <label>
+          Room
+          <input [(ngModel)]="sectionDraft.room" name="secRoom" placeholder="R101" />
+        </label>
+        <label>
+          Capacity
+          <input type="number" [(ngModel)]="sectionDraft.capacity" name="secCap" />
+        </label>
       </div>
-      <ng-template #noSections>
-        <p class="muted" *ngIf="selectedClassId">
-          No {{ 'section' | term:true | lowercase }} for {{ className(selectedClassId) }} yet.
-        </p>
-      </ng-template>
-
-      <div class="form" *ngIf="canManage">
-        <h3>{{ editingSectionId ? ('Edit ' + ('section' | term | lowercase)) : ('Add ' + ('section' | term | lowercase)) }}</h3>
-        <p class="muted" *ngIf="!selectedClassId && !editingSectionId">
-          Select a class on the left to add a section.
-        </p>
-        <ng-container *ngIf="selectedClassId || editingSectionId">
-          <label>
-            Name
-            <input [(ngModel)]="sectionDraft.name" name="secName" placeholder="A" />
-          </label>
-          <label>
-            Code
-            <input [(ngModel)]="sectionDraft.code" name="secCode" placeholder="A" />
-          </label>
-          <label>
-            Student label
-            <input
-              [(ngModel)]="sectionDraft.studentLabel"
-              name="secLabel"
-              [placeholder]="suggestedLabel() || 'Class 10-A'"
-            />
-          </label>
-          <p class="hint" *ngIf="!sectionDraft.studentLabel && suggestedLabel()">
-            Will default to <code>{{ suggestedLabel() }}</code>
-          </p>
-          <label>
-            {{ 'classTeacher' | term }} username
-            <input
-              [(ngModel)]="sectionDraft.classTeacherUsername"
-              name="secTeacher"
-              placeholder="teacher1"
-            />
-          </label>
-          <label>
-            Room
-            <input [(ngModel)]="sectionDraft.room" name="secRoom" placeholder="R101" />
-          </label>
-          <label>
-            Capacity
-            <input type="number" [(ngModel)]="sectionDraft.capacity" name="secCap" />
-          </label>
-          <div class="form-actions">
-            <button type="button" class="btn primary" (click)="saveSection()" [disabled]="busy">
-              {{ editingSectionId ? 'Update' : 'Create' }}
-            </button>
-            <button
-              type="button"
-              class="btn ghost"
-              *ngIf="editingSectionId"
-              (click)="cancelEditSection()"
-              [disabled]="busy"
-            >
-              Cancel
-            </button>
-          </div>
-        </ng-container>
+      <div class="form-actions">
+        <button type="submit" class="btn primary" [disabled]="busy">
+          {{ editingSectionId ? 'Update' : 'Create' }}
+        </button>
+        <button type="button" class="btn ghost" (click)="cancelEditSection()" [disabled]="busy">Cancel</button>
       </div>
-    </article>
+    </form>
   </div>
 
   <!-- Secondary: Subjects & teaching assignments -->
