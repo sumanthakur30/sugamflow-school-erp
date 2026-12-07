@@ -13,8 +13,12 @@ import { ModuleBootstrapService } from '../../core/module-bootstrap.service';
 import { TerminologyService } from '../../core/terminology.service';
 import { TermPipe } from '../../shared/terminology/term.pipe';
 import {
+  aggregateEnrollmentStats,
   classSectionSummary,
+  DeskEnrollmentStats,
+  DeskStudentLabelRow,
   sectionsForClass,
+  sectionStudentSummary,
   suggestedSectionLabel,
 } from './academic-desk.util';
 import {
@@ -81,6 +85,10 @@ export class AcademicComponent implements OnInit, OnDestroy {
   /** CSR-1: which class cards are expanded. */
   private expandedClassIds = new Set<string>();
 
+  /** CSR-3 / D5a: label-matched student counts from student directory. */
+  enrollmentStats: DeskEnrollmentStats = { byClassId: {}, bySectionId: {} };
+  statsError = '';
+
   selectedClassId: string | null = null;
 
   editingClassId: string | null = null;
@@ -126,6 +134,7 @@ export class AcademicComponent implements OnInit, OnDestroy {
     this.sectionsError = '';
     this.subjectsError = '';
     this.assignmentsError = '';
+    this.statsError = '';
     const path = '/api/academic/bootstrap';
     const apply = (_boot: any) => {
       // CSM-3 / D6: mirror SchoolPermissions.canManageAcademicStructure (not MANAGE_ADMISSIONS).
@@ -200,12 +209,58 @@ export class AcademicComponent implements OnInit, OnDestroy {
         ]
           .filter(Boolean)
           .join(' · ');
+        this.refreshEnrollmentStats();
       },
       error: () => {
         this.loading = false;
         this.error = 'Failed to load academic lists';
       },
     });
+  }
+
+  /** CSR-3: page ACTIVE directory rows and aggregate by classApplied/classSection/classGrade. */
+  private refreshEnrollmentStats(): void {
+    this.statsError = '';
+    this.loadDirectoryStudentsForStats()
+      .pipe(
+        catchError(() => {
+          this.statsError = 'Student counts unavailable';
+          this.enrollmentStats = { byClassId: {}, bySectionId: {} };
+          return of([] as DeskStudentLabelRow[]);
+        }),
+      )
+      .subscribe((students) => {
+        this.enrollmentStats = aggregateEnrollmentStats(this.classes, this.allSections, students);
+      });
+  }
+
+  private loadDirectoryStudentsForStats() {
+    const pageSize = 200;
+    const maxPages = 10;
+    const loadPage = (page: number, acc: DeskStudentLabelRow[]) =>
+      this.api
+        .getPage<DeskStudentLabelRow>('/api/student/directory/students', page, pageSize, {
+          status: 'ACTIVE',
+          includeDeleted: 'false',
+        })
+        .pipe(
+          switchMap((result) => {
+            const items = result.items ?? [];
+            const merged = acc.concat(items);
+            const more =
+              page + 1 < maxPages &&
+              items.length > 0 &&
+              (result.hasNext === true ||
+                (result.hasNext !== false &&
+                  items.length >= pageSize &&
+                  (result.totalElements == null || merged.length < Number(result.totalElements))));
+            if (more) {
+              return loadPage(page + 1, merged);
+            }
+            return of(merged);
+          }),
+        );
+    return loadPage(0, []);
   }
 
   get missingLadderPreview(): string {
@@ -263,6 +318,7 @@ export class AcademicComponent implements OnInit, OnDestroy {
     this.api.get<any[]>('/api/academic/sections').subscribe({
       next: (items) => {
         this.allSections = items ?? [];
+        this.refreshEnrollmentStats();
       },
       error: (err) => {
         this.sectionsError = err?.error?.message ?? 'Failed to load sections';
@@ -302,7 +358,15 @@ export class AcademicComponent implements OnInit, OnDestroy {
   }
 
   sectionSummary(classId: string | null | undefined): string {
-    return classSectionSummary(this.sectionsOf(classId).length);
+    const id = classId != null ? String(classId) : '';
+    const students = id ? this.enrollmentStats.byClassId[id] : undefined;
+    return classSectionSummary(this.sectionsOf(classId).length, students ?? 0);
+  }
+
+  sectionCountLine(section: { id?: string | null; capacity?: number | null }): string {
+    const id = section?.id != null ? String(section.id) : '';
+    const count = id ? this.enrollmentStats.bySectionId[id] ?? 0 : 0;
+    return sectionStudentSummary(count, section?.capacity);
   }
 
   openAddClass(): void {
