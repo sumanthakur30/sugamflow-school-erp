@@ -42,7 +42,7 @@ interface SessionOption {
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.04em;
-      color: #94a3b8;
+      color: var(--sf-chrome-ink-faint, var(--sf-neutral-400, #94a3b8));
       font-size: 0.625rem;
     }
     select {
@@ -51,14 +51,14 @@ interface SessionOption {
       padding: 0;
       font-size: 0.75rem;
       font-weight: 600;
-      color: #334155;
+      color: var(--sf-chrome-ink-secondary, var(--sf-neutral-700, #334155));
       max-width: 8rem;
       cursor: pointer;
     }
     select:disabled {
       cursor: default;
       appearance: none;
-      color: #334155;
+      color: var(--sf-chrome-ink-secondary, var(--sf-neutral-700, #334155));
       opacity: 1;
     }
   `,
