@@ -1,7 +1,7 @@
-import { Component, EventEmitter, OnInit, Output, ViewChild, inject } from '@angular/core';
+import { Component, EventEmitter, OnDestroy, OnInit, Output, ViewChild, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { forkJoin, Observable, of } from 'rxjs';
+import { Subscription, forkJoin, Observable, of } from 'rxjs';
 import { catchError, map, switchMap, tap } from 'rxjs/operators';
 import { ApiService } from '../../core/api.service';
 import { AuthSessionService } from '../../core/auth-session.service';
@@ -13,6 +13,11 @@ import {
   flattenFields,
   mergeAnswers,
 } from '../../shared/dynamic-form';
+import {
+  EffectiveFormLayout,
+  FORM_STUDENTS_ADMIT,
+  FormLayoutConfigService,
+} from '../../shared/form-layout';
 import { TransportPickerComponent } from '../transport/transport-picker.component';
 import { TransportRouteChoicesService } from '../transport/transport-route-choices.service';
 import {
@@ -57,6 +62,12 @@ import {
   studentDynamicFormsEnabled,
   syncSameAddressAnswers,
 } from './student-dynamic-form.util';
+import {
+  AdmitWizardStepView,
+  applyAdmitFormLayout,
+  resolveAdmitWizardSteps,
+  sectionVisibleForAdmitLayout,
+} from './student-form-layout.util';
 
 const MODE_PREF_KEY = 'sf.admit-mode';
 
@@ -99,11 +110,15 @@ interface PendingFile {
   templateUrl: './add-student-panel.component.html',
   styleUrls: ['../../shared/admin-page.scss', './add-student-panel.component.scss'],
 })
-export class AddStudentPanelComponent implements OnInit {
+export class AddStudentPanelComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthSessionService);
   private readonly entitlements = inject(EntitlementsService);
   private readonly transportChoices = inject(TransportRouteChoicesService);
+  private readonly formLayoutApi = inject(FormLayoutConfigService);
+  private formLayoutSub: Subscription | null = null;
+  /** Effective form layout from settings-service; null = fail-soft legacy path. */
+  formLayout: EffectiveFormLayout | null = null;
 
   @ViewChild(DynamicFormComponent) dynamicForm?: DynamicFormComponent;
 
@@ -238,13 +253,17 @@ export class AddStudentPanelComponent implements OnInit {
   readonly today = new Date().toISOString().slice(0, 10);
 
   readonly modes = ADMIT_MODES;
-  readonly steps = WIZARD_STEPS;
   mode: AdmitMode = 'wizard';
   step = 1;
   customDefs: CustomFieldDef[] = [];
   customValues: Record<string, CustomFieldValue> = {};
   savedDraft: StudentDraft | null = null;
   private draftTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** Wizard chrome steps — driven by form-layout effective tabs when available. */
+  get steps(): AdmitWizardStepView[] {
+    return resolveAdmitWizardSteps(this.formLayout);
+  }
 
   ngOnInit(): void {
     this.admissionDate = this.today;
@@ -255,10 +274,27 @@ export class AddStudentPanelComponent implements OnInit {
       this.mode = savedMode;
     }
     this.savedDraft = this.readDraft();
+    this.loadFormLayout();
     this.loadChoices();
     this.loadCustomFields();
     this.loadMasterDropdowns();
     this.rebuildAdmitDefinition();
+  }
+
+  ngOnDestroy(): void {
+    this.formLayoutSub?.unsubscribe();
+  }
+
+  private loadFormLayout(): void {
+    this.formLayoutSub?.unsubscribe();
+    this.formLayoutSub = this.formLayoutApi.effective(FORM_STUDENTS_ADMIT).subscribe((cfg) => {
+      this.formLayout = cfg;
+      const maxStep = this.steps.length || WIZARD_STEPS.length;
+      if (this.step > maxStep) {
+        this.step = maxStep;
+      }
+      this.rebuildAdmitDefinition();
+    });
   }
 
   /** Rebuild engine sections for current mode/step and master dropdown options. */
@@ -267,7 +303,7 @@ export class AddStudentPanelComponent implements OnInit {
       this.admitDefinition = null;
       return;
     }
-    this.admitDefinition = buildStudentAdmitDefinition(this.mode, {
+    const opts = {
       step: this.step,
       genders: this.genders,
       bloodGroups: this.bloodGroups,
@@ -277,7 +313,14 @@ export class AddStudentPanelComponent implements OnInit {
       motherTongues: this.motherTongues,
       admissionTypes: this.admissionTypes,
       contacts: this.contacts,
-    });
+    };
+    if (this.formLayout?.tabs?.length && this.mode !== 'quick') {
+      // Build full section pool, then apply registry tabs (D5: TABS for full).
+      const base = buildStudentAdmitDefinition('full', opts);
+      this.admitDefinition = applyAdmitFormLayout(base, this.mode, this.step, this.formLayout);
+    } else {
+      this.admitDefinition = buildStudentAdmitDefinition(this.mode, opts);
+    }
     this.syncAdmitAnswersFromProps();
   }
 
@@ -326,6 +369,9 @@ export class AddStudentPanelComponent implements OnInit {
   }
 
   show(section: AdmitSection): boolean {
+    if (this.formLayout?.tabs?.length) {
+      return sectionVisibleForAdmitLayout(this.mode, this.step, section, this.formLayout);
+    }
     return sectionVisible(this.mode, this.step, section);
   }
 
