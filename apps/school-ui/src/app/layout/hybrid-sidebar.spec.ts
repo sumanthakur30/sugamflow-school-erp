@@ -80,7 +80,7 @@ describe('hybrid sidebar (PRE-SHELL / D3c)', () => {
     expect(applyHybridSidebar([finance], [])[0].items.length).toBe(2);
   });
 
-  it('ships Finance, Students, Admissions, Attendance, Academics, Examinations, HR, Communication, Library, and Transport as enabled hybrid modules on the default registry', () => {
+  it('ships Finance, Students, Admissions, Attendance, Academics, Examinations, HR, Communication, Library, Transport, and Hostel as enabled hybrid modules on the default registry', () => {
     const finance = section('finance', [
       ['/admin/finance-workspace', 'Finance Workspace'],
       ['/admin/fee', 'Fees'],
@@ -135,6 +135,7 @@ describe('hybrid sidebar (PRE-SHELL / D3c)', () => {
     ]);
     const library = section('library', [['/admin/library', 'Library']]);
     const transport = section('transport', [['/admin/transport', 'Transport']]);
+    const hostel = section('hostel', [['/admin/hostel', 'Hostel']]);
     const next = applyHybridSidebar([
       finance,
       students,
@@ -146,6 +147,7 @@ describe('hybrid sidebar (PRE-SHELL / D3c)', () => {
       comms,
       library,
       transport,
+      hostel,
     ]);
     expect(next.find((s) => s.id === 'finance')?.items.map((i) => i.path)).toEqual([
       '/admin/finance-workspace',
@@ -178,5 +180,7 @@ describe('hybrid sidebar (PRE-SHELL / D3c)', () => {
     expect(next.find((s) => s.id === 'transport')?.items.map((i) => i.label)).toEqual([
       'Transport',
     ]);
+    // PRE-HR+ Hst — Hostel desk is the sole Hostel sidebar child (D3c).
+    expect(next.find((s) => s.id === 'hostel')?.items.map((i) => i.label)).toEqual(['Hostel']);
   });
 });

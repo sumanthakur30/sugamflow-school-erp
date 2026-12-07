@@ -10,7 +10,7 @@ import { NavSection, NavSectionId } from './nav-groups';
  * (Students = PRE-STU, Admissions = PRE-ADM, Attendance = PRE-ATT,
  * Academics = PRE-ACAD, Examinations = PRE-EXAM, Fees & Finance = PRE-FIN,
  * HR & Staff = PRE-HR, Communication = PRE-HR+ Comm, Library = PRE-HR+ Lib,
- * Transport = PRE-HR+ Trn).
+ * Transport = PRE-HR+ Trn, Hostel = PRE-HR+ Hst).
  * Finance remains a single catalog entry; the rule documents the hybrid pattern.
  */
 export interface HybridSidebarRule {
@@ -39,6 +39,7 @@ export interface HybridSidebarRule {
  * Communication opts in at PRE-HR+ Comm with Messages as the canonical List child.
  * Library opts in at PRE-HR+ Lib with the Library desk as the canonical List child.
  * Transport opts in at PRE-HR+ Trn with the Transport desk as the canonical List child.
+ * Hostel opts in at PRE-HR+ Hst with the Hostel desk as the canonical List child.
  */
 export const HYBRID_SIDEBAR_RULES: HybridSidebarRule[] = [
   {
@@ -89,6 +90,11 @@ export const HYBRID_SIDEBAR_RULES: HybridSidebarRule[] = [
   {
     sectionId: 'transport',
     primaryHref: '/admin/transport',
+    enabled: true,
+  },
+  {
+    sectionId: 'hostel',
+    primaryHref: '/admin/hostel',
     enabled: true,
   },
 ];
