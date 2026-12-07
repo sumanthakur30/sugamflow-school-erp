@@ -1,17 +1,26 @@
 import { Component, OnInit, inject } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { CommonModule, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { DailyLanguageService } from '../../core/daily-language.service';
 import { TerminologyService } from '../../core/terminology.service';
+import { ExaminationsWorkspaceComponent } from '../exam/examinations-workspace.component';
 import { ReportCardInsightsComponent } from '../../shared/report-card-insights/report-card-insights.component';
 import { TermPipe } from '../../shared/terminology/term.pipe';
 
 @Component({
   selector: 'sf-teacher-report-cards',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, ReportCardInsightsComponent, TermPipe],
+  imports: [
+    CommonModule,
+    FormsModule,
+    RouterLink,
+    NgTemplateOutlet,
+    ReportCardInsightsComponent,
+    TermPipe,
+    ExaminationsWorkspaceComponent,
+  ],
   templateUrl: './teacher-report-cards.component.html',
   styleUrls: ['../../shared/admin-page.scss', './teacher-report-cards.component.scss'],
 })
@@ -23,6 +32,8 @@ export class TeacherReportCardsComponent implements OnInit {
 
   /** True when opened from Examinations › Report cards (not teacher portal). */
   readonly adminDesk = this.router.url.includes('/admin/exam/report-cards');
+
+  /** Shell Module › Slot crumbs come from sf-examinations-workspace (PRE-EXAM) on admin desk only. */
 
   loading = true;
   busy = false;

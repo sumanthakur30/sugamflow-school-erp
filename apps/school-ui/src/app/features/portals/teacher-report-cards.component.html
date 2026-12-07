@@ -1,3 +1,4 @@
+<ng-template #desk>
 <section class="page">
   <div class="page-head">
     <h2>{{ language.t('reportCards') }}</h2>
@@ -222,3 +223,12 @@
     }
   }
 </section>
+</ng-template>
+
+@if (adminDesk) {
+  <sf-examinations-workspace>
+    <ng-container *ngTemplateOutlet="desk" />
+  </sf-examinations-workspace>
+} @else {
+  <ng-container *ngTemplateOutlet="desk" />
+}

@@ -28,6 +28,7 @@ import {
 import { ExamBulkComponent } from './exam-bulk.component';
 import { ExamDateSheetComponent } from './date-sheet.component';
 import { ExamListTab, parseExamListTab } from './exam-list-tab';
+import { ExaminationsWorkspaceComponent } from './examinations-workspace.component';
 
 @Component({
   selector: 'sf-exam',
@@ -41,6 +42,7 @@ import { ExamListTab, parseExamListTab } from './exam-list-tab';
     StudentLookupComponent,
     ExamBulkComponent,
     ExamDateSheetComponent,
+    ExaminationsWorkspaceComponent,
   ],
   templateUrl: './exam.component.html',
   styleUrls: [
@@ -59,6 +61,8 @@ export class ExamComponent implements OnInit, OnDestroy {
   private readonly modules = inject(ModuleBootstrapService);
   private routeSub?: Subscription;
   private campusReadySub?: Subscription;
+
+  /** Shell Module › Slot crumbs come from sf-examinations-workspace (PRE-EXAM). */
 
   loading = true;
   error = '';
