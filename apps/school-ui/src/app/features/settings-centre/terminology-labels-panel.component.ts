@@ -27,10 +27,10 @@ const MAX_LEN = 64;
       <div class="tlp-head">
         <h3>Terminology &amp; Labels</h3>
         <p class="muted">
-          Chrome nouns for Exam Marks, Fees, Admission, Directory and Academic Structure.
+          Chrome nouns for Exam Marks, Fees, Admission, Directory and Class &amp; Section Management.
           Singular drives dropdown titles; plural is used in lists and counts. Structural class
           names (Grade 7) still come from
-          <a routerLink="/admin/academic">Academic Structure</a>.
+          <a routerLink="/admin/academic">Class &amp; Section Management</a>.
         </p>
       </div>
 

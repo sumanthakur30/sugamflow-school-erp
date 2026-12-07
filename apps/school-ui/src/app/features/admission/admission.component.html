@@ -88,6 +88,13 @@
               <button type="button" class="linkish" (click)="retryClassOptions()" [disabled]="classOptionsLoading || submitting">
                 Retry
               </button>
+              <a
+                class="linkish class-manage-cta"
+                routerLink="/admin/academic"
+                [attr.aria-label]="'Open Class and Section Management'"
+              >
+                Manage classes &amp; sections
+              </a>
             </p>
           }
 
@@ -164,6 +171,9 @@
               @if (classGrade && !classOptionsLoading && sectionChoicesForSelectedClass.length === 0) {
                 <small class="df-help" id="class-section-empty">
                   No sections are configured for this {{ 'class' | term | lowercase }} yet.
+                  <a class="linkish class-manage-cta" routerLink="/admin/academic">
+                    Manage classes &amp; sections
+                  </a>
                 </small>
               }
               @if (fieldErrors['sectionLetter']) {
