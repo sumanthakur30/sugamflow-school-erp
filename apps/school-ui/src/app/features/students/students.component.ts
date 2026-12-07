@@ -55,6 +55,7 @@ import {
   FORM_STUDENT_MASTER,
 } from '../../shared/form-layout/form-layout-config.models';
 import { FormLayoutConfigService } from '../../shared/form-layout/form-layout-config.service';
+import { validateFullFormDefinition } from '../../shared/form-layout/form-layout-validation.util';
 import {
   applyStudentMasterFormLayout,
   studentMasterHostChromeVisible,
@@ -135,6 +136,8 @@ export class StudentsComponent implements OnInit, OnDestroy {
   editAnswers: Record<string, unknown> = {};
   /** SPM-3 engine answers (subset of editAnswers as DynamicAnswers). */
   editDynamicAnswers: DynamicAnswers = {};
+  /** Pre-layout definition for D10 full-field validation. */
+  editBaseDefinition: DynamicFormDefinition | null = null;
   editRuntimeDefinition: DynamicFormDefinition | null = null;
   readonly useDynamicForms = studentDynamicFormsEnabled();
   private bootstrapForm: unknown = null;
@@ -883,6 +886,7 @@ export class StudentsComponent implements OnInit, OnDestroy {
 
   private rebuildEditDefinition(): void {
     if (!this.useDynamicForms) {
+      this.editBaseDefinition = null;
       this.editRuntimeDefinition = null;
       return;
     }
@@ -892,7 +896,9 @@ export class StudentsComponent implements OnInit, OnDestroy {
       editableExtraKeys: this.editableExtraKeys,
       guardiansAnswerKey: this.guardiansAnswerKey,
     });
+    this.editBaseDefinition = base;
     // D8 — effective form-layout wins over forced Form Builder / util TABS defaults.
+    // UI may hide tabs; D10 still validates editBaseDefinition on save.
     this.editRuntimeDefinition = applyStudentMasterFormLayout(base, this.formLayout);
   }
 
@@ -1305,6 +1311,19 @@ export class StudentsComponent implements OnInit, OnDestroy {
     }
     if (aadhaar) this.editAnswers['aadhaar'] = aadhaar;
     this.syncEditClassApplied();
+    // D10 — validate full pre-layout definition (hidden tabs still enforce required fields).
+    if (this.useDynamicForms) {
+      this.editDynamicForm?.runValidation();
+      const fullErrors = validateFullFormDefinition(
+        this.editBaseDefinition,
+        this.editDynamicAnswers,
+      );
+      const merged = { ...(this.editDynamicForm?.errors || {}), ...fullErrors };
+      if (Object.keys(merged).length) {
+        this.error = 'Check the highlighted fields before saving.';
+        return;
+      }
+    }
     this.savingProfile = true;
     this.error = '';
     this.statusMsg = 'Saving student profile…';

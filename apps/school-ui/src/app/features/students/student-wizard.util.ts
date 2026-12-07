@@ -6,6 +6,10 @@ export const ADMIT_MODES: { mode: AdmitMode; label: string }[] = [
   { mode: 'full', label: 'Full form' },
 ];
 
+/**
+ * Fail-soft host stepper labels when form-layout effective config is unavailable.
+ * Prefer `resolveAdmitWizardSteps(formLayout)` / engine chrome once layout is loaded (Phase 8).
+ */
 export const WIZARD_STEPS: { step: number; label: string; hint: string }[] = [
   { step: 1, label: 'Student', hint: 'Personal and class details' },
   { step: 2, label: 'Family & address', hint: 'Parents, guardian and address' },
@@ -22,6 +26,7 @@ const STEP_SECTIONS: Record<number, AdmitSection[]> = {
 
 const ALL_SECTIONS: AdmitSection[] = ['personal', 'custom', 'academic', 'family', 'address', 'additional', 'fees'];
 
+/** @deprecated Prefer `sectionVisibleForAdmitLayout` when effective form-layout is present. */
 export function sectionVisible(mode: AdmitMode, step: number, section: AdmitSection): boolean {
   if (mode === 'full') return ALL_SECTIONS.includes(section);
   if (mode === 'quick') return false;

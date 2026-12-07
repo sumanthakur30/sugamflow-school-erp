@@ -44,15 +44,16 @@ interface EditorTab {
         <h3>Form Layout Configuration</h3>
         <p class="muted">
           School → Campus → Role inheritance for registered long forms. Student Admission, Admission
-          Application, Student Master, and wave-1 host forms are registered. More-specific layers
-          win unless a parent locks the tab or view. Hiding a tab does not skip required-field
-          validation on submit. Field enablement stays in
+          Application, Student Master, wave-1 hosts (gate pass, school/compliance profile, leads),
+          and wave-2 registry seeds (fee structure, staff, compliance documents) are listed here.
+          More-specific layers win unless a parent locks the tab or view. Hiding a tab does not skip
+          required-field validation on submit (D10). Field enablement stays in
           <a routerLink="/admin/admission/form-settings">Admission Form Settings</a>
           / Form Builder; this desk owns tabs only (D8). School/campus/role saves are audited —
           review or roll back from
           <a routerLink="/admin/audit">Config audit</a>
-          (entity type FORM_LAYOUT_CONFIG). Per-user last tab and compact density are saved from the
-          live form (<code>/me</code>), not in this admin editor.
+          (entity type FORM_LAYOUT_CONFIG; rollback re-applies to settings). Per-user last tab and
+          compact density are saved from the live form (<code>/me</code>), not in this admin editor.
         </p>
       </div>
 

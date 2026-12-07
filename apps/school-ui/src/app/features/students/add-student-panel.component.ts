@@ -72,6 +72,7 @@ import {
   stepFromTabKey,
   tabKeyFromStep,
 } from '../../shared/form-layout/form-layout-user-prefs.util';
+import { validateFullFormDefinition } from '../../shared/form-layout/form-layout-validation.util';
 
 const MODE_PREF_KEY = 'sf.admit-mode';
 
@@ -737,12 +738,30 @@ export class AddStudentPanelComponent implements OnInit, OnDestroy {
       applyAnswersToRecord(this as unknown as Record<string, unknown>, this.admitAnswers);
     }
     if (this.useDynamicForms && this.dynamicForm) {
-      // Validate the visible step/section fields via the engine first.
+      // Visible step/section via engine; D10 also validates the full pre-layout definition.
       this.dynamicForm.runValidation();
     }
     const errors = this.validate();
     if (this.useDynamicForms && this.dynamicForm) {
       Object.assign(errors, this.dynamicForm.errors);
+    }
+    if (this.useDynamicForms && this.mode !== 'quick') {
+      const opts = {
+        step: this.step,
+        genders: this.genders,
+        bloodGroups: this.bloodGroups,
+        categories: this.categories,
+        nationalities: this.nationalities,
+        religions: this.religions,
+        motherTongues: this.motherTongues,
+        admissionTypes: this.admissionTypes,
+        contacts: this.contacts,
+      };
+      const fullDef = buildStudentAdmitDefinition('full', opts);
+      Object.assign(
+        errors,
+        validateFullFormDefinition(fullDef, this.admitAnswers || {}),
+      );
     }
     this.fieldErrors = errors;
     if (Object.keys(errors).length) {
