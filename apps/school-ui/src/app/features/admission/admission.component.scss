@@ -1050,3 +1050,21 @@ textarea {
 
 .list-chrome-row{display:flex;flex-wrap:wrap;gap:0.55rem;align-items:flex-start;justify-content:space-between;margin-bottom:0.55rem}
 .list-chrome-row sf-list-toolbar{flex:1 1 18rem;min-width:0}
+
+.compact-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  color: var(--sf-muted, #667085);
+  white-space: nowrap;
+}
+
+.form-page.form-layout-compact {
+  gap: 0.55rem;
+}
+
+.form-page.form-layout-compact .form-section.panel,
+.form-page.form-layout-compact .panel {
+  padding-block: 0.75rem;
+}

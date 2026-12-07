@@ -1,4 +1,11 @@
-<section class="admit" aria-label="Add new student" (focusout)="onFocusOut($event)" (input)="scheduleDraft()" (change)="scheduleDraft()">
+<section
+  class="admit"
+  [class.form-layout-compact]="formLayoutCompact"
+  aria-label="Add new student"
+  (focusout)="onFocusOut($event)"
+  (input)="scheduleDraft()"
+  (change)="scheduleDraft()"
+>
   <header class="admit-head">
     <div>
       <button type="button" class="back" (click)="closed.emit()" [disabled]="saving">Back to Students</button>
@@ -18,6 +25,15 @@
           {{ m.label }}
         </button>
       }
+      <label class="compact-toggle">
+        <input
+          type="checkbox"
+          [ngModel]="formLayoutCompact"
+          (ngModelChange)="setFormLayoutCompact($event)"
+          [disabled]="saving"
+        />
+        Compact
+      </label>
     </div>
   </header>
 
@@ -91,8 +107,10 @@
         [definition]="admitDefinition"
         [answers]="admitAnswers"
         [disabled]="saving"
+        [preferredSectionId]="mode === 'full' ? preferredAdmitSectionId : null"
         (answersChange)="onAdmitAnswersChange($event)"
         (errorsChange)="onAdmitErrorsChange($event)"
+        (activeSectionChange)="onAdmitActiveSectionChange($event)"
       />
     </section>
   }

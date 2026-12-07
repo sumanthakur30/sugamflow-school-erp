@@ -137,9 +137,25 @@
       }
 
       @if (editOpen) {
-        <section class="form-section panel edit-student-panel">
-          <h3 class="form-section-title">Edit student</h3>
-          <p class="muted">Correct mistakes carefully. Every field change is audited.</p>
+        <section
+          class="form-section panel edit-student-panel"
+          [class.form-layout-compact]="formLayoutCompact"
+        >
+          <div class="edit-student-head">
+            <div>
+              <h3 class="form-section-title">Edit student</h3>
+              <p class="muted">Correct mistakes carefully. Every field change is audited.</p>
+            </div>
+            <label class="compact-toggle">
+              <input
+                type="checkbox"
+                [ngModel]="formLayoutCompact"
+                (ngModelChange)="setFormLayoutCompact($event)"
+                [disabled]="savingProfile"
+              />
+              Compact
+            </label>
+          </div>
 
           @if (showEditHouseStrip()) {
             <div
@@ -223,7 +239,9 @@
                 [definition]="editRuntimeDefinition"
                 [answers]="editDynamicAnswers"
                 [disabled]="savingProfile"
+                [preferredSectionId]="preferredMasterSectionId"
                 (answersChange)="onEditDynamicAnswersChange($event)"
+                (activeSectionChange)="onMasterActiveSectionChange($event)"
               />
             </div>
           } @else {

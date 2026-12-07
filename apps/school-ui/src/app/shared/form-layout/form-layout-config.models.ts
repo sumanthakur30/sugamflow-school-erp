@@ -32,6 +32,10 @@ export interface EffectiveFormLayout {
   editScope?: string;
   editBranchId?: string | null;
   editRoleCode?: string | null;
+  /** Phase 7 USER prefs — last focused registry tab key. */
+  lastActiveTabKey?: string | null;
+  /** Phase 7 USER prefs — denser live-form spacing. */
+  compact?: boolean;
 }
 
 export interface FormLayoutSummary {
@@ -57,6 +61,15 @@ export interface SchoolFormLayoutSaveRequest {
   }>;
   layoutMode?: string;
   locked?: boolean;
+  /** Phase 7 USER prefs. */
+  lastActiveTabKey?: string | null;
+  compact?: boolean;
+}
+
+/** Patch body for debounced personal chrome saves (prefs-only PUT /me). */
+export interface FormLayoutUserPrefsPatch {
+  lastActiveTabKey?: string | null;
+  compact?: boolean;
 }
 
 export type FormLayoutConfigScope = 'SYSTEM' | 'SCHOOL' | 'CAMPUS' | 'ROLE' | 'USER';

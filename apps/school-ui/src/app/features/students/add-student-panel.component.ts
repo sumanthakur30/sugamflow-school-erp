@@ -68,6 +68,10 @@ import {
   resolveAdmitWizardSteps,
   sectionVisibleForAdmitLayout,
 } from './student-form-layout.util';
+import {
+  stepFromTabKey,
+  tabKeyFromStep,
+} from '../../shared/form-layout/form-layout-user-prefs.util';
 
 const MODE_PREF_KEY = 'sf.admit-mode';
 
@@ -119,6 +123,11 @@ export class AddStudentPanelComponent implements OnInit, OnDestroy {
   private formLayoutSub: Subscription | null = null;
   /** Effective form layout from settings-service; null = fail-soft legacy path. */
   formLayout: EffectiveFormLayout | null = null;
+  /** Phase 7 — denser spacing from USER /me prefs. */
+  formLayoutCompact = false;
+  /** Phase 7 — preferred engine section id for full/TABS mode. */
+  preferredAdmitSectionId: string | null = null;
+  private admitPrefsRestored = false;
 
   @ViewChild(DynamicFormComponent) dynamicForm?: DynamicFormComponent;
 
@@ -289,11 +298,43 @@ export class AddStudentPanelComponent implements OnInit, OnDestroy {
     this.formLayoutSub?.unsubscribe();
     this.formLayoutSub = this.formLayoutApi.effective(FORM_STUDENTS_ADMIT).subscribe((cfg) => {
       this.formLayout = cfg;
+      this.formLayoutCompact = !!cfg?.compact;
+      if (!this.admitPrefsRestored && this.mode !== 'quick' && cfg?.lastActiveTabKey) {
+        this.step = stepFromTabKey(cfg.tabs, cfg.lastActiveTabKey);
+        this.preferredAdmitSectionId = cfg.lastActiveTabKey;
+        this.admitPrefsRestored = true;
+      } else if (cfg?.lastActiveTabKey) {
+        this.preferredAdmitSectionId = cfg.lastActiveTabKey;
+      }
       const maxStep = this.steps.length || WIZARD_STEPS.length;
       if (this.step > maxStep) {
         this.step = maxStep;
       }
       this.rebuildAdmitDefinition();
+    });
+  }
+
+  private persistAdmitTabPref(): void {
+    if (this.mode === 'quick') return;
+    const key = tabKeyFromStep(this.formLayout?.tabs, this.step);
+    if (!key) return;
+    this.preferredAdmitSectionId = key;
+    this.formLayoutApi.scheduleSaveUserPrefs(FORM_STUDENTS_ADMIT, { lastActiveTabKey: key });
+  }
+
+  onAdmitActiveSectionChange(index: number): void {
+    if (this.mode !== 'full' || !this.admitDefinition?.sections?.length) return;
+    const section = this.admitDefinition.sections[index];
+    const key = section?.id || null;
+    if (!key) return;
+    this.preferredAdmitSectionId = key;
+    this.formLayoutApi.scheduleSaveUserPrefs(FORM_STUDENTS_ADMIT, { lastActiveTabKey: key });
+  }
+
+  setFormLayoutCompact(value: boolean): void {
+    this.formLayoutCompact = !!value;
+    this.formLayoutApi.scheduleSaveUserPrefs(FORM_STUDENTS_ADMIT, {
+      compact: this.formLayoutCompact,
     });
   }
 
@@ -398,6 +439,7 @@ export class AddStudentPanelComponent implements OnInit, OnDestroy {
       this.error = '';
       this.rebuildAdmitDefinition();
       this.scheduleDraft();
+      this.persistAdmitTabPref();
     }
   }
 
@@ -417,6 +459,7 @@ export class AddStudentPanelComponent implements OnInit, OnDestroy {
     this.step = Math.min(this.steps.length, this.step + 1);
     this.rebuildAdmitDefinition();
     this.scheduleDraft();
+    this.persistAdmitTabPref();
   }
 
   back(): void {
@@ -424,6 +467,7 @@ export class AddStudentPanelComponent implements OnInit, OnDestroy {
     this.error = '';
     this.rebuildAdmitDefinition();
     this.scheduleDraft();
+    this.persistAdmitTabPref();
   }
 
   /** Checks one field when the user leaves it, so mistakes show up before Save. */

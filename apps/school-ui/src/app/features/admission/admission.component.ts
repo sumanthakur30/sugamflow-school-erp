@@ -141,6 +141,9 @@ export class AdmissionComponent implements OnInit, OnDestroy {
   listConfig: EffectiveListConfig | null = null;
   /** Effective form-layout for Admission Application (Phase 5); null when API unavailable. */
   formLayout: EffectiveFormLayout | null = null;
+  /** Phase 7 USER prefs. */
+  formLayoutCompact = false;
+  preferredAdmissionSectionId: string | null = null;
   /** Apply sort/pageSize from effective config once per campus session. */
   private listDefaultsFromConfig = false;
   private statusDefaultFromConfig = false;
@@ -672,8 +675,27 @@ export class AdmissionComponent implements OnInit, OnDestroy {
     const key = this.formKey || FORM_ADMISSION_APPLICATION;
     this.formLayoutSub = this.formLayoutApi.effective(key).subscribe((cfg) => {
       this.formLayout = cfg;
+      this.formLayoutCompact = !!cfg?.compact;
+      this.preferredAdmissionSectionId = cfg?.lastActiveTabKey || null;
       this.rebuildRuntimeFromLayout();
       this.cdr.markForCheck();
+    });
+  }
+
+  onAdmissionActiveSectionChange(index: number): void {
+    const section = this.runtimeDefinition?.sections?.[index];
+    const key = section?.id || null;
+    if (!key) return;
+    this.preferredAdmissionSectionId = key;
+    this.formLayoutApi.scheduleSaveUserPrefs(this.formKey || FORM_ADMISSION_APPLICATION, {
+      lastActiveTabKey: key,
+    });
+  }
+
+  setFormLayoutCompact(value: boolean): void {
+    this.formLayoutCompact = !!value;
+    this.formLayoutApi.scheduleSaveUserPrefs(this.formKey || FORM_ADMISSION_APPLICATION, {
+      compact: this.formLayoutCompact,
     });
   }
 

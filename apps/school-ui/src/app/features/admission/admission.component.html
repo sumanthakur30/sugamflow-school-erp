@@ -1,7 +1,11 @@
 <div class="page admission-page">
   @if (formOpen && featureEnabled && !loading) {
     <!-- Full-page form (SugamFlow Add Product pattern) -->
-    <div class="form-page" [class.is-busy]="submitting">
+    <div
+      class="form-page"
+      [class.is-busy]="submitting"
+      [class.form-layout-compact]="formLayoutCompact"
+    >
       <p class="crumb">Admission / {{ editingId ? 'Edit' : 'New' }}</p>
       <header class="page-head list-head">
         <div>
@@ -14,6 +18,15 @@
             }}
           </p>
         </div>
+        <label class="compact-toggle">
+          <input
+            type="checkbox"
+            [ngModel]="formLayoutCompact"
+            (ngModelChange)="setFormLayoutCompact($event)"
+            [disabled]="submitting"
+          />
+          Compact
+        </label>
       </header>
 
       @if (error) {
@@ -128,8 +141,10 @@
             [definition]="runtimeDefinition"
             [answers]="answers"
             [disabled]="submitting"
+            [preferredSectionId]="preferredAdmissionSectionId"
             (answersChange)="onDynamicAnswersChange($event)"
             (errorsChange)="onDynamicErrorsChange($event)"
+            (activeSectionChange)="onAdmissionActiveSectionChange($event)"
           />
         </section>
       }
