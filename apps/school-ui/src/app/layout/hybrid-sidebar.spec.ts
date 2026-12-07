@@ -80,7 +80,7 @@ describe('hybrid sidebar (PRE-SHELL / D3c)', () => {
     expect(applyHybridSidebar([finance], [])[0].items.length).toBe(2);
   });
 
-  it('ships Finance as the enabled hybrid example on the default registry', () => {
+  it('ships Finance and Students as enabled hybrid modules on the default registry', () => {
     const finance = section('finance', [
       ['/admin/finance-workspace', 'Finance Workspace'],
       ['/admin/fee', 'Fees'],
@@ -93,7 +93,9 @@ describe('hybrid sidebar (PRE-SHELL / D3c)', () => {
     expect(next.find((s) => s.id === 'finance')?.items.map((i) => i.path)).toEqual([
       '/admin/finance-workspace',
     ]);
-    // Students not opted in until PRE-STU
-    expect(next.find((s) => s.id === 'students')?.items.length).toBe(2);
+    // PRE-STU — Directory is the sole Students sidebar child (D3c / D4a).
+    expect(next.find((s) => s.id === 'students')?.items.map((i) => i.label)).toEqual([
+      'Directory',
+    ]);
   });
 });

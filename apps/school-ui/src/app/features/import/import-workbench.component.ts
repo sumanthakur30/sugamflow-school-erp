@@ -7,11 +7,12 @@ import { TenantContextService } from '../../core/tenant-context.service';
 import { ModuleBootstrapService } from '../../core/module-bootstrap.service';
 import { ListToolbarComponent } from '../../shared/list-toolbar/list-toolbar.component';
 import { ListSortOption, pageMeta, sortRows } from '../../shared/list-toolbar/list-controls';
+import { StudentsWorkspaceComponent } from '../students/students-workspace.component';
 
 @Component({
   selector: 'sf-import-workbench',
   standalone: true,
-  imports: [CommonModule, FormsModule, ListToolbarComponent],
+  imports: [CommonModule, FormsModule, ListToolbarComponent, StudentsWorkspaceComponent],
   templateUrl: './import-workbench.component.html',
   styleUrls: [
     '../../shared/admin-page.scss',

@@ -12,6 +12,7 @@ import {
   mapHttpError,
   type SfHttpErrorView,
 } from '../../shared/ui';
+import { StudentsWorkspaceComponent } from './students-workspace.component';
 import {
   WELLNESS_SEVERITIES,
   WELLNESS_STATUSES,
@@ -52,6 +53,7 @@ type WellnessDesk = {
     CommonModule,
     FormsModule,
     RouterLink,
+    StudentsWorkspaceComponent,
     SfPageHeaderComponent,
     SfSkeletonComponent,
     SfErrorBannerComponent,
@@ -65,11 +67,8 @@ export class WellnessComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 
-  readonly breadcrumbs = [
-    { label: 'Home', link: '/admin/dashboard' },
-    { label: 'Directory', link: '/admin/student-directory' },
-    { label: 'Health & discipline' },
-  ];
+  /** Shell Module › Slot crumbs come from sf-students-workspace (PRE-STU). */
+  readonly breadcrumbs: { label: string; link?: string }[] = [];
 
   readonly statuses = WELLNESS_STATUSES;
   readonly severities = WELLNESS_SEVERITIES;

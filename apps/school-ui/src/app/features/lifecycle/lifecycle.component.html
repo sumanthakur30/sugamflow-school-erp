@@ -1,10 +1,10 @@
+<sf-students-workspace>
 <section class="page lifecycle-page">
   <sf-page-header
     title="Promotion"
     subtitle="Guided promote / session move for students — sessions, select, mapping, review, confirm."
     [breadcrumbs]="breadcrumbs"
   >
-    <a class="btn secondary" routerLink="/admin/student-directory">Directory</a>
     <button type="button" class="btn secondary" (click)="reload(true)" [disabled]="loading || busy">
       Refresh
     </button>
@@ -471,3 +471,4 @@
     </details>
   }
 </section>
+</sf-students-workspace>

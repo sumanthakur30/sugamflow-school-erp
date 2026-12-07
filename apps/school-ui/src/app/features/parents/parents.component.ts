@@ -16,6 +16,7 @@ import {
   SfKpiCardComponent,
   SfPageHeaderComponent,
 } from '../../shared/ui';
+import { StudentsWorkspaceComponent } from '../students/students-workspace.component';
 
 export interface ParentChildRow {
   id: string;
@@ -50,6 +51,7 @@ export interface ParentDeskRow {
     RouterLink,
     ParentLoginActionsComponent,
     ParentLoginBulkComponent,
+    StudentsWorkspaceComponent,
     SfPageHeaderComponent,
     SfKpiCardComponent,
     SfFilterBarComponent,
@@ -68,10 +70,8 @@ export class ParentsComponent implements OnInit {
     return canManageStudents(this.auth.getRole(), this.auth.getPermissions());
   }
 
-  readonly breadcrumbs: SfCrumb[] = [
-    { label: 'Students', link: '/admin/student-directory' },
-    { label: 'Parents' },
-  ];
+  /** Shell Module › Slot crumbs come from sf-students-workspace (PRE-STU). */
+  readonly breadcrumbs: SfCrumb[] = [];
 
   readonly columns: SfColumn<ParentDeskRow>[] = [
     { key: 'parent', label: 'Parent' },

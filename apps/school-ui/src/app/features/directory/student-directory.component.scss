@@ -14,8 +14,33 @@
 .kpi-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 0.75rem;
-  margin-bottom: 1rem;
+  gap: var(--sf-space-3, 0.75rem);
+  margin-bottom: var(--sf-space-4, 1rem);
+}
+
+.kpi-grid--slim {
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  max-width: 52rem;
+}
+
+.overview-list-cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sf-space-3, 0.75rem);
+  margin-bottom: var(--sf-space-4, 1rem);
+}
+
+.overview-list-cta p {
+  margin: 0;
+  color: var(--sf-text-muted, #64736a);
+}
+
+.directory-mode-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--sf-space-2, 0.5rem);
 }
 
 .kpi-hit {
@@ -150,12 +175,13 @@ sf-filter-bar {
 }
 
 .row-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--sf-space-1, 0.25rem);
 }
 
-.row-actions a {
+.row-actions > a {
   display: inline-flex;
   align-items: center;
   padding: 0.28rem 0.55rem;
@@ -168,13 +194,18 @@ sf-filter-bar {
   background: var(--sf-panel, #fff);
 }
 
-.row-actions a:hover {
+.row-actions > a:hover {
   background: color-mix(in srgb, var(--sf-primary) 8%, #fff);
 }
 
 .row-actions .action-primary {
   background: color-mix(in srgb, var(--sf-primary) 12%, #fff);
   border-color: color-mix(in srgb, var(--sf-primary) 35%, transparent);
+}
+
+.row-actions ::ng-deep .sf-overflow-trigger {
+  min-height: 1.9rem;
+  padding: 0.28rem 0.45rem;
 }
 
 .badge {

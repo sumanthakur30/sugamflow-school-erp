@@ -1,8 +1,8 @@
 import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { SfColumn, SfDataTableComponent } from '../../shared/ui';
-import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api.service';
+import { StudentsWorkspaceComponent } from '../students/students-workspace.component';
 
 type UdiseColumn = { key: string; label: string; selected: boolean };
 type ExportAuditRow = {
@@ -17,7 +17,7 @@ type ExportAuditRow = {
 @Component({
   selector: 'sf-udise-export',
   standalone: true,
-  imports: [CommonModule, RouterLink, SfDataTableComponent],
+  imports: [CommonModule, SfDataTableComponent, StudentsWorkspaceComponent],
   styleUrls: ['../../shared/admin-page.scss'],
   styles: [
     `

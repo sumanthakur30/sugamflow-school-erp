@@ -12,6 +12,7 @@ import { SfPageHeaderComponent } from '../../shared/ui';
 import { CertificateTypeRow } from '../certificates/certificate-types.component';
 import { CertificateRegisterRow } from '../certificates/all-certificates.component';
 import { canEditSettings } from '../settings-centre/settings-categories';
+import { StudentsWorkspaceComponent } from '../students/students-workspace.component';
 import { IdCardFieldsPanelComponent } from './id-card-fields-panel.component';
 import { documentVerifyHref } from './document-verify-href.util';
 import { formatAcademicSessionLabel } from './id-cards.util';
@@ -44,6 +45,7 @@ interface CertificateRegisterPage {
     CommonModule,
     FormsModule,
     RouterLink,
+    StudentsWorkspaceComponent,
     SfPageHeaderComponent,
     ListToolbarComponent,
     ListPagerComponent,
@@ -59,10 +61,8 @@ export class IdCardsComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private configureSub: Subscription | null = null;
 
-  readonly breadcrumbs = [
-    { label: 'Home', link: '/admin/dashboard' },
-    { label: 'ID Cards' },
-  ];
+  /** Shell Module › Slot crumbs come from sf-students-workspace (PRE-STU). */
+  readonly breadcrumbs: { label: string; link?: string }[] = [];
 
   readonly statusOptions: ListStatusOption[] = [
     { value: '', label: 'All statuses' },

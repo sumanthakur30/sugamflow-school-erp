@@ -2,6 +2,7 @@ import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
+import { StudentsWorkspaceComponent } from '../students/students-workspace.component';
 
 interface Notice {
   noticeCode: string;
@@ -34,8 +35,9 @@ interface PrivacyRequest {
 @Component({
   selector: 'app-school-privacy',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, StudentsWorkspaceComponent],
   template: `
+    <sf-students-workspace>
     <div class="page">
       <header class="page-head toolbar">
         <div>
@@ -140,6 +142,7 @@ interface PrivacyRequest {
         </table>
       </section>
     </div>
+    </sf-students-workspace>
   `,
 })
 export class SchoolPrivacyComponent implements OnInit {

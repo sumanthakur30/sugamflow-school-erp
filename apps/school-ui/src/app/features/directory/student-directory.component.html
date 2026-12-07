@@ -1,48 +1,45 @@
+<sf-students-workspace [activeSlotHint]="workspaceSlot">
 <div class="page directory-page">
-  <sf-page-header
-    title="Directory"
-    subtitle="Search the school roster, open Student 360, or jump to master edit and promotion."
-  >
+  <sf-page-header [title]="directoryTitle" [subtitle]="directorySubtitle">
     @if (canManageStudents) {
-      <a class="btn" routerLink="/admin/students" [queryParams]="{ add: 1 }">Add student</a>
-    }
-    <a class="btn secondary" routerLink="/admin/students">Student master</a>
-    <a class="btn secondary" routerLink="/admin/parents">Parents</a>
-    <a class="btn secondary" routerLink="/admin/admission">Applications</a>
-    <a class="btn secondary" routerLink="/admin/lifecycle">Promotion</a>
-    @if (canManageStudents) {
-      <button
-        type="button"
-        class="btn secondary"
-        [class.active-toggle]="bulkEditMode"
-        [disabled]="trashMode"
-        (click)="toggleBulkEdit()"
+      <a
+        sfPrimary
+        class="btn"
+        routerLink="/admin/students"
+        [queryParams]="{ add: 1 }"
       >
-        {{ bulkEditMode ? 'Exit bulk edit' : 'Bulk edit' }}
-      </button>
+        Add student
+      </a>
     }
-    <button
-      type="button"
-      class="btn secondary"
-      [class.active-toggle]="missingPhotoOnly"
-      (click)="toggleMissingPhotos()"
-    >
-      {{ missingPhotoOnly ? 'Show all students' : 'Missing photos' }}
-    </button>
-    <button
-      type="button"
-      class="btn secondary"
-      [class.active-toggle]="trashMode"
-      (click)="toggleTrash()"
-    >
-      {{ trashMode ? 'Exit trash' : 'Trash' }}
-    </button>
-    @if (canExportList) {
-      <button type="button" class="btn secondary" (click)="exportCsv()">Export CSV</button>
-      <button type="button" class="btn secondary" (click)="exportExcel()">Export Excel</button>
+    @if (bulkEditMode || trashMode || missingPhotoOnly) {
+      <span sfSecondary class="directory-mode-chips" aria-label="Active directory modes">
+        @if (bulkEditMode) {
+          <button type="button" class="btn secondary active-toggle" (click)="toggleBulkEdit()">
+            Exit bulk edit
+          </button>
+        }
+        @if (missingPhotoOnly) {
+          <button type="button" class="btn secondary active-toggle" (click)="toggleMissingPhotos()">
+            Show all students
+          </button>
+        }
+        @if (trashMode) {
+          <button type="button" class="btn secondary active-toggle" (click)="toggleTrash()">
+            Exit trash
+          </button>
+        }
+      </span>
     }
-    <button type="button" class="btn secondary" (click)="exportUdise()">UDISE+</button>
-    <a class="btn secondary" routerLink="/admin/udise-export">UDISE+ columns</a>
+    <sf-action-overflow
+      sfOverflow
+      label="More"
+      [showLabel]="true"
+      [actions]="headerOverflowActions"
+      (action)="onHeaderOverflow($event)"
+    >
+      <a routerLink="/admin/students">Student master</a>
+      <a routerLink="/admin/udise-export">UDISE+ columns</a>
+    </sf-action-overflow>
   </sf-page-header>
 
   @if (error) {
@@ -64,7 +61,12 @@
   } @else if (!featureEnabled && !error) {
     <p class="panel">Student Directory requires FEATURE_STUDENT_MASTER.</p>
   } @else {
-    <section class="kpi-grid" aria-label="Directory summary">
+    <section
+      class="kpi-grid"
+      [class.kpi-grid--slim]="!isOverviewSlot"
+      [class.kpi-grid--overview]="isOverviewSlot"
+      aria-label="Directory summary"
+    >
       <button
         type="button"
         class="kpi-hit"
@@ -103,26 +105,30 @@
           [loading]="summaryLoading"
         />
       </button>
-      <button
-        type="button"
-        class="kpi-hit"
-        [class.kpi-hit--active]="isSummaryActive('tc')"
-        (click)="applySummaryFilter('tc')"
-      >
-        <sf-kpi-card
-          label="TC Issued"
-          [value]="summaryTcIssued"
-          [loading]="summaryLoading"
-        />
-      </button>
-      <button type="button" class="kpi-hit" (click)="applySummaryFilter('new')">
-        <sf-kpi-card
-          label="New (30d)"
-          [value]="summaryNewAdmissions"
-          [loading]="summaryLoading"
-          hint="From directory summary"
-        />
-      </button>
+      @if (isOverviewSlot || isSummaryActive('tc')) {
+        <button
+          type="button"
+          class="kpi-hit"
+          [class.kpi-hit--active]="isSummaryActive('tc')"
+          (click)="applySummaryFilter('tc')"
+        >
+          <sf-kpi-card
+            label="TC Issued"
+            [value]="summaryTcIssued"
+            [loading]="summaryLoading"
+          />
+        </button>
+      }
+      @if (isOverviewSlot) {
+        <button type="button" class="kpi-hit" (click)="applySummaryFilter('new')">
+          <sf-kpi-card
+            label="New (30d)"
+            [value]="summaryNewAdmissions"
+            [loading]="summaryLoading"
+            hint="From directory summary"
+          />
+        </button>
+      }
       <button
         type="button"
         class="kpi-hit"
@@ -136,7 +142,7 @@
           hint="Soft-deleted only"
         />
       </button>
-      @if (hasGenderData) {
+      @if (isOverviewSlot && hasGenderData) {
         <div class="kpi-hit kpi-hit--static">
           <sf-kpi-card
             label="Boys"
@@ -166,6 +172,12 @@
       }
     </section>
 
+    @if (isOverviewSlot) {
+      <div class="overview-list-cta panel" role="note">
+        <p>Open the Directory list for search, filters, bulk tools, and row actions.</p>
+        <button type="button" class="btn" (click)="openListSlot()">Open Directory list</button>
+      </div>
+    } @else {
     <sf-filter-bar [activeCount]="activeFilterCount" (cleared)="clearFilters()">
       <div class="list-chrome-row">
       <sf-list-toolbar
@@ -268,7 +280,7 @@
     }
 
     <section class="panel directory-panel">
-      @if (canManageStudents) {
+      @if (canManageStudents && showHouseholdTools) {
         <form class="filter-grid household-row" (ngSubmit)="linkHousehold()">
           <label>
             Parents / siblings
@@ -498,24 +510,33 @@
           </ng-template>
           <ng-template sfCell="actions" let-row>
             <div class="row-actions">
-              <a [routerLink]="['/admin/students']" [queryParams]="{ id: row.id }">
-                {{ missingPhotoOnly ? (hasStudentPhoto(row) ? 'Replace' : 'Upload') : 'Profile' }}
-              </a>
               @if (!trashMode) {
                 <a
                   class="action-primary"
                   [routerLink]="['/admin/students', row.id, '360']"
+                  [attr.aria-label]="'Open Student 360 for ' + displayName(row)"
                   >360</a
                 >
-                <a [routerLink]="['/admin/lifecycle']" [queryParams]="{ studentId: row.id }"
-                  >TC</a
-                >
-                <a
-                  routerLink="/admin/fee"
-                  [queryParams]="{ new: '1', admissionNo: row.admissionNo }"
-                  >Fee</a
-                >
               }
+              <sf-action-overflow
+                [label]="'More actions for ' + displayName(row)"
+                [showLabel]="false"
+              >
+                <a [routerLink]="['/admin/students']" [queryParams]="{ id: row.id }">
+                  {{ missingPhotoOnly ? (hasStudentPhoto(row) ? 'Replace photo' : 'Upload photo') : 'Profile' }}
+                </a>
+                @if (!trashMode) {
+                  <a [routerLink]="['/admin/lifecycle']" [queryParams]="{ studentId: row.id }">
+                    TC
+                  </a>
+                  <a
+                    routerLink="/admin/fee"
+                    [queryParams]="{ new: '1', admissionNo: row.admissionNo }"
+                  >
+                    Fee
+                  </a>
+                }
+              </sf-action-overflow>
             </div>
           </ng-template>
         </sf-data-table>
@@ -528,5 +549,7 @@
         />
       }
     </section>
+    }
   }
 </div>
+</sf-students-workspace>
