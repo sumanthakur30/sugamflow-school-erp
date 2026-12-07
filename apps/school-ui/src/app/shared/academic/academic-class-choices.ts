@@ -60,13 +60,23 @@ export function gradeChoicesFromAcademic(
 ): string[] {
   const grades = new Set<string>();
   for (const row of classes || []) {
+    if (!isActiveAcademicStatus(row?.status)) continue;
     const name = String(row?.name || '').trim();
     if (!name) continue;
     const key = academicClassKey(name);
     const numbered = /^class:(\d{1,2})$/.exec(key);
     if (numbered) grades.add(numbered[1]);
   }
+  const activeClassIds = new Set(
+    (classes || [])
+      .filter((row) => isActiveAcademicStatus(row?.status) && row?.id)
+      .map((row) => String(row.id)),
+  );
   for (const section of sections || []) {
+    if (!isActiveAcademicStatus(section?.status)) continue;
+    if (section?.classId && classes?.length && !activeClassIds.has(String(section.classId))) {
+      continue;
+    }
     const label = String(section?.studentLabel || section?.name || '').trim();
     const parsed = parseClassLabel(label);
     if (parsed) grades.add(parsed.grade);
@@ -88,6 +98,7 @@ export function sectionLetterChoicesFromAcademic(
 ): string[] {
   const letters = new Set<string>();
   for (const section of sections || []) {
+    if (!isActiveAcademicStatus(section?.status)) continue;
     const label = String(section?.studentLabel || '').trim();
     const parsed = parseClassLabel(label);
     if (parsed) letters.add(parsed.section);
@@ -108,11 +119,15 @@ export function sectionFilterLabelsFromAcademic(
 ): string[] {
   const classById = new Map(
     (classes || [])
-      .filter((row) => row?.id && String(row.name || '').trim())
+      .filter((row) => isActiveAcademicStatus(row?.status) && row?.id && String(row.name || '').trim())
       .map((row) => [String(row.id), String(row.name).trim()] as const),
   );
   const labels = new Set<string>();
   for (const section of sections || []) {
+    if (!isActiveAcademicStatus(section?.status)) continue;
+    if (section?.classId && classes?.length && !classById.has(String(section.classId))) {
+      continue;
+    }
     const studentLabel = String(section?.studentLabel || '').trim();
     if (studentLabel) {
       labels.add(studentLabel);
@@ -125,6 +140,7 @@ export function sectionFilterLabelsFromAcademic(
     else if (name) labels.add(name);
   }
   for (const row of classes || []) {
+    if (!isActiveAcademicStatus(row?.status)) continue;
     const name = String(row?.name || '').trim();
     if (name) labels.add(name);
   }
@@ -181,6 +197,10 @@ export function sectionOptionsForClass(
   const classRow = (classes || []).find(
     (row) => String(row?.name || '').trim().toLowerCase() === className.toLowerCase(),
   );
+  // Deactivated class → no section options (CSM-4 / D4).
+  if (classRow && !isActiveAcademicStatus(classRow.status)) {
+    return [];
+  }
   const classId = classRow?.id ? String(classRow.id) : '';
   const classKey = academicClassKey(className);
   const out: AcademicSectionOption[] = [];
@@ -245,6 +265,42 @@ export function appliedClassSectionLabel(
     }
   }
   return `${klass}-${section}`;
+}
+
+/**
+ * CSM-4 — after campus/session reload, drop Class Applied parts that are no longer ACTIVE
+ * (deactivated class hides entirely; deactivated section clears the section letter only).
+ */
+export function reconcileAdmissionClassPicker(input: {
+  classGrade: string;
+  sectionLetter: string;
+  classes: AcademicClassOption[] | null | undefined;
+  sections: AcademicSectionLike[] | null | undefined;
+}): { classGrade: string; sectionLetter: string; changed: boolean } {
+  const classGrade = String(input.classGrade || '').trim();
+  const sectionLetter = String(input.sectionLetter || '').trim();
+  const classes = input.classes || [];
+  if (!classGrade) {
+    const cleared = !!sectionLetter;
+    return { classGrade: '', sectionLetter: '', changed: cleared };
+  }
+  const classExists = classes.some(
+    (row) => row.name.toLowerCase() === classGrade.toLowerCase(),
+  );
+  if (!classExists) {
+    return { classGrade: '', sectionLetter: '', changed: true };
+  }
+  if (!sectionLetter) {
+    return { classGrade, sectionLetter: '', changed: false };
+  }
+  const sections = sectionOptionsForClass(input.sections, classes, classGrade);
+  const sectionExists = sections.some(
+    (row) => row.name.toLowerCase() === sectionLetter.toLowerCase(),
+  );
+  if (!sectionExists) {
+    return { classGrade, sectionLetter: '', changed: true };
+  }
+  return { classGrade, sectionLetter, changed: false };
 }
 
 /** Resolve a stored grade/classApplied value to a class option name when possible. */

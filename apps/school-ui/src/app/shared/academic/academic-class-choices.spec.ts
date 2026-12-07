@@ -3,6 +3,7 @@ import {
   classOptionsFromAcademic,
   gradeChoicesFromAcademic,
   parseClassLabel,
+  reconcileAdmissionClassPicker,
   resolveClassOptionName,
   sectionFilterLabelsFromAcademic,
   sectionLetterChoicesFromAcademic,
@@ -116,5 +117,66 @@ describe('academic-class-choices (TERM-6 / Scenarios A–C)', () => {
     expect(resolveClassOptionName(classOptionsFromAcademic(classes), 'Nursery', 'Nursery-A')).toBe(
       'Nursery',
     );
+  });
+
+  it('CSM-4: deactivated class/section disappear from dependent Class Applied helpers', () => {
+    const classes = [
+      { id: 'c5', name: 'Grade 5', sequenceNo: 80, status: 'ACTIVE' },
+      { id: 'c6', name: 'Grade 6', sequenceNo: 90, status: 'INACTIVE' },
+      { id: 'n', name: 'Nursery', sequenceNo: 10, status: 'ACTIVE' },
+    ];
+    const sections = [
+      { id: 's5a', classId: 'c5', name: 'A', studentLabel: 'Grade 5-A', status: 'ACTIVE' },
+      { id: 's5b', classId: 'c5', name: 'B', studentLabel: 'Grade 5-B', status: 'INACTIVE' },
+      { id: 's6a', classId: 'c6', name: 'A', studentLabel: 'Grade 6-A', status: 'ACTIVE' },
+    ];
+
+    expect(classOptionsFromAcademic(classes).map((row) => row.name)).toEqual(['Nursery', 'Grade 5']);
+    expect(gradeChoicesFromAcademic(sections, classes)).toEqual(['5']);
+    expect(sectionLetterChoicesFromAcademic(sections)).toEqual(['A']);
+    expect(sectionOptionsForClass(sections, classes, 'Grade 5').map((s) => s.name)).toEqual(['A']);
+    expect(sectionOptionsForClass(sections, classes, 'Grade 6')).toEqual([]);
+    expect(sectionFilterLabelsFromAcademic(sections, classes)).toEqual([
+      'Grade 5',
+      'Grade 5-A',
+      'Nursery',
+    ]);
+  });
+
+  it('CSM-4: reconcile clears picker when class/section was deactivated after reload', () => {
+    const active = classOptionsFromAcademic([
+      { id: 'c5', name: 'Grade 5', sequenceNo: 80, status: 'ACTIVE' },
+    ]);
+    const sections = [
+      { id: 's5a', classId: 'c5', name: 'A', studentLabel: 'Grade 5-A', status: 'ACTIVE' },
+      { id: 's5b', classId: 'c5', name: 'B', studentLabel: 'Grade 5-B', status: 'INACTIVE' },
+    ];
+
+    expect(
+      reconcileAdmissionClassPicker({
+        classGrade: 'Grade 6',
+        sectionLetter: 'A',
+        classes: active,
+        sections,
+      }),
+    ).toEqual({ classGrade: '', sectionLetter: '', changed: true });
+
+    expect(
+      reconcileAdmissionClassPicker({
+        classGrade: 'Grade 5',
+        sectionLetter: 'B',
+        classes: active,
+        sections,
+      }),
+    ).toEqual({ classGrade: 'Grade 5', sectionLetter: '', changed: true });
+
+    expect(
+      reconcileAdmissionClassPicker({
+        classGrade: 'Grade 5',
+        sectionLetter: 'A',
+        classes: active,
+        sections,
+      }),
+    ).toEqual({ classGrade: 'Grade 5', sectionLetter: 'A', changed: false });
   });
 });
