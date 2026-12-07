@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { AccountInviteService, RoleTemplate } from '../../core/account-invite.service';
 import { environment } from '../../environments/environment';
+import { HrWorkspaceComponent } from './hr-workspace.component';
 
 type StaffAccount = {
   id: number;
@@ -47,7 +48,7 @@ const SCHOOL_PERMISSION_OPTIONS: { code: string; label: string; hint: string }[]
 @Component({
   selector: 'sf-staff-access',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, HrWorkspaceComponent],
   templateUrl: './staff-access.component.html',
   styleUrls: ['./staff-access.component.scss', '../../shared/admin-page.scss'],
 })
@@ -56,6 +57,7 @@ export class StaffAccessComponent implements OnInit {
   private readonly invites = inject(AccountInviteService);
   private readonly accountsBase = `${environment.apiBaseUrl}/api/v1/accounts`;
 
+  /** Shell Module › Slot crumbs come from sf-hr-workspace (PRE-HR). */
   readonly permissionOptions = SCHOOL_PERMISSION_OPTIONS;
 
   loading = true;

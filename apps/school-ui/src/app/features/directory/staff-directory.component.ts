@@ -51,11 +51,19 @@ import {
   ListPersonalizeApplyEvent,
   ListPersonalizeComponent,
 } from '../../shared/list-toolbar/list-personalize.component';
+import { HrWorkspaceComponent } from './hr-workspace.component';
 
 @Component({
   selector: 'sf-staff-directory',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, ListToolbarComponent, ListPersonalizeComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    RouterLink,
+    ListToolbarComponent,
+    ListPersonalizeComponent,
+    HrWorkspaceComponent,
+  ],
   templateUrl: './staff-directory.component.html',
   styleUrls: [
     '../../shared/admin-page.scss',
@@ -80,6 +88,7 @@ export class StaffDirectoryComponent implements OnInit, OnDestroy {
   private readonly pageRequests$ = new Subject<number>();
   private readonly typedQuery$ = new Subject<string>();
   private lastSearchedQ = '';
+  /** Shell Module › Slot crumbs come from sf-hr-workspace (PRE-HR). */
   listConfig: EffectiveListConfig | null = null;
   private listDefaultsFromConfig = false;
   private catalogColumns: CatalogListColumn[] = [];
