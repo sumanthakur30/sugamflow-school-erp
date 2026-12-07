@@ -34,6 +34,19 @@ import {
 } from '../../core/account-invite.service';
 import { ListToolbarComponent } from '../../shared/list-toolbar/list-toolbar.component';
 import { ListSortOption, pageMeta, sortRows } from '../../shared/list-toolbar/list-controls';
+import {
+  EffectiveListConfig,
+  PAGE_STAFF_DIRECTORY,
+} from '../../shared/list-toolbar/list-config.models';
+import { ListConfigService } from '../../shared/list-toolbar/list-config.service';
+import {
+  CatalogListColumn,
+  isListActionVisible,
+  isListFilterVisible,
+  mergeCatalogColumnsWithEffective,
+  resolveFilterDefault,
+  resolveListToolbarDefaults,
+} from '../../shared/list-toolbar/list-config-consumer.util';
 
 @Component({
   selector: 'sf-staff-directory',
@@ -56,11 +69,16 @@ export class StaffDirectoryComponent implements OnInit, OnDestroy {
   private readonly accountInvite = inject(AccountInviteService);
   private readonly tenantContext = inject(TenantContextService);
   private readonly modules = inject(ModuleBootstrapService);
+  private readonly listConfigApi = inject(ListConfigService);
   private readonly destroyRef = inject(DestroyRef);
   private campusReadySub?: Subscription;
+  private listConfigSub?: Subscription;
   private readonly pageRequests$ = new Subject<number>();
   private readonly typedQuery$ = new Subject<string>();
   private lastSearchedQ = '';
+  private listConfig: EffectiveListConfig | null = null;
+  private listDefaultsFromConfig = false;
+  private catalogColumns: CatalogListColumn[] = [];
 
   loading = true;
   searching = false;
@@ -69,6 +87,12 @@ export class StaffDirectoryComponent implements OnInit, OnDestroy {
   statusMsg = '';
   featureEnabled = false;
   columns: Array<{ key: string; label: string; visible?: boolean }> = [];
+  showStatusFilter = true;
+  showDepartmentFilter = true;
+  showDesignationFilter = true;
+  showEmploymentTypeFilter = true;
+  canExportList = true;
+  canInviteAction = true;
   summary: Record<string, unknown> = {};
   page: PageResult<any> = {
     items: [],
@@ -201,6 +225,9 @@ export class StaffDirectoryComponent implements OnInit, OnDestroy {
   }
 
   get canInviteLogin(): boolean {
+    if (!this.canInviteAction) {
+      return false;
+    }
     const role = (this.auth.getRole() || '').toUpperCase();
     return ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN', 'PRINCIPAL'].includes(role);
   }
@@ -298,6 +325,7 @@ export class StaffDirectoryComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.campusReadySub?.unsubscribe();
+    this.listConfigSub?.unsubscribe();
     document.removeEventListener('scroll', this.onAnyScroll, true);
     const menu = this.rowMenu?.nativeElement;
     if (menu?.parentElement === document.body) {
@@ -312,10 +340,12 @@ export class StaffDirectoryComponent implements OnInit, OnDestroy {
   reload(): void {
     this.loading = true;
     this.error = '';
+    this.loadListConfig();
     const path = '/api/staff/directory/bootstrap';
     const apply = (boot: any) => {
       this.featureEnabled = !!boot.featureEnabled;
-      this.columns = (boot.columns || []).filter((c: any) => c.visible !== false);
+      this.catalogColumns = (boot.columns || []) as CatalogListColumn[];
+      this.refreshListChrome();
       this.loading = false;
       if (this.featureEnabled && !this.showInvite) {
         this.loadSummary();
@@ -340,6 +370,57 @@ export class StaffDirectoryComponent implements OnInit, OnDestroy {
         }
       },
     });
+  }
+
+  private loadListConfig(): void {
+    this.listConfigSub?.unsubscribe();
+    this.listConfigSub = this.listConfigApi.effective(PAGE_STAFF_DIRECTORY).subscribe((cfg) => {
+      this.listConfig = cfg;
+      this.applyListToolbarDefaults(false);
+      this.refreshListChrome();
+    });
+  }
+
+  private refreshListChrome(): void {
+    this.columns = mergeCatalogColumnsWithEffective(this.catalogColumns, this.listConfig);
+    this.showStatusFilter = isListFilterVisible(this.listConfig, 'status');
+    this.showDepartmentFilter = isListFilterVisible(this.listConfig, 'department');
+    this.showDesignationFilter = isListFilterVisible(this.listConfig, 'designation');
+    this.showEmploymentTypeFilter = isListFilterVisible(this.listConfig, 'employmentType');
+    this.canExportList =
+      this.listConfig?.permissions?.export !== false &&
+      isListActionVisible(this.listConfig, 'export');
+    this.canInviteAction = isListActionVisible(this.listConfig, 'invite');
+    if (!this.showStatusFilter) {
+      this.status = '';
+    }
+  }
+
+  private applyListToolbarDefaults(force: boolean): void {
+    if (!this.listConfig) {
+      if (force) {
+        this.sortBy = 'updatedAt';
+        this.sortDir = 'DESC';
+        this.page = { ...this.page, size: 50 };
+        this.status = '';
+        this.listDefaultsFromConfig = false;
+      }
+      return;
+    }
+    if (!force && this.listDefaultsFromConfig) {
+      return;
+    }
+    const defaults = resolveListToolbarDefaults(this.listConfig, {
+      sortBy: 'updatedAt',
+      sortDir: 'DESC',
+      pageSize: this.page.size || 50,
+    });
+    this.sortBy = defaults.sortBy;
+    this.sortDir = defaults.sortDir;
+    this.page = { ...this.page, size: defaults.pageSize };
+    const statusVisible = isListFilterVisible(this.listConfig, 'status');
+    this.status = statusVisible ? resolveFilterDefault(this.listConfig, 'status') : '';
+    this.listDefaultsFromConfig = true;
   }
 
   loadRoleTemplates(): void {
@@ -449,9 +530,7 @@ export class StaffDirectoryComponent implements OnInit, OnDestroy {
     this.staffGroup = '';
     this.joinedWithinDays = null;
     this.activeSummary = 'all';
-    this.sortBy = 'updatedAt';
-    this.sortDir = 'DESC';
-    this.page = { ...this.page, size: 50 };
+    this.applyListToolbarDefaults(true);
     this.search(0);
   }
 

@@ -219,43 +219,51 @@
         (clear)="clearFilters()"
       >
         <div filters class="grid three filter-grid">
-          <label>
-            Status
-            <select [(ngModel)]="status" name="status">
-              <option value="">All</option>
-              <option value="ACTIVE">Active</option>
-              <option value="INACTIVE">Inactive</option>
-              <option value="ON_LEAVE">On Leave</option>
-              <option value="RESIGNED">Resigned</option>
-            </select>
-          </label>
-          <label>
-            Department
-            <select [(ngModel)]="department" name="department">
-              <option value="">All departments</option>
-              @for (option of departmentOptions; track option) {
-                <option [value]="option">{{ option }}</option>
-              }
-            </select>
-          </label>
-          <label>
-            Designation
-            <select [(ngModel)]="designation" name="designation">
-              <option value="">All designations</option>
-              @for (option of designationOptions; track option) {
-                <option [value]="option">{{ option }}</option>
-              }
-            </select>
-          </label>
-          <label>
-            Employment type
-            <select [(ngModel)]="employmentType" name="employmentType">
-              <option value="">All</option>
-              <option value="Permanent">Permanent</option>
-              <option value="Contract">Contract</option>
-              <option value="Part-time">Part-time</option>
-            </select>
-          </label>
+          @if (showStatusFilter) {
+            <label>
+              Status
+              <select [(ngModel)]="status" name="status">
+                <option value="">All</option>
+                <option value="ACTIVE">Active</option>
+                <option value="INACTIVE">Inactive</option>
+                <option value="ON_LEAVE">On Leave</option>
+                <option value="RESIGNED">Resigned</option>
+              </select>
+            </label>
+          }
+          @if (showDepartmentFilter) {
+            <label>
+              Department
+              <select [(ngModel)]="department" name="department">
+                <option value="">All departments</option>
+                @for (option of departmentOptions; track option) {
+                  <option [value]="option">{{ option }}</option>
+                }
+              </select>
+            </label>
+          }
+          @if (showDesignationFilter) {
+            <label>
+              Designation
+              <select [(ngModel)]="designation" name="designation">
+                <option value="">All designations</option>
+                @for (option of designationOptions; track option) {
+                  <option [value]="option">{{ option }}</option>
+                }
+              </select>
+            </label>
+          }
+          @if (showEmploymentTypeFilter) {
+            <label>
+              Employment type
+              <select [(ngModel)]="employmentType" name="employmentType">
+                <option value="">All</option>
+                <option value="Permanent">Permanent</option>
+                <option value="Contract">Contract</option>
+                <option value="Part-time">Part-time</option>
+              </select>
+            </label>
+          }
           <label>
             Gender
             <select [(ngModel)]="gender" name="gender">
@@ -271,10 +279,12 @@
             </button>
           </div>
         </div>
-        <div class="staff-list-actions">
-          <span class="muted">Export the currently filtered staff list.</span>
-          <button type="button" class="staff-export-btn" (click)="exportCsv()">⇩ Export CSV</button>
-        </div>
+        @if (canExportList) {
+          <div class="staff-list-actions">
+            <span class="muted">Export the currently filtered staff list.</span>
+            <button type="button" class="staff-export-btn" (click)="exportCsv()">⇩ Export CSV</button>
+          </div>
+        }
       </sf-list-toolbar>
       </section>
     }

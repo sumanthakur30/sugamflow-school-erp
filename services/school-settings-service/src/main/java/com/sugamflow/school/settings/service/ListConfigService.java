@@ -43,13 +43,17 @@ public class ListConfigService {
   public static final String SCOPE_ROLE = "ROLE";
   public static final String SCOPE_USER = "USER";
   public static final String PAGE_ADMISSION_APPLICATIONS = "admission.applications";
+  public static final String PAGE_STUDENTS_DIRECTORY = "students.directory";
+  public static final String PAGE_STAFF_DIRECTORY = "staff.directory";
+  public static final String PAGE_ADMISSION_LEADS = "admission.leads";
   public static final String DENSITY_COMPACT = "COMPACT";
   public static final String DENSITY_COMFORTABLE = "COMFORTABLE";
   public static final String DENSITY_SPACIOUS = "SPACIOUS";
   private static final Set<String> DENSITIES =
       Set.of(DENSITY_COMPACT, DENSITY_COMFORTABLE, DENSITY_SPACIOUS);
   private static final Set<String> ALIGNS = Set.of("left", "center", "right");
-  private static final Set<Integer> PAGE_SIZES = Set.of(10, 25, 50, 100, 200);
+  /** Includes 20 for Leads/Inquiry desk default page size. */
+  private static final Set<Integer> PAGE_SIZES = Set.of(10, 20, 25, 50, 100, 200);
   private static final Set<String> ADMIN_SCOPES = Set.of(SCOPE_SCHOOL, SCOPE_CAMPUS, SCOPE_ROLE);
   private static final Set<String> ACTION_NEEDS_ADMISSIONS =
       Set.of("edit", "print", "download", "export");

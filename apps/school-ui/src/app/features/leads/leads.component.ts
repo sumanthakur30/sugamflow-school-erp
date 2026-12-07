@@ -1,12 +1,36 @@
-import { Component, DestroyRef, OnInit, inject } from '@angular/core';
+import { Component, DestroyRef, OnDestroy, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Subject, debounceTime, distinctUntilChanged } from 'rxjs';
+import { Subject, Subscription, debounceTime, distinctUntilChanged } from 'rxjs';
 import { canManageAdmissions } from '../../core/admission-access.util';
 import { ApiService, PageResult } from '../../core/api.service';
 import { AuthSessionService } from '../../core/auth-session.service';
+import {
+  EffectiveListConfig,
+  PAGE_ADMISSION_LEADS,
+} from '../../shared/list-toolbar/list-config.models';
+import { ListConfigService } from '../../shared/list-toolbar/list-config.service';
+import {
+  CatalogListColumn,
+  isListActionVisible,
+  isListFilterVisible,
+  mergeCatalogColumnsWithEffective,
+  resolveFilterDefault,
+  resolveListToolbarDefaults,
+} from '../../shared/list-toolbar/list-config-consumer.util';
+
+const LEAD_CATALOG_COLUMNS: CatalogListColumn[] = [
+  { key: 'student', label: 'Student', visible: true, sortable: true },
+  { key: 'contact', label: 'Contact', visible: true },
+  { key: 'address', label: 'Address', visible: true },
+  { key: 'classAppliedFor', label: 'Applied For', visible: true, sortable: true },
+  { key: 'createdBy', label: 'Created By', visible: true },
+  { key: 'scheduledAt', label: 'Scheduled At', visible: true, sortable: true },
+  { key: 'status', label: 'Status', visible: true, sortable: true },
+  { key: 'remark', label: 'Remark', visible: true },
+];
 
 export type LeadStatus =
   | 'INTERESTED'
@@ -208,12 +232,16 @@ interface LeadSummary {
     `,
   ],
 })
-export class LeadsComponent implements OnInit {
+export class LeadsComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthSessionService);
   private readonly router = inject(Router);
+  private readonly listConfigApi = inject(ListConfigService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly search$ = new Subject<string>();
+  private listConfigSub?: Subscription;
+  private listConfig: EffectiveListConfig | null = null;
+  private listDefaultsFromConfig = false;
   convertingId = '';
 
   /** AM-9 / D8 — lead writes/export need MANAGE_ADMISSIONS (or campus admin). */
@@ -243,6 +271,7 @@ export class LeadsComponent implements OnInit {
   scheduledFrom = '';
   scheduledTo = '';
   page = 0;
+  pageSize = 20;
   totalPages = 1;
   total = 0;
   counts: Record<string, number> = {};
@@ -251,6 +280,14 @@ export class LeadsComponent implements OnInit {
   private emptyFormPrompted = false;
   editingId = '';
   form: LeadWrite = this.blank();
+  listColumns: CatalogListColumn[] = [...LEAD_CATALOG_COLUMNS];
+  showStatusFilter = true;
+  showClassAppliedFilter = true;
+  showAssignedToFilter = true;
+  showScheduledFilter = true;
+  canEditAction = true;
+  canConvertAction = true;
+  canExportList = true;
 
   ngOnInit(): void {
     this.search$
@@ -259,7 +296,67 @@ export class LeadsComponent implements OnInit {
         this.page = 0;
         this.load();
       });
+    this.loadListConfig();
     this.refresh();
+  }
+
+  ngOnDestroy(): void {
+    this.listConfigSub?.unsubscribe();
+  }
+
+  get listColSpan(): number {
+    return Math.max(2, this.listColumns.length + 2); // # + columns + actions
+  }
+
+  private loadListConfig(): void {
+    this.listConfigSub?.unsubscribe();
+    this.listConfigSub = this.listConfigApi.effective(PAGE_ADMISSION_LEADS).subscribe((cfg) => {
+      this.listConfig = cfg;
+      this.applyListToolbarDefaults(false);
+      this.refreshListChrome();
+    });
+  }
+
+  private refreshListChrome(): void {
+    this.listColumns = mergeCatalogColumnsWithEffective(LEAD_CATALOG_COLUMNS, this.listConfig);
+    this.showStatusFilter = isListFilterVisible(this.listConfig, 'status');
+    this.showClassAppliedFilter = isListFilterVisible(this.listConfig, 'classAppliedFor');
+    this.showAssignedToFilter = isListFilterVisible(this.listConfig, 'assignedTo');
+    this.showScheduledFilter = isListFilterVisible(this.listConfig, 'scheduledAt');
+    this.canEditAction = isListActionVisible(this.listConfig, 'edit');
+    this.canConvertAction = isListActionVisible(this.listConfig, 'convert');
+    this.canExportList =
+      this.canManageAdmissions &&
+      this.listConfig?.permissions?.export !== false &&
+      isListActionVisible(this.listConfig, 'export');
+    if (!this.showStatusFilter) {
+      this.status = '';
+    }
+  }
+
+  private applyListToolbarDefaults(force: boolean): void {
+    if (!this.listConfig) {
+      if (force) {
+        this.pageSize = 20;
+        this.status = '';
+        this.listDefaultsFromConfig = false;
+      }
+      return;
+    }
+    if (!force && this.listDefaultsFromConfig) {
+      return;
+    }
+    const defaults = resolveListToolbarDefaults(this.listConfig, {
+      sortBy: 'updatedAt',
+      sortDir: 'DESC',
+      pageSize: this.pageSize || 20,
+    });
+    this.pageSize = defaults.pageSize;
+    const statusVisible = isListFilterVisible(this.listConfig, 'status');
+    this.status = statusVisible
+      ? (resolveFilterDefault(this.listConfig, 'status') as LeadStatus | '')
+      : '';
+    this.listDefaultsFromConfig = true;
   }
 
   onSearch(value: string): void {
@@ -295,7 +392,7 @@ export class LeadsComponent implements OnInit {
     this.loading = true;
     this.error = '';
     this.api
-      .getPage<Lead>('/api/admission/leads', this.page, 20, {
+      .getPage<Lead>('/api/admission/leads', this.page, this.pageSize, {
         q: this.q.trim(),
         status: this.status,
         classAppliedFor: this.classAppliedFor.trim(),
@@ -409,7 +506,26 @@ export class LeadsComponent implements OnInit {
 
   /** AM-6 — convert lead into an admission application (copies answers + starts workflow). */
   canConvert(lead: Lead): boolean {
-    return this.canManageAdmissions && lead.status !== 'BLACKLISTED';
+    return this.canConvertAction && this.canManageAdmissions && lead.status !== 'BLACKLISTED';
+  }
+
+  canEditLead(): boolean {
+    return this.canEditAction && this.canManageAdmissions;
+  }
+
+  simpleLeadCell(lead: Lead, key: string): string {
+    switch (key) {
+      case 'address':
+        return lead.address || '—';
+      case 'classAppliedFor':
+        return lead.classAppliedFor || '—';
+      case 'scheduledAt':
+        return this.formatWhen(lead.scheduledAt) || '—';
+      case 'remark':
+        return lead.remark || '—';
+      default:
+        return '—';
+    }
   }
 
   convertEditing(): void {
