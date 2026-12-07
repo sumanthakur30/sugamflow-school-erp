@@ -19,6 +19,7 @@ import {
 } from '../../shared/list-toolbar/list-controls';
 import { parseListViewParams } from '../../shared/list-toolbar/list-view-route';
 import { StaffLookupComponent, StaffLookupRow } from '../../shared/staff-lookup';
+import { HrWorkspaceComponent } from '../directory/hr-workspace.component';
 
 @Component({
   selector: 'sf-payroll',
@@ -29,6 +30,7 @@ import { StaffLookupComponent, StaffLookupRow } from '../../shared/staff-lookup'
     ListToolbarComponent,
     ListPagerComponent,
     StaffLookupComponent,
+    HrWorkspaceComponent,
   ],
   templateUrl: './payroll.component.html',
   styleUrls: [
@@ -48,6 +50,7 @@ export class PayrollComponent implements OnInit, OnDestroy {
   private routeSub?: Subscription;
   private campusReadySub?: Subscription;
 
+  /** Shell Module › Slot crumbs come from sf-hr-workspace (PRE-HR). */
   loading = true;
   error = '';
   statusMsg = '';

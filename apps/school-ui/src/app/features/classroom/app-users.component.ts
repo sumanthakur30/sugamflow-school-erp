@@ -6,11 +6,18 @@ import { ApiService } from '../../core/api.service';
 import { AuthSessionService } from '../../core/auth-session.service';
 import { ClientPager, SfTablePagerComponent } from '../../shared/ui';
 import { ParentLoginActionsComponent } from '../parent-login/parent-login-actions.component';
+import { HrWorkspaceComponent } from '../directory/hr-workspace.component';
 
 @Component({
   selector: 'sf-app-users',
   standalone: true,
-  imports: [CommonModule, FormsModule, SfTablePagerComponent, ParentLoginActionsComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    SfTablePagerComponent,
+    ParentLoginActionsComponent,
+    HrWorkspaceComponent,
+  ],
   templateUrl: './app-users.component.html',
   styleUrls: ['../../shared/admin-page.scss'],
 })
@@ -20,6 +27,7 @@ export class AppUsersComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthSessionService);
 
+  /** Shell Module › Slot crumbs come from sf-hr-workspace (PRE-HR). */
   rows: any[] = [];
   error = '';
   message = '';
