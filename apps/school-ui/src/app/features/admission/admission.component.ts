@@ -34,6 +34,11 @@ import {
 } from '../../shared/list-toolbar/list-controls';
 import { parseListViewParams } from '../../shared/list-toolbar/list-view-route';
 import {
+  EffectiveListConfig,
+  PAGE_ADMISSION_APPLICATIONS,
+} from '../../shared/list-toolbar/list-config.models';
+import { ListConfigService } from '../../shared/list-toolbar/list-config.service';
+import {
   DynamicAnswers,
   DynamicFormComponent,
   DynamicFormDefinition,
@@ -105,11 +110,17 @@ export class AdmissionComponent implements OnInit, OnDestroy {
   private readonly tenantContext = inject(TenantContextService);
   private readonly admissionBootstrap = inject(AdmissionBootstrapService);
   private readonly terminology = inject(TerminologyService);
+  private readonly listConfigApi = inject(ListConfigService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly cdr = inject(ChangeDetectorRef);
   private routeSub?: Subscription;
   private bootstrapSub?: Subscription;
+  private listConfigSub?: Subscription;
+  /** Effective list-config from settings-service (Phase 2); null when API unavailable. */
+  private listConfig: EffectiveListConfig | null = null;
+  /** Apply sort/pageSize from effective config once per campus session. */
+  private listDefaultsFromConfig = false;
 
   @ViewChild(DynamicFormComponent) dynamicForm?: DynamicFormComponent;
 
@@ -196,6 +207,7 @@ export class AdmissionComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.routeSub?.unsubscribe();
     this.bootstrapSub?.unsubscribe();
+    this.listConfigSub?.unsubscribe();
     this.listLoadSub?.unsubscribe();
   }
 
@@ -514,6 +526,7 @@ export class AdmissionComponent implements OnInit, OnDestroy {
     this.error = '';
     this.bootstrapBlocked = false;
     this.clearApplicationsList();
+    this.loadListConfig();
 
     // Instant paint if shell already warmed bootstrap while user was on dashboard.
     const peeked = this.admissionBootstrap.peek();
@@ -580,7 +593,7 @@ export class AdmissionComponent implements OnInit, OnDestroy {
       formKey: this.formKey,
       formVersion: this.formVersion,
     });
-    this.listColumns = resolveListingColumns(this.formDefinition);
+    this.refreshListColumns();
     this.runtimeDefinition = toAdmissionRuntimeDefinition(this.formDefinition, {
       houseOptions: this.houseOptions,
     });
@@ -593,6 +606,48 @@ export class AdmissionComponent implements OnInit, OnDestroy {
     } else {
       this.answers = mergeAnswers(flattenFields(this.formDefinition.sections), this.answers);
     }
+  }
+
+  private loadListConfig(): void {
+    this.listConfigSub?.unsubscribe();
+    this.listConfigSub = this.listConfigApi.effective(PAGE_ADMISSION_APPLICATIONS).subscribe((cfg) => {
+      this.listConfig = cfg;
+      this.applyListToolbarDefaults(false);
+      this.refreshListColumns();
+      this.cdr.markForCheck();
+    });
+  }
+
+  private refreshListColumns(): void {
+    this.listColumns = resolveListingColumns(this.formDefinition, this.listConfig);
+  }
+
+  /** Apply sort/pageSize from effective config once (or force on Clear filters). */
+  private applyListToolbarDefaults(force: boolean): void {
+    const cfg = this.listConfig;
+    if (!cfg) {
+      if (force) {
+        this.sortBy = 'updatedAt';
+        this.sortDir = 'DESC';
+        this.pageSize = 50;
+      }
+      return;
+    }
+    if (!force && this.listDefaultsFromConfig) {
+      return;
+    }
+    if (cfg.sortBy) {
+      this.sortBy = cfg.sortBy;
+    }
+    const dir = String(cfg.sortDir || '').toUpperCase();
+    if (dir === 'ASC' || dir === 'DESC') {
+      this.sortDir = dir;
+    }
+    if (cfg.pageSize && cfg.pageSize > 0) {
+      this.pageSize = cfg.pageSize;
+      this.page = { ...this.page, size: cfg.pageSize };
+    }
+    this.listDefaultsFromConfig = true;
   }
 
   listColSpan(): number {
@@ -807,9 +862,7 @@ export class AdmissionComponent implements OnInit, OnDestroy {
   clearListFilters(): void {
     this.listQ = '';
     this.listStatus = '';
-    this.sortBy = 'updatedAt';
-    this.sortDir = 'DESC';
-    this.pageSize = 50;
+    this.applyListToolbarDefaults(true);
     this.pageIndex = 0;
     this.loadApplications();
   }
@@ -820,6 +873,10 @@ export class AdmissionComponent implements OnInit, OnDestroy {
   }
 
   isSortableColumn(key: string): boolean {
+    const col = this.listColumns.find((c) => c.key === key);
+    if (col?.sortable) {
+      return true;
+    }
     return this.sortOptions.some((option) => option.key === key);
   }
 

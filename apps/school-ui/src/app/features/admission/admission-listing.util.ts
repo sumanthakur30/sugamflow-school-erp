@@ -3,6 +3,10 @@ import {
   DynamicFormField,
 } from '../../shared/dynamic-form/dynamic-form.models';
 import { flattenFields } from '../../shared/dynamic-form/dynamic-form-validators';
+import {
+  EffectiveListColumn,
+  EffectiveListConfig,
+} from '../../shared/list-toolbar/list-config.models';
 import { isClassAppliedKey, isClassPartKey, normalizeFieldKey } from './admission-dynamic-form.util';
 
 /** Operational columns always shown after metadata columns (workflow desk). */
@@ -78,6 +82,17 @@ export function resolveMetaListColumnKeys(
 /** Meta columns + Status / Step / Updated for the Applications table. */
 export function resolveListingColumns(
   form: DynamicFormDefinition | null | undefined,
+  effective?: EffectiveListConfig | null,
+): ListingColumn[] {
+  if (!effective?.columns?.length) {
+    return resolveListingColumnsFromFormOnly(form);
+  }
+  return resolveListingColumnsWithEffective(form, effective);
+}
+
+/** Legacy path when list-config API is unavailable. */
+export function resolveListingColumnsFromFormOnly(
+  form: DynamicFormDefinition | null | undefined,
 ): ListingColumn[] {
   const fields = flattenFields(form?.sections);
   const labelByKey = new Map(fields.map((f) => [f.key, String(f.label || f.key)]));
@@ -88,6 +103,113 @@ export function resolveListingColumns(
     sortable: isSortableMetaKey(key),
   }));
   return [...meta, ...SYSTEM_LIST_COLUMNS.map((c) => ({ ...c }))];
+}
+
+/**
+ * D4 bridge: form listColumns / showInListing remain source of truth for which FORM fields
+ * appear; effective config controls visibility/order/labels for registry columns and supplies
+ * system ENTITY columns (status/step/updatedAt).
+ */
+export function resolveListingColumnsWithEffective(
+  form: DynamicFormDefinition | null | undefined,
+  effective: EffectiveListConfig,
+): ListingColumn[] {
+  const fields = flattenFields(form?.sections);
+  const labelByKey = new Map(fields.map((f) => [f.key, String(f.label || f.key)]));
+  const formMetaKeys = resolveMetaListColumnKeys(form);
+  const formMetaNorm = new Map(formMetaKeys.map((k) => [normalizeFieldKey(k), k]));
+
+  const ordered = [...(effective.columns || [])].sort(
+    (a, b) => (a.sequence ?? 0) - (b.sequence ?? 0),
+  );
+  const registryNorm = new Set(
+    ordered.flatMap((c) => {
+      const keys = [c.key, c.formFieldKey || ''].filter(Boolean);
+      return keys.map((k) => normalizeFieldKey(String(k)));
+    }),
+  );
+
+  const out: ListingColumn[] = [];
+  const seenNorm = new Set<string>();
+
+  for (const col of ordered) {
+    if (!col?.key) continue;
+    const source = String(col.source || '').toUpperCase();
+    const kind = columnKindFromEffective(col);
+    const isForm = source === 'FORM' || kind === 'meta';
+
+    if (isForm) {
+      const formKey =
+        formMetaNorm.get(normalizeFieldKey(col.key)) ||
+        formMetaNorm.get(normalizeFieldKey(col.formFieldKey || '')) ||
+        null;
+      if (!formKey) {
+        continue;
+      }
+      if (!col.mandatory && col.visible === false) {
+        continue;
+      }
+      const n = normalizeFieldKey(formKey);
+      if (seenNorm.has(n)) continue;
+      seenNorm.add(n);
+      out.push({
+        key: formKey,
+        label: String(col.label || columnLabel(formKey, labelByKey.get(formKey))),
+        kind: 'meta',
+        sortable: col.sortable === true || isSortableMetaKey(formKey),
+      });
+      continue;
+    }
+
+    // ENTITY / system columns
+    if (!col.mandatory && col.visible === false) {
+      continue;
+    }
+    const n = normalizeFieldKey(col.key);
+    if (seenNorm.has(n)) continue;
+    seenNorm.add(n);
+    out.push({
+      key: col.key,
+      label: String(col.label || columnLabel(col.key)),
+      kind,
+      sortable: col.sortable === true,
+    });
+  }
+
+  // Forward-compat: form meta keys unknown to the registry still render (form is SoT).
+  // Keys present in the registry but hidden by effective config stay hidden (D4 override).
+  for (const key of formMetaKeys) {
+    const n = normalizeFieldKey(key);
+    if (seenNorm.has(n) || registryNorm.has(n)) continue;
+    seenNorm.add(n);
+    out.push({
+      key,
+      label: columnLabel(key, labelByKey.get(key)),
+      kind: 'meta',
+      sortable: isSortableMetaKey(key),
+    });
+  }
+
+  // Ensure mandatory system columns exist even if registry was trimmed.
+  for (const sys of SYSTEM_LIST_COLUMNS) {
+    const n = normalizeFieldKey(sys.key);
+    if (seenNorm.has(n)) continue;
+    seenNorm.add(n);
+    out.push({ ...sys });
+  }
+
+  return out;
+}
+
+function columnKindFromEffective(col: EffectiveListColumn): ListingColumnKind {
+  const kind = String(col.kind || '').toLowerCase();
+  if (kind === 'status' || kind === 'step' || kind === 'updatedat') {
+    return kind === 'updatedat' ? 'updatedAt' : (kind as ListingColumnKind);
+  }
+  if (col.key === 'status') return 'status';
+  if (col.key === 'step') return 'step';
+  if (col.key === 'updatedAt') return 'updatedAt';
+  return 'meta';
 }
 
 /** Register export columns — metadata only (status/applied-on appended by caller if desired). */

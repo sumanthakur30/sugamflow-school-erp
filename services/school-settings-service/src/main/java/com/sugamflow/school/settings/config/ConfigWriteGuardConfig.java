@@ -24,7 +24,8 @@ public class ConfigWriteGuardConfig implements WebMvcConfigurer {
           "/api/config/institution",
           "/api/config/institution/**",
           "/api/config/design-studio/**",
-          "/api/config/ui/**");
+          "/api/config/ui/**",
+          "/api/config/lists/**");
 
   public static final List<String> OPEN_PATHS =
       List.of(
