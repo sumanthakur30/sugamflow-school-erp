@@ -58,6 +58,7 @@ import {
 } from './admission-dynamic-form.util';
 import {
   ListingColumn,
+  VisibleRowActions,
   isAdmissionNoListingKey,
   isClassListingKey,
   isMobileListingKey,
@@ -65,6 +66,9 @@ import {
   isSectionListingKey,
   listingColSpan,
   resolveListingColumns,
+  resolveStatusFilterDefault,
+  resolveStatusFilterVisible,
+  resolveVisibleRowActions,
 } from './admission-listing.util';
 import {
   ChecklistDocMeta,
@@ -117,10 +121,11 @@ export class AdmissionComponent implements OnInit, OnDestroy {
   private routeSub?: Subscription;
   private bootstrapSub?: Subscription;
   private listConfigSub?: Subscription;
-  /** Effective list-config from settings-service (Phase 2); null when API unavailable. */
+  /** Effective list-config from settings-service (Phase 2+); null when API unavailable. */
   private listConfig: EffectiveListConfig | null = null;
   /** Apply sort/pageSize from effective config once per campus session. */
   private listDefaultsFromConfig = false;
+  private statusDefaultFromConfig = false;
 
   @ViewChild(DynamicFormComponent) dynamicForm?: DynamicFormComponent;
 
@@ -150,6 +155,17 @@ export class AdmissionComponent implements OnInit, OnDestroy {
   applications: any[] = [];
   /** AM-5 — metadata columns from published form listColumns + Status/Step/Updated. */
   listColumns: ListingColumn[] = resolveListingColumns(null);
+  /** Phase 5 — row actions from effective config (permissions still win). */
+  rowActions: VisibleRowActions = {
+    open: true,
+    edit: true,
+    print: true,
+    download: true,
+  };
+  /** Phase 5 — status toolbar filter visibility from effective.filters. */
+  showStatusFilter = true;
+  /** Header register export — manage admissions + effective permissions.export. */
+  canExportRegister = false;
   selectedId: string | null = null;
   selected: any = null;
   /** List-first: form/detail driven by ?new=1 / ?id= / ?id=&edit=1 */
@@ -593,7 +609,7 @@ export class AdmissionComponent implements OnInit, OnDestroy {
       formKey: this.formKey,
       formVersion: this.formVersion,
     });
-    this.refreshListColumns();
+    this.refreshListChrome();
     this.runtimeDefinition = toAdmissionRuntimeDefinition(this.formDefinition, {
       houseOptions: this.houseOptions,
     });
@@ -613,7 +629,7 @@ export class AdmissionComponent implements OnInit, OnDestroy {
     this.listConfigSub = this.listConfigApi.effective(PAGE_ADMISSION_APPLICATIONS).subscribe((cfg) => {
       this.listConfig = cfg;
       this.applyListToolbarDefaults(false);
-      this.refreshListColumns();
+      this.refreshListChrome();
       this.cdr.markForCheck();
     });
   }
@@ -622,7 +638,21 @@ export class AdmissionComponent implements OnInit, OnDestroy {
     this.listColumns = resolveListingColumns(this.formDefinition, this.listConfig);
   }
 
-  /** Apply sort/pageSize from effective config once (or force on Clear filters). */
+  /** Columns + filters + actions + export gate from effective config (Phase 5). */
+  private refreshListChrome(): void {
+    this.refreshListColumns();
+    this.rowActions = resolveVisibleRowActions(this.listConfig, {
+      canManageAdmissions: this.canManageAdmissions,
+    });
+    this.showStatusFilter = resolveStatusFilterVisible(this.listConfig);
+    this.canExportRegister =
+      this.canManageAdmissions && this.listConfig?.permissions?.export !== false;
+    if (!this.showStatusFilter) {
+      this.listStatus = '';
+    }
+  }
+
+  /** Apply sort/pageSize/status defaults from effective config once (or force on Clear filters). */
   private applyListToolbarDefaults(force: boolean): void {
     const cfg = this.listConfig;
     if (!cfg) {
@@ -630,6 +660,8 @@ export class AdmissionComponent implements OnInit, OnDestroy {
         this.sortBy = 'updatedAt';
         this.sortDir = 'DESC';
         this.pageSize = 50;
+        this.listStatus = '';
+        this.statusDefaultFromConfig = false;
       }
       return;
     }
@@ -646,6 +678,15 @@ export class AdmissionComponent implements OnInit, OnDestroy {
     if (cfg.pageSize && cfg.pageSize > 0) {
       this.pageSize = cfg.pageSize;
       this.page = { ...this.page, size: cfg.pageSize };
+    }
+    if (force || !this.statusDefaultFromConfig) {
+      const statusDefault = resolveStatusFilterDefault(cfg);
+      if (resolveStatusFilterVisible(cfg)) {
+        this.listStatus = statusDefault;
+      } else {
+        this.listStatus = '';
+      }
+      this.statusDefaultFromConfig = true;
     }
     this.listDefaultsFromConfig = true;
   }

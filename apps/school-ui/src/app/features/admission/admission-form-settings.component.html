@@ -34,6 +34,10 @@
       <p class="afs-hint">
         Configure which fields to show in the Admission Form. Optional “Show when” rules hide a field
         until another answer matches (evaluated in the form engine — no rule-engine round-trip).
+        “Show in listing” feeds Applications columns (form source of truth); further hide/order/labels
+        live in
+        <a routerLink="/admin/settings/list_tables">Settings → List &amp; Table Configuration</a>
+        (D4 bridge). Register export still uses listing flags — not UI hide (D7).
       </p>
       <label class="afs-check-all">
         <input

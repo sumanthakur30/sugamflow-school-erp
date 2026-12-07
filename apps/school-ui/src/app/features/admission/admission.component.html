@@ -416,9 +416,11 @@
       @if (featureEnabled && !loading) {
         <div class="head-actions">
           <a class="ghost" routerLink="/admin/admission/merit-seats">Merit &amp; seats</a>
-          @if (canManageAdmissions) {
+          @if (canExportRegister) {
             <button type="button" class="ghost" (click)="downloadRegister('PDF')">Print register</button>
             <button type="button" class="ghost" (click)="downloadRegister('EXCEL')">Export Excel</button>
+          }
+          @if (canManageAdmissions) {
             <button type="button" class="primary" (click)="openForm()">+ New Application</button>
           }
         </div>
@@ -451,7 +453,7 @@
           [(sortDir)]="sortDir"
           [pageSize]="pageSize"
           [sortOptions]="sortOptions"
-          [statusOptions]="statusOptions"
+          [statusOptions]="showStatusFilter ? statusOptions : null"
           [(status)]="listStatus"
           [searching]="searching"
           [clearEnabled]="listClearEnabled"
@@ -549,28 +551,34 @@
                   }
                   <td class="col-actions" (click)="$event.stopPropagation()">
                     <div class="action-btns action-btns--inline">
-                      <button type="button" class="row-action" (click)="openView(app)">Open</button>
-                      @if (canEditApp(app)) {
+                      @if (rowActions.open) {
+                        <button type="button" class="row-action" (click)="openView(app)">Open</button>
+                      }
+                      @if (rowActions.edit && canEditApp(app)) {
                         <button type="button" class="row-action" (click)="openEdit(app, $event)">Edit</button>
                       }
-                      <button
-                        type="button"
-                        class="row-action row-action-icon"
-                        title="Print admission form"
-                        aria-label="Print admission form"
-                        (click)="printAdmissionForm(app, $event)"
-                      >
-                        Print
-                      </button>
-                      <button
-                        type="button"
-                        class="row-action row-action-icon"
-                        title="Download admission form"
-                        aria-label="Download admission form"
-                        (click)="downloadAdmissionForm(app, $event)"
-                      >
-                        Download
-                      </button>
+                      @if (rowActions.print) {
+                        <button
+                          type="button"
+                          class="row-action row-action-icon"
+                          title="Print admission form"
+                          aria-label="Print admission form"
+                          (click)="printAdmissionForm(app, $event)"
+                        >
+                          Print
+                        </button>
+                      }
+                      @if (rowActions.download) {
+                        <button
+                          type="button"
+                          class="row-action row-action-icon"
+                          title="Download admission form"
+                          aria-label="Download admission form"
+                          (click)="downloadAdmissionForm(app, $event)"
+                        >
+                          Download
+                        </button>
+                      }
                     </div>
                     <div
                       class="action-overflow"
@@ -589,15 +597,17 @@
                       </button>
                       @if (openActionsId === app.id) {
                         <div class="action-menu" role="menu">
-                          <button
-                            type="button"
-                            role="menuitem"
-                            class="action-menu-item"
-                            (click)="runRowAction('open', app, $event)"
-                          >
-                            Open
-                          </button>
-                          @if (canEditApp(app)) {
+                          @if (rowActions.open) {
+                            <button
+                              type="button"
+                              role="menuitem"
+                              class="action-menu-item"
+                              (click)="runRowAction('open', app, $event)"
+                            >
+                              Open
+                            </button>
+                          }
+                          @if (rowActions.edit && canEditApp(app)) {
                             <button
                               type="button"
                               role="menuitem"
@@ -607,22 +617,26 @@
                               Edit
                             </button>
                           }
-                          <button
-                            type="button"
-                            role="menuitem"
-                            class="action-menu-item"
-                            (click)="runRowAction('print', app, $event)"
-                          >
-                            Print
-                          </button>
-                          <button
-                            type="button"
-                            role="menuitem"
-                            class="action-menu-item"
-                            (click)="runRowAction('download', app, $event)"
-                          >
-                            Download
-                          </button>
+                          @if (rowActions.print) {
+                            <button
+                              type="button"
+                              role="menuitem"
+                              class="action-menu-item"
+                              (click)="runRowAction('print', app, $event)"
+                            >
+                              Print
+                            </button>
+                          }
+                          @if (rowActions.download) {
+                            <button
+                              type="button"
+                              role="menuitem"
+                              class="action-menu-item"
+                              (click)="runRowAction('download', app, $event)"
+                            >
+                              Download
+                            </button>
+                          }
                         </div>
                       }
                     </div>
@@ -668,26 +682,32 @@
                 </div>
               </button>
               <div class="inbox-card-actions">
-                <button type="button" class="row-action" (click)="openView(app)">Open</button>
-                @if (canEditApp(app)) {
+                @if (rowActions.open) {
+                  <button type="button" class="row-action" (click)="openView(app)">Open</button>
+                }
+                @if (rowActions.edit && canEditApp(app)) {
                   <button type="button" class="row-action" (click)="openEdit(app, $event)">Edit</button>
                 }
-                <button
-                  type="button"
-                  class="row-action"
-                  title="Print admission form"
-                  (click)="printAdmissionForm(app, $event)"
-                >
-                  Print
-                </button>
-                <button
-                  type="button"
-                  class="row-action"
-                  title="Download admission form"
-                  (click)="downloadAdmissionForm(app, $event)"
-                >
-                  Download
-                </button>
+                @if (rowActions.print) {
+                  <button
+                    type="button"
+                    class="row-action"
+                    title="Print admission form"
+                    (click)="printAdmissionForm(app, $event)"
+                  >
+                    Print
+                  </button>
+                }
+                @if (rowActions.download) {
+                  <button
+                    type="button"
+                    class="row-action"
+                    title="Download admission form"
+                    (click)="downloadAdmissionForm(app, $event)"
+                  >
+                    Download
+                  </button>
+                }
               </div>
             </div>
           }

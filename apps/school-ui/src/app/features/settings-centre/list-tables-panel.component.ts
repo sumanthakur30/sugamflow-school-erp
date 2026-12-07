@@ -132,6 +132,14 @@ interface EditorColumn {
           }
         </div>
 
+        @if (filterActionSummary(); as summary) {
+          <div class="pilot-summary muted" aria-label="Filters and actions from registry">
+            <span>Filters: {{ summary.filters }}</span>
+            <span>Actions: {{ summary.actions }}</span>
+            <span class="pilot-note">Applications pilot reads these from effective config (Phase 5).</span>
+          </div>
+        }
+
         <div class="defaults">
           <label class="check">
             <input
@@ -343,6 +351,8 @@ interface EditorColumn {
       select, input[type='text'] { border: 1px solid var(--sf-border, #dce4df); border-radius: 6px; padding: 0.35rem 0.5rem; font: inherit; color: var(--sf-text, #26352e); background: #fff; min-width: 8rem; }
       .open-page { font-size: 0.88rem; color: var(--sf-primary, #176b45); align-self: center; }
       .meta { margin: 0 0 0.65rem; font-size: 0.82rem; }
+      .pilot-summary { display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; margin: 0 0 0.85rem; font-size: 0.82rem; }
+      .pilot-note { color: var(--sf-text-muted, #64736a); }
       .preview { margin: 0 0 1rem; border: 1px dashed var(--sf-border, #dce4df); border-radius: 8px; background: #f8faf9; overflow: auto; }
       .preview-toolbar { display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center; padding: 0.55rem 0.7rem; border-bottom: 1px solid var(--sf-border, #dce4df); background: #fff; }
       .preview-title { font-weight: 600; color: var(--sf-text, #26352e); margin-right: auto; }
@@ -435,6 +445,30 @@ export class ListTablesPanelComponent implements OnInit {
   readonly densityLabel = computed(
     () => LIST_DENSITIES.find((d) => d.value === this.density())?.label || this.density(),
   );
+
+  readonly filterActionSummary = computed(() => {
+    const cfg = this.draft();
+    if (!cfg) return null;
+    const filters = (cfg.filters || [])
+      .map((f) => {
+        const key = String((f as { key?: unknown }).key || '');
+        const visible = (f as { visible?: unknown }).visible !== false;
+        return key ? `${key}${visible ? '' : ' (hidden)'}` : '';
+      })
+      .filter(Boolean);
+    const actions = (cfg.actions || [])
+      .map((a) => {
+        const key = String((a as { key?: unknown }).key || '');
+        const visible = (a as { visible?: unknown }).visible !== false;
+        return key ? `${key}${visible ? '' : ' (hidden)'}` : '';
+      })
+      .filter(Boolean);
+    if (!filters.length && !actions.length) return null;
+    return {
+      filters: filters.join(', ') || '—',
+      actions: actions.join(', ') || '—',
+    };
+  });
 
   ngOnInit(): void {
     this.loadPages();
