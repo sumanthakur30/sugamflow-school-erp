@@ -101,6 +101,9 @@
       @if (selectedKey() === 'exam') {
         <sf-grading-bands-panel />
       }
+      @if (selectedKey() === 'list_tables') {
+        <sf-list-tables-panel />
+      }
 
       @if (docsLoading()) {
         <sf-skeleton [rows]="6" />
@@ -266,7 +269,7 @@
         }
       }
 
-      @if (!modules().length && centre() && !docsLoading()) {
+      @if (!modules().length && centre() && !docsLoading() && selectedKey() !== 'list_tables') {
         <sf-empty-state
           title="Managed on its own screens"
           message="This category has no single form. Use the screens listed below to change it."

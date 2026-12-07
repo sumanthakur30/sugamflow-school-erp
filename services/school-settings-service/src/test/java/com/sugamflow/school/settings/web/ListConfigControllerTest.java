@@ -3,8 +3,11 @@ package com.sugamflow.school.settings.web;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -13,10 +16,12 @@ import com.sugamflow.school.settings.config.ConfigWriteGuardConfig;
 import com.sugamflow.school.settings.model.listconfig.EffectiveListConfig;
 import com.sugamflow.school.settings.model.listconfig.ListColumnDef;
 import com.sugamflow.school.settings.model.listconfig.ListPageDef;
+import com.sugamflow.school.settings.model.listconfig.SchoolListConfigSaveRequest;
 import com.sugamflow.school.settings.service.ListConfigService;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -72,5 +77,63 @@ class ListConfigControllerTest {
                 .header("X-Auth-Role", "ADMIN"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data[0].pageKey").value("admission.applications"));
+  }
+
+  @Test
+  void schoolConfigGetAndPutAcceptDottedPageKey() throws Exception {
+    EffectiveListConfig cfg = new EffectiveListConfig();
+    cfg.setPageKey("admission.applications");
+    cfg.setDensity("COMPACT");
+    cfg.setCustomized(true);
+    cfg.setPageSize(25);
+    when(lists.getSchoolConfig(eq("admission.applications"), any())).thenReturn(cfg);
+    when(lists.saveSchoolConfig(eq("admission.applications"), any(), any())).thenReturn(cfg);
+
+    mvc.perform(
+            get("/api/config/lists/config/admission.applications")
+                .header("X-Tenant-Id", "demo-school")
+                .header("X-Auth-Role", "ADMIN"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.density").value("COMPACT"))
+        .andExpect(jsonPath("$.data.customized").value(true));
+
+    mvc.perform(
+            put("/api/config/lists/config/admission.applications")
+                .header("X-Tenant-Id", "demo-school")
+                .header("X-Auth-Role", "ADMIN")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"pageSize\":25,\"density\":\"COMPACT\",\"columns\":[{\"key\":\"fullName\",\"visible\":true,\"sequence\":1}]}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.pageKey").value("admission.applications"));
+    verify(lists).saveSchoolConfig(eq("admission.applications"), any(), any(SchoolListConfigSaveRequest.class));
+  }
+
+  @Test
+  void schoolConfigPutBlockedForTeacher() throws Exception {
+    mvc.perform(
+            put("/api/config/lists/config/admission.applications")
+                .header("X-Tenant-Id", "demo-school")
+                .header("X-Auth-Role", "TEACHER")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"pageSize\":25}"))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void schoolConfigResetDeletesOverride() throws Exception {
+    EffectiveListConfig cfg = new EffectiveListConfig();
+    cfg.setPageKey("admission.applications");
+    cfg.setCustomized(false);
+    cfg.setResolvedFrom("SYSTEM");
+    when(lists.resetSchoolConfig(eq("admission.applications"), any())).thenReturn(cfg);
+
+    mvc.perform(
+            delete("/api/config/lists/config/admission.applications")
+                .header("X-Tenant-Id", "demo-school")
+                .header("X-Auth-Role", "OWNER"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.customized").value(false))
+        .andExpect(jsonPath("$.data.resolvedFrom").value("SYSTEM"));
   }
 }

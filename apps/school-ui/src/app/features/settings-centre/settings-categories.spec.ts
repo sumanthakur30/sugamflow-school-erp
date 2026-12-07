@@ -17,9 +17,9 @@ import {
 const OWNER_ADMIN_ONLY = ['forms_fields', 'workflows_rules', 'printing_branding', 'localization', 'security_audit', 'subscription'];
 
 describe('settings categories', () => {
-  it('defines all 23 categories with unique keys and a route each', () => {
-    expect(SETTINGS_CATEGORIES.length).toBe(23);
-    expect(new Set(SETTINGS_CATEGORIES.map((c) => c.key)).size).toBe(23);
+  it('defines all 24 categories with unique keys and a route each', () => {
+    expect(SETTINGS_CATEGORIES.length).toBe(24);
+    expect(new Set(SETTINGS_CATEGORIES.map((c) => c.key)).size).toBe(24);
     for (const c of SETTINGS_CATEGORIES) {
       expect(categoryUrl(c.key)).toBe('/admin/settings/' + c.key);
     }
@@ -34,7 +34,7 @@ describe('settings categories', () => {
 describe('settings RBAC', () => {
   it('shows every category to owners and admins', () => {
     for (const role of ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN']) {
-      expect(visibleCategories(role, []).length).toBe(23);
+      expect(visibleCategories(role, []).length).toBe(24);
     }
   });
 
@@ -44,6 +44,7 @@ describe('settings RBAC', () => {
       expect(keys).not.toContain(k);
     }
     expect(keys).toContain('fee');
+    expect(keys).toContain('list_tables');
   });
 
   it('limits a teacher, an accountant and reception to their own areas', () => {
@@ -73,7 +74,7 @@ describe('settings RBAC', () => {
 
   it('gives MANAGE_INSTITUTION_SETTINGS everything except the owner and admin only set', () => {
     const keys = visibleCategories('CUSTOM', [MANAGE_INSTITUTION_SETTINGS]).map((c) => c.key);
-    expect(keys.length).toBe(23 - OWNER_ADMIN_ONLY.length);
+    expect(keys.length).toBe(SETTINGS_CATEGORIES.length - OWNER_ADMIN_ONLY.length);
     for (const k of OWNER_ADMIN_ONLY) {
       expect(canViewCategory(findCategory(k)!, 'CUSTOM', [MANAGE_INSTITUTION_SETTINGS])).toBe(false);
     }
@@ -122,6 +123,16 @@ describe('searchSettings', () => {
   it('finds a linked screen and routes to the screen itself', () => {
     const hit = searchSettings('standard fee', all, {}).find((h) => h.kind === 'screen');
     expect(hit?.route).toBe('/admin/finance-workspace?tab=structure');
+  });
+
+  it('finds List & Table Configuration by keywords and includes Applications link', () => {
+    const hits = searchSettings('list table', all, {});
+    expect(hits.some((h) => h.categoryKey === 'list_tables')).toBe(true);
+    expect(searchSettings('density', all, {}).some((h) => h.categoryKey === 'list_tables')).toBe(true);
+    const cat = findCategory('list_tables')!;
+    expect(cat.links.some((l) => l.route === '/admin/admission')).toBe(true);
+    expect(canViewCategory(cat, 'PRINCIPAL', [])).toBe(true);
+    expect(canEditSettings('TEACHER', [])).toBe(false);
   });
 
   it('IC-CFG-5 finds ID Card fields under printing_branding and forms_fields (D11)', () => {
@@ -192,10 +203,10 @@ describe('DOC-5 document template ops (D10 — no new Document Design nav)', () 
 describe('settingsPaletteEntries', () => {
   it('adds one Settings entry per category with a stable id and a url', () => {
     const entries = settingsPaletteEntries(visibleCategories('ADMIN', []));
-    expect(entries.length).toBe(23);
+    expect(entries.length).toBe(24);
     expect(entries[0].group).toBe('Settings');
     expect(entries[0].label.startsWith('Settings: ')).toBe(true);
-    expect(new Set(entries.map((e) => e.id)).size).toBe(23);
+    expect(new Set(entries.map((e) => e.id)).size).toBe(24);
   });
 });
 

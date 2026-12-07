@@ -24,23 +24,23 @@ class SettingsCategoryCatalogTest {
   }
 
   @Test
-  void hasTwentyThreeUniqueCategories() {
+  void hasTwentyFourUniqueCategories() {
     List<SettingsCategory> all = SettingsCategoryCatalog.all();
-    assertEquals(23, all.size());
-    assertEquals(23, new HashSet<>(all.stream().map(SettingsCategory::key).toList()).size());
+    assertEquals(24, all.size());
+    assertEquals(24, new HashSet<>(all.stream().map(SettingsCategory::key).toList()).size());
   }
 
   @Test
   void ownersAndAdminsSeeEveryCategory() {
     for (String role : new String[] {"SHOP_OWNER", "Shop Owner", "ADMIN", "SUPER_ADMIN", "SCHOOL_ADMIN"}) {
-      assertEquals(23, keysFor(scope(role)).size(), role);
+      assertEquals(24, keysFor(scope(role)).size(), role);
     }
   }
 
   @Test
   void principalSeesOperationalCategoriesButNotOwnerOnlyOnes() {
     Set<String> keys = keysFor(scope("PRINCIPAL"));
-    assertTrue(keys.containsAll(Set.of("institution", "fee", "admission", "portals", "campus_security")));
+    assertTrue(keys.containsAll(Set.of("institution", "fee", "admission", "portals", "campus_security", "list_tables")));
     for (String ownerOnly :
         new String[] {
           "subscription", "security_audit", "localization", "forms_fields", "workflows_rules", "printing_branding"

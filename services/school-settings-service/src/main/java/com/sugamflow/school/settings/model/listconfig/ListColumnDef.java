@@ -19,6 +19,10 @@ public class ListColumnDef {
   private boolean mandatory;
   private boolean locked;
   private String kind;
+  /** Optional CSS width hint (e.g. 8rem, 120px). */
+  private String width;
+  /** left | center | right */
+  private String align;
   private Map<String, Object> payload = new LinkedHashMap<>();
 
   public String getKey() {
@@ -123,6 +127,22 @@ public class ListColumnDef {
 
   public void setKind(String kind) {
     this.kind = kind;
+  }
+
+  public String getWidth() {
+    return width;
+  }
+
+  public void setWidth(String width) {
+    this.width = width;
+  }
+
+  public String getAlign() {
+    return align;
+  }
+
+  public void setAlign(String align) {
+    this.align = align;
   }
 
   public Map<String, Object> getPayload() {

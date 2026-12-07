@@ -18,7 +18,10 @@ public class EffectiveListConfig {
   private String sortBy;
   private String sortDir;
   private int pageSize;
+  /** COMPACT | COMFORTABLE | SPACIOUS */
+  private String density = "COMFORTABLE";
   private boolean supportsExport;
+  private boolean customized;
   private Map<String, Object> permissions = new LinkedHashMap<>();
   private String resolvedFrom = "SYSTEM";
 
@@ -102,12 +105,28 @@ public class EffectiveListConfig {
     this.pageSize = pageSize;
   }
 
+  public String getDensity() {
+    return density;
+  }
+
+  public void setDensity(String density) {
+    this.density = density;
+  }
+
   public boolean isSupportsExport() {
     return supportsExport;
   }
 
   public void setSupportsExport(boolean supportsExport) {
     this.supportsExport = supportsExport;
+  }
+
+  public boolean isCustomized() {
+    return customized;
+  }
+
+  public void setCustomized(boolean customized) {
+    this.customized = customized;
   }
 
   public Map<String, Object> getPermissions() {

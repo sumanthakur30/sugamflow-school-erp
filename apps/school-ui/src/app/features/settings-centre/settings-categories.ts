@@ -228,6 +228,23 @@ export const SETTINGS_CATEGORIES: SettingsCategoryDef[] = [
       },
     ],
     { ownerAdminOnly: true }),
+  def(
+    'list_tables',
+    'List & Table Configuration',
+    'Column visibility, order, labels, density and page size for registered list pages.',
+    'Organisation',
+    'list table columns visibility order label width align density page size applications inbox toolbar configure listing',
+    ['Applications', 'Student Directory', 'Staff Directory'],
+    [
+      { label: 'Applications list', route: '/admin/admission', feature: 'FEATURE_ADMISSION' },
+      {
+        label: 'Admission Form Settings',
+        route: '/admin/admission/form-settings',
+        feature: 'FEATURE_ADMISSION',
+      },
+    ],
+    { roles: ['PRINCIPAL'] },
+  ),
   def('workflows_rules', 'Workflows and rules', 'Approval workflows and automation rules.', 'Organisation / campus',
     'workflow approval rule automation sla condition inbox', ['Admission', 'Leave', 'Fee concessions', 'Approval Inbox'],
     [

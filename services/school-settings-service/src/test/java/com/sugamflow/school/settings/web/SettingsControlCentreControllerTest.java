@@ -62,7 +62,7 @@ class SettingsControlCentreControllerTest {
     mvc.perform(as(get("/api/config/settings/categories"), "SHOP_OWNER"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.canEdit").value(true))
-        .andExpect(jsonPath("$.data.categories.length()").value(23))
+        .andExpect(jsonPath("$.data.categories.length()").value(24))
         .andExpect(jsonPath("$.data.categories[?(@.key=='fee')].status").value("DEFAULT"))
         .andExpect(jsonPath("$.data.categories[?(@.key=='subscription')].status").value("LINKED"));
   }

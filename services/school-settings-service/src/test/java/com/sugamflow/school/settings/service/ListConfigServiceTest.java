@@ -2,14 +2,18 @@ package com.sugamflow.school.settings.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.sugamflow.school.common.tenant.TenantScope;
 import com.sugamflow.school.settings.model.listconfig.EffectiveListConfig;
 import com.sugamflow.school.settings.model.listconfig.ListColumnDef;
 import com.sugamflow.school.settings.model.listconfig.ListPageDef;
+import com.sugamflow.school.settings.model.listconfig.SchoolListConfigSaveRequest;
 import com.sugamflow.school.settings.persistence.entity.ListColumnRegistryEntity;
 import com.sugamflow.school.settings.persistence.entity.ListPageRegistryEntity;
 import com.sugamflow.school.settings.persistence.entity.ListViewConfigEntity;
@@ -24,6 +28,8 @@ import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.web.server.ResponseStatusException;
 
 class ListConfigServiceTest {
 
@@ -56,6 +62,8 @@ class ListConfigServiceTest {
     assertEquals("updatedAt", cfg.getSortBy());
     assertEquals("DESC", cfg.getSortDir());
     assertEquals(50, cfg.getPageSize());
+    assertEquals("COMFORTABLE", cfg.getDensity());
+    assertFalse(cfg.isCustomized());
     assertEquals(10, cfg.getColumns().size());
     assertTrue(cfg.getColumns().stream().anyMatch(c -> "fullName".equals(c.getKey()) && c.isVisible()));
     assertTrue(
@@ -122,6 +130,119 @@ class ListConfigServiceTest {
     assertEquals("Applications", page.getTitle());
     assertEquals("/admin/admission", page.getRoutePath());
     assertEquals(10, page.getColumns().size());
+  }
+
+  @Test
+  void schoolOverrideAppliesDensityWidthAlign() {
+    stubApplicationsPage();
+    ListViewConfigEntity school = new ListViewConfigEntity();
+    school.setOrganizationId("demo-school");
+    school.setPageKey("admission.applications");
+    school.setScopeKind("SCHOOL");
+    school.setPageSize(25);
+    school.setPayload(Map.of("density", "COMPACT"));
+    school.setColumns(
+        List.of(
+            Map.of("key", "fullName", "width", "12rem", "align", "center", "label", "Applicant")));
+    when(views
+            .findByOrganizationIdAndPageKeyAndScopeKindAndBranchIdIsNullAndRoleCodeIsNullAndUserIdIsNull(
+                "demo-school", "admission.applications", "SCHOOL"))
+        .thenReturn(Optional.of(school));
+
+    TenantScope scope =
+        new TenantScope("demo-school", "main", "2025-26", "admin", "OWNER", Set.of());
+    EffectiveListConfig cfg = service.effective("admission.applications", scope);
+
+    assertTrue(cfg.isCustomized());
+    assertEquals("COMPACT", cfg.getDensity());
+    ListColumnDef name =
+        cfg.getColumns().stream()
+            .filter(c -> "fullName".equals(c.getKey()))
+            .findFirst()
+            .orElseThrow();
+    assertEquals("12rem", name.getWidth());
+    assertEquals("center", name.getAlign());
+    assertEquals("Applicant", name.getLabel());
+  }
+
+  @Test
+  void saveSchoolConfigPersistsSanitizedOverrides() {
+    stubApplicationsPage();
+    final ListViewConfigEntity[] held = new ListViewConfigEntity[1];
+    when(views
+            .findByOrganizationIdAndPageKeyAndScopeKindAndBranchIdIsNullAndRoleCodeIsNullAndUserIdIsNull(
+                "demo-school", "admission.applications", "SCHOOL"))
+        .thenAnswer(inv -> held[0] == null ? Optional.empty() : Optional.of(held[0]));
+    when(views.save(any()))
+        .thenAnswer(
+            inv -> {
+              held[0] = inv.getArgument(0);
+              return held[0];
+            });
+
+    SchoolListConfigSaveRequest req = new SchoolListConfigSaveRequest();
+    req.setPageSize(25);
+    req.setDensity("SPACIOUS");
+    req.setSortBy("fullName");
+    req.setSortDir("ASC");
+    req.setColumns(
+        List.of(
+            Map.of("key", "fullName", "visible", true, "sequence", 1, "width", "10rem", "align", "left"),
+            Map.of("key", "fatherName", "visible", false, "sequence", 2),
+            Map.of("key", "status", "visible", false, "sequence", 3),
+            Map.of("key", "unknownCol", "visible", true)));
+
+    TenantScope scope =
+        new TenantScope("demo-school", "main", "2025-26", "admin", "OWNER", Set.of());
+    EffectiveListConfig cfg = service.saveSchoolConfig("admission.applications", scope, req);
+
+    ArgumentCaptor<ListViewConfigEntity> cap = ArgumentCaptor.forClass(ListViewConfigEntity.class);
+    verify(views).save(cap.capture());
+    ListViewConfigEntity saved = cap.getValue();
+    assertEquals("SCHOOL", saved.getScopeKind());
+    assertEquals(25, saved.getPageSize());
+    assertEquals("SPACIOUS", saved.getPayload().get("density"));
+    assertEquals(3, saved.getColumns().size());
+    assertTrue(
+        saved.getColumns().stream()
+            .anyMatch(
+                c -> "status".equals(c.get("key")) && Boolean.TRUE.equals(c.get("visible"))));
+    assertEquals("SCHOOL", cfg.getResolvedFrom());
+    assertEquals("SPACIOUS", cfg.getDensity());
+    assertTrue(cfg.isCustomized());
+  }
+
+  @Test
+  void saveSchoolConfigForbiddenForTeacher() {
+    stubApplicationsPage();
+    TenantScope scope =
+        new TenantScope("demo-school", "main", "2025-26", "t1", "TEACHER", Set.of());
+    assertThrows(
+        ResponseStatusException.class,
+        () -> service.saveSchoolConfig("admission.applications", scope, new SchoolListConfigSaveRequest()));
+  }
+
+  @Test
+  void resetSchoolConfigDeletesOverride() {
+    stubApplicationsPage();
+    ListViewConfigEntity school = new ListViewConfigEntity();
+    school.setId(9L);
+    school.setOrganizationId("demo-school");
+    school.setPageKey("admission.applications");
+    school.setScopeKind("SCHOOL");
+    when(views
+            .findByOrganizationIdAndPageKeyAndScopeKindAndBranchIdIsNullAndRoleCodeIsNullAndUserIdIsNull(
+                "demo-school", "admission.applications", "SCHOOL"))
+        .thenReturn(Optional.of(school))
+        .thenReturn(Optional.empty());
+
+    TenantScope scope =
+        new TenantScope("demo-school", "main", "2025-26", "admin", "ADMIN", Set.of());
+    EffectiveListConfig cfg = service.resetSchoolConfig("admission.applications", scope);
+
+    verify(views).delete(school);
+    assertEquals("SYSTEM", cfg.getResolvedFrom());
+    assertFalse(cfg.isCustomized());
   }
 
   private void stubApplicationsPage() {
