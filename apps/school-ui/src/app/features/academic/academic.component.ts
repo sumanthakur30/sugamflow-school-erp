@@ -32,6 +32,9 @@ export class AcademicComponent implements OnInit, OnDestroy {
   status = '';
   busy = false;
 
+  /** CSM-1 desk tabs: Classes & Sections is primary; subjects/assignments + calendar secondary. */
+  deskTab: 'classes' | 'subjects' | 'calendar' = 'classes';
+
   classesError = '';
   sectionsError = '';
   subjectsError = '';
@@ -164,6 +167,14 @@ export class AcademicComponent implements OnInit, OnDestroy {
         this.allSections = sections ?? [];
         this.assignments = assignments ?? [];
         this.applyCalendar(calendar);
+        if (!this.selectedClassId && this.classes.length) {
+          this.selectedClassId = String(this.classes[0].id);
+        } else if (
+          this.selectedClassId &&
+          !this.classes.some((row) => String(row.id) === String(this.selectedClassId))
+        ) {
+          this.selectedClassId = this.classes.length ? String(this.classes[0].id) : null;
+        }
         this.applySectionFilter();
         this.loading = false;
         this.error = [
@@ -218,11 +229,16 @@ export class AcademicComponent implements OnInit, OnDestroy {
   }
 
   private applySectionFilter(): void {
+    // Focused desk: sections grid is always per selected class (CSM-1).
     if (!this.selectedClassId) {
-      this.sections = [...this.allSections];
+      this.sections = [];
       return;
     }
     this.sections = this.allSections.filter((s) => s.classId === this.selectedClassId);
+  }
+
+  setDeskTab(tab: 'classes' | 'subjects' | 'calendar'): void {
+    this.deskTab = tab;
   }
 
   refreshSections(): void {
@@ -312,6 +328,29 @@ export class AcademicComponent implements OnInit, OnDestroy {
       error: (err) => {
         this.busy = false;
         this.error = err?.error?.message ?? 'Could not update the class.';
+      },
+    });
+  }
+
+  /** Soft-deactivate / activate a section (parity with classes; pickers skip non-ACTIVE). */
+  setSectionStatus(row: any): void {
+    if (!row?.id) return;
+    const status = row?.status === 'INACTIVE' ? 'ACTIVE' : 'INACTIVE';
+    this.busy = true;
+    this.error = '';
+    this.api.put(`/api/academic/sections/${row.id}`, { status }).subscribe({
+      next: () => {
+        this.busy = false;
+        const label = row.studentLabel || row.name || 'Section';
+        this.status =
+          status === 'INACTIVE'
+            ? `${label} hidden from admission and pickers.`
+            : `${label} is active.`;
+        this.refreshSections();
+      },
+      error: (err) => {
+        this.busy = false;
+        this.error = err?.error?.message ?? 'Could not update the section.';
       },
     });
   }

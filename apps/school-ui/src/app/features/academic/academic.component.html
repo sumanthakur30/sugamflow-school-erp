@@ -1,13 +1,14 @@
 <section class="admin-page academic-page">
   <header class="page-head">
     <div>
-      <h1>{{ 'academicStructure' | term }}</h1>
+      <h1>Class &amp; Section Management</h1>
       <p class="muted">
-        {{ 'class' | term:true }}, {{ 'section' | term:true | lowercase }},
-        {{ 'subject' | term:true | lowercase }}, and teaching assignments.
-        {{ 'section' | term }}
-        <strong>student label</strong> must match the class string on student records
-        so teacher RBAC scopes correctly.
+        Configure {{ 'class' | term:true | lowercase }} levels and per-class
+        {{ 'section' | term:true | lowercase }} for the current campus session.
+        Admission, Exam Marks, and Fees read active values from this list.
+        Set each {{ 'section' | term | lowercase }}
+        <strong>student label</strong> to match student
+        <code>classApplied</code> / <code>classSection</code> so teacher RBAC scopes correctly.
       </p>
     </div>
     <div class="head-actions">
@@ -22,8 +23,41 @@
   <p class="ok" *ngIf="status && !error">{{ status }}</p>
   <p class="muted" *ngIf="loading">Loading…</p>
 
-  <div class="grid" *ngIf="!loading">
-    <!-- Classes -->
+  <nav class="desk-tabs" role="tablist" aria-label="Academic structure desk" *ngIf="!loading">
+    <button
+      type="button"
+      role="tab"
+      class="desk-tab"
+      [class.active]="deskTab === 'classes'"
+      [attr.aria-selected]="deskTab === 'classes'"
+      (click)="setDeskTab('classes')"
+    >
+      {{ 'class' | term:true }} &amp; {{ 'section' | term:true }}
+    </button>
+    <button
+      type="button"
+      role="tab"
+      class="desk-tab"
+      [class.active]="deskTab === 'subjects'"
+      [attr.aria-selected]="deskTab === 'subjects'"
+      (click)="setDeskTab('subjects')"
+    >
+      {{ 'subject' | term:true }} &amp; assignments
+    </button>
+    <button
+      type="button"
+      role="tab"
+      class="desk-tab"
+      [class.active]="deskTab === 'calendar'"
+      [attr.aria-selected]="deskTab === 'calendar'"
+      (click)="setDeskTab('calendar')"
+    >
+      Working days
+    </button>
+  </nav>
+
+  <!-- Primary: Classes & Sections -->
+  <div class="grid" *ngIf="!loading && deskTab === 'classes'" role="tabpanel">
     <article class="panel">
       <h2>{{ 'class' | term:true }}</h2>
       <p class="muted">
@@ -62,11 +96,15 @@
         <li
           *ngFor="let c of classes"
           [class.active]="selectedClassId === c.id"
+          [class.inactive-row]="c.status === 'INACTIVE'"
           (click)="selectClass(c.id)"
         >
           <div class="row-main">
             <strong>{{ c.name }}</strong>
-            <span class="muted">{{ c.code || '—' }} · seq {{ c.sequenceNo }}<span *ngIf="c.status === 'INACTIVE'"> · inactive</span></span>
+            <span class="muted">
+              {{ c.code || '—' }} · seq {{ c.sequenceNo }}
+              <span *ngIf="c.status === 'INACTIVE'"> · inactive</span>
+            </span>
           </div>
           <div class="row-actions" *ngIf="canManage" (click)="$event.stopPropagation()">
             <button type="button" class="linkish" (click)="startEditClass(c)">Edit</button>
@@ -110,19 +148,22 @@
       </div>
     </article>
 
-    <!-- Sections -->
     <article class="panel">
       <h2>
         {{ 'section' | term:true }}
         <span class="muted" *ngIf="selectedClassId">· {{ className(selectedClassId) }}</span>
-        <span class="muted" *ngIf="!selectedClassId">· all</span>
+        <span class="muted" *ngIf="!selectedClassId">· select a {{ 'class' | term | lowercase }}</span>
       </h2>
       <p class="hint">
-        Tip: set student label to the same value as student <code>classSection</code> /
-        <code>classApplied</code> (e.g. <code>{{ 'class' | term }} 10-A</code>).
+        Tip: student label defaults to
+        <code>{{ suggestedLabel() || (className(selectedClassId) ? className(selectedClassId) + '-A' : 'Class 10-A') }}</code>
+        so Admission Class Applied and teacher scope stay aligned.
       </p>
       <p class="panel-err" *ngIf="sectionsError">{{ sectionsError }}</p>
-      <div class="table-wrap" *ngIf="sections.length; else noSections">
+      <p class="muted" *ngIf="!selectedClassId">
+        Select a {{ 'class' | term | lowercase }} on the left to manage its {{ 'section' | term:true | lowercase }}.
+      </p>
+      <div class="table-wrap" *ngIf="selectedClassId && sections.length; else noSections">
         <table>
           <thead>
             <tr>
@@ -130,24 +171,43 @@
               <th>Student label</th>
               <th>{{ 'classTeacher' | term }}</th>
               <th>Room</th>
+              <th>Capacity</th>
+              <th>Status</th>
               <th *ngIf="canManage"></th>
             </tr>
           </thead>
           <tbody>
-            <tr *ngFor="let s of sections" [class.editing]="editingSectionId === s.id">
+            <tr
+              *ngFor="let s of sections"
+              [class.editing]="editingSectionId === s.id"
+              [class.inactive-row]="s.status === 'INACTIVE'"
+            >
               <td>{{ s.name }}</td>
               <td><code>{{ s.studentLabel }}</code></td>
               <td>{{ s.classTeacherUsername || '—' }}</td>
               <td>{{ s.room || '—' }}</td>
+              <td>{{ s.capacity ?? '—' }}</td>
+              <td>
+                <span class="status-pill" [class.inactive]="s.status === 'INACTIVE'">
+                  {{ s.status === 'INACTIVE' ? 'Inactive' : 'Active' }}
+                </span>
+              </td>
               <td class="actions" *ngIf="canManage">
                 <button type="button" class="linkish" (click)="startEditSection(s)">Edit</button>
+                <button type="button" class="linkish" (click)="setSectionStatus(s)">
+                  {{ s.status === 'INACTIVE' ? 'Activate' : 'Deactivate' }}
+                </button>
                 <button type="button" class="linkish danger" (click)="deleteSection(s.id)">Delete</button>
               </td>
             </tr>
           </tbody>
         </table>
       </div>
-      <ng-template #noSections><p class="muted">No {{ 'section' | term:true | lowercase }} yet.</p></ng-template>
+      <ng-template #noSections>
+        <p class="muted" *ngIf="selectedClassId">
+          No {{ 'section' | term:true | lowercase }} for {{ className(selectedClassId) }} yet.
+        </p>
+      </ng-template>
 
       <div class="form" *ngIf="canManage">
         <h3>{{ editingSectionId ? ('Edit ' + ('section' | term | lowercase)) : ('Add ' + ('section' | term | lowercase)) }}</h3>
@@ -207,10 +267,13 @@
         </ng-container>
       </div>
     </article>
+  </div>
 
-    <!-- Subjects -->
+  <!-- Secondary: Subjects & teaching assignments -->
+  <div class="grid" *ngIf="!loading && deskTab === 'subjects'" role="tabpanel">
     <article class="panel">
       <h2>{{ 'subject' | term:true }}</h2>
+      <p class="muted">Secondary to Class &amp; Section Management — used by timetable and exam setups.</p>
       <p class="panel-err" *ngIf="subjectsError">{{ subjectsError }}</p>
       <ul class="list" *ngIf="subjects.length; else noSubjects">
         <li *ngFor="let s of subjects">
@@ -261,7 +324,6 @@
       </div>
     </article>
 
-    <!-- Teaching assignments -->
     <article class="panel wide">
       <h2>Teaching assignments</h2>
       <p class="hint">
@@ -332,8 +394,11 @@
         </button>
       </div>
     </article>
+  </div>
 
-    <article class="panel">
+  <!-- Secondary: Working days / holidays -->
+  <div class="grid" *ngIf="!loading && deskTab === 'calendar'" role="tabpanel">
+    <article class="panel wide">
       <h2>Working days and holidays</h2>
       <p class="muted">Monday to Friday is the default week. Add school holidays for this campus and session.</p>
       <p class="panel-err" *ngIf="calendarError">{{ calendarError }}</p>
