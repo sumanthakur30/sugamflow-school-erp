@@ -11,6 +11,7 @@ import { ListToolbarComponent } from '../../shared/list-toolbar/list-toolbar.com
 import { SfPageHeaderComponent } from '../../shared/ui';
 import { PdfPreviewService } from '../../shared/ui/pdf-preview.service';
 import { documentVerifyHref } from '../id-cards/document-verify-href.util';
+import { CertificatesWorkspaceComponent } from './certificates-workspace.component';
 
 export interface CertificateRegisterRow {
   id: string;
@@ -101,6 +102,7 @@ const MAX_BULK_ISSUE = 80;
     SfPageHeaderComponent,
     ListToolbarComponent,
     ListPagerComponent,
+    CertificatesWorkspaceComponent,
   ],
   templateUrl: './all-certificates.component.html',
   styleUrls: ['../../shared/admin-page.scss', './all-certificates.component.scss'],
@@ -111,6 +113,7 @@ export class AllCertificatesComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly pdfPreview = inject(PdfPreviewService);
 
+  /** Shell Module › Slot crumbs come from sf-certificates-workspace (PRE-HR+ Crt). */
   readonly breadcrumbs = [
     { label: 'Home', link: '/admin/dashboard' },
     { label: 'Certificates', link: '/admin/certificates/dashboard' },

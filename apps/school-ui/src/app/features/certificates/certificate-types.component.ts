@@ -7,6 +7,7 @@ import { ListStatusOption } from '../../shared/list-toolbar/list-controls';
 import { ListPagerComponent } from '../../shared/list-toolbar/list-pager.component';
 import { ListToolbarComponent } from '../../shared/list-toolbar/list-toolbar.component';
 import { SfPageHeaderComponent } from '../../shared/ui';
+import { CertificatesWorkspaceComponent } from './certificates-workspace.component';
 
 export interface CertificateTypeRow {
   id: string;
@@ -51,6 +52,7 @@ interface CertificateTypePage {
     SfPageHeaderComponent,
     ListToolbarComponent,
     ListPagerComponent,
+    CertificatesWorkspaceComponent,
   ],
   templateUrl: './certificate-types.component.html',
   styleUrls: ['../../shared/admin-page.scss', './certificate-types.component.scss'],
@@ -58,6 +60,7 @@ interface CertificateTypePage {
 export class CertificateTypesComponent implements OnInit {
   private readonly api = inject(ApiService);
 
+  /** Shell Module › Slot crumbs come from sf-certificates-workspace (PRE-HR+ Crt). */
   readonly breadcrumbs = [
     { label: 'Home', link: '/admin/dashboard' },
     { label: 'Certificates', link: '/admin/certificates/dashboard' },

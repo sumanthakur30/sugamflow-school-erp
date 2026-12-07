@@ -80,7 +80,7 @@ describe('hybrid sidebar (PRE-SHELL / D3c)', () => {
     expect(applyHybridSidebar([finance], [])[0].items.length).toBe(2);
   });
 
-  it('ships Finance, Students, Admissions, Attendance, Academics, Examinations, HR, Communication, Library, Transport, Hostel, and Inventory as enabled hybrid modules on the default registry', () => {
+  it('ships Finance, Students, Admissions, Attendance, Academics, Examinations, HR, Communication, Library, Transport, Hostel, Inventory, and Certificates as enabled hybrid modules on the default registry', () => {
     const finance = section('finance', [
       ['/admin/finance-workspace', 'Finance Workspace'],
       ['/admin/fee', 'Fees'],
@@ -141,6 +141,12 @@ describe('hybrid sidebar (PRE-SHELL / D3c)', () => {
       ['/admin/addons', 'Add-ons'],
       ['/admin/ops', 'Ops Depth'],
     ]);
+    const certificates = section('certificates', [
+      ['/admin/certificates/dashboard', 'Dashboard'],
+      ['/admin/certificates', 'All Certificates'],
+      ['/admin/certificate-types', 'Certificate Types'],
+      ['/admin/reports?from=certificates', 'Designer'],
+    ]);
     const next = applyHybridSidebar([
       finance,
       students,
@@ -154,6 +160,7 @@ describe('hybrid sidebar (PRE-SHELL / D3c)', () => {
       transport,
       hostel,
       inventory,
+      certificates,
     ]);
     expect(next.find((s) => s.id === 'finance')?.items.map((i) => i.path)).toEqual([
       '/admin/finance-workspace',
@@ -191,6 +198,10 @@ describe('hybrid sidebar (PRE-SHELL / D3c)', () => {
     // PRE-HR+ Inv — Inventory desk is the sole Inventory & Assets sidebar child (D3c).
     expect(next.find((s) => s.id === 'inventory')?.items.map((i) => i.label)).toEqual([
       'Inventory & Assets',
+    ]);
+    // PRE-HR+ Crt — All Certificates is the sole Certificates sidebar child (D3c).
+    expect(next.find((s) => s.id === 'certificates')?.items.map((i) => i.label)).toEqual([
+      'All Certificates',
     ]);
   });
 });
