@@ -43,9 +43,12 @@ interface EditorTab {
       <div class="flp-head">
         <h3>Form Layout Configuration</h3>
         <p class="muted">
-          School → Campus → Role inheritance for registered long forms. Student Admission is the
-          pilot. More-specific layers win unless a parent locks the tab or view. Hiding a tab does
-          not skip required-field validation on submit. School/campus/role saves are audited —
+          School → Campus → Role inheritance for registered long forms. Student Admission and
+          Admission Application (`admission_form`) are registered. More-specific layers win unless a
+          parent locks the tab or view. Hiding a tab does not skip required-field validation on
+          submit. Field enablement stays in
+          <a routerLink="/admin/admission/form-settings">Admission Form Settings</a>
+          / Form Builder; this desk owns tabs only (D8). School/campus/role saves are audited —
           review or roll back from
           <a routerLink="/admin/audit">Config audit</a>
           (entity type FORM_LAYOUT_CONFIG).

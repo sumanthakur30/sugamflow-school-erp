@@ -1,9 +1,10 @@
 <section class="page admission-form-settings">
   <sf-page-header
     title="Admission Form Setting"
-    subtitle="Configure which fields to show on the Admission Form. Advanced edits stay in Form Builder."
+    subtitle="Configure which fields to show on the Admission Form. Tab layout lives in Form Layout Configuration; advanced field edits stay in Form Builder."
     [breadcrumbs]="breadcrumbs"
   >
+    <a class="btn ghost" routerLink="/admin/settings/form_layouts">Form layout</a>
     <a class="btn ghost" [routerLink]="['/admin/forms']" [queryParams]="{ form: formKey }">Advanced</a>
     <button type="button" class="btn ghost" (click)="reload()" [disabled]="loading() || saving()">
       Refresh
@@ -37,7 +38,10 @@
         “Show in listing” feeds Applications columns (form source of truth); further hide/order/labels
         live in
         <a routerLink="/admin/settings/list_tables">Settings → List &amp; Table Configuration</a>
-        (D4 bridge). Register export still uses listing flags — not UI hide (D7).
+        (D4 bridge). Tab order, labels and layout mode for this form live in
+        <a routerLink="/admin/settings/form_layouts">Settings → Form Layout Configuration</a>
+        (D8 — layout wins over Form Builder layoutMode on the Applications create/edit page).
+        Register export still uses listing flags — not UI hide (D7).
       </p>
       <label class="afs-check-all">
         <input
