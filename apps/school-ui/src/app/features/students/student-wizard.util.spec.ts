@@ -40,6 +40,7 @@ describe('error routing', () => {
   it('maps each error to the step that owns the field', () => {
     expect(stepOfError('firstName')).toBe(1);
     expect(stepOfError('className')).toBe(1);
+    expect(stepOfError('section')).toBe(1);
     expect(stepOfError('cf_house')).toBe(1);
     expect(stepOfError('fatherName')).toBe(2);
     expect(stepOfError('mobile')).toBe(2);

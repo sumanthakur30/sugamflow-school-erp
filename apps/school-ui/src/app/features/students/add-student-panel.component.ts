@@ -73,6 +73,14 @@ import {
   tabKeyFromStep,
 } from '../../shared/form-layout/form-layout-user-prefs.util';
 import { validateFullFormDefinition } from '../../shared/form-layout/form-layout-validation.util';
+import {
+  AcademicClassChoiceLike,
+  AcademicSectionLike,
+  sectionOptionsForClass,
+  sectionRequiredForClassEnrollment,
+  validateClassSectionEnrollment,
+} from '../../shared/academic/academic-class-choices';
+import { isActiveAcademicStatus } from '../../shared/academic/academic-class-order';
 
 const MODE_PREF_KEY = 'sf.admit-mode';
 
@@ -88,6 +96,7 @@ interface NamedRow {
   classId?: string;
   suggested?: boolean;
   sequenceNo?: number;
+  status?: string;
 }
 
 interface Choice {
@@ -648,12 +657,33 @@ export class AddStudentPanelComponent implements OnInit, OnDestroy {
   }
 
   get sectionChoices(): NamedRow[] {
-    const selected = this.classes.find((row) => row.name === this.resolvedClass());
-    const rows = selected?.id
-      ? this.sections.filter((row) => !row.classId || row.classId === selected.id)
-      : [];
-    // Academic sections only — no static A–F seed when the class has no sections yet (TERM-6).
+    // CSR-2 / CSM-4 — ACTIVE sections for the selected class only (no static A–F seed).
+    const options = sectionOptionsForClass(
+      this.sections as AcademicSectionLike[],
+      this.classesAsAcademic(),
+      this.resolvedClass(),
+    );
+    const rows: NamedRow[] = options.map((row) => ({
+      id: row.id,
+      name: row.name,
+      classId: row.classId,
+      status: 'ACTIVE',
+    }));
     return this.uniqueNames(this.filterRows(rows, this.sectionQuery));
+  }
+
+  /** D2a — section required when selected class has ≥1 ACTIVE section (class is always mandatory here). */
+  get sectionFieldMandatory(): boolean {
+    return sectionRequiredForClassEnrollment(
+      this.sections as AcademicSectionLike[],
+      this.classesAsAcademic(),
+      this.resolvedClass(),
+    );
+  }
+
+  /** D2a — 0 ACTIVE sections → enroll directly into the class. */
+  get classOnlyEnrollment(): boolean {
+    return !!this.resolvedClass() && !this.sectionFieldMandatory;
   }
 
   onClassChange(): void {
@@ -663,6 +693,15 @@ export class AddStudentPanelComponent implements OnInit, OnDestroy {
       this.otherSection = '';
     }
     this.applyStandardFee();
+  }
+
+  private classesAsAcademic(): AcademicClassChoiceLike[] {
+    return this.classes.map((row) => ({
+      id: row.id || null,
+      name: row.name,
+      sequenceNo: row.sequenceNo ?? null,
+      status: row.status || (row.suggested ? 'SUGGESTED' : 'ACTIVE'),
+    }));
   }
 
   private applyStandardFee(): void {
@@ -828,12 +867,15 @@ export class AddStudentPanelComponent implements OnInit, OnDestroy {
       structures: this.api.get<any[]>('/api/fee/finance/structures').pipe(catchError(() => of([]))),
       concessions: this.api.get<any[]>('/api/fee/finance/concessions').pipe(catchError(() => of([]))),
     }).subscribe((rows) => {
-      this.classes = this.named(rows.classes);
+      this.classes = this.named(rows.classes).filter(
+        (row) => isActiveAcademicStatus(row.status) || row.suggested,
+      );
       this.sections = (rows.sections || [])
         .map((row) => ({
           id: String(row.id || ''),
           name: String(row.name || row.sectionName || '').trim(),
           classId: row.classId ? String(row.classId) : undefined,
+          status: String(row.status || 'ACTIVE'),
         }))
         .filter((row) => row.name);
       this.branches = this.choices(rows.branches, ['branchKey', 'code', 'id'], ['name', 'branchKey']);
@@ -867,6 +909,17 @@ export class AddStudentPanelComponent implements OnInit, OnDestroy {
     else if (this.dateOfBirth > this.today) errors['dateOfBirth'] = 'Date of birth cannot be a future date.';
     if (!this.gender) errors['gender'] = 'Gender is required.';
     if (!this.resolvedClass()) errors['className'] = 'Class is required.';
+    // CSR-2 / D2a — align with Admission: require section when class has ≥1 ACTIVE section.
+    const enrollment = validateClassSectionEnrollment({
+      className: this.resolvedClass(),
+      sectionName: this.resolvedSection(),
+      classMandatory: true,
+      sections: this.sections as AcademicSectionLike[],
+      classes: this.classesAsAcademic(),
+    });
+    if (enrollment.sectionError) {
+      errors['section'] = enrollment.sectionError;
+    }
     if (!this.admissionDate) errors['admissionDate'] = 'Admission date is required.';
     if (!this.sessionId) errors['sessionId'] = 'Academic session is required.';
     if (!this.branchId) errors['branchId'] = 'Campus is required.';
@@ -1107,6 +1160,7 @@ export class AddStudentPanelComponent implements OnInit, OnDestroy {
         name: String(row.name || row.className || '').trim(),
         suggested: row?.suggested === true || row?.status === 'SUGGESTED',
         sequenceNo: Number(row?.sequenceNo) || 0,
+        status: String(row?.status || (row?.suggested === true ? 'SUGGESTED' : 'ACTIVE')),
       }))
       .filter((row) => row.name);
   }

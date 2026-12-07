@@ -243,20 +243,39 @@ export function sectionOptionsForClass(
 }
 
 /**
- * Applied class label for admission answers.
+ * D2a — section is required for Admission / Add Student when the selected class
+ * has ≥1 ACTIVE section (and the class field itself is mandatory at the call site).
+ * Zero ACTIVE sections → class-only enrollment is allowed.
+ */
+export function sectionRequiredForClassEnrollment(
+  sections: AcademicSectionLike[] | null | undefined,
+  classes: AcademicClassChoiceLike[] | null | undefined,
+  selectedClassName: string | null | undefined,
+): boolean {
+  return sectionOptionsForClass(sections, classes, selectedClassName).length > 0;
+}
+
+/**
+ * Applied class label for admission / student answers.
  * Prefer academic studentLabel so records match teacher scope / section chrome.
  * Number-only grade parts keep the legacy `${noun} N-S` format for older apps.
+ *
+ * When `allowClassOnly` is true and section is empty (D2a — 0 ACTIVE sections),
+ * returns the class name alone so the student enrolls directly into the class.
  */
 export function appliedClassSectionLabel(
   className: string,
   sectionName: string,
-  opts?: { studentLabel?: string | null; classNoun?: string },
+  opts?: { studentLabel?: string | null; classNoun?: string; allowClassOnly?: boolean },
 ): string {
-  const studentLabel = String(opts?.studentLabel || '').trim();
-  if (studentLabel) return studentLabel;
   const klass = String(className || '').trim();
   const section = String(sectionName || '').trim();
-  if (!klass || !section) return '';
+  if (!klass) return '';
+  if (!section) {
+    return opts?.allowClassOnly ? klass : '';
+  }
+  const studentLabel = String(opts?.studentLabel || '').trim();
+  if (studentLabel) return studentLabel;
   if (/^\d{1,2}$/.test(klass)) {
     const n = Number(klass);
     if (n >= 1 && n <= 12) {
@@ -265,6 +284,38 @@ export function appliedClassSectionLabel(
     }
   }
   return `${klass}-${section}`;
+}
+
+/**
+ * D2a enrollment validation for Class Applied / Add Student pickers.
+ * Returns field errors only — callers merge into their form error maps.
+ */
+export function validateClassSectionEnrollment(input: {
+  className: string;
+  sectionName: string;
+  classMandatory: boolean;
+  sections: AcademicSectionLike[] | null | undefined;
+  classes: AcademicClassChoiceLike[] | null | undefined;
+  classNoun?: string;
+  sectionNoun?: string;
+}): { classError?: string; sectionError?: string } {
+  const className = String(input.className || '').trim();
+  const sectionName = String(input.sectionName || '').trim();
+  const classNoun = String(input.classNoun || 'Class').trim() || 'Class';
+  const sectionNoun = String(input.sectionNoun || 'Section').trim() || 'Section';
+  if (!input.classMandatory) {
+    return {};
+  }
+  if (!className) {
+    return { classError: `Select ${classNoun} is required` };
+  }
+  if (!sectionRequiredForClassEnrollment(input.sections, input.classes, className)) {
+    return {};
+  }
+  if (!sectionName) {
+    return { sectionError: `Select ${sectionNoun} is required` };
+  }
+  return {};
 }
 
 /**
@@ -329,6 +380,8 @@ export function resolveClassOptionName(
   }
 
   if (applied) {
+    const exactApplied = list.find((row) => row.name.toLowerCase() === applied.toLowerCase());
+    if (exactApplied) return exactApplied.name;
     const byPrefix = list.find((row) => applied.toLowerCase().startsWith(`${row.name.toLowerCase()}-`));
     if (byPrefix) return byPrefix.name;
   }

@@ -8,7 +8,9 @@ import {
   sectionFilterLabelsFromAcademic,
   sectionLetterChoicesFromAcademic,
   sectionOptionsForClass,
+  sectionRequiredForClassEnrollment,
   teacherScopedClasses,
+  validateClassSectionEnrollment,
 } from './academic-class-choices';
 import { activeClassesInOrder } from './academic-class-order';
 
@@ -178,5 +180,90 @@ describe('academic-class-choices (TERM-6 / Scenarios A–C)', () => {
         sections,
       }),
     ).toEqual({ classGrade: 'Grade 5', sectionLetter: 'A', changed: false });
+  });
+
+  it('CSR-2 / D2a: section required only when class has ≥1 ACTIVE section', () => {
+    const classes = [
+      { id: 'c5', name: 'Grade 5', sequenceNo: 80, status: 'ACTIVE' },
+      { id: 'n', name: 'Nursery', sequenceNo: 10, status: 'ACTIVE' },
+    ];
+    const sections = [
+      { id: 's5a', classId: 'c5', name: 'A', studentLabel: 'Grade 5-A', status: 'ACTIVE' },
+      { id: 's5b', classId: 'c5', name: 'B', studentLabel: 'Grade 5-B', status: 'INACTIVE' },
+    ];
+
+    expect(sectionRequiredForClassEnrollment(sections, classes, 'Grade 5')).toBe(true);
+    expect(sectionRequiredForClassEnrollment(sections, classes, 'Nursery')).toBe(false);
+    expect(sectionRequiredForClassEnrollment([], classes, 'Grade 5')).toBe(false);
+
+    // Admission path — class mandatory + ACTIVE sections → section required.
+    expect(
+      validateClassSectionEnrollment({
+        className: 'Grade 5',
+        sectionName: '',
+        classMandatory: true,
+        sections,
+        classes,
+      }),
+    ).toEqual({ sectionError: 'Select Section is required' });
+
+    expect(
+      validateClassSectionEnrollment({
+        className: 'Grade 5',
+        sectionName: 'A',
+        classMandatory: true,
+        sections,
+        classes,
+      }),
+    ).toEqual({});
+
+    // Admission / Add Student — 0 ACTIVE sections → class-only OK.
+    expect(
+      validateClassSectionEnrollment({
+        className: 'Nursery',
+        sectionName: '',
+        classMandatory: true,
+        sections,
+        classes,
+      }),
+    ).toEqual({});
+
+    // Class field not mandatory → neither class nor section forced.
+    expect(
+      validateClassSectionEnrollment({
+        className: '',
+        sectionName: '',
+        classMandatory: false,
+        sections,
+        classes,
+      }),
+    ).toEqual({});
+
+    expect(
+      validateClassSectionEnrollment({
+        className: '',
+        sectionName: '',
+        classMandatory: true,
+        sections,
+        classes,
+        classNoun: 'Class',
+      }),
+    ).toEqual({ classError: 'Select Class is required' });
+  });
+
+  it('CSR-2 / D2a: applied label supports class-only enrollment and exact classApplied hydrate', () => {
+    expect(appliedClassSectionLabel('Nursery', '', { allowClassOnly: true })).toBe('Nursery');
+    expect(appliedClassSectionLabel('Grade 5', '', { allowClassOnly: true })).toBe('Grade 5');
+    expect(appliedClassSectionLabel('Grade 5', '')).toBe('');
+    expect(
+      appliedClassSectionLabel('Grade 5', 'A', { studentLabel: 'Grade 5-A', allowClassOnly: true }),
+    ).toBe('Grade 5-A');
+
+    const options = classOptionsFromAcademic([
+      { id: 'n', name: 'Nursery', sequenceNo: 10, status: 'ACTIVE' },
+      { id: 'c5', name: 'Grade 5', sequenceNo: 80, status: 'ACTIVE' },
+    ]);
+    expect(resolveClassOptionName(options, '', 'Nursery')).toBe('Nursery');
+    expect(resolveClassOptionName(options, '', 'Grade 5')).toBe('Grade 5');
   });
 });

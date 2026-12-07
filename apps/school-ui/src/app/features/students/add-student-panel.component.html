@@ -193,27 +193,43 @@
             <span class="field-error">{{ fieldErrors['className'] }}</span>
           }
         </label>
-        <label>
+        <label [class.req]="sectionFieldMandatory">
           Section
-          <span class="optional-tag">Optional</span>
+          @if (!sectionFieldMandatory) {
+            <span class="optional-tag">Optional</span>
+          }
           @if (classes.length) {
-            @if (!isQuick) {
+            @if (!isQuick && !classOnlyEnrollment) {
               <input [(ngModel)]="sectionQuery" name="sectionQuery" type="search" placeholder="Search section" />
             }
-            <select [(ngModel)]="section" name="section">
-              <option value="">Select</option>
+            <select
+              [(ngModel)]="section"
+              name="section"
+              [disabled]="classOnlyEnrollment"
+              [attr.aria-required]="sectionFieldMandatory"
+              [attr.aria-describedby]="classOnlyEnrollment ? 'add-student-direct-enroll' : null"
+            >
+              <option value="">{{ classOnlyEnrollment ? 'Not required' : 'Select' }}</option>
               @for (row of sectionChoices; track row.name) {
                 <option [value]="row.name">{{ row.name }}</option>
               }
-              @if (!isQuick) {
+              @if (!isQuick && !classOnlyEnrollment) {
                 <option value="__other__">Other</option>
               }
             </select>
-            @if (!isQuick && section === '__other__') {
+            @if (!isQuick && section === '__other__' && !classOnlyEnrollment) {
               <input [(ngModel)]="otherSection" name="otherSection" placeholder="Section name" />
             }
           } @else {
-            <input [(ngModel)]="section" name="section" placeholder="A" />
+            <input [(ngModel)]="section" name="section" placeholder="A" [disabled]="classOnlyEnrollment" />
+          }
+          @if (classOnlyEnrollment) {
+            <span class="hint" id="add-student-direct-enroll">
+              This class has no active sections — the student enrolls directly into the class.
+            </span>
+          }
+          @if (fieldErrors['section']) {
+            <span class="field-error">{{ fieldErrors['section'] }}</span>
           }
         </label>
       </div>
