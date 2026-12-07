@@ -319,6 +319,19 @@ export function validateClassSectionEnrollment(input: {
 }
 
 /**
+ * CSR-2 / CSR-6 — help copy when a selected class has 0 ACTIVE sections (direct enrollment).
+ * Nouns are lowercased for inline form help.
+ */
+export function classOnlyEnrollmentHelp(
+  classNoun = 'class',
+  sectionNoun = 'section',
+): string {
+  const c = String(classNoun || 'class').trim().toLowerCase() || 'class';
+  const s = String(sectionNoun || 'section').trim().toLowerCase() || 'section';
+  return `This ${c} has no active ${s}s — the student enrolls directly into the ${c}.`;
+}
+
+/**
  * CSM-4 — after campus/session reload, drop Class Applied parts that are no longer ACTIVE
  * (deactivated class hides entirely; deactivated section clears the section letter only).
  */

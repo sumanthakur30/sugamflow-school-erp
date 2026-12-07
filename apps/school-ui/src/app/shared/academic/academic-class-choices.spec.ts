@@ -1,5 +1,6 @@
 import {
   appliedClassSectionLabel,
+  classOnlyEnrollmentHelp,
   classOptionsFromAcademic,
   gradeChoicesFromAcademic,
   parseClassLabel,
@@ -265,5 +266,56 @@ describe('academic-class-choices (TERM-6 / Scenarios A–C)', () => {
     ]);
     expect(resolveClassOptionName(options, '', 'Nursery')).toBe('Nursery');
     expect(resolveClassOptionName(options, '', 'Grade 5')).toBe('Grade 5');
+  });
+
+  it('CSR-6 / D2a: inactive-only sections still allow class-only enrollment', () => {
+    const classes = [{ id: 'c5', name: 'Grade 5', sequenceNo: 80, status: 'ACTIVE' }];
+    const sections = [
+      { id: 's5b', classId: 'c5', name: 'B', studentLabel: 'Grade 5-B', status: 'INACTIVE' },
+    ];
+
+    expect(sectionRequiredForClassEnrollment(sections, classes, 'Grade 5')).toBe(false);
+    expect(
+      validateClassSectionEnrollment({
+        className: 'Grade 5',
+        sectionName: '',
+        classMandatory: true,
+        sections,
+        classes,
+      }),
+    ).toEqual({});
+    expect(
+      validateClassSectionEnrollment({
+        className: 'Grade 5',
+        sectionName: '',
+        classMandatory: true,
+        sections: [
+          { id: 's5a', classId: 'c5', name: 'A', studentLabel: 'Grade 5-A', status: 'ACTIVE' },
+        ],
+        classes,
+        sectionNoun: 'Division',
+      }),
+    ).toEqual({ sectionError: 'Select Division is required' });
+  });
+
+  it('CSR-6 / D2a: class-only help + reconcile keeps empty section when none ACTIVE', () => {
+    expect(classOnlyEnrollmentHelp()).toBe(
+      'This class has no active sections — the student enrolls directly into the class.',
+    );
+    expect(classOnlyEnrollmentHelp('Grade', 'Division')).toBe(
+      'This grade has no active divisions — the student enrolls directly into the grade.',
+    );
+
+    const active = classOptionsFromAcademic([
+      { id: 'n', name: 'Nursery', sequenceNo: 10, status: 'ACTIVE' },
+    ]);
+    expect(
+      reconcileAdmissionClassPicker({
+        classGrade: 'Nursery',
+        sectionLetter: '',
+        classes: active,
+        sections: [],
+      }),
+    ).toEqual({ classGrade: 'Nursery', sectionLetter: '', changed: false });
   });
 });

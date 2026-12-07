@@ -172,8 +172,7 @@
               </select>
               @if (classOnlyEnrollment && !classOptionsLoading) {
                 <small class="df-help" id="class-section-direct">
-                  This {{ 'class' | term | lowercase }} has no active {{ 'section' | term | lowercase }}s —
-                  the student enrolls directly into the {{ 'class' | term | lowercase }}.
+                  {{ classOnlyEnrollmentHint() }}
                   <a class="linkish class-manage-cta" routerLink="/admin/academic">
                     Manage classes &amp; sections
                   </a>

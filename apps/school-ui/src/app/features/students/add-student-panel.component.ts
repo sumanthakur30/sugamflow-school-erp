@@ -76,6 +76,7 @@ import { validateFullFormDefinition } from '../../shared/form-layout/form-layout
 import {
   AcademicClassChoiceLike,
   AcademicSectionLike,
+  classOnlyEnrollmentHelp,
   sectionOptionsForClass,
   sectionRequiredForClassEnrollment,
   validateClassSectionEnrollment,
@@ -684,6 +685,11 @@ export class AddStudentPanelComponent implements OnInit, OnDestroy {
   /** D2a — 0 ACTIVE sections → enroll directly into the class. */
   get classOnlyEnrollment(): boolean {
     return !!this.resolvedClass() && !this.sectionFieldMandatory;
+  }
+
+  /** CSR-6 — shared D2a help copy for the section picker empty/optional state. */
+  classOnlyEnrollmentHint(): string {
+    return classOnlyEnrollmentHelp('class', 'section');
   }
 
   onClassChange(): void {

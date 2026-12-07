@@ -150,7 +150,7 @@
             <span class="count-badge">{{ sectionsOf(c.id).length }}</span>
           </div>
 
-          <ng-container *ngIf="sectionsOf(c.id).length; else directEnrollment">
+          <ng-container *ngIf="!showsDirectEnrollment(c.id); else directEnrollment">
             <ul class="section-rows">
               <li
                 *ngFor="let s of sectionsOf(c.id)"
@@ -194,11 +194,8 @@
             <div class="direct-enrollment" role="status">
               <div class="direct-enrollment-icon" aria-hidden="true">i</div>
               <div class="direct-enrollment-copy">
-                <strong>Direct class enrollment</strong>
-                <p>
-                  Students are enrolled directly into {{ c.name }}.
-                  {{ 'section' | term:true }} are optional and can be added later.
-                </p>
+                <strong>{{ directEnrollmentTitle() }}</strong>
+                <p>{{ directEnrollmentBody(c.name) }}</p>
                 <button
                   type="button"
                   class="linkish add-first"
@@ -206,7 +203,7 @@
                   (click)="openAddSection(c.id, true)"
                   [disabled]="busy"
                 >
-                  + Add First {{ 'section' | term }}
+                  {{ addFirstSectionLabel() }}
                 </button>
               </div>
             </div>

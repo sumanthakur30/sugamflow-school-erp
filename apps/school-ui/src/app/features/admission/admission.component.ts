@@ -16,6 +16,7 @@ import {
   AcademicClassOption,
   AcademicSectionOption,
   appliedClassSectionLabel,
+  classOnlyEnrollmentHelp,
   classOptionsFromAcademic,
   reconcileAdmissionClassPicker,
   resolveClassOptionName,
@@ -1672,6 +1673,11 @@ export class AdmissionComponent implements OnInit, OnDestroy {
         this.classGrade,
       )
     );
+  }
+
+  /** CSR-6 — shared D2a help copy for the section picker empty/optional state. */
+  classOnlyEnrollmentHint(): string {
+    return classOnlyEnrollmentHelp(this.terminology.term('class'), this.terminology.term('section'));
   }
 
   selectClassGrade(grade: string): void {

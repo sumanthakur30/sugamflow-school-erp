@@ -1,6 +1,53 @@
-/** CSR-1/CSR-3/CSR-4 expandable Classes & Sections desk helpers (pure). */
+/** CSR-1/CSR-3/CSR-4/CSR-6 expandable Classes & Sections desk helpers (pure). */
 
 import { academicClassKey } from '../../shared/academic/academic-class-order';
+
+/**
+ * CSR-1 / CSR-6 — class card uses the Direct enrollment empty state when it has 0 sections.
+ * (Inactive-only children still render as a section list; this predicate is count-based.)
+ */
+export function classShowsDirectEnrollmentEmptyState(sectionCount: number): boolean {
+  const n = Number(sectionCount);
+  return !Number.isFinite(n) || n <= 0;
+}
+
+/** Headline for the Direct enrollment empty state on an expanded class card. */
+export function directEnrollmentHeadline(): string {
+  return 'Direct class enrollment';
+}
+
+/**
+ * Supporting copy for Direct enrollment empty state.
+ * `sectionNounPlural` comes from terminology (e.g. Sections / Divisions).
+ */
+export function directEnrollmentCopy(
+  className: string | null | undefined,
+  sectionNounPlural = 'Sections',
+): string {
+  const name = String(className || '').trim() || 'this class';
+  const sections = String(sectionNounPlural || 'Sections').trim() || 'Sections';
+  return `Students are enrolled directly into ${name}. ${sections} are optional and can be added later.`;
+}
+
+/** Primary CTA under Direct enrollment empty state (CSR-1 / D3a ops desks reuse “Add First …”). */
+export function addFirstSectionCtaLabel(sectionNoun = 'Section'): string {
+  const noun = String(sectionNoun || 'Section').trim() || 'Section';
+  return `+ Add First ${noun}`;
+}
+
+/**
+ * Smart create (S2): when “Add first section now” is on for a new class, name is required.
+ * Returns an error string or null when valid.
+ */
+export function smartCreateFirstSectionError(
+  addFirstSectionNow: boolean,
+  editingClass: boolean,
+  firstSectionName: string | null | undefined,
+): string | null {
+  if (!addFirstSectionNow || editingClass) return null;
+  if (String(firstSectionName || '').trim()) return null;
+  return 'First section name is required when "Add first section now" is on';
+}
 
 /** Confirm copy for hard delete — prefer Deactivate when dependents may exist (D4a). */
 export function classHardDeleteConfirmMessage(): string {

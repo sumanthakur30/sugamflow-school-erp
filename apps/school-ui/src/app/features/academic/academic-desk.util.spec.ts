@@ -1,18 +1,48 @@
 import {
+  addFirstSectionCtaLabel,
   aggregateEnrollmentStats,
   classHardDeleteBlockReason,
   classHardDeleteConfirmMessage,
   classSectionSummary,
+  classShowsDirectEnrollmentEmptyState,
+  directEnrollmentCopy,
+  directEnrollmentHeadline,
   sectionHardDeleteBlockReason,
   sectionHardDeleteConfirmMessage,
   sectionsForClass,
   sectionStudentSummary,
+  smartCreateFirstSectionError,
   studentMatchesClassName,
   studentMatchesSection,
   suggestedSectionLabel,
 } from './academic-desk.util';
 
-describe('academic-desk.util (CSR-1 / CSR-3)', () => {
+describe('academic-desk.util (CSR-1 / CSR-3 / CSR-6)', () => {
+  it('CSR-6: Direct enrollment empty state when class has 0 sections', () => {
+    expect(classShowsDirectEnrollmentEmptyState(0)).toBe(true);
+    expect(classShowsDirectEnrollmentEmptyState(-1)).toBe(true);
+    expect(classShowsDirectEnrollmentEmptyState(Number.NaN)).toBe(true);
+    expect(classShowsDirectEnrollmentEmptyState(1)).toBe(false);
+    expect(classShowsDirectEnrollmentEmptyState(3)).toBe(false);
+
+    expect(directEnrollmentHeadline()).toBe('Direct class enrollment');
+    expect(directEnrollmentCopy('Nursery')).toBe(
+      'Students are enrolled directly into Nursery. Sections are optional and can be added later.',
+    );
+    expect(directEnrollmentCopy('Grade 1', 'Divisions')).toContain('Divisions are optional');
+    expect(directEnrollmentCopy('')).toContain('this class');
+    expect(addFirstSectionCtaLabel()).toBe('+ Add First Section');
+    expect(addFirstSectionCtaLabel('Division')).toBe('+ Add First Division');
+  });
+
+  it('CSR-6: smart create requires first section name only when toggle is on for new class', () => {
+    expect(smartCreateFirstSectionError(false, false, '')).toBe(null);
+    expect(smartCreateFirstSectionError(true, true, '')).toBe(null);
+    expect(smartCreateFirstSectionError(true, false, 'A')).toBe(null);
+    expect(smartCreateFirstSectionError(true, false, '  ')).toContain('First section name');
+    expect(smartCreateFirstSectionError(true, false, '')).toContain('Add first section now');
+  });
+
   it('filters sections for a class id', () => {
     const rows = [
       { classId: 'c1', name: 'A' },
