@@ -29,6 +29,7 @@ import {
   statusLabel,
   submissionStatusLabel,
 } from './lms.util';
+import { AcademicsWorkspaceComponent } from '../academic/academics-workspace.component';
 
 type LmsView = 'assignments' | 'publish' | 'settings';
 
@@ -53,7 +54,7 @@ interface AcademicSubject {
 @Component({
   selector: 'sf-lms',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, SfErrorBannerComponent],
+  imports: [CommonModule, FormsModule, RouterLink, SfErrorBannerComponent, AcademicsWorkspaceComponent],
   templateUrl: './lms.component.html',
   styleUrls: [
     '../../shared/admin-page.scss',

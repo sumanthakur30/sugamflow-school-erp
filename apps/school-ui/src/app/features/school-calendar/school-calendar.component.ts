@@ -23,6 +23,7 @@ import {
   parseIso,
   seedEvents,
 } from './school-calendar.model';
+import { AcademicsWorkspaceComponent } from '../academic/academics-workspace.component';
 
 type ViewMode = 'month' | 'week' | 'day' | 'agenda';
 
@@ -54,7 +55,7 @@ interface Draft {
 @Component({
   selector: 'sf-school-calendar',
   standalone: true,
-  imports: [CommonModule, FormsModule, TermPipe],
+  imports: [CommonModule, FormsModule, TermPipe, AcademicsWorkspaceComponent],
   templateUrl: './school-calendar.component.html',
   styleUrls: ['./school-calendar.component.scss'],
 })

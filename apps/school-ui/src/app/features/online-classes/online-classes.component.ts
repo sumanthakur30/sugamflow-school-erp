@@ -19,6 +19,7 @@ import {
   TEACHER_OPTIONS,
 } from './online-class.model';
 import { ClientPager, SfTablePagerComponent } from '../../shared/ui';
+import { AcademicsWorkspaceComponent } from '../academic/academics-workspace.component';
 
 interface ClassDraft {
   title: string;
@@ -37,7 +38,7 @@ interface ClassDraft {
 @Component({
   selector: 'sf-online-classes',
   standalone: true,
-  imports: [CommonModule, FormsModule, SfTablePagerComponent],
+  imports: [CommonModule, FormsModule, SfTablePagerComponent, AcademicsWorkspaceComponent],
   templateUrl: './online-classes.component.html',
   styleUrls: ['./online-classes.component.scss'],
 })

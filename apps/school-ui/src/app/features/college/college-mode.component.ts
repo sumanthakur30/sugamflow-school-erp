@@ -6,6 +6,7 @@ import { Subscription } from 'rxjs';
 import { ApiService } from '../../core/api.service';
 import { InstitutionPresetService } from '../../core/institution-preset.service';
 import { TerminologyService } from '../../core/terminology.service';
+import { AcademicsWorkspaceComponent } from '../academic/academics-workspace.component';
 
 type TabKey =
   | 'structure'
@@ -18,7 +19,7 @@ type TabKey =
 @Component({
   selector: 'sf-college-mode',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, AcademicsWorkspaceComponent],
   templateUrl: './college-mode.component.html',
   styleUrls: ['../../shared/admin-page.scss', './college-mode.component.scss'],
 })
