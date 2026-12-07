@@ -5,7 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Resolved form layout for the current tenant context (Phase 2: SYSTEM + SCHOOL). */
+/** Resolved form layout for the current tenant context (Phase 4 inheritance). */
 public class EffectiveFormLayout {
 
   private String formKey;
@@ -21,8 +21,12 @@ public class EffectiveFormLayout {
   private String resolvedFrom = "SYSTEM";
   private boolean customized;
   private boolean viewLocked;
+  /** Layers applied least→most specific, e.g. SYSTEM, SCHOOL, CAMPUS. */
+  private List<String> inheritanceChain = new ArrayList<>();
   /** Scope being edited when loaded via scoped config APIs. */
   private String editScope;
+  private String editBranchId;
+  private String editRoleCode;
 
   public String getFormKey() {
     return formKey;
@@ -134,5 +138,29 @@ public class EffectiveFormLayout {
 
   public void setEditScope(String editScope) {
     this.editScope = editScope;
+  }
+
+  public List<String> getInheritanceChain() {
+    return inheritanceChain;
+  }
+
+  public void setInheritanceChain(List<String> inheritanceChain) {
+    this.inheritanceChain = inheritanceChain == null ? new ArrayList<>() : inheritanceChain;
+  }
+
+  public String getEditBranchId() {
+    return editBranchId;
+  }
+
+  public void setEditBranchId(String editBranchId) {
+    this.editBranchId = editBranchId;
+  }
+
+  public String getEditRoleCode() {
+    return editRoleCode;
+  }
+
+  public void setEditRoleCode(String editRoleCode) {
+    this.editRoleCode = editRoleCode;
   }
 }

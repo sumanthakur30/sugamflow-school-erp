@@ -17,7 +17,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Form Layout Configuration APIs — registry, effective resolve, school-scoped editor (Phase 3).
+ * Form Layout Configuration APIs — registry, effective resolve with inheritance, scoped editors,
+ * and user prefs (Phase 4).
  */
 @RestController
 @RequestMapping("/api/config/form-layouts")
@@ -45,26 +46,56 @@ public class FormLayoutConfigController {
     return ApiResponse.ok(layouts.effective(formKey, TenantContext.require()));
   }
 
-  /** School-scoped editor load (Phase 3). {@code scope} reserved for Phase 4 (default SCHOOL). */
-  @GetMapping("/config/{formKey}")
-  public ApiResponse<EffectiveFormLayout> schoolConfig(
+  /** Thin USER-layer prefs (non-locked fields only). Declared before scoped editor routes. */
+  @GetMapping("/config/{formKey}/me")
+  public ApiResponse<EffectiveFormLayout> userConfig(@PathVariable("formKey") String formKey) {
+    return ApiResponse.ok(layouts.getUserConfig(formKey, TenantContext.require()));
+  }
+
+  @PutMapping("/config/{formKey}/me")
+  public ApiResponse<EffectiveFormLayout> saveUserConfig(
       @PathVariable("formKey") String formKey,
-      @RequestParam(name = "scope", defaultValue = "SCHOOL") String scope) {
-    return ApiResponse.ok(layouts.getSchoolConfig(formKey, TenantContext.require()));
+      @RequestBody(required = false) SchoolFormLayoutSaveRequest body) {
+    return ApiResponse.ok(layouts.saveUserConfig(formKey, TenantContext.require(), body));
+  }
+
+  @DeleteMapping("/config/{formKey}/me")
+  public ApiResponse<EffectiveFormLayout> resetUserConfig(@PathVariable("formKey") String formKey) {
+    return ApiResponse.ok(layouts.resetUserConfig(formKey, TenantContext.require()));
+  }
+
+  /**
+   * Scoped editor load. {@code scope}=SCHOOL|CAMPUS|ROLE (default SCHOOL). CAMPUS needs {@code
+   * branchId}; ROLE needs {@code roleCode}.
+   */
+  @GetMapping("/config/{formKey}")
+  public ApiResponse<EffectiveFormLayout> scopedConfig(
+      @PathVariable("formKey") String formKey,
+      @RequestParam(name = "scope", defaultValue = "SCHOOL") String scope,
+      @RequestParam(name = "branchId", required = false) String branchId,
+      @RequestParam(name = "roleCode", required = false) String roleCode) {
+    return ApiResponse.ok(
+        layouts.getScopedConfig(formKey, TenantContext.require(), scope, branchId, roleCode));
   }
 
   @PutMapping("/config/{formKey}")
-  public ApiResponse<EffectiveFormLayout> saveSchoolConfig(
+  public ApiResponse<EffectiveFormLayout> saveScopedConfig(
       @PathVariable("formKey") String formKey,
       @RequestParam(name = "scope", defaultValue = "SCHOOL") String scope,
+      @RequestParam(name = "branchId", required = false) String branchId,
+      @RequestParam(name = "roleCode", required = false) String roleCode,
       @RequestBody(required = false) SchoolFormLayoutSaveRequest body) {
-    return ApiResponse.ok(layouts.saveSchoolConfig(formKey, TenantContext.require(), body));
+    return ApiResponse.ok(
+        layouts.saveScopedConfig(formKey, TenantContext.require(), scope, branchId, roleCode, body));
   }
 
   @DeleteMapping("/config/{formKey}")
-  public ApiResponse<EffectiveFormLayout> resetSchoolConfig(
+  public ApiResponse<EffectiveFormLayout> resetScopedConfig(
       @PathVariable("formKey") String formKey,
-      @RequestParam(name = "scope", defaultValue = "SCHOOL") String scope) {
-    return ApiResponse.ok(layouts.resetSchoolConfig(formKey, TenantContext.require()));
+      @RequestParam(name = "scope", defaultValue = "SCHOOL") String scope,
+      @RequestParam(name = "branchId", required = false) String branchId,
+      @RequestParam(name = "roleCode", required = false) String roleCode) {
+    return ApiResponse.ok(
+        layouts.resetScopedConfig(formKey, TenantContext.require(), scope, branchId, roleCode));
   }
 }

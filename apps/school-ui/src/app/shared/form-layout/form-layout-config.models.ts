@@ -1,4 +1,4 @@
-/** Form Layout Configuration — DTOs (Phase 2 effective + Phase 3 school editor). */
+/** Form Layout Configuration — DTOs (Phase 2–4). */
 
 export interface EffectiveFormTab {
   key: string;
@@ -9,6 +9,8 @@ export interface EffectiveFormTab {
   sequence?: number;
   mandatory?: boolean;
   locked?: boolean;
+  lockedBy?: string | null;
+  inheritedFrom?: string | null;
   payload?: Record<string, unknown>;
 }
 
@@ -26,7 +28,10 @@ export interface EffectiveFormLayout {
   resolvedFrom?: string;
   customized?: boolean;
   viewLocked?: boolean;
+  inheritanceChain?: string[];
   editScope?: string;
+  editBranchId?: string | null;
+  editRoleCode?: string | null;
 }
 
 export interface FormLayoutSummary {
@@ -54,6 +59,14 @@ export interface SchoolFormLayoutSaveRequest {
   locked?: boolean;
 }
 
+export type FormLayoutConfigScope = 'SYSTEM' | 'SCHOOL' | 'CAMPUS' | 'ROLE' | 'USER';
+
+export interface FormLayoutConfigQuery {
+  scope?: Exclude<FormLayoutConfigScope, 'USER' | 'SYSTEM'>;
+  branchId?: string | null;
+  roleCode?: string | null;
+}
+
 export type FormLayoutModeOption = 'SINGLE' | 'TABS' | 'WIZARD_STEPS';
 
 export const FORM_LAYOUT_MODES: { value: FormLayoutModeOption; label: string }[] = [
@@ -61,6 +74,23 @@ export const FORM_LAYOUT_MODES: { value: FormLayoutModeOption; label: string }[]
   { value: 'WIZARD_STEPS', label: 'Wizard steps' },
   { value: 'SINGLE', label: 'Single scroll' },
 ];
+
+export const FORM_EDIT_SCOPES: Array<{
+  value: Exclude<FormLayoutConfigScope, 'USER' | 'SYSTEM'>;
+  label: string;
+}> = [
+  { value: 'SCHOOL', label: 'School defaults' },
+  { value: 'CAMPUS', label: 'This campus' },
+  { value: 'ROLE', label: 'Role defaults' },
+];
+
+export const FORM_ROLE_OPTIONS = [
+  'PRINCIPAL',
+  'TEACHER',
+  'ACCOUNTANT',
+  'RECEPTION',
+  'ADMIN',
+] as const;
 
 export const FORM_STUDENTS_ADMIT = 'students.admit';
 

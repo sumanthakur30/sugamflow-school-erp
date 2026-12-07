@@ -2,7 +2,9 @@ package com.sugamflow.school.settings.web;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -15,6 +17,7 @@ import com.sugamflow.school.settings.config.ConfigWriteGuardConfig;
 import com.sugamflow.school.settings.model.formlayout.EffectiveFormLayout;
 import com.sugamflow.school.settings.model.formlayout.FormLayoutDef;
 import com.sugamflow.school.settings.model.formlayout.FormTabDef;
+import com.sugamflow.school.settings.model.formlayout.SchoolFormLayoutSaveRequest;
 import com.sugamflow.school.settings.service.FormLayoutConfigService;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -77,36 +80,100 @@ class FormLayoutConfigControllerTest {
   }
 
   @Test
-  void schoolConfigGetPutDeleteAcceptDottedFormKey() throws Exception {
+  void scopedConfigGetPutDeleteAcceptDottedFormKey() throws Exception {
     EffectiveFormLayout cfg = new EffectiveFormLayout();
     cfg.setFormKey("students.admit");
     cfg.setLayoutMode("TABS");
     cfg.setEditScope("SCHOOL");
     cfg.setCustomized(true);
-    when(layouts.getSchoolConfig(eq("students.admit"), any())).thenReturn(cfg);
-    when(layouts.saveSchoolConfig(eq("students.admit"), any(), any())).thenReturn(cfg);
-    when(layouts.resetSchoolConfig(eq("students.admit"), any())).thenReturn(cfg);
+    when(layouts.getScopedConfig(eq("students.admit"), any(), eq("SCHOOL"), isNull(), isNull()))
+        .thenReturn(cfg);
+    when(layouts.saveScopedConfig(
+            eq("students.admit"), any(), eq("SCHOOL"), isNull(), isNull(), any()))
+        .thenReturn(cfg);
+    when(layouts.resetScopedConfig(eq("students.admit"), any(), eq("SCHOOL"), isNull(), isNull()))
+        .thenReturn(cfg);
 
     mvc.perform(
-            get("/api/config/form-layouts/config/students.admit?scope=SCHOOL")
+            get("/api/config/form-layouts/config/students.admit")
+                .param("scope", "SCHOOL")
                 .header("X-Tenant-Id", "demo-school")
                 .header("X-Auth-Role", "OWNER"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.editScope").value("SCHOOL"));
 
     mvc.perform(
-            put("/api/config/form-layouts/config/students.admit?scope=SCHOOL")
+            put("/api/config/form-layouts/config/students.admit")
+                .param("scope", "SCHOOL")
                 .header("X-Tenant-Id", "demo-school")
                 .header("X-Auth-Role", "OWNER")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"layoutMode\":\"TABS\",\"tabs\":[{\"key\":\"student\",\"label\":\"Learner\",\"sequence\":10,\"visible\":true}]}"))
+                .content(
+                    "{\"layoutMode\":\"TABS\",\"tabs\":[{\"key\":\"student\",\"label\":\"Learner\",\"sequence\":10,\"visible\":true}]}"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.formKey").value("students.admit"));
+    verify(layouts)
+        .saveScopedConfig(
+            eq("students.admit"),
+            any(),
+            eq("SCHOOL"),
+            isNull(),
+            isNull(),
+            any(SchoolFormLayoutSaveRequest.class));
 
     mvc.perform(
-            delete("/api/config/form-layouts/config/students.admit?scope=SCHOOL")
+            delete("/api/config/form-layouts/config/students.admit")
+                .param("scope", "SCHOOL")
                 .header("X-Tenant-Id", "demo-school")
                 .header("X-Auth-Role", "OWNER"))
         .andExpect(status().isOk());
+  }
+
+  @Test
+  void campusScopePassesBranchId() throws Exception {
+    EffectiveFormLayout cfg = new EffectiveFormLayout();
+    cfg.setFormKey("students.admit");
+    cfg.setEditScope("CAMPUS");
+    cfg.setEditBranchId("main");
+    when(layouts.getScopedConfig(eq("students.admit"), any(), eq("CAMPUS"), eq("main"), isNull()))
+        .thenReturn(cfg);
+
+    mvc.perform(
+            get("/api/config/form-layouts/config/students.admit")
+                .param("scope", "CAMPUS")
+                .param("branchId", "main")
+                .header("X-Tenant-Id", "demo-school")
+                .header("X-Auth-Role", "ADMIN"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.editScope").value("CAMPUS"))
+        .andExpect(jsonPath("$.data.editBranchId").value("main"));
+  }
+
+  @Test
+  void userConfigMeRoute() throws Exception {
+    EffectiveFormLayout cfg = new EffectiveFormLayout();
+    cfg.setFormKey("students.admit");
+    cfg.setResolvedFrom("USER");
+    when(layouts.getUserConfig(eq("students.admit"), any())).thenReturn(cfg);
+
+    mvc.perform(
+            get("/api/config/form-layouts/config/students.admit/me")
+                .header("X-Tenant-Id", "demo-school")
+                .header("X-Auth-User", "u1")
+                .header("X-Auth-Role", "TEACHER"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.formKey").value("students.admit"));
+  }
+
+  @Test
+  void schoolConfigPutBlockedForTeacher() throws Exception {
+    mvc.perform(
+            put("/api/config/form-layouts/config/students.admit")
+                .param("scope", "SCHOOL")
+                .header("X-Tenant-Id", "demo-school")
+                .header("X-Auth-Role", "TEACHER")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"layoutMode\":\"TABS\"}"))
+        .andExpect(status().isForbidden());
   }
 }
