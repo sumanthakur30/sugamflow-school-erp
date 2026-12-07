@@ -192,7 +192,7 @@
             </div>
           }
 
-          @if (recentItems().length) {
+          @if (prefs.showRecentlyVisited() && recentItems().length) {
             <div class="nav-recent">
               <p class="nav-heading">Recently visited</p>
               @for (row of recentItems(); track navHref(row.item)) {

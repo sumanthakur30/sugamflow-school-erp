@@ -31,6 +31,16 @@ class SettingsCategoryCatalogTest {
   }
 
   @Test
+  void institutionIncludesNavigationModule() {
+    SettingsCategory institution =
+        SettingsCategoryCatalog.all().stream()
+            .filter(c -> "institution".equals(c.key()))
+            .findFirst()
+            .orElseThrow();
+    assertTrue(institution.modules().contains("navigation"));
+  }
+
+  @Test
   void ownersAndAdminsSeeEveryCategory() {
     for (String role : new String[] {"SHOP_OWNER", "Shop Owner", "ADMIN", "SUPER_ADMIN", "SCHOOL_ADMIN"}) {
       assertEquals(25, keysFor(scope(role)).size(), role);

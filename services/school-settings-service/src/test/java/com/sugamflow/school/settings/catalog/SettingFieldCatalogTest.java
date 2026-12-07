@@ -54,7 +54,23 @@ class SettingFieldCatalogTest {
     assertFieldKey("offline", "enabled");
     assertFieldKey("ai", "aiAttendance");
     assertFieldKey("parent_portal", "enabled");
+    assertFieldKey("navigation", "showRecentlyVisited");
     assertEquals(0, SettingFieldCatalog.fieldsFor("dashboard").size());
+  }
+
+  @Test
+  void navigationShowRecentlyVisitedDefaultsOn() {
+    assertEquals(
+        List.of(),
+        SettingFieldCatalog.validate("navigation", Map.of("showRecentlyVisited", true)));
+    assertEquals(
+        List.of(),
+        SettingFieldCatalog.validate("navigation", Map.of("showRecentlyVisited", false)));
+    assertEquals(
+        1, SettingFieldCatalog.validate("navigation", Map.of("showRecentlyVisited", "yes")).size());
+    assertTrue(SettingFieldCatalog.isAtDefaults("navigation", Map.of("showRecentlyVisited", true)));
+    assertFalse(
+        SettingFieldCatalog.isAtDefaults("navigation", Map.of("showRecentlyVisited", false)));
   }
 
   @Test

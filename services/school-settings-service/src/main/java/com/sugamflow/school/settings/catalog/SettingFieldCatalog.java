@@ -421,6 +421,16 @@ public final class SettingFieldCatalog {
     m.put("offline", offlineFields());
     m.put("ai", aiFields());
     m.put("dashboard", List.of());
+    m.put(
+        "navigation",
+        List.of(
+            SettingField.bool(
+                "navigation",
+                "showRecentlyVisited",
+                "Show Recently Visited",
+                "Sidebar",
+                true,
+                "When off, the Recently visited block is hidden from the admin sidebar for this school.")));
 
     return java.util.Collections.unmodifiableMap(m);
   }

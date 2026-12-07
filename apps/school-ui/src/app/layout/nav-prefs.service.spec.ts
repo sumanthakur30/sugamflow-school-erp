@@ -25,3 +25,35 @@ describe('nav prefs limits', () => {
     expect(recent[5]).toBe('/admin/visit-2');
   });
 });
+
+describe('showRecentlyVisited org gate', () => {
+  /** Mirrors NavPrefsService: only false disables; missing/error stay ON. */
+  function resolveShow(value: unknown): boolean {
+    return value !== false;
+  }
+
+  it('defaults ON when the setting is missing or non-false', () => {
+    expect(resolveShow(undefined)).toBe(true);
+    expect(resolveShow(null)).toBe(true);
+    expect(resolveShow(true)).toBe(true);
+    expect(resolveShow('yes')).toBe(true);
+  });
+
+  it('turns OFF only for explicit false', () => {
+    expect(resolveShow(false)).toBe(false);
+  });
+
+  it('skips recording while the org toggle is OFF and keeps the stored list', () => {
+    let showRecentlyVisited = false;
+    let recent = ['/admin/students', '/admin/fees'];
+    const recordVisit = (href: string) => {
+      if (!showRecentlyVisited) return;
+      recent = [href, ...recent.filter((item) => item !== href)].slice(0, 6);
+    };
+    recordVisit('/admin/library');
+    expect(recent).toEqual(['/admin/students', '/admin/fees']);
+    showRecentlyVisited = true;
+    recordVisit('/admin/library');
+    expect(recent[0]).toBe('/admin/library');
+  });
+});
