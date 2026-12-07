@@ -206,80 +206,104 @@
   color: #64748b;
 }
 
-.class-picker {
+/* Class Applied — dependent dropdowns (modular grid; future fields can join). */
+.class-applied-section {
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
-  padding: 0.7rem 0.75rem;
-  border: 1px solid #dbe3ea;
-  border-radius: 10px;
-  background: linear-gradient(180deg, #f8fafb 0%, #f3f6f8 100%);
 }
 
-.class-picker-row {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
+.class-picker-helper {
+  margin: -0.35rem 0 0;
+  font-size: 0.84rem;
+  color: #667085;
 }
 
-.class-picker-label {
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+.class-picker-status {
+  margin: 0;
+  font-size: 0.84rem;
   color: #64748b;
 }
 
-.class-picker-options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
+.class-picker-error {
+  margin: 0;
+  font-size: 0.84rem;
+  color: #b42318;
 }
 
-.class-opt {
-  min-width: 2.15rem;
-  height: 2.15rem;
-  padding: 0 0.55rem;
-  border: 1px solid #cfd8e0;
+.class-picker-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.85rem 1rem;
+  min-width: 0;
+}
+
+@media (min-width: 720px) {
+  .class-picker-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.class-picker-field.df-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.class-picker-field .df-label {
+  font-weight: 600;
+  font-size: 0.85rem;
+  color: #344054;
+}
+
+.class-picker-field .df-req {
+  color: #b42318;
+  margin-left: 2px;
+}
+
+.class-picker-field input[type='search'],
+.class-picker-field select {
+  width: 100%;
+  min-height: 2.4rem;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid #d0d5dd;
   border-radius: 8px;
   background: #fff;
-  color: #334155;
-  font: inherit;
-  font-size: 0.9rem;
-  font-weight: 700;
-  cursor: pointer;
-  transition:
-    background 0.15s ease,
-    border-color 0.15s ease,
-    color 0.15s ease,
-    transform 0.12s ease;
+  color: #0f172a;
 }
 
-.class-opt:hover:not(:disabled) {
+.class-picker-field input[type='search']:focus,
+.class-picker-field select:focus {
+  outline: 2px solid color-mix(in srgb, var(--sf-primary, #1f5c45) 35%, transparent);
+  outline-offset: 1px;
   border-color: var(--sf-primary, #1f5c45);
-  color: var(--sf-primary, #1f5c45);
 }
 
-.class-opt:active:not(:disabled) {
-  transform: translateY(1px);
-}
-
-.class-opt.active {
-  background: var(--sf-primary, #1f5c45);
-  border-color: var(--sf-primary, #1f5c45);
-  color: #fff;
-}
-
-.class-opt:disabled {
-  opacity: 0.45;
+.class-picker-field select:disabled,
+.class-picker-field input:disabled {
+  opacity: 0.55;
   cursor: not-allowed;
+  background: #f8fafc;
 }
 
-.class-opt-section {
-  min-width: 2.4rem;
+.class-picker-field.df-invalid select,
+.class-picker-field.df-invalid input[type='search'] {
+  border-color: #f04438;
+}
+
+.class-picker-field .df-help {
+  color: #667085;
+  font-size: 0.8rem;
+}
+
+.class-picker-field .df-err {
+  color: #b42318;
+  font-size: 0.8rem;
 }
 
 .class-picker-preview {
+  margin: 0;
   font-size: 0.84rem;
   color: #64748b;
 }
@@ -291,29 +315,6 @@
 
 .class-picker-preview strong {
   font-weight: 800;
-}
-
-label.invalid .class-picker {
-  border-color: #dc2626;
-  background: #fff7f7;
-}
-
-.class-field {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  min-width: 0;
-}
-
-@media (min-width: 720px) {
-  .class-field {
-    grid-column: span 2;
-  }
-}
-
-.class-field.invalid .field-title {
-  color: #b91c1c;
 }
 
 .form-actions {
