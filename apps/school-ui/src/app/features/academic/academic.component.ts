@@ -3,7 +3,7 @@ import { DialogService } from '../../shared/ui/dialog.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { Subscription, forkJoin, of } from 'rxjs';
+import { Subscription, forkJoin, of, switchMap } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { canManageAcademicStructure } from '../../core/academic-access.util';
 import { ApiService } from '../../core/api.service';
@@ -12,6 +12,11 @@ import { TenantContextService } from '../../core/tenant-context.service';
 import { ModuleBootstrapService } from '../../core/module-bootstrap.service';
 import { TerminologyService } from '../../core/terminology.service';
 import { TermPipe } from '../../shared/terminology/term.pipe';
+import {
+  classSectionSummary,
+  sectionsForClass,
+  suggestedSectionLabel,
+} from './academic-desk.util';
 import {
   classStatusFeedback,
   nextAcademicStatus,
@@ -68,12 +73,13 @@ export class AcademicComponent implements OnInit, OnDestroy {
   /** Suggested ladder steps not yet persisted for this session. */
   missingLadder: Array<{ name: string; sequenceNo: number; ladderKey?: string }> = [];
   levelNoun: 'Grade' | 'Class' | 'Standard' = 'Class';
-  /** Sections for the current class filter (table). */
-  sections: any[] = [];
-  /** All sections (assignment picker + labels). */
+  /** All sections (desk cards + assignment picker + labels). */
   allSections: any[] = [];
   subjects: any[] = [];
   assignments: any[] = [];
+
+  /** CSR-1: which class cards are expanded. */
+  private expandedClassIds = new Set<string>();
 
   selectedClassId: string | null = null;
 
@@ -81,7 +87,14 @@ export class AcademicComponent implements OnInit, OnDestroy {
   editingSectionId: string | null = null;
   editingSubjectId: string | null = null;
 
+  /** Smart create / edit overlays on the Classes & Sections desk. */
+  showClassForm = false;
+  showSectionForm = false;
+  /** When creating a class, optionally create the first section in the same flow. */
+  addFirstSectionNow = false;
+
   classDraft = { name: '', code: '', sequenceNo: 0 };
+  firstSectionDraft = { name: '', code: '', studentLabel: '' };
   sectionDraft = {
     name: '',
     code: '',
@@ -177,15 +190,7 @@ export class AcademicComponent implements OnInit, OnDestroy {
         this.allSections = sections ?? [];
         this.assignments = assignments ?? [];
         this.applyCalendar(calendar);
-        if (!this.selectedClassId && this.classes.length) {
-          this.selectedClassId = String(this.classes[0].id);
-        } else if (
-          this.selectedClassId &&
-          !this.classes.some((row) => String(row.id) === String(this.selectedClassId))
-        ) {
-          this.selectedClassId = this.classes.length ? String(this.classes[0].id) : null;
-        }
-        this.applySectionFilter();
+        this.syncExpandedClasses();
         this.loading = false;
         this.error = [
           this.classesError,
@@ -238,13 +243,15 @@ export class AcademicComponent implements OnInit, OnDestroy {
     }
   }
 
-  private applySectionFilter(): void {
-    // Focused desk: sections grid is always per selected class (CSM-1).
-    if (!this.selectedClassId) {
-      this.sections = [];
-      return;
+  /** Drop stale expand ids; expand the first class on first paint. */
+  private syncExpandedClasses(): void {
+    const valid = new Set(this.classes.map((row) => String(row.id)));
+    for (const id of [...this.expandedClassIds]) {
+      if (!valid.has(id)) this.expandedClassIds.delete(id);
     }
-    this.sections = this.allSections.filter((s) => s.classId === this.selectedClassId);
+    if (!this.expandedClassIds.size && this.classes.length) {
+      this.expandedClassIds.add(String(this.classes[0].id));
+    }
   }
 
   setDeskTab(tab: 'classes' | 'subjects' | 'calendar'): void {
@@ -256,7 +263,6 @@ export class AcademicComponent implements OnInit, OnDestroy {
     this.api.get<any[]>('/api/academic/sections').subscribe({
       next: (items) => {
         this.allSections = items ?? [];
-        this.applySectionFilter();
       },
       error: (err) => {
         this.sectionsError = err?.error?.message ?? 'Failed to load sections';
@@ -276,24 +282,74 @@ export class AcademicComponent implements OnInit, OnDestroy {
     });
   }
 
-  selectClass(id: string | null): void {
-    this.selectedClassId = id;
-    this.editingSectionId = null;
-    this.applySectionFilter();
+  isClassExpanded(id: string | null | undefined): boolean {
+    return !!id && this.expandedClassIds.has(String(id));
   }
 
-  startEditClass(c: any): void {
+  toggleClassExpanded(id: string, event?: Event): void {
+    event?.stopPropagation();
+    const key = String(id);
+    if (this.expandedClassIds.has(key)) this.expandedClassIds.delete(key);
+    else this.expandedClassIds.add(key);
+  }
+
+  expandClass(id: string): void {
+    this.expandedClassIds.add(String(id));
+  }
+
+  sectionsOf(classId: string | null | undefined): any[] {
+    return sectionsForClass(this.allSections, classId);
+  }
+
+  sectionSummary(classId: string | null | undefined): string {
+    return classSectionSummary(this.sectionsOf(classId).length);
+  }
+
+  openAddClass(): void {
+    this.editingClassId = null;
+    this.classDraft = { name: '', code: '', sequenceNo: 0 };
+    this.addFirstSectionNow = false;
+    this.firstSectionDraft = { name: '', code: '', studentLabel: '' };
+    this.showClassForm = true;
+  }
+
+  startEditClass(c: any, event?: Event): void {
+    event?.stopPropagation();
     this.editingClassId = c.id;
     this.classDraft = {
       name: c.name || '',
       code: c.code || '',
       sequenceNo: Number(c.sequenceNo) || 0,
     };
+    this.addFirstSectionNow = false;
+    this.firstSectionDraft = { name: '', code: '', studentLabel: '' };
+    this.showClassForm = true;
   }
 
   cancelEditClass(): void {
     this.editingClassId = null;
+    this.showClassForm = false;
+    this.addFirstSectionNow = false;
     this.classDraft = { name: '', code: '', sequenceNo: 0 };
+    this.firstSectionDraft = { name: '', code: '', studentLabel: '' };
+  }
+
+  openAddSection(classId: string, asFirst = false): void {
+    this.selectedClassId = String(classId);
+    this.expandClass(classId);
+    this.editingSectionId = null;
+    this.sectionDraft = {
+      name: '',
+      code: '',
+      studentLabel: '',
+      classTeacherUsername: '',
+      room: '',
+      capacity: null,
+    };
+    this.showSectionForm = true;
+    if (asFirst) {
+      this.status = '';
+    }
   }
 
   addStandardClasses(): void {
@@ -326,7 +382,8 @@ export class AcademicComponent implements OnInit, OnDestroy {
       });
   }
 
-  setClassStatus(row: any): void {
+  setClassStatus(row: any, event?: Event): void {
+    event?.stopPropagation();
     const status = nextAcademicStatus(row?.status);
     this.busy = true;
     this.api.put(`/api/academic/classes/${row.id}`, { status }).subscribe({
@@ -366,33 +423,77 @@ export class AcademicComponent implements OnInit, OnDestroy {
       this.error = 'Class name is required';
       return;
     }
+    if (this.addFirstSectionNow && !this.editingClassId && !this.firstSectionDraft.name.trim()) {
+      this.error = 'First section name is required when "Add first section now" is on';
+      return;
+    }
     this.busy = true;
     this.error = '';
+    const className = this.classDraft.name.trim();
     const body = {
-      name: this.classDraft.name.trim(),
+      name: className,
       code: this.classDraft.code.trim() || undefined,
       sequenceNo: this.classDraft.sequenceNo || 0,
     };
-    const req = this.editingClassId
-      ? this.api.put(`/api/academic/classes/${this.editingClassId}`, body)
-      : this.api.post('/api/academic/classes', body);
-    req.subscribe({
+    const wantFirstSection = !this.editingClassId && this.addFirstSectionNow;
+    const firstName = this.firstSectionDraft.name.trim();
+    const firstCode = this.firstSectionDraft.code.trim() || firstName;
+    const firstLabel =
+      this.firstSectionDraft.studentLabel.trim() ||
+      suggestedSectionLabel(className, firstName);
+    const editingId = this.editingClassId;
+    let createdClassId: string | null = editingId ? String(editingId) : null;
+
+    const req = editingId
+      ? this.api.put<any>(`/api/academic/classes/${editingId}`, body)
+      : this.api.post<any>('/api/academic/classes', body);
+
+    const flow = wantFirstSection
+      ? req.pipe(
+          switchMap((created) => {
+            const classId = String(created?.id || '');
+            if (!classId) {
+              throw new Error('Class created without id');
+            }
+            createdClassId = classId;
+            return this.api.post('/api/academic/sections', {
+              classId,
+              name: firstName,
+              code: firstCode || undefined,
+              studentLabel: firstLabel,
+            });
+          }),
+        )
+      : req.pipe(
+          switchMap((created) => {
+            if (!editingId) {
+              createdClassId = String(created?.id || '') || null;
+            }
+            return of(created);
+          }),
+        );
+
+    flow.subscribe({
       next: () => {
         this.busy = false;
-        this.status = this.editingClassId
-          ? `Class ${this.classDraft.name} updated`
-          : `Class ${this.classDraft.name} created`;
+        this.status = editingId
+          ? `Class ${className} updated`
+          : wantFirstSection
+            ? `Class ${className} created with section ${firstName}`
+            : `Class ${className} created`;
         this.cancelEditClass();
+        if (createdClassId) this.expandClass(createdClassId);
         this.reload();
       },
       error: (err) => {
         this.busy = false;
-        this.error = err?.error?.message ?? 'Save class failed';
+        this.error = err?.error?.message ?? err?.message ?? 'Save class failed';
       },
     });
   }
 
-  async deleteClass(id: string): Promise<void> {
+  async deleteClass(id: string, event?: Event): Promise<void> {
+    event?.stopPropagation();
     if (
       !(await this.dialog.confirm('Delete this class? Sections must be removed first.', {
         title: 'Delete class',
@@ -406,6 +507,7 @@ export class AcademicComponent implements OnInit, OnDestroy {
       next: () => {
         this.busy = false;
         this.status = 'Class deleted';
+        this.expandedClassIds.delete(String(id));
         if (this.selectedClassId === id) this.selectedClassId = null;
         if (this.editingClassId === id) this.cancelEditClass();
         this.reload();
@@ -420,6 +522,7 @@ export class AcademicComponent implements OnInit, OnDestroy {
   startEditSection(s: any): void {
     this.editingSectionId = s.id;
     this.selectedClassId = s.classId || this.selectedClassId;
+    if (this.selectedClassId) this.expandClass(this.selectedClassId);
     this.sectionDraft = {
       name: s.name || '',
       code: s.code || '',
@@ -428,10 +531,12 @@ export class AcademicComponent implements OnInit, OnDestroy {
       room: s.room || '',
       capacity: s.capacity ?? null,
     };
+    this.showSectionForm = true;
   }
 
   cancelEditSection(): void {
     this.editingSectionId = null;
+    this.showSectionForm = false;
     this.sectionDraft = {
       name: '',
       code: '',
@@ -459,7 +564,7 @@ export class AcademicComponent implements OnInit, OnDestroy {
         : this.selectedClassId;
     const label =
       this.sectionDraft.studentLabel.trim() ||
-      `${this.className(classId)}-${this.sectionDraft.name.trim()}`;
+      suggestedSectionLabel(this.className(classId), this.sectionDraft.name.trim());
     const body = {
       classId,
       name: this.sectionDraft.name.trim(),
@@ -478,6 +583,7 @@ export class AcademicComponent implements OnInit, OnDestroy {
         this.status = this.editingSectionId
           ? `Section ${this.sectionDraft.name} updated`
           : `Section ${this.sectionDraft.name} created · studentLabel=${label}`;
+        if (classId) this.expandClass(String(classId));
         this.cancelEditSection();
         this.refreshSections();
         this.loadAssignments();
@@ -714,7 +820,7 @@ export class AcademicComponent implements OnInit, OnDestroy {
   }
 
   sectionLabel(id: string): string {
-    const s = this.allSections.find((x) => x.id === id) || this.sections.find((x) => x.id === id);
+    const s = this.allSections.find((x) => x.id === id);
     return s ? s.studentLabel || s.name : id;
   }
 
@@ -725,6 +831,10 @@ export class AcademicComponent implements OnInit, OnDestroy {
 
   suggestedLabel(): string {
     if (!this.selectedClassId || !this.sectionDraft.name.trim()) return '';
-    return `${this.className(this.selectedClassId)}-${this.sectionDraft.name.trim()}`;
+    return suggestedSectionLabel(this.className(this.selectedClassId), this.sectionDraft.name.trim());
+  }
+
+  suggestedFirstSectionLabel(): string {
+    return suggestedSectionLabel(this.classDraft.name, this.firstSectionDraft.name);
   }
 }
