@@ -4,11 +4,12 @@ import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
 import { ApiService } from '../../core/api.service';
 import { OfflineQueueService } from '../../core/offline-queue.service';
+import { AttendanceWorkspaceComponent } from '../attendance/attendance-workspace.component';
 
 @Component({
   selector: 'sf-offline',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, AttendanceWorkspaceComponent],
   templateUrl: './offline.component.html',
   styleUrls: ['../../shared/admin-page.scss', './offline.component.scss'],
 })

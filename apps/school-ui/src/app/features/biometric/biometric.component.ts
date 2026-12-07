@@ -7,13 +7,20 @@ import { Subscription, interval } from 'rxjs';
 import { ApiService } from '../../core/api.service';
 import { environment } from '../../environments/environment';
 import { ClientPager, SfColumn, SfDataTableComponent, SfTablePagerComponent } from '../../shared/ui';
+import { AttendanceWorkspaceComponent } from '../attendance/attendance-workspace.component';
 
 type Tab = 'devices' | 'health' | 'live' | 'enrollments' | 'sync' | 'unknown' | 'rules' | 'reports';
 
 @Component({
   selector: 'sf-biometric',
   standalone: true,
-  imports: [CommonModule, FormsModule, SfDataTableComponent, SfTablePagerComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    SfDataTableComponent,
+    SfTablePagerComponent,
+    AttendanceWorkspaceComponent,
+  ],
   templateUrl: './biometric.component.html',
   styleUrls: ['../../shared/admin-page.scss', './biometric.component.scss'],
 })

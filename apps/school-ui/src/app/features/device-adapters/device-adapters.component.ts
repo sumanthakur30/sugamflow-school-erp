@@ -2,11 +2,12 @@ import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
+import { AttendanceWorkspaceComponent } from '../attendance/attendance-workspace.component';
 
 @Component({
   selector: 'sf-device-adapters',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, AttendanceWorkspaceComponent],
   templateUrl: './device-adapters.component.html',
   styleUrls: ['../../shared/admin-page.scss', './device-adapters.component.scss'],
 })

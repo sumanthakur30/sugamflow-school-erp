@@ -5,6 +5,7 @@ import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { ApiService } from '../../core/api.service';
 import { TenantContextService } from '../../core/tenant-context.service';
+import { AttendanceWorkspaceComponent } from './attendance-workspace.component';
 
 interface PendingCell {
   status: string;
@@ -23,7 +24,7 @@ interface PendingSectionRow {
 @Component({
   selector: 'sf-pending-attendance',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, AttendanceWorkspaceComponent],
   templateUrl: './pending-attendance.component.html',
   styles: [
     `
