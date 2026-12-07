@@ -50,6 +50,15 @@ import {
   ListPersonalizeApplyEvent,
   ListPersonalizeComponent,
 } from '../../shared/list-toolbar/list-personalize.component';
+import {
+  EffectiveFormLayout,
+  FORM_STUDENT_MASTER,
+} from '../../shared/form-layout/form-layout-config.models';
+import { FormLayoutConfigService } from '../../shared/form-layout/form-layout-config.service';
+import {
+  applyStudentMasterFormLayout,
+  studentMasterHostChromeVisible,
+} from './student-master-form-layout.util';
 
 @Component({
   selector: 'sf-students',
@@ -82,10 +91,14 @@ export class StudentsComponent implements OnInit, OnDestroy {
   private readonly modules = inject(ModuleBootstrapService);
   private readonly terminology = inject(TerminologyService);
   private readonly listConfigApi = inject(ListConfigService);
+  private readonly formLayoutApi = inject(FormLayoutConfigService);
   private routeSub?: Subscription;
   private campusReadySub?: Subscription;
   private listConfigSub?: Subscription;
+  private formLayoutSub?: Subscription;
   listConfig: EffectiveListConfig | null = null;
+  /** Effective form-layout for Student Master edit (Phase 6); null when API unavailable. */
+  formLayout: EffectiveFormLayout | null = null;
   private listDefaultsFromConfig = false;
   readonly pageKeyStudentsMaster = PAGE_STUDENTS_MASTER;
 
@@ -261,6 +274,7 @@ export class StudentsComponent implements OnInit, OnDestroy {
     this.routeSub = this.route.queryParamMap.subscribe((params) => this.syncFromRoute(params));
     this.campusReadySub = this.tenantContext.whenCampusReady().subscribe(() => {
       this.loadListConfig();
+      this.loadFormLayout();
       this.reload();
       this.loadClassOptions();
     });
@@ -270,6 +284,7 @@ export class StudentsComponent implements OnInit, OnDestroy {
     this.routeSub?.unsubscribe();
     this.campusReadySub?.unsubscribe();
     this.listConfigSub?.unsubscribe();
+    this.formLayoutSub?.unsubscribe();
     this.revokePhotoUrls();
   }
 
@@ -278,6 +293,15 @@ export class StudentsComponent implements OnInit, OnDestroy {
     this.listConfigSub = this.listConfigApi.effective(PAGE_STUDENTS_MASTER).subscribe((cfg) => {
       this.listConfig = cfg;
       this.applyListToolbarDefaults(false);
+    });
+  }
+
+  private loadFormLayout(): void {
+    this.formLayoutSub?.unsubscribe();
+    const key = this.formKey || FORM_STUDENT_MASTER;
+    this.formLayoutSub = this.formLayoutApi.effective(key).subscribe((cfg) => {
+      this.formLayout = cfg;
+      this.rebuildEditDefinition();
     });
   }
 
@@ -414,6 +438,7 @@ export class StudentsComponent implements OnInit, OnDestroy {
       this.masterFields = this.extractFields(boot.form).filter(
         (f) => f.key !== this.guardiansAnswerKey && f.key !== 'guardians',
       );
+      this.loadFormLayout();
       this.rebuildEditDefinition();
       const visible = this.visibleEditSections();
       this.activeEditSectionId = visible[0]?.id || '';
@@ -820,12 +845,14 @@ export class StudentsComponent implements OnInit, OnDestroy {
       this.editRuntimeDefinition = null;
       return;
     }
-    this.editRuntimeDefinition = toStudentEditRuntimeDefinition(this.bootstrapForm, {
+    const base = toStudentEditRuntimeDefinition(this.bootstrapForm, {
       houseOptions: this.houseOptions,
       genderOptions: this.genderOptions,
       editableExtraKeys: this.editableExtraKeys,
       guardiansAnswerKey: this.guardiansAnswerKey,
     });
+    // D8 — effective form-layout wins over forced Form Builder / util TABS defaults.
+    this.editRuntimeDefinition = applyStudentMasterFormLayout(base, this.formLayout);
   }
 
   private syncEditDynamicAnswers(): void {
@@ -859,7 +886,15 @@ export class StudentsComponent implements OnInit, OnDestroy {
 
   /** Host class picker when student_master includes classApplied / classSection. */
   showEditClassPicker(): boolean {
-    return this.editFields().some((f) => isClassAppliedKey(f.key));
+    return (
+      this.editFields().some((f) => isClassAppliedKey(f.key)) &&
+      studentMasterHostChromeVisible('class_picker', this.formLayout)
+    );
+  }
+
+  /** Required host house strip — form-level chrome (Phase 6). */
+  showEditHouseStrip(): boolean {
+    return studentMasterHostChromeVisible('house', this.formLayout);
   }
 
   selectEditClassGrade(grade: string): void {

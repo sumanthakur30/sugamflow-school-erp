@@ -133,6 +133,7 @@ describe('searchSettings', () => {
     expect(searchSettings('form layout', all, {}).some((h) => h.categoryKey === 'form_layouts')).toBe(true);
     expect(searchSettings('students.admit', all, {}).some((h) => h.categoryKey === 'form_layouts')).toBe(true);
     expect(searchSettings('admission_form', all, {}).some((h) => h.categoryKey === 'form_layouts')).toBe(true);
+    expect(searchSettings('student_master', all, {}).some((h) => h.categoryKey === 'form_layouts')).toBe(true);
     const cat = findCategory('list_tables')!;
     expect(findCategory('form_layouts')!.title).toContain('Form Layout');
     expect(cat.links.some((l) => l.route === '/admin/admission')).toBe(true);

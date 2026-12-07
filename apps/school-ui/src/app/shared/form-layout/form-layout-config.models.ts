@@ -94,6 +94,7 @@ export const FORM_ROLE_OPTIONS = [
 
 export const FORM_STUDENTS_ADMIT = 'students.admit';
 export const FORM_ADMISSION_APPLICATION = 'admission_form';
+export const FORM_STUDENT_MASTER = 'student_master';
 
 /** System default tabs for Student Admission (matches registry seed / WIZARD_STEPS). */
 export const DEFAULT_ADMIT_LAYOUT_TABS: EffectiveFormTab[] = [
@@ -156,5 +157,64 @@ export const DEFAULT_ADMISSION_LAYOUT_TABS: EffectiveFormTab[] = [
     mandatory: true,
     sectionIds: ['documents'],
     payload: { hostChrome: ['paper'] },
+  },
+];
+
+/** System default tabs for Student Master edit (matches V14 registry seed). */
+export const DEFAULT_STUDENT_MASTER_LAYOUT_TABS: EffectiveFormTab[] = [
+  {
+    key: 'student',
+    label: 'Student',
+    hint: 'Name, class and contact',
+    sequence: 1,
+    visible: true,
+    mandatory: true,
+    sectionIds: ['main'],
+    payload: { hostChrome: ['class_picker'] },
+  },
+  {
+    key: 'profile',
+    label: 'Profile',
+    hint: 'Demographics and prior school',
+    sequence: 2,
+    visible: true,
+    mandatory: true,
+    sectionIds: ['profile'],
+  },
+  {
+    key: 'parents',
+    label: 'Parents',
+    hint: 'Father and mother details',
+    sequence: 3,
+    visible: true,
+    mandatory: true,
+    sectionIds: ['parents'],
+  },
+  {
+    key: 'address',
+    label: 'Address',
+    hint: 'Residential address',
+    sequence: 4,
+    visible: true,
+    mandatory: true,
+    sectionIds: ['address'],
+  },
+  {
+    key: 'government_ids',
+    label: 'Government IDs',
+    hint: 'Aadhaar and government identifiers',
+    sequence: 5,
+    visible: true,
+    mandatory: true,
+    sectionIds: ['government_ids'],
+  },
+  {
+    key: 'more',
+    label: 'More',
+    hint: 'Extra profile fields',
+    sequence: 6,
+    visible: true,
+    mandatory: false,
+    sectionIds: ['_more'],
   },
 ];

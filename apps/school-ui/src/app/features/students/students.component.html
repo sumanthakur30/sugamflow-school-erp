@@ -141,31 +141,33 @@
           <h3 class="form-section-title">Edit student</h3>
           <p class="muted">Correct mistakes carefully. Every field change is audited.</p>
 
-          <div
-            id="edit-house-field"
-            class="required-strip"
-            [class.invalid]="houseInvalid"
-          >
-            <label class="required-strip-field">
-              <span class="field-title">
-                House
-                <span class="req">*</span>
-              </span>
-              <select
-                [(ngModel)]="editAnswers['house']"
-                name="edit-house-required"
-                [disabled]="savingProfile"
-                required
-                (ngModelChange)="onHouseChange()"
-              >
-                <option value="" disabled>Select house</option>
-                @for (house of availableHouseOptions(); track house) {
-                  <option [value]="house">{{ house }} House</option>
-                }
-              </select>
-              <span class="muted">Required for activities, teams, and school events.</span>
-            </label>
-          </div>
+          @if (showEditHouseStrip()) {
+            <div
+              id="edit-house-field"
+              class="required-strip"
+              [class.invalid]="houseInvalid"
+            >
+              <label class="required-strip-field">
+                <span class="field-title">
+                  House
+                  <span class="req">*</span>
+                </span>
+                <select
+                  [(ngModel)]="editAnswers['house']"
+                  name="edit-house-required"
+                  [disabled]="savingProfile"
+                  required
+                  (ngModelChange)="onHouseChange()"
+                >
+                  <option value="" disabled>Select house</option>
+                  @for (house of availableHouseOptions(); track house) {
+                    <option [value]="house">{{ house }} House</option>
+                  }
+                </select>
+                <span class="muted">Required for activities, teams, and school events.</span>
+              </label>
+            </div>
+          }
 
           @if (showEditClassPicker()) {
             <div class="class-picker edit-class-picker">
