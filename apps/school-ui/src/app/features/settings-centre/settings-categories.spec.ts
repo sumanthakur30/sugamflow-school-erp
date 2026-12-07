@@ -29,6 +29,20 @@ describe('settings categories', () => {
     expect(findCategory('fees')).toBe(undefined);
     expect(findCategory('setup')).toBe(undefined);
   });
+
+  it('CSM-2/CSM-5: Academic settings deep-link to Class & Section Management desk', () => {
+    const academic = findCategory('academic')!;
+    expect(academic.title).toBe('Academic');
+    expect(academic.description).toContain('Class & Section Management');
+    expect(
+      academic.links.some(
+        (l) => l.label === 'Class & Section Management' && l.route === '/admin/academic',
+      ),
+    ).toBe(true);
+    expect(searchSettings('class & section', SETTINGS_CATEGORIES, {}).some((h) => h.route === '/admin/academic')).toBe(
+      true,
+    );
+  });
 });
 
 describe('settings RBAC', () => {

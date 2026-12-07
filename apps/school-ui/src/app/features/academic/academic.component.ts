@@ -12,6 +12,12 @@ import { TenantContextService } from '../../core/tenant-context.service';
 import { ModuleBootstrapService } from '../../core/module-bootstrap.service';
 import { TerminologyService } from '../../core/terminology.service';
 import { TermPipe } from '../../shared/terminology/term.pipe';
+import {
+  classStatusFeedback,
+  nextAcademicStatus,
+  sectionDisplayLabel,
+  sectionStatusFeedback,
+} from './academic-structure-status.util';
 
 @Component({
   selector: 'sf-academic',
@@ -321,12 +327,12 @@ export class AcademicComponent implements OnInit, OnDestroy {
   }
 
   setClassStatus(row: any): void {
-    const status = row?.status === 'INACTIVE' ? 'ACTIVE' : 'INACTIVE';
+    const status = nextAcademicStatus(row?.status);
     this.busy = true;
     this.api.put(`/api/academic/classes/${row.id}`, { status }).subscribe({
       next: () => {
         this.busy = false;
-        this.status = status === 'INACTIVE' ? `${row.name} hidden from admission.` : `${row.name} is active.`;
+        this.status = classStatusFeedback(String(row?.name || 'Class'), status);
         this.reload();
       },
       error: (err) => {
@@ -339,17 +345,13 @@ export class AcademicComponent implements OnInit, OnDestroy {
   /** Soft-deactivate / activate a section (parity with classes; pickers skip non-ACTIVE). */
   setSectionStatus(row: any): void {
     if (!row?.id) return;
-    const status = row?.status === 'INACTIVE' ? 'ACTIVE' : 'INACTIVE';
+    const status = nextAcademicStatus(row?.status);
     this.busy = true;
     this.error = '';
     this.api.put(`/api/academic/sections/${row.id}`, { status }).subscribe({
       next: () => {
         this.busy = false;
-        const label = row.studentLabel || row.name || 'Section';
-        this.status =
-          status === 'INACTIVE'
-            ? `${label} hidden from admission and pickers.`
-            : `${label} is active.`;
+        this.status = sectionStatusFeedback(sectionDisplayLabel(row), status);
         this.refreshSections();
       },
       error: (err) => {
