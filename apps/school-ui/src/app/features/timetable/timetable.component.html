@@ -195,7 +195,14 @@
           </div>
         </div>
 
-        @if (!selectedSectionId) {
+        @if (needsOpsSectionGate) {
+          <div class="empty-state schedule-empty ops-section-gate" role="status">
+            <div class="empty-icon">▦</div>
+            <strong>Add a first section</strong>
+            <p>{{ opsSectionGateMessage }}</p>
+            <a class="linkish" [routerLink]="opsSectionGateRoute">+ {{ opsSectionGateCta }}</a>
+          </div>
+        } @else if (!selectedSectionId) {
           <div class="empty-state schedule-empty">
             <div class="empty-icon">▦</div>
             <strong>Select a class to begin</strong>

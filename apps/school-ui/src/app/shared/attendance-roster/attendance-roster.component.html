@@ -18,6 +18,11 @@
 
   @if (loading) {
     <p class="panel">Loading attendance…</p>
+  } @else if (needsOpsSectionGate) {
+    <p class="panel ops-section-gate" role="status">
+      {{ opsSectionGateMessage }}
+      <a class="linkish" [routerLink]="opsSectionGateRoute">+ {{ opsSectionGateCta }}</a>
+    </p>
   } @else {
     <section class="panel filter-bar" aria-label="Attendance context">
       <label>

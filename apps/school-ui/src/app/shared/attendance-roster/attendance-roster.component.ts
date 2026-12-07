@@ -1,8 +1,18 @@
 import { Component, Input, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { forkJoin, of } from 'rxjs';
+import { catchError } from 'rxjs/operators';
 import { ApiService } from '../../core/api.service';
 import { TerminologyService } from '../../core/terminology.service';
+import {
+  OPS_SECTION_GATE_ROUTE,
+  campusNeedsOpsSectionGate,
+  classesWithoutSectionsNeedOpsGate,
+  opsSectionGateCtaLabel,
+  opsSectionGateMessage,
+} from '../academic/ops-section-gate';
 import { PhotoSrcDirective } from '../photo-src.directive';
 import { TermPipe } from '../terminology/term.pipe';
 import {
@@ -23,7 +33,7 @@ import {
 @Component({
   selector: 'sf-attendance-roster',
   standalone: true,
-  imports: [CommonModule, FormsModule, PhotoSrcDirective, TermPipe],
+  imports: [CommonModule, FormsModule, RouterLink, PhotoSrcDirective, TermPipe],
   templateUrl: './attendance-roster.component.html',
   styleUrls: ['../admin-page.scss', './attendance-roster.component.scss'],
 })
@@ -31,6 +41,7 @@ export class AttendanceRosterComponent implements OnInit {
   private readonly api = inject(ApiService);
   private readonly terminology = inject(TerminologyService);
   private rosterRequestId = 0;
+  readonly opsSectionGateRoute = OPS_SECTION_GATE_ROUTE;
 
   @Input() title = '';
   @Input() subtitle = '';
@@ -66,6 +77,8 @@ export class AttendanceRosterComponent implements OnInit {
   status = '';
 
   sections: AttendanceSection[] = [];
+  /** CSR-5: campus has ACTIVE classes but no ACTIVE sections. */
+  sectionLessClasses = false;
   periods: AttendancePeriod[] = [];
   sectionId = '';
   date = this.todayLocal();
@@ -81,14 +94,38 @@ export class AttendanceRosterComponent implements OnInit {
   dirty = false;
   parentAlerts: ParentAlertSummary | null = null;
 
+  get needsOpsSectionGate(): boolean {
+    return campusNeedsOpsSectionGate(this.sections) || this.sectionLessClasses;
+  }
+
+  get opsSectionGateMessage(): string {
+    return opsSectionGateMessage({
+      desk: 'attendance',
+      mode: 'campus',
+      sectionNoun: this.terminology.term('section'),
+    });
+  }
+
+  get opsSectionGateCta(): string {
+    return opsSectionGateCtaLabel(this.terminology.term('section'));
+  }
+
   ngOnInit(): void {
     if (this.presetDate && /^\d{4}-\d{2}-\d{2}$/.test(this.presetDate)) {
       this.date = this.presetDate;
     }
     this.loadPeriods();
-    this.api.get<AttendanceSection[]>('/api/academic/sections').subscribe({
-      next: (items) => {
-        this.sections = items ?? [];
+    forkJoin({
+      sections: this.api
+        .get<AttendanceSection[]>('/api/academic/sections')
+        .pipe(catchError(() => of([] as AttendanceSection[]))),
+      classes: this.api
+        .get<Array<{ status?: string }>>('/api/academic/classes')
+        .pipe(catchError(() => of([] as Array<{ status?: string }>))),
+    }).subscribe({
+      next: ({ sections, classes }) => {
+        this.sections = sections ?? [];
+        this.sectionLessClasses = classesWithoutSectionsNeedOpsGate(classes, sections);
         if (this.presetSectionId && this.sections.some((row) => row.id === this.presetSectionId)) {
           this.sectionId = this.presetSectionId;
         } else if (this.sections.length && !this.sectionId) {
