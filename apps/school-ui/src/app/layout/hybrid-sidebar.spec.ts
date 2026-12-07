@@ -80,7 +80,7 @@ describe('hybrid sidebar (PRE-SHELL / D3c)', () => {
     expect(applyHybridSidebar([finance], [])[0].items.length).toBe(2);
   });
 
-  it('ships Finance, Students, Admissions, Attendance, Academics, Examinations, HR, Communication, and Library as enabled hybrid modules on the default registry', () => {
+  it('ships Finance, Students, Admissions, Attendance, Academics, Examinations, HR, Communication, Library, and Transport as enabled hybrid modules on the default registry', () => {
     const finance = section('finance', [
       ['/admin/finance-workspace', 'Finance Workspace'],
       ['/admin/fee', 'Fees'],
@@ -134,6 +134,7 @@ describe('hybrid sidebar (PRE-SHELL / D3c)', () => {
       ['/admin/support/tickets', 'My tickets'],
     ]);
     const library = section('library', [['/admin/library', 'Library']]);
+    const transport = section('transport', [['/admin/transport', 'Transport']]);
     const next = applyHybridSidebar([
       finance,
       students,
@@ -144,6 +145,7 @@ describe('hybrid sidebar (PRE-SHELL / D3c)', () => {
       hr,
       comms,
       library,
+      transport,
     ]);
     expect(next.find((s) => s.id === 'finance')?.items.map((i) => i.path)).toEqual([
       '/admin/finance-workspace',
@@ -172,5 +174,9 @@ describe('hybrid sidebar (PRE-SHELL / D3c)', () => {
     expect(next.find((s) => s.id === 'comms')?.items.map((i) => i.label)).toEqual(['Messages']);
     // PRE-HR+ Lib — Library desk is the sole Library sidebar child (D3c).
     expect(next.find((s) => s.id === 'library')?.items.map((i) => i.label)).toEqual(['Library']);
+    // PRE-HR+ Trn — Transport desk is the sole Transport sidebar child (D3c).
+    expect(next.find((s) => s.id === 'transport')?.items.map((i) => i.label)).toEqual([
+      'Transport',
+    ]);
   });
 });

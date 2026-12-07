@@ -9,7 +9,8 @@ import { NavSection, NavSectionId } from './nav-groups';
  * Modules opt in as they adopt `sf-module-workspace`
  * (Students = PRE-STU, Admissions = PRE-ADM, Attendance = PRE-ATT,
  * Academics = PRE-ACAD, Examinations = PRE-EXAM, Fees & Finance = PRE-FIN,
- * HR & Staff = PRE-HR, Communication = PRE-HR+ Comm, Library = PRE-HR+ Lib).
+ * HR & Staff = PRE-HR, Communication = PRE-HR+ Comm, Library = PRE-HR+ Lib,
+ * Transport = PRE-HR+ Trn).
  * Finance remains a single catalog entry; the rule documents the hybrid pattern.
  */
 export interface HybridSidebarRule {
@@ -37,6 +38,7 @@ export interface HybridSidebarRule {
  * HR & Staff opts in at PRE-HR with Staff directory as the canonical List child.
  * Communication opts in at PRE-HR+ Comm with Messages as the canonical List child.
  * Library opts in at PRE-HR+ Lib with the Library desk as the canonical List child.
+ * Transport opts in at PRE-HR+ Trn with the Transport desk as the canonical List child.
  */
 export const HYBRID_SIDEBAR_RULES: HybridSidebarRule[] = [
   {
@@ -82,6 +84,11 @@ export const HYBRID_SIDEBAR_RULES: HybridSidebarRule[] = [
   {
     sectionId: 'library',
     primaryHref: '/admin/library',
+    enabled: true,
+  },
+  {
+    sectionId: 'transport',
+    primaryHref: '/admin/transport',
     enabled: true,
   },
 ];
