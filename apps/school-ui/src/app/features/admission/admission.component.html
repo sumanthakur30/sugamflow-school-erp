@@ -73,65 +73,112 @@
       }
 
       @if (showClassPicker()) {
-        <section class="form-section panel">
+        <section class="form-section panel class-applied-section">
           <h3 class="form-section-title">{{ 'class' | term }} applied</h3>
-          <div class="field class-field" [class.invalid]="fieldInvalid('classApplied')">
-            <div
-              class="class-picker"
-              [attr.aria-invalid]="fieldInvalid('classApplied')"
-              role="group"
-              [attr.aria-label]="('class' | term) + ' applied'"
+          <p class="class-picker-helper" id="class-applied-helper">
+            Choose the class first to see its available sections.
+          </p>
+
+          @if (classOptionsLoading) {
+            <p class="class-picker-status" role="status" aria-live="polite">Loading classes…</p>
+          }
+          @if (classOptionsError) {
+            <p class="class-picker-error" role="alert">
+              {{ classOptionsError }}
+              <button type="button" class="linkish" (click)="retryClassOptions()" [disabled]="classOptionsLoading || submitting">
+                Retry
+              </button>
+            </p>
+          }
+
+          <div
+            class="class-picker-grid"
+            role="group"
+            [attr.aria-label]="('class' | term) + ' applied'"
+            [attr.aria-describedby]="'class-applied-helper'"
+            [attr.aria-busy]="classOptionsLoading"
+          >
+            <label
+              class="df-field class-picker-field"
+              [class.df-invalid]="fieldInvalid('classGrade') || fieldInvalid('classApplied')"
             >
-              <div class="class-picker-row">
-                <span class="class-picker-label">{{ 'class' | term }}</span>
-                <div class="class-picker-options" role="listbox" [attr.aria-label]="'class' | term">
-                  @for (g of gradeChoices; track g) {
-                    <button
-                      type="button"
-                      class="class-opt"
-                      role="option"
-                      [attr.aria-selected]="classGrade === g"
-                      [class.active]="classGrade === g"
-                      [disabled]="submitting"
-                      (click)="selectClassGrade(g)"
-                    >
-                      {{ g }}
-                    </button>
-                  }
-                </div>
-              </div>
-              <div class="class-picker-row">
-                <span class="class-picker-label">{{ 'section' | term }}</span>
-                <div class="class-picker-options" role="listbox" [attr.aria-label]="'section' | term">
-                  @for (s of sectionChoices; track s) {
-                    <button
-                      type="button"
-                      class="class-opt class-opt-section"
-                      role="option"
-                      [attr.aria-selected]="classSectionLetter === s"
-                      [class.active]="classSectionLetter === s"
-                      [disabled]="submitting || !classGrade"
-                      (click)="selectClassSection(s)"
-                    >
-                      {{ s }}
-                    </button>
-                  }
-                </div>
-              </div>
-              <div class="class-picker-preview" [class.ready]="!!classAppliedLabel()">
-                @if (classAppliedLabel()) {
-                  Applying for <strong>{{ classAppliedLabel() }}</strong>
-                } @else if (classGrade) {
-                  Pick a {{ 'section' | term | lowercase }} for {{ 'class' | term }} {{ classGrade }}
-                } @else {
-                  Choose {{ 'class' | term | lowercase }}, then {{ 'section' | term | lowercase }}
+              <span class="df-label">
+                Select {{ 'class' | term }}
+                @if (classFieldMandatory) {
+                  <span class="df-req" aria-hidden="true">*</span>
                 }
-              </div>
-            </div>
-            @if (fieldErrors['classApplied']) {
-              <span class="field-error">{{ fieldErrors['classApplied'] }}</span>
-            }
+              </span>
+              @if (academicClasses.length > 6) {
+                <input
+                  type="search"
+                  name="classQuery"
+                  [(ngModel)]="classQuery"
+                  placeholder="Search class"
+                  [disabled]="submitting || classOptionsLoading"
+                  autocomplete="off"
+                  aria-label="Search class"
+                />
+              }
+              <select
+                name="classGrade"
+                [ngModel]="classGrade"
+                (ngModelChange)="selectClassGrade($event)"
+                [disabled]="submitting || classOptionsLoading || !academicClasses.length"
+                [attr.aria-invalid]="fieldInvalid('classGrade') || fieldInvalid('classApplied')"
+                [attr.aria-required]="classFieldMandatory"
+              >
+                <option value="">Select Class</option>
+                @for (row of filteredClassOptions; track row.id) {
+                  <option [value]="row.name">{{ row.name }}</option>
+                }
+              </select>
+              @if (fieldErrors['classGrade']) {
+                <small class="df-err" role="alert">{{ fieldErrors['classGrade'] }}</small>
+              }
+            </label>
+
+            <label
+              class="df-field class-picker-field"
+              [class.df-invalid]="fieldInvalid('sectionLetter') || (!!classGrade && fieldInvalid('classApplied'))"
+            >
+              <span class="df-label">
+                Select {{ 'section' | term }}
+                @if (classFieldMandatory) {
+                  <span class="df-req" aria-hidden="true">*</span>
+                }
+              </span>
+              <select
+                name="classSectionLetter"
+                [ngModel]="classSectionLetter"
+                (ngModelChange)="selectClassSection($event)"
+                [disabled]="submitting || classOptionsLoading || !classGrade"
+                [attr.aria-invalid]="fieldInvalid('sectionLetter') || (!!classGrade && fieldInvalid('classApplied'))"
+                [attr.aria-required]="classFieldMandatory"
+                [attr.aria-describedby]="classGrade && !sectionChoicesForSelectedClass.length ? 'class-section-empty' : null"
+              >
+                <option value="">Select Section</option>
+                @for (row of sectionChoicesForSelectedClass; track row.id) {
+                  <option [value]="row.name">{{ row.name }}</option>
+                }
+              </select>
+              @if (classGrade && !classOptionsLoading && sectionChoicesForSelectedClass.length === 0) {
+                <small class="df-help" id="class-section-empty">
+                  No sections are configured for this {{ 'class' | term | lowercase }} yet.
+                </small>
+              }
+              @if (fieldErrors['sectionLetter']) {
+                <small class="df-err" role="alert">{{ fieldErrors['sectionLetter'] }}</small>
+              } @else if (fieldErrors['classApplied'] && classGrade && !fieldErrors['classGrade']) {
+                <small class="df-err" role="alert">{{ fieldErrors['classApplied'] }}</small>
+              }
+            </label>
           </div>
+
+          @if (classAppliedLabel()) {
+            <p class="class-picker-preview ready" role="status">
+              Applying for <strong>{{ classAppliedLabel() }}</strong>
+            </p>
+          }
         </section>
       }
 

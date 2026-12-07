@@ -1,8 +1,12 @@
 import {
+  appliedClassSectionLabel,
+  classOptionsFromAcademic,
   gradeChoicesFromAcademic,
   parseClassLabel,
+  resolveClassOptionName,
   sectionFilterLabelsFromAcademic,
   sectionLetterChoicesFromAcademic,
+  sectionOptionsForClass,
   teacherScopedClasses,
 } from './academic-class-choices';
 import { activeClassesInOrder } from './academic-class-order';
@@ -71,5 +75,46 @@ describe('academic-class-choices (TERM-6 / Scenarios A–C)', () => {
         [{ id: 'c8', name: 'Grade 8' }, { id: 'c9', name: 'Grade 9' }],
       ),
     ).toEqual(['Grade 8', 'Grade 8-A', 'Grade 9', 'Grade 9-B']);
+  });
+
+  it('loads all configured classes including Nursery/LKG/UKG for Class Applied dropdowns', () => {
+    const options = classOptionsFromAcademic([
+      { id: 'n', name: 'Nursery', sequenceNo: 10, status: 'ACTIVE' },
+      { id: 'l', name: 'LKG', sequenceNo: 20, status: 'ACTIVE' },
+      { id: 'u', name: 'UKG', sequenceNo: 30, status: 'ACTIVE' },
+      { id: 'c1', name: 'Grade 1', sequenceNo: 40, status: 'ACTIVE' },
+      { id: 'c12', name: 'Grade 12', sequenceNo: 150, status: 'ACTIVE' },
+      { id: 'x', name: 'Inactive', sequenceNo: 999, status: 'INACTIVE' },
+      { id: '', name: 'NoId', sequenceNo: 1, status: 'ACTIVE' },
+    ]);
+    expect(options.map((row) => row.name)).toEqual(['Nursery', 'LKG', 'UKG', 'Grade 1', 'Grade 12']);
+  });
+
+  it('filters sections to the selected class only and prefers studentLabel for applied label', () => {
+    const classes = [
+      { id: 'c1', name: 'Grade 1', sequenceNo: 40, status: 'ACTIVE' },
+      { id: 'n', name: 'Nursery', sequenceNo: 10, status: 'ACTIVE' },
+    ];
+    const sections = [
+      { id: 's1a', classId: 'c1', name: 'A', studentLabel: 'Grade 1-A', status: 'ACTIVE' },
+      { id: 's1b', classId: 'c1', name: 'B', studentLabel: 'Grade 1-B', status: 'ACTIVE' },
+      { id: 'sna', classId: 'n', name: 'A', studentLabel: 'Nursery-A', status: 'ACTIVE' },
+    ];
+    expect(sectionOptionsForClass(sections, classes, 'Grade 1').map((s) => s.name)).toEqual(['A', 'B']);
+    expect(sectionOptionsForClass(sections, classes, 'Nursery').map((s) => s.name)).toEqual(['A']);
+    expect(sectionOptionsForClass(sections, classes, '')).toEqual([]);
+    expect(
+      appliedClassSectionLabel('Grade 1', 'A', { studentLabel: 'Grade 1-A', classNoun: 'Class' }),
+    ).toBe('Grade 1-A');
+    expect(appliedClassSectionLabel('Nursery', 'A')).toBe('Nursery-A');
+    expect(appliedClassSectionLabel('5', 'B', { classNoun: 'Class' })).toBe('Class 5-B');
+    const withFive = classOptionsFromAcademic([
+      ...classes,
+      { id: 'c5', name: 'Grade 5', sequenceNo: 80, status: 'ACTIVE' },
+    ]);
+    expect(resolveClassOptionName(withFive, '5', 'Grade 5-B')).toBe('Grade 5');
+    expect(resolveClassOptionName(classOptionsFromAcademic(classes), 'Nursery', 'Nursery-A')).toBe(
+      'Nursery',
+    );
   });
 });

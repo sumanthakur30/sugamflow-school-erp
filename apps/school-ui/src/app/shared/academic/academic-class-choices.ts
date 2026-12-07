@@ -1,11 +1,32 @@
-import { academicClassKey, academicClassSequence } from './academic-class-order';
+import {
+  academicClassKey,
+  academicClassSequence,
+  activeClassesInOrder,
+  isActiveAcademicStatus,
+} from './academic-class-order';
 
 /** Minimal academic section/class shapes used by class pickers. */
 export interface AcademicSectionLike {
+  id?: string | null;
   name?: string | null;
   studentLabel?: string | null;
   classId?: string | null;
   status?: string | null;
+}
+
+/** Active class row for dependent Class → Section dropdowns. */
+export interface AcademicClassOption {
+  id: string;
+  name: string;
+  sequenceNo?: number;
+}
+
+/** Section row scoped under a class for admission / student pickers. */
+export interface AcademicSectionOption {
+  id: string;
+  name: string;
+  classId: string;
+  studentLabel: string;
 }
 
 /**
@@ -123,4 +144,131 @@ export function teacherScopedClasses<T extends { id: string }>(
   const allowed = new Set(opts.sectionIds);
   const classIds = new Set(sections.filter((s) => allowed.has(s.id)).map((s) => s.classId));
   return activeClasses.filter((c) => classIds.has(c.id));
+}
+
+/**
+ * All configured active classes for Class Applied dropdowns (Nursery/LKG/UKG/1–12/custom).
+ * Uses persisted academic classes only — no hardcoded ladder fill (TERM-6).
+ */
+export function classOptionsFromAcademic(
+  classes: AcademicClassChoiceLike[] | null | undefined,
+): AcademicClassOption[] {
+  return activeClassesInOrder(classes || []).map((row) => ({
+    id: String(row.id),
+    name: String(row.name).trim(),
+    sequenceNo: Number(row.sequenceNo) || 0,
+  }));
+}
+
+/**
+ * Sections belonging to one class (by classId). Falls back to studentLabel / name parsing
+ * when classId is missing so older rows still appear under a matching class name.
+ */
+export function sectionOptionsForClass(
+  sections: AcademicSectionLike[] | null | undefined,
+  classes: AcademicClassChoiceLike[] | null | undefined,
+  selectedClassName: string | null | undefined,
+): AcademicSectionOption[] {
+  const className = String(selectedClassName || '').trim();
+  if (!className) return [];
+  const classRow = (classes || []).find(
+    (row) => String(row?.name || '').trim().toLowerCase() === className.toLowerCase(),
+  );
+  const classId = classRow?.id ? String(classRow.id) : '';
+  const classKey = academicClassKey(className);
+  const out: AcademicSectionOption[] = [];
+  const seen = new Set<string>();
+
+  for (const section of sections || []) {
+    if (!isActiveAcademicStatus(section?.status)) continue;
+    const name = String(section?.name || '').trim();
+    if (!name) continue;
+    const sectionClassId = section?.classId ? String(section.classId) : '';
+    const studentLabel = String(section?.studentLabel || '').trim();
+    let matches = false;
+    if (classId && sectionClassId) {
+      matches = sectionClassId === classId;
+    } else if (studentLabel) {
+      const parsed = parseClassLabel(studentLabel);
+      if (parsed && /^class:(\d{1,2})$/.exec(classKey)?.[1] === parsed.grade) {
+        matches = true;
+      } else if (studentLabel.toLowerCase().startsWith(`${className.toLowerCase()}-`)) {
+        matches = true;
+      }
+    }
+    if (!matches && !sectionClassId && !studentLabel && classId) {
+      // Orphan section without classId — skip rather than pollute every class.
+      matches = false;
+    }
+    if (!matches) continue;
+    const key = `${sectionClassId || classId}|${name.toUpperCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({
+      id: section?.id ? String(section.id) : key,
+      name,
+      classId: sectionClassId || classId,
+      studentLabel: studentLabel || `${className}-${name}`,
+    });
+  }
+
+  return out.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+}
+
+/**
+ * Applied class label for admission answers.
+ * Prefer academic studentLabel so records match teacher scope / section chrome.
+ * Number-only grade parts keep the legacy `${noun} N-S` format for older apps.
+ */
+export function appliedClassSectionLabel(
+  className: string,
+  sectionName: string,
+  opts?: { studentLabel?: string | null; classNoun?: string },
+): string {
+  const studentLabel = String(opts?.studentLabel || '').trim();
+  if (studentLabel) return studentLabel;
+  const klass = String(className || '').trim();
+  const section = String(sectionName || '').trim();
+  if (!klass || !section) return '';
+  if (/^\d{1,2}$/.test(klass)) {
+    const n = Number(klass);
+    if (n >= 1 && n <= 12) {
+      const noun = String(opts?.classNoun || 'Grade').trim() || 'Grade';
+      return `${noun} ${klass}-${section}`;
+    }
+  }
+  return `${klass}-${section}`;
+}
+
+/** Resolve a stored grade/classApplied value to a class option name when possible. */
+export function resolveClassOptionName(
+  classes: AcademicClassOption[] | null | undefined,
+  gradeOrName: string,
+  classApplied = '',
+): string {
+  const raw = String(gradeOrName || '').trim();
+  const applied = String(classApplied || '').trim();
+  const list = classes || [];
+  if (!list.length) return raw;
+
+  if (raw) {
+    const exact = list.find((row) => row.name.toLowerCase() === raw.toLowerCase());
+    if (exact) return exact.name;
+  }
+
+  const parsed = parseClassLabel(applied) || (/^\d{1,2}$/.test(raw) ? { grade: String(Number(raw)), section: '' } : null);
+  if (parsed?.grade) {
+    const byNumber = list.find((row) => {
+      const key = academicClassKey(row.name);
+      return key === `class:${parsed.grade}`;
+    });
+    if (byNumber) return byNumber.name;
+  }
+
+  if (applied) {
+    const byPrefix = list.find((row) => applied.toLowerCase().startsWith(`${row.name.toLowerCase()}-`));
+    if (byPrefix) return byPrefix.name;
+  }
+
+  return raw;
 }

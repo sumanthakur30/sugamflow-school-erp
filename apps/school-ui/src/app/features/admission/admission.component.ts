@@ -13,8 +13,12 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subscription, forkJoin, of, timer } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import {
-  gradeChoicesFromAcademic,
-  sectionLetterChoicesFromAcademic,
+  AcademicClassOption,
+  AcademicSectionOption,
+  appliedClassSectionLabel,
+  classOptionsFromAcademic,
+  resolveClassOptionName,
+  sectionOptionsForClass,
 } from '../../shared/academic/academic-class-choices';
 import { canManageAdmissions } from '../../core/admission-access.util';
 import { ApiService, PageResult } from '../../core/api.service';
@@ -58,7 +62,6 @@ import {
 import { FormLayoutConfigService } from '../../shared/form-layout/form-layout-config.service';
 import { validateFullFormDefinition } from '../../shared/form-layout/form-layout-validation.util';
 import {
-  classAppliedLabel,
   isClassAppliedKey,
   isClassPartKey,
   parseClassLabel,
@@ -169,9 +172,15 @@ export class AdmissionComponent implements OnInit, OnDestroy {
   answers: DynamicAnswers = {};
   fieldErrors: Record<string, string> = {};
   readonly houseOptions = ['Red', 'Blue', 'Green', 'Yellow'];
-  /** Derived from academic classes/sections only — no static 1–10 / A–C seed (TERM-6). */
-  gradeChoices: string[] = [];
-  sectionChoices: string[] = [];
+  /**
+   * Class Applied dropdown data from `/api/academic/classes` + `/api/academic/sections`.
+   * No static Nursery/1–12 / A–C seed (TERM-6) — whatever the tenant configured.
+   */
+  academicClasses: AcademicClassOption[] = [];
+  private academicSectionsRaw: any[] = [];
+  classOptionsLoading = false;
+  classOptionsError = '';
+  classQuery = '';
   classGrade = '';
   classSectionLetter = '';
   applications: any[] = [];
@@ -438,20 +447,42 @@ export class AdmissionComponent implements OnInit, OnDestroy {
     if (app?.formVersion != null) {
       this.formVersion = resolveFormVersion(null, app.formVersion) ?? this.formVersion;
     }
-    const parsed =
-      parseClassLabel(String(src['classApplied'] ?? '')) ||
-      (src['classGrade'] && src['sectionLetter']
-        ? { grade: String(src['classGrade']), section: String(src['sectionLetter']) }
-        : null);
-    if (parsed) {
-      this.classGrade = parsed.grade;
-      this.classSectionLetter = parsed.section;
-      this.syncClassAppliedAnswer();
-    } else {
-      this.classGrade = String(src['classGrade'] ?? '');
-      this.classSectionLetter = String(src['sectionLetter'] ?? src['section'] ?? '');
-    }
+    this.hydrateClassPickerFromAnswers(src);
     this.syncAgeFromDob();
+  }
+
+  /** Restore Class Applied dropdowns from saved answers (supports Nursery + numbered). */
+  private hydrateClassPickerFromAnswers(src: Record<string, unknown>): void {
+    const classApplied = String(src['classApplied'] ?? src['classSection'] ?? '').trim();
+    const gradePart = String(src['classGrade'] ?? src['grade'] ?? '').trim();
+    const sectionPart = String(src['sectionLetter'] ?? src['section'] ?? src['sectionName'] ?? '').trim();
+
+    const byLabel = this.academicSectionsRaw.find(
+      (row) => String(row?.studentLabel || '').trim() === classApplied,
+    );
+    if (byLabel) {
+      const classId = byLabel.classId ? String(byLabel.classId) : '';
+      const cls = this.academicClasses.find((row) => row.id === classId);
+      this.classGrade =
+        cls?.name ||
+        resolveClassOptionName(this.academicClasses, gradePart, classApplied) ||
+        gradePart;
+      this.classSectionLetter = String(byLabel.name || sectionPart).trim();
+      this.syncClassAppliedAnswer();
+      return;
+    }
+
+    const parsed = parseClassLabel(classApplied);
+    const resolvedName = resolveClassOptionName(
+      this.academicClasses,
+      gradePart || parsed?.grade || '',
+      classApplied,
+    );
+    this.classGrade = resolvedName || gradePart || parsed?.grade || '';
+    this.classSectionLetter = sectionPart || parsed?.section || '';
+    if (this.classGrade || this.classSectionLetter) {
+      this.syncClassAppliedAnswer();
+    }
   }
 
   /** True when the form includes a DOB field (age should be derived, not typed). */
@@ -1585,8 +1616,44 @@ export class AdmissionComponent implements OnInit, OnDestroy {
     return isClassAppliedKey(key);
   }
 
+  /** Filtered class list for the searchable Class dropdown. */
+  get filteredClassOptions(): AcademicClassOption[] {
+    const q = this.classQuery.trim().toLowerCase();
+    const list = !q
+      ? this.academicClasses
+      : this.academicClasses.filter((row) => row.name.toLowerCase().includes(q));
+    // Keep the current selection visible even if it falls outside the active search filter.
+    if (
+      this.classGrade &&
+      !list.some((row) => row.name.toLowerCase() === this.classGrade.toLowerCase())
+    ) {
+      const selected = this.academicClasses.find(
+        (row) => row.name.toLowerCase() === this.classGrade.toLowerCase(),
+      );
+      if (selected) return [selected, ...list];
+    }
+    return list;
+  }
+
+  /** Sections available for the currently selected class only. */
+  get sectionChoicesForSelectedClass(): AcademicSectionOption[] {
+    return sectionOptionsForClass(this.academicSectionsRaw, this.academicClasses, this.classGrade);
+  }
+
+  get classFieldMandatory(): boolean {
+    const classField = this.fields.find((f) => isClassAppliedKey(f.key) && f.enabled !== false);
+    return !!classField?.mandatory;
+  }
+
   selectClassGrade(grade: string): void {
-    this.classGrade = grade;
+    const next = String(grade || '').trim();
+    const changed = next !== this.classGrade;
+    this.classGrade = next;
+    if (changed) {
+      // Dependent field: always reset section when class changes.
+      this.classSectionLetter = '';
+      this.clearFieldError('sectionLetter');
+    }
     this.syncClassAppliedAnswer();
   }
 
@@ -1594,12 +1661,19 @@ export class AdmissionComponent implements OnInit, OnDestroy {
     if (!this.classGrade) {
       return;
     }
-    this.classSectionLetter = section;
+    this.classSectionLetter = String(section || '').trim();
     this.syncClassAppliedAnswer();
   }
 
   classAppliedLabel(grade = this.classGrade, section = this.classSectionLetter): string {
-    return classAppliedLabel(grade, section, this.terminology.term('class'));
+    const sections = sectionOptionsForClass(this.academicSectionsRaw, this.academicClasses, grade);
+    const matched = sections.find(
+      (row) => row.name.toLowerCase() === String(section || '').trim().toLowerCase(),
+    );
+    return appliedClassSectionLabel(grade, section, {
+      studentLabel: matched?.studentLabel,
+      classNoun: this.terminology.term('class'),
+    });
   }
 
   private syncClassAppliedAnswer(): void {
@@ -1615,6 +1689,7 @@ export class AdmissionComponent implements OnInit, OnDestroy {
     this.answers['section'] = this.classSectionLetter;
     this.clearFieldError('classGrade');
     this.clearFieldError('sectionLetter');
+    this.clearFieldError('classApplied');
   }
 
   /** Grade/section part keys are written by the class picker — hide as standalone inputs. */
@@ -1625,6 +1700,7 @@ export class AdmissionComponent implements OnInit, OnDestroy {
   private resetClassPicker(): void {
     this.classGrade = '';
     this.classSectionLetter = '';
+    this.classQuery = '';
     this.answers = { ...this.answers };
     for (const f of this.fields) {
       if (this.isClassField(f.key)) {
@@ -1634,13 +1710,56 @@ export class AdmissionComponent implements OnInit, OnDestroy {
   }
 
   private loadClassOptions(): void {
+    this.classOptionsLoading = true;
+    this.classOptionsError = '';
+    let loadFailed = false;
     forkJoin({
-      sections: this.api.get<any[]>('/api/academic/sections').pipe(catchError(() => of([]))),
-      classes: this.api.get<any[]>('/api/academic/classes').pipe(catchError(() => of([]))),
-    }).subscribe(({ sections, classes }) => {
-      this.gradeChoices = gradeChoicesFromAcademic(sections, classes);
-      this.sectionChoices = sectionLetterChoicesFromAcademic(sections);
+      sections: this.api.get<any[]>('/api/academic/sections').pipe(
+        catchError(() => {
+          loadFailed = true;
+          return of([]);
+        }),
+      ),
+      classes: this.api.get<any[]>('/api/academic/classes').pipe(
+        catchError(() => {
+          loadFailed = true;
+          return of([]);
+        }),
+      ),
+    }).subscribe({
+      next: ({ sections, classes }) => {
+        this.academicSectionsRaw = Array.isArray(sections) ? sections : [];
+        this.academicClasses = classOptionsFromAcademic(classes);
+        this.classOptionsLoading = false;
+        if (loadFailed) {
+          this.classOptionsError =
+            'Could not load Class Applied options. Retry to refresh classes and sections.';
+        } else if (!this.academicClasses.length) {
+          this.classOptionsError = 'No classes are configured for this campus yet.';
+        }
+        // Re-resolve selection once options arrive (edit / race with form hydrate).
+        if (this.classGrade || this.answers['classApplied'] || this.answers['classGrade']) {
+          this.hydrateClassPickerFromAnswers(this.answers as Record<string, unknown>);
+          if (
+            this.classSectionLetter &&
+            !this.sectionChoicesForSelectedClass.some(
+              (row) => row.name.toLowerCase() === this.classSectionLetter.toLowerCase(),
+            )
+          ) {
+            this.classSectionLetter = '';
+            this.syncClassAppliedAnswer();
+          }
+        }
+      },
+      error: () => {
+        this.classOptionsLoading = false;
+        this.classOptionsError = 'Could not load Class Applied options. Retry to try again.';
+      },
     });
+  }
+
+  retryClassOptions(): void {
+    this.loadClassOptions();
   }
 
   currentRole(): string {
@@ -1656,10 +1775,21 @@ export class AdmissionComponent implements OnInit, OnDestroy {
     // Host-owned class picker (hidden from sf-dynamic-form).
     if (this.showClassPicker()) {
       const classField = this.fields.find((f) => isClassAppliedKey(f.key) && f.enabled !== false);
-      if (classField?.mandatory && !this.classAppliedLabel()) {
-        const message = `${classField.label} is required`;
-        errors[classField.key] = message;
-        errors['classApplied'] = message;
+      if (classField?.mandatory) {
+        if (!this.classGrade) {
+          const message = 'Select Class is required';
+          errors['classGrade'] = message;
+          errors[classField.key] = `${classField.label} is required`;
+          errors['classApplied'] = errors[classField.key];
+        } else if (!this.classSectionLetter) {
+          const message =
+            this.sectionChoicesForSelectedClass.length === 0
+              ? 'No sections are available for the selected class'
+              : 'Select Section is required';
+          errors['sectionLetter'] = message;
+          errors[classField.key] = `${classField.label} is required`;
+          errors['classApplied'] = errors[classField.key];
+        }
       }
     }
 
@@ -1765,6 +1895,7 @@ export class AdmissionComponent implements OnInit, OnDestroy {
     this.fieldErrors = {};
     this.classGrade = '';
     this.classSectionLetter = '';
+    this.classQuery = '';
   }
 
   private normalizeAnswers(): Record<string, unknown> {
