@@ -3,6 +3,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { SfPageHeaderComponent } from '../../shared/ui';
+import { CertificatesWorkspaceComponent } from './certificates-workspace.component';
 
 export interface IssuedByTypeRow {
   documentType: string;
@@ -30,13 +31,14 @@ export interface CertificatesDashboard {
 @Component({
   selector: 'sf-certificates-dashboard',
   standalone: true,
-  imports: [CommonModule, RouterLink, SfPageHeaderComponent],
+  imports: [CommonModule, RouterLink, SfPageHeaderComponent, CertificatesWorkspaceComponent],
   templateUrl: './certificates-dashboard.component.html',
   styleUrls: ['../../shared/admin-page.scss', './certificates-dashboard.component.scss'],
 })
 export class CertificatesDashboardComponent implements OnInit {
   private readonly api = inject(ApiService);
 
+  /** Shell Module › Slot crumbs come from sf-certificates-workspace (PRE-HR+ Crt). */
   readonly breadcrumbs = [
     { label: 'Home', link: '/admin/dashboard' },
     { label: 'Certificates' },

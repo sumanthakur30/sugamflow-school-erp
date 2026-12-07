@@ -1,3 +1,4 @@
+<sf-certificates-workspace activeSlotHint="overview">
 <section class="page certificates-dashboard-page">
   <sf-page-header
     title="Certificates"
@@ -6,7 +7,7 @@
   >
     <a class="btn secondary" routerLink="/admin/certificates">All Certificates</a>
     <a class="btn secondary" routerLink="/admin/certificate-types">Types</a>
-    <a class="btn secondary" routerLink="/admin/reports">Designer</a>
+    <a class="btn secondary" routerLink="/admin/reports" [queryParams]="{ from: 'certificates' }">Designer</a>
   </sf-page-header>
 
   @if (error()) {
@@ -97,3 +98,4 @@
     </div>
   }
 </section>
+</sf-certificates-workspace>
