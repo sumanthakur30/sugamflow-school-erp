@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 import com.sugamflow.school.academic.persistence.entity.AcademicClassEntity;
+import com.sugamflow.school.academic.persistence.entity.ClassSectionEntity;
 import com.sugamflow.school.academic.persistence.repo.AcademicClassRepository;
 import com.sugamflow.school.academic.persistence.repo.ClassSectionRepository;
 import com.sugamflow.school.academic.persistence.repo.SubjectRepository;
@@ -19,6 +20,7 @@ import com.sugamflow.school.common.tenant.TenantScope;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -206,12 +208,91 @@ class AcademicStructureServiceTest {
     assertEquals(3, result.get("createdCount")); // Nursery, LKG, UKG
   }
 
+  @Test
+  void updateClassCanSoftDeactivateAndReactivate() {
+    TenantContext.set(new TenantScope("NAT-01", "main", "2025-26", "admin_NAT-01", "ADMIN"));
+    UUID id = UUID.randomUUID();
+    AcademicClassEntity entity = cls("Grade 5", "ACTIVE", 5);
+    entity.setId(id);
+    when(classes.findByIdAndOrganizationId(id, "NAT-01")).thenReturn(Optional.of(entity));
+    when(classes.save(any(AcademicClassEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+    Map<String, Object> inactivated = service.updateClass(id, Map.of("status", "INACTIVE"));
+    assertEquals("INACTIVE", inactivated.get("status"));
+    assertEquals("INACTIVE", entity.getStatus());
+
+    Map<String, Object> activated = service.updateClass(id, Map.of("status", "ACTIVE"));
+    assertEquals("ACTIVE", activated.get("status"));
+    assertEquals("ACTIVE", entity.getStatus());
+  }
+
+  @Test
+  void updateSectionCanSoftDeactivateAndReactivate() {
+    TenantContext.set(new TenantScope("NAT-01", "main", "2025-26", "admin_NAT-01", "ADMIN"));
+    UUID classId = UUID.randomUUID();
+    UUID sectionId = UUID.randomUUID();
+    ClassSectionEntity entity = section(classId, "A", "ACTIVE");
+    entity.setId(sectionId);
+    entity.setStudentLabel("Grade 5-A");
+    when(sections.findByIdAndOrganizationId(sectionId, "NAT-01")).thenReturn(Optional.of(entity));
+    when(sections.save(any(ClassSectionEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+    Map<String, Object> inactivated = service.updateSection(sectionId, Map.of("status", "INACTIVE"));
+    assertEquals("INACTIVE", inactivated.get("status"));
+    assertEquals("INACTIVE", entity.getStatus());
+
+    Map<String, Object> activated = service.updateSection(sectionId, Map.of("status", "ACTIVE"));
+    assertEquals("ACTIVE", activated.get("status"));
+    assertEquals("ACTIVE", entity.getStatus());
+  }
+
+  @Test
+  void listSectionsIncludesInactiveForDeskManagement() {
+    TenantContext.set(new TenantScope("NAT-01", "main", "2025-26", "admin_NAT-01", "ADMIN"));
+    UUID classId = UUID.randomUUID();
+    ClassSectionEntity active = section(classId, "A", "ACTIVE");
+    ClassSectionEntity inactive = section(classId, "B", "INACTIVE");
+    when(sections.findByOrganizationIdAndClassIdOrderByNameAsc("NAT-01", classId))
+        .thenReturn(List.of(active, inactive));
+
+    List<String> statuses =
+        service.listSections(classId).stream()
+            .map(row -> String.valueOf(row.get("status")))
+            .toList();
+
+    assertEquals(List.of("ACTIVE", "INACTIVE"), statuses);
+  }
+
+  @Test
+  void manageAdmissionsAloneCannotUpdateClassStatus() {
+    TenantContext.set(
+        new TenantScope(
+            "NAT-01",
+            "main",
+            "2025-26",
+            "reception_NAT-01",
+            "RECEPTION",
+            Set.of(SchoolPermissions.MANAGE_ADMISSIONS)));
+    UUID id = UUID.randomUUID();
+    assertThrows(
+        SecurityException.class, () -> service.updateClass(id, Map.of("status", "INACTIVE")));
+  }
+
   private static AcademicClassEntity cls(String name, String status, int sequence) {
     AcademicClassEntity entity = new AcademicClassEntity();
     entity.setId(UUID.randomUUID());
     entity.setName(name);
     entity.setStatus(status);
     entity.setSequenceNo(sequence);
+    return entity;
+  }
+
+  private static ClassSectionEntity section(UUID classId, String name, String status) {
+    ClassSectionEntity entity = new ClassSectionEntity();
+    entity.setId(UUID.randomUUID());
+    entity.setClassId(classId);
+    entity.setName(name);
+    entity.setStatus(status);
     return entity;
   }
 }
