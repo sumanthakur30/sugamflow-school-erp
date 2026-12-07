@@ -14,9 +14,13 @@ import { TerminologyService } from '../../core/terminology.service';
 import { TermPipe } from '../../shared/terminology/term.pipe';
 import {
   aggregateEnrollmentStats,
+  classHardDeleteBlockReason,
+  classHardDeleteConfirmMessage,
   classSectionSummary,
   DeskEnrollmentStats,
   DeskStudentLabelRow,
+  sectionHardDeleteBlockReason,
+  sectionHardDeleteConfirmMessage,
   sectionsForClass,
   sectionStudentSummary,
   suggestedSectionLabel,
@@ -561,20 +565,29 @@ export class AcademicComponent implements OnInit, OnDestroy {
 
   async deleteClass(id: string, event?: Event): Promise<void> {
     event?.stopPropagation();
+    const classId = String(id);
+    const sectionCount = sectionsForClass(this.allSections, classId).length;
+    const studentCount = this.enrollmentStats.byClassId[classId] ?? 0;
+    const blocked = classHardDeleteBlockReason(sectionCount, studentCount);
+    if (blocked) {
+      this.error = blocked;
+      return;
+    }
     if (
-      !(await this.dialog.confirm('Delete this class? Sections must be removed first.', {
+      !(await this.dialog.confirm(classHardDeleteConfirmMessage(), {
         title: 'Delete class',
-        confirmLabel: 'Delete',
+        confirmLabel: 'Delete permanently',
         tone: 'danger',
       }))
     )
       return;
     this.busy = true;
+    this.error = '';
     this.api.delete(`/api/academic/classes/${id}`).subscribe({
       next: () => {
         this.busy = false;
         this.status = 'Class deleted';
-        this.expandedClassIds.delete(String(id));
+        this.expandedClassIds.delete(classId);
         if (this.selectedClassId === id) this.selectedClassId = null;
         if (this.editingClassId === id) this.cancelEditClass();
         this.reload();
@@ -663,15 +676,22 @@ export class AcademicComponent implements OnInit, OnDestroy {
   }
 
   async deleteSection(id: string): Promise<void> {
+    const sectionId = String(id);
+    const blocked = sectionHardDeleteBlockReason(this.enrollmentStats.bySectionId[sectionId] ?? 0);
+    if (blocked) {
+      this.error = blocked;
+      return;
+    }
     if (
-      !(await this.dialog.confirm('Delete this section and its teaching assignments?', {
+      !(await this.dialog.confirm(sectionHardDeleteConfirmMessage(), {
         title: 'Delete section',
-        confirmLabel: 'Delete',
+        confirmLabel: 'Delete permanently',
         tone: 'danger',
       }))
     )
       return;
     this.busy = true;
+    this.error = '';
     this.api.delete(`/api/academic/sections/${id}`).subscribe({
       next: () => {
         this.busy = false;

@@ -1,5 +1,6 @@
 package com.sugamflow.school.academic.service;
 
+import com.sugamflow.school.academic.integration.DeleteDependencyClient;
 import com.sugamflow.school.academic.persistence.entity.AcademicClassEntity;
 import com.sugamflow.school.academic.persistence.entity.ClassSectionEntity;
 import com.sugamflow.school.academic.persistence.entity.SubjectEntity;
@@ -8,6 +9,7 @@ import com.sugamflow.school.academic.persistence.repo.AcademicClassRepository;
 import com.sugamflow.school.academic.persistence.repo.ClassSectionRepository;
 import com.sugamflow.school.academic.persistence.repo.SubjectRepository;
 import com.sugamflow.school.academic.persistence.repo.TeachingAssignmentRepository;
+import com.sugamflow.school.academic.persistence.repo.TimetableSlotRepository;
 import com.sugamflow.school.academic.web.AcademicException;
 import com.sugamflow.school.common.security.SchoolPermissions;
 import com.sugamflow.school.common.tenant.TenantContext;
@@ -16,9 +18,11 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
@@ -32,16 +36,22 @@ public class AcademicStructureService {
   private final ClassSectionRepository sections;
   private final SubjectRepository subjects;
   private final TeachingAssignmentRepository assignments;
+  private final TimetableSlotRepository timetableSlots;
+  private final DeleteDependencyClient deleteDependencies;
 
   public AcademicStructureService(
       AcademicClassRepository classes,
       ClassSectionRepository sections,
       SubjectRepository subjects,
-      TeachingAssignmentRepository assignments) {
+      TeachingAssignmentRepository assignments,
+      TimetableSlotRepository timetableSlots,
+      DeleteDependencyClient deleteDependencies) {
     this.classes = classes;
     this.sections = sections;
     this.subjects = subjects;
     this.assignments = assignments;
+    this.timetableSlots = timetableSlots;
+    this.deleteDependencies = deleteDependencies;
   }
 
   // ---- bootstrap / overview -------------------------------------------------
@@ -277,7 +287,11 @@ public class AcademicStructureService {
             .findByIdAndOrganizationId(id, scope.organizationId())
             .orElseThrow(() -> AcademicException.notFound("Class"));
     if (!sections.findByOrganizationIdAndClassIdOrderByNameAsc(scope.organizationId(), id).isEmpty()) {
-      throw AcademicException.badRequest("Remove the sections under this class first");
+      throw AcademicException.badRequest(AcademicDeleteMessages.CLASS_HAS_SECTIONS);
+    }
+    // D4a: refuse when enrolled labels still reference this class (class-only or classApplied).
+    if (deleteDependencies.hasEnrolledStudents(scope, List.of(e.getName()))) {
+      throw AcademicException.badRequest(AcademicDeleteMessages.CLASS_HAS_STUDENTS);
     }
     classes.delete(e);
   }
@@ -366,11 +380,47 @@ public class AcademicStructureService {
         sections
             .findByIdAndOrganizationId(id, scope.organizationId())
             .orElseThrow(() -> AcademicException.notFound("Section"));
+    refuseSectionHardDelete(scope, e);
     for (TeachingAssignmentEntity a :
         assignments.findByOrganizationIdAndSectionId(scope.organizationId(), id)) {
       assignments.delete(a);
     }
     sections.delete(e);
+  }
+
+  private void refuseSectionHardDelete(TenantScope scope, ClassSectionEntity section) {
+    UUID sectionId = section.getId();
+    if (timetableSlots.existsByOrganizationIdAndSectionId(scope.organizationId(), sectionId)) {
+      throw AcademicException.badRequest(AcademicDeleteMessages.SECTION_HAS_TIMETABLE);
+    }
+    if (deleteDependencies.hasAttendanceSessions(scope, sectionId)) {
+      throw AcademicException.badRequest(AcademicDeleteMessages.SECTION_HAS_ATTENDANCE);
+    }
+    if (deleteDependencies.hasExamDefinitions(scope, sectionId)) {
+      throw AcademicException.badRequest(AcademicDeleteMessages.SECTION_HAS_EXAMS);
+    }
+    Set<String> labels = sectionEnrollmentLabels(scope, section);
+    if (deleteDependencies.hasEnrolledStudents(scope, labels)) {
+      throw AcademicException.badRequest(AcademicDeleteMessages.SECTION_HAS_STUDENTS);
+    }
+  }
+
+  private Set<String> sectionEnrollmentLabels(TenantScope scope, ClassSectionEntity section) {
+    Set<String> labels = new LinkedHashSet<>();
+    if (section.getStudentLabel() != null && !section.getStudentLabel().isBlank()) {
+      labels.add(section.getStudentLabel().trim());
+    }
+    String className =
+        classes
+            .findByIdAndOrganizationId(section.getClassId(), scope.organizationId())
+            .map(AcademicClassEntity::getName)
+            .orElse(null);
+    String sectionName = section.getName() == null ? "" : section.getName().trim();
+    if (className != null && !className.isBlank() && !sectionName.isEmpty()) {
+      labels.add(className.trim() + "-" + sectionName);
+      labels.add(className.trim() + " - " + sectionName);
+    }
+    return labels;
   }
 
   // ---- subjects -------------------------------------------------------------

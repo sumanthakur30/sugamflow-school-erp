@@ -25,4 +25,6 @@ public interface TimetableSlotRepository extends JpaRepository<TimetableSlotEnti
       String organizationId, int dayOfWeek, UUID periodId, String teacherUsername);
 
   void deleteByOrganizationIdAndSectionId(String organizationId, UUID sectionId);
+
+  boolean existsByOrganizationIdAndSectionId(String organizationId, UUID sectionId);
 }

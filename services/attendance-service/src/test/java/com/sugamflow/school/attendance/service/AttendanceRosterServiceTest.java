@@ -290,6 +290,18 @@ class AttendanceRosterServiceTest {
     assertEquals("ADM-1", rows.get(0).get("admissionNo"));
   }
 
+  @Test
+  void sectionUsageReportsWhetherSessionsReferenceSection() {
+    TenantContext.set(new TenantScope("demo-school", "main", "2025-26", "admin", "SHOP_OWNER"));
+    UUID sectionId = UUID.randomUUID();
+    when(sessions.existsByOrganizationIdAndSectionId("demo-school", sectionId)).thenReturn(true);
+
+    Map<String, Object> out = service.sectionUsage(sectionId);
+
+    assertEquals(sectionId.toString(), out.get("sectionId"));
+    assertEquals(true, out.get("referenced"));
+  }
+
   private static AttendanceMarkEntity absentMark(UUID studentId, String admissionNo, String name) {
     AttendanceMarkEntity mark = new AttendanceMarkEntity();
     mark.setId(UUID.randomUUID());

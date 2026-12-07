@@ -1,6 +1,10 @@
 import {
   aggregateEnrollmentStats,
+  classHardDeleteBlockReason,
+  classHardDeleteConfirmMessage,
   classSectionSummary,
+  sectionHardDeleteBlockReason,
+  sectionHardDeleteConfirmMessage,
   sectionsForClass,
   sectionStudentSummary,
   studentMatchesClassName,
@@ -102,5 +106,20 @@ describe('academic-desk.util (CSR-1 / CSR-3)', () => {
     );
     expect(stats.byClassId['cN']).toBe(2);
     expect(stats.bySectionId).toEqual({});
+  });
+});
+
+describe('CSR-4 hard-delete desk messaging', () => {
+  it('blocks class delete when sections or students remain', () => {
+    expect(classHardDeleteBlockReason(1, 0)).toContain('sections');
+    expect(classHardDeleteBlockReason(0, 2)).toContain('Deactivate');
+    expect(classHardDeleteBlockReason(0, 0)).toBe(null);
+  });
+
+  it('blocks section delete when students remain and prefers deactivate copy', () => {
+    expect(sectionHardDeleteBlockReason(3)).toContain('Deactivate');
+    expect(sectionHardDeleteBlockReason(0)).toBe(null);
+    expect(classHardDeleteConfirmMessage()).toContain('Prefer Deactivate');
+    expect(sectionHardDeleteConfirmMessage()).toContain('timetable');
   });
 });

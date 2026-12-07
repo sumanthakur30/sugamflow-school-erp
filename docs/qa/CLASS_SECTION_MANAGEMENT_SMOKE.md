@@ -34,6 +34,7 @@ npm run build
 | 8 | Admission empty CTA | With no ACTIVE classes, New Application empty/error CTA routes to `/admin/academic` |
 | 9 | RBAC | Staff with only `MANAGE_ADMISSIONS` cannot write classes/sections; `MANAGE_ACADEMIC_STRUCTURE` (or admin roles) can |
 | 10 | Hard delete still gated | Delete class/section still requires confirm; deactivate remains the soft path |
+| 11 | CSR-4 delete guards | Class delete refused when sections or enrolled students remain; section delete refused when enrolled labels / timetable / attendance / exam rows reference it; desk errors prefer Deactivate |
 
 ## Out of scope this checklist
 

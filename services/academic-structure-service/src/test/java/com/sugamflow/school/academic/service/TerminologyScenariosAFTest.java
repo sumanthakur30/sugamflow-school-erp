@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
+import com.sugamflow.school.academic.integration.DeleteDependencyClient;
 import com.sugamflow.school.academic.persistence.entity.AcademicClassEntity;
 import com.sugamflow.school.academic.persistence.entity.ClassSectionEntity;
 import com.sugamflow.school.academic.persistence.entity.TeachingAssignmentEntity;
@@ -14,6 +15,7 @@ import com.sugamflow.school.academic.persistence.repo.AcademicClassRepository;
 import com.sugamflow.school.academic.persistence.repo.ClassSectionRepository;
 import com.sugamflow.school.academic.persistence.repo.SubjectRepository;
 import com.sugamflow.school.academic.persistence.repo.TeachingAssignmentRepository;
+import com.sugamflow.school.academic.persistence.repo.TimetableSlotRepository;
 import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.common.tenant.TenantScope;
 import java.util.ArrayList;
@@ -40,6 +42,8 @@ class TerminologyScenariosAFTest {
   @Mock private ClassSectionRepository sections;
   @Mock private SubjectRepository subjects;
   @Mock private TeachingAssignmentRepository assignments;
+  @Mock private TimetableSlotRepository timetableSlots;
+  @Mock private DeleteDependencyClient deleteDependencies;
   @InjectMocks private AcademicStructureService structure;
   @InjectMocks private TeacherScopeService teacherScope;
 

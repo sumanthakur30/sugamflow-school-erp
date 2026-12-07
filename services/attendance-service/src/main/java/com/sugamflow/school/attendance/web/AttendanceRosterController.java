@@ -66,6 +66,12 @@ public class AttendanceRosterController {
     return ApiResponse.ok(service.sectionSummary(sectionId));
   }
 
+  /** Whether any attendance session rows reference this section (CSR-4 delete guards). */
+  @GetMapping("/sections/{sectionId}/usage")
+  public ApiResponse<Map<String, Object>> sectionUsage(@PathVariable("sectionId") UUID sectionId) {
+    return ApiResponse.ok(service.sectionUsage(sectionId));
+  }
+
   /** Class × date red/green pending attendance matrix. */
   @GetMapping("/roster/pending-grid")
   public ApiResponse<Map<String, Object>> pendingGrid(
