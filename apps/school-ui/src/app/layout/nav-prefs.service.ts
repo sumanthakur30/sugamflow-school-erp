@@ -21,6 +21,8 @@ export class NavPrefsService {
   private readonly api = inject(ApiService);
   readonly favorites = signal<string[]>([]);
   readonly recent = signal<string[]>([]);
+  /** Org-level Show Recently Visited (module_settings.navigation); default ON. */
+  readonly showRecentlyVisited = signal(true);
   readonly collapsed = signal<boolean>(this.read(COLLAPSED_KEY) === '1');
   private syncTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -46,6 +48,13 @@ export class NavPrefsService {
         this.recent.set(recent.slice(0, MAX_RECENT));
         this.saveLocal();
       });
+    this.api
+      .get<{ settings?: Record<string, unknown> }>('/api/config/modules/navigation')
+      .pipe(catchError(() => of(null)))
+      .subscribe((doc) => {
+        // Missing/failed/absent key → ON for backward compatibility.
+        this.showRecentlyVisited.set(doc?.settings?.['showRecentlyVisited'] !== false);
+      });
   }
 
   isFavorite(href: string): boolean {
@@ -62,6 +71,7 @@ export class NavPrefsService {
   }
 
   recordVisit(href: string): void {
+    if (!this.showRecentlyVisited()) return;
     if (!href || href === '/admin/dashboard') return;
     this.recent.set([href, ...this.recent().filter((item) => item !== href)].slice(0, MAX_RECENT));
     this.saveLocal();

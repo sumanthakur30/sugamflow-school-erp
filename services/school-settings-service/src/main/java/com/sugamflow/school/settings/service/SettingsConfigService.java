@@ -50,7 +50,7 @@ public class SettingsConfigService {
           "lms",
           "parent_portal", "teacher_portal", "student_portal", "offline",
           "communication", "inventory", "notification", "security", "ai", "dashboard", "workflow",
-          "printing", "masters");
+          "printing", "masters", "navigation");
 
   private final DesignThemeRepository designThemeRepository;
   private final ModuleSettingsRepository moduleSettingsRepository;
@@ -285,6 +285,9 @@ public class SettingsConfigService {
     if ("workflow".equals(moduleKey)) {
       applyWorkflowDefaults(settings);
     }
+    if ("navigation".equals(moduleKey)) {
+      applyNavigationDefaults(settings);
+    }
     if (PortalCatalog.MODULE_PARENT.equals(moduleKey)) {
       settings.putAll(PortalCatalog.defaultParentSettings());
     }
@@ -441,7 +444,8 @@ public class SettingsConfigService {
         || "communication".equals(ms.getModuleKey())
         || "notification".equals(ms.getModuleKey())
         || "inventory".equals(ms.getModuleKey())
-        || "workflow".equals(ms.getModuleKey())) {
+        || "workflow".equals(ms.getModuleKey())
+        || "navigation".equals(ms.getModuleKey())) {
       Map<String, Object> probe =
           ms.getSettings() != null ? new LinkedHashMap<>(ms.getSettings()) : new LinkedHashMap<>();
       int sizeBefore = probe.size();
@@ -852,6 +856,13 @@ public class SettingsConfigService {
     changed |= putIfAbsent(settings, "defaultChannels", List.of("IN_APP", "EMAIL"));
     changed |= putIfAbsent(settings, "whatsappEnabled", false);
     changed |= putIfAbsent(settings, "smsEnabled", true);
+    return changed;
+  }
+
+  /** Org sidebar chrome — Show Recently Visited defaults ON for backward compatibility. */
+  static boolean applyNavigationDefaults(Map<String, Object> settings) {
+    boolean changed = false;
+    changed |= putIfAbsent(settings, "showRecentlyVisited", true);
     return changed;
   }
 

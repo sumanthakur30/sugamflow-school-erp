@@ -18,8 +18,8 @@ public final class SettingsCategoryCatalog {
 
   private static final List<SettingsCategory> ALL =
       List.of(
-          cat("institution", "Institution", "Institution mode, name, board, contact details and terminology labels.",
-              "Organisation / campus", List.of(), PRINCIPAL, NONE),
+          cat("institution", "Institution", "Institution mode, name, board, contact details, terminology labels and sidebar navigation chrome.",
+              "Organisation / campus", List.of("navigation"), PRINCIPAL, NONE),
           cat("branches", "Campuses", "Campus registry, default campus and seat limits.", "Organisation",
               List.of(), PRINCIPAL, NONE),
           cat("academic", "Academic", "Sessions, terms, working days, holidays, timetable and class ladder.",

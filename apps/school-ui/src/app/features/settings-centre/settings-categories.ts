@@ -85,9 +85,9 @@ function def(
 }
 
 export const SETTINGS_CATEGORIES: SettingsCategoryDef[] = [
-  def('institution', 'Institution', 'Institution type, name, board, contact details and terminology labels.', 'Organisation / campus',
-    'school college coaching board affiliation logo contact name preset terminology labels class grade section noun singular plural',
-    ['Exam Marks', 'Fees', 'Admission', 'Directory', 'Class & Section Management', 'Menus', 'Reports', 'Documents'],
+  def('institution', 'Institution', 'Institution type, name, board, contact details, terminology labels and sidebar navigation.', 'Organisation / campus',
+    'school college coaching board affiliation logo contact name preset terminology labels class grade section noun singular plural recently visited navigation sidebar show',
+    ['Exam Marks', 'Fees', 'Admission', 'Directory', 'Class & Section Management', 'Menus', 'Reports', 'Documents', 'Admin sidebar'],
     [
       { label: 'Terminology & Labels', route: '/admin/settings/institution', fragment: 'terminology' },
       { label: 'Institution type and setup checklist', route: '/admin/settings' },

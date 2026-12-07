@@ -225,7 +225,9 @@ export class ShellComponent implements OnInit {
     };
     return [
       ...this.prefs.favorites().map(toEntry('Favorites', 'star')),
-      ...this.prefs.recent().map(toEntry('Recent', 'clock')),
+      ...(this.prefs.showRecentlyVisited()
+        ? this.prefs.recent().map(toEntry('Recent', 'clock'))
+        : []),
     ].filter((entry): entry is PaletteEntry => !!entry);
   });
   readonly studentSearch = (q: string): Observable<PaletteEntry[]> => {
