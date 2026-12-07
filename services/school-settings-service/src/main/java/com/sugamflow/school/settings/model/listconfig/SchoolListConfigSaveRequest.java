@@ -12,6 +12,8 @@ public class SchoolListConfigSaveRequest {
   private String sortDir;
   private Integer pageSize;
   private String density;
+  /** When true, more-specific scopes cannot override this view. */
+  private Boolean locked;
 
   public List<Map<String, Object>> getColumns() {
     return columns;
@@ -51,5 +53,13 @@ public class SchoolListConfigSaveRequest {
 
   public void setDensity(String density) {
     this.density = density;
+  }
+
+  public Boolean getLocked() {
+    return locked;
+  }
+
+  public void setLocked(Boolean locked) {
+    this.locked = locked;
   }
 }

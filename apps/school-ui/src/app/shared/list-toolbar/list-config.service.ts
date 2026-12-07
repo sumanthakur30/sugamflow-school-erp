@@ -3,6 +3,7 @@ import { Observable, catchError, of } from 'rxjs';
 import { ApiService } from '../../core/api.service';
 import {
   EffectiveListConfig,
+  ListConfigQuery,
   ListPageSummary,
   SchoolListConfigSaveRequest,
 } from './list-config.models';
@@ -26,18 +27,30 @@ export class ListConfigService {
     );
   }
 
-  schoolConfig(pageKey: string): Observable<EffectiveListConfig> {
+  schoolConfig(pageKey: string, query: ListConfigQuery = {}): Observable<EffectiveListConfig> {
     const key = encodeURIComponent(pageKey);
-    return this.api.get<EffectiveListConfig>(`/api/config/lists/config/${key}`);
+    return this.api.get<EffectiveListConfig>(`/api/config/lists/config/${key}${this.qs(query)}`);
   }
 
-  saveSchoolConfig(pageKey: string, body: SchoolListConfigSaveRequest): Observable<EffectiveListConfig> {
+  saveSchoolConfig(
+    pageKey: string,
+    body: SchoolListConfigSaveRequest,
+    query: ListConfigQuery = {},
+  ): Observable<EffectiveListConfig> {
     const key = encodeURIComponent(pageKey);
-    return this.api.put<EffectiveListConfig>(`/api/config/lists/config/${key}`, body);
+    return this.api.put<EffectiveListConfig>(`/api/config/lists/config/${key}${this.qs(query)}`, body);
   }
 
-  resetSchoolConfig(pageKey: string): Observable<EffectiveListConfig> {
+  resetSchoolConfig(pageKey: string, query: ListConfigQuery = {}): Observable<EffectiveListConfig> {
     const key = encodeURIComponent(pageKey);
-    return this.api.delete<EffectiveListConfig>(`/api/config/lists/config/${key}`);
+    return this.api.delete<EffectiveListConfig>(`/api/config/lists/config/${key}${this.qs(query)}`);
+  }
+
+  private qs(query: ListConfigQuery): string {
+    const parts: string[] = [];
+    if (query.scope) parts.push(`scope=${encodeURIComponent(query.scope)}`);
+    if (query.branchId) parts.push(`branchId=${encodeURIComponent(query.branchId)}`);
+    if (query.roleCode) parts.push(`roleCode=${encodeURIComponent(query.roleCode)}`);
+    return parts.length ? `?${parts.join('&')}` : '';
   }
 }

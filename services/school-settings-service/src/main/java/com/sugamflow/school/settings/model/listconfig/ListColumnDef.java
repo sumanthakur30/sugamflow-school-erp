@@ -18,11 +18,15 @@ public class ListColumnDef {
   private int sequence;
   private boolean mandatory;
   private boolean locked;
+  /** Scope that locked this column (SCHOOL|CAMPUS|ROLE), when locked. */
+  private String lockedBy;
   private String kind;
   /** Optional CSS width hint (e.g. 8rem, 120px). */
   private String width;
   /** left | center | right */
   private String align;
+  /** SYSTEM|SCHOOL|CAMPUS|ROLE|USER — last layer that set presentation for this column. */
+  private String inheritedFrom;
   private Map<String, Object> payload = new LinkedHashMap<>();
 
   public String getKey() {
@@ -121,6 +125,14 @@ public class ListColumnDef {
     this.locked = locked;
   }
 
+  public String getLockedBy() {
+    return lockedBy;
+  }
+
+  public void setLockedBy(String lockedBy) {
+    this.lockedBy = lockedBy;
+  }
+
   public String getKind() {
     return kind;
   }
@@ -143,6 +155,14 @@ public class ListColumnDef {
 
   public void setAlign(String align) {
     this.align = align;
+  }
+
+  public String getInheritedFrom() {
+    return inheritedFrom;
+  }
+
+  public void setInheritedFrom(String inheritedFrom) {
+    this.inheritedFrom = inheritedFrom;
   }
 
   public Map<String, Object> getPayload() {
