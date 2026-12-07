@@ -1,6 +1,52 @@
-/** CSR-1/CSR-3 expandable Classes & Sections desk helpers (pure). */
+/** CSR-1/CSR-3/CSR-4 expandable Classes & Sections desk helpers (pure). */
 
 import { academicClassKey } from '../../shared/academic/academic-class-order';
+
+/** Confirm copy for hard delete — prefer Deactivate when dependents may exist (D4a). */
+export function classHardDeleteConfirmMessage(): string {
+  return (
+    'Hard delete removes this class permanently. Prefer Deactivate to keep history. ' +
+    'Continue only when the class has no sections and no enrolled students.'
+  );
+}
+
+export function sectionHardDeleteConfirmMessage(): string {
+  return (
+    'Hard delete removes this section permanently. Prefer Deactivate if students, timetable, ' +
+    'attendance, or exams reference it. Empty unused sections also drop teaching assignments.'
+  );
+}
+
+/** FE pre-check using CSR-3 enrollment stats (BE still enforces). */
+export function classHardDeleteBlockReason(
+  sectionCount: number,
+  studentCount: number | null | undefined,
+): string | null {
+  if (sectionCount > 0) {
+    return 'Remove or deactivate the sections under this class first.';
+  }
+  const n =
+    studentCount == null || Number.isNaN(Number(studentCount))
+      ? 0
+      : Math.max(0, Math.floor(Number(studentCount)));
+  if (n > 0) {
+    return 'Cannot delete this class: enrolled students still reference it. Deactivate it instead.';
+  }
+  return null;
+}
+
+export function sectionHardDeleteBlockReason(
+  studentCount: number | null | undefined,
+): string | null {
+  const n =
+    studentCount == null || Number.isNaN(Number(studentCount))
+      ? 0
+      : Math.max(0, Math.floor(Number(studentCount)));
+  if (n > 0) {
+    return 'Cannot delete this section: enrolled students still reference it. Deactivate it instead.';
+  }
+  return null;
+}
 
 export function sectionsForClass(
   allSections: Array<{ classId?: string | null }> | null | undefined,

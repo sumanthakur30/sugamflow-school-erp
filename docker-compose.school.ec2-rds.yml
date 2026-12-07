@@ -324,6 +324,9 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${SCHOOL_ACADEMIC_DB_PASSWORD}
       ACADEMIC_SUBSCRIPTION_URL: http://subscription-service:8182
       ACADEMIC_SETTINGS_URL: http://school-settings-service:8181
+      ACADEMIC_STUDENT_URL: http://student-service:8191
+      ACADEMIC_ATTENDANCE_URL: http://attendance-service:8192
+      ACADEMIC_EXAM_URL: http://exam-service:8193
 
   support-service:
     <<: *jvm-service

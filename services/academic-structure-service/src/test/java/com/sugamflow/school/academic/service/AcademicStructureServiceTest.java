@@ -5,14 +5,19 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.sugamflow.school.academic.integration.DeleteDependencyClient;
 import com.sugamflow.school.academic.persistence.entity.AcademicClassEntity;
 import com.sugamflow.school.academic.persistence.entity.ClassSectionEntity;
 import com.sugamflow.school.academic.persistence.repo.AcademicClassRepository;
 import com.sugamflow.school.academic.persistence.repo.ClassSectionRepository;
 import com.sugamflow.school.academic.persistence.repo.SubjectRepository;
 import com.sugamflow.school.academic.persistence.repo.TeachingAssignmentRepository;
+import com.sugamflow.school.academic.persistence.repo.TimetableSlotRepository;
 import com.sugamflow.school.academic.web.AcademicException;
 import com.sugamflow.school.common.security.SchoolPermissions;
 import com.sugamflow.school.common.tenant.TenantContext;
@@ -37,6 +42,8 @@ class AcademicStructureServiceTest {
   @Mock private ClassSectionRepository sections;
   @Mock private SubjectRepository subjects;
   @Mock private TeachingAssignmentRepository assignments;
+  @Mock private TimetableSlotRepository timetableSlots;
+  @Mock private DeleteDependencyClient deleteDependencies;
   @InjectMocks private AcademicStructureService service;
 
   @AfterEach
@@ -276,6 +283,147 @@ class AcademicStructureServiceTest {
     UUID id = UUID.randomUUID();
     assertThrows(
         SecurityException.class, () -> service.updateClass(id, Map.of("status", "INACTIVE")));
+  }
+
+  @Test
+  void deleteClassRefusesWhenSectionsRemain() {
+    TenantContext.set(new TenantScope("NAT-01", "main", "2025-26", "admin_NAT-01", "ADMIN"));
+    UUID id = UUID.randomUUID();
+    AcademicClassEntity entity = cls("Grade 5", "ACTIVE", 5);
+    entity.setId(id);
+    when(classes.findByIdAndOrganizationId(id, "NAT-01")).thenReturn(Optional.of(entity));
+    when(sections.findByOrganizationIdAndClassIdOrderByNameAsc("NAT-01", id))
+        .thenReturn(List.of(section(id, "A", "ACTIVE")));
+
+    AcademicException error = assertThrows(AcademicException.class, () -> service.deleteClass(id));
+    assertEquals(AcademicDeleteMessages.CLASS_HAS_SECTIONS, error.getMessage());
+    verify(classes, never()).delete(any());
+  }
+
+  @Test
+  void deleteClassRefusesWhenEnrolledStudentsRemain() {
+    TenantContext.set(new TenantScope("NAT-01", "main", "2025-26", "admin_NAT-01", "ADMIN"));
+    UUID id = UUID.randomUUID();
+    AcademicClassEntity entity = cls("Grade 5", "ACTIVE", 5);
+    entity.setId(id);
+    when(classes.findByIdAndOrganizationId(id, "NAT-01")).thenReturn(Optional.of(entity));
+    when(sections.findByOrganizationIdAndClassIdOrderByNameAsc("NAT-01", id)).thenReturn(List.of());
+    when(deleteDependencies.hasEnrolledStudents(any(), any())).thenReturn(true);
+
+    AcademicException error = assertThrows(AcademicException.class, () -> service.deleteClass(id));
+    assertEquals(AcademicDeleteMessages.CLASS_HAS_STUDENTS, error.getMessage());
+    verify(classes, never()).delete(any());
+  }
+
+  @Test
+  void deleteClassSucceedsWhenEmpty() {
+    TenantContext.set(new TenantScope("NAT-01", "main", "2025-26", "admin_NAT-01", "ADMIN"));
+    UUID id = UUID.randomUUID();
+    AcademicClassEntity entity = cls("Grade 5", "ACTIVE", 5);
+    entity.setId(id);
+    when(classes.findByIdAndOrganizationId(id, "NAT-01")).thenReturn(Optional.of(entity));
+    when(sections.findByOrganizationIdAndClassIdOrderByNameAsc("NAT-01", id)).thenReturn(List.of());
+    when(deleteDependencies.hasEnrolledStudents(any(), any())).thenReturn(false);
+
+    service.deleteClass(id);
+    verify(classes).delete(entity);
+  }
+
+  @Test
+  void deleteSectionRefusesWhenTimetableSlotsExist() {
+    TenantContext.set(new TenantScope("NAT-01", "main", "2025-26", "admin_NAT-01", "ADMIN"));
+    UUID classId = UUID.randomUUID();
+    UUID sectionId = UUID.randomUUID();
+    ClassSectionEntity entity = section(classId, "A", "ACTIVE");
+    entity.setId(sectionId);
+    entity.setStudentLabel("Grade 5-A");
+    when(sections.findByIdAndOrganizationId(sectionId, "NAT-01")).thenReturn(Optional.of(entity));
+    when(timetableSlots.existsByOrganizationIdAndSectionId("NAT-01", sectionId)).thenReturn(true);
+
+    AcademicException error =
+        assertThrows(AcademicException.class, () -> service.deleteSection(sectionId));
+    assertEquals(AcademicDeleteMessages.SECTION_HAS_TIMETABLE, error.getMessage());
+    verify(sections, never()).delete(any());
+  }
+
+  @Test
+  void deleteSectionRefusesWhenAttendanceReferenced() {
+    TenantContext.set(new TenantScope("NAT-01", "main", "2025-26", "admin_NAT-01", "ADMIN"));
+    UUID classId = UUID.randomUUID();
+    UUID sectionId = UUID.randomUUID();
+    ClassSectionEntity entity = section(classId, "A", "ACTIVE");
+    entity.setId(sectionId);
+    when(sections.findByIdAndOrganizationId(sectionId, "NAT-01")).thenReturn(Optional.of(entity));
+    when(timetableSlots.existsByOrganizationIdAndSectionId("NAT-01", sectionId)).thenReturn(false);
+    when(deleteDependencies.hasAttendanceSessions(any(), eq(sectionId))).thenReturn(true);
+
+    AcademicException error =
+        assertThrows(AcademicException.class, () -> service.deleteSection(sectionId));
+    assertEquals(AcademicDeleteMessages.SECTION_HAS_ATTENDANCE, error.getMessage());
+    verify(sections, never()).delete(any());
+  }
+
+  @Test
+  void deleteSectionRefusesWhenExamDefinitionsExist() {
+    TenantContext.set(new TenantScope("NAT-01", "main", "2025-26", "admin_NAT-01", "ADMIN"));
+    UUID classId = UUID.randomUUID();
+    UUID sectionId = UUID.randomUUID();
+    ClassSectionEntity entity = section(classId, "A", "ACTIVE");
+    entity.setId(sectionId);
+    when(sections.findByIdAndOrganizationId(sectionId, "NAT-01")).thenReturn(Optional.of(entity));
+    when(timetableSlots.existsByOrganizationIdAndSectionId("NAT-01", sectionId)).thenReturn(false);
+    when(deleteDependencies.hasAttendanceSessions(any(), eq(sectionId))).thenReturn(false);
+    when(deleteDependencies.hasExamDefinitions(any(), eq(sectionId))).thenReturn(true);
+
+    AcademicException error =
+        assertThrows(AcademicException.class, () -> service.deleteSection(sectionId));
+    assertEquals(AcademicDeleteMessages.SECTION_HAS_EXAMS, error.getMessage());
+    verify(sections, never()).delete(any());
+  }
+
+  @Test
+  void deleteSectionRefusesWhenEnrolledStudentsRemain() {
+    TenantContext.set(new TenantScope("NAT-01", "main", "2025-26", "admin_NAT-01", "ADMIN"));
+    UUID classId = UUID.randomUUID();
+    UUID sectionId = UUID.randomUUID();
+    ClassSectionEntity entity = section(classId, "A", "ACTIVE");
+    entity.setId(sectionId);
+    entity.setStudentLabel("Grade 5-A");
+    AcademicClassEntity parent = cls("Grade 5", "ACTIVE", 5);
+    parent.setId(classId);
+    when(sections.findByIdAndOrganizationId(sectionId, "NAT-01")).thenReturn(Optional.of(entity));
+    when(timetableSlots.existsByOrganizationIdAndSectionId("NAT-01", sectionId)).thenReturn(false);
+    when(deleteDependencies.hasAttendanceSessions(any(), eq(sectionId))).thenReturn(false);
+    when(deleteDependencies.hasExamDefinitions(any(), eq(sectionId))).thenReturn(false);
+    when(classes.findByIdAndOrganizationId(classId, "NAT-01")).thenReturn(Optional.of(parent));
+    when(deleteDependencies.hasEnrolledStudents(any(), any())).thenReturn(true);
+
+    AcademicException error =
+        assertThrows(AcademicException.class, () -> service.deleteSection(sectionId));
+    assertEquals(AcademicDeleteMessages.SECTION_HAS_STUDENTS, error.getMessage());
+    verify(sections, never()).delete(any());
+  }
+
+  @Test
+  void deleteSectionSucceedsWhenNoDependents() {
+    TenantContext.set(new TenantScope("NAT-01", "main", "2025-26", "admin_NAT-01", "ADMIN"));
+    UUID classId = UUID.randomUUID();
+    UUID sectionId = UUID.randomUUID();
+    ClassSectionEntity entity = section(classId, "A", "ACTIVE");
+    entity.setId(sectionId);
+    entity.setStudentLabel("Grade 5-A");
+    AcademicClassEntity parent = cls("Grade 5", "ACTIVE", 5);
+    parent.setId(classId);
+    when(sections.findByIdAndOrganizationId(sectionId, "NAT-01")).thenReturn(Optional.of(entity));
+    when(timetableSlots.existsByOrganizationIdAndSectionId("NAT-01", sectionId)).thenReturn(false);
+    when(deleteDependencies.hasAttendanceSessions(any(), eq(sectionId))).thenReturn(false);
+    when(deleteDependencies.hasExamDefinitions(any(), eq(sectionId))).thenReturn(false);
+    when(classes.findByIdAndOrganizationId(classId, "NAT-01")).thenReturn(Optional.of(parent));
+    when(deleteDependencies.hasEnrolledStudents(any(), any())).thenReturn(false);
+    when(assignments.findByOrganizationIdAndSectionId("NAT-01", sectionId)).thenReturn(List.of());
+
+    service.deleteSection(sectionId);
+    verify(sections).delete(entity);
   }
 
   private static AcademicClassEntity cls(String name, String status, int sequence) {

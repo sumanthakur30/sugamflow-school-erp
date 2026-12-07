@@ -297,6 +297,25 @@ public class AttendanceRosterService {
     return out;
   }
 
+  /**
+   * Lightweight dependency probe for academic hard-delete guards (CSR-4 / D4a). Staff-only; no
+   * academic round-trip.
+   */
+  @Transactional(readOnly = true)
+  public Map<String, Object> sectionUsage(UUID sectionId) {
+    TenantScope scope = TenantContext.require();
+    PersonaRoles.requireStaffWrite(scope);
+    if (sectionId == null) {
+      throw new AttendanceException("VALIDATION", "sectionId is required");
+    }
+    boolean referenced =
+        sessions.existsByOrganizationIdAndSectionId(scope.organizationId(), sectionId);
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("sectionId", sectionId.toString());
+    out.put("referenced", referenced);
+    return out;
+  }
+
   /** Present-day share for a section over the last 180 daily rosters, for report cards. */
   @Transactional(readOnly = true)
   public Map<String, Object> sectionSummary(UUID sectionId) {

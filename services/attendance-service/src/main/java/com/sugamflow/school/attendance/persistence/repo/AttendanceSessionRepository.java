@@ -71,4 +71,6 @@ public interface AttendanceSessionRepository extends JpaRepository<AttendanceSes
 
   @Query("select distinct s.organizationId from AttendanceSessionEntity s")
   List<String> findDistinctOrganizationIds();
+
+  boolean existsByOrganizationIdAndSectionId(String organizationId, UUID sectionId);
 }
