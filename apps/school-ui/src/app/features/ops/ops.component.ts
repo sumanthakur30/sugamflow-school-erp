@@ -8,13 +8,14 @@ import { ModuleRuntimeHealthService } from '../../core/module-runtime-health.ser
 import { bootstrapErrorView } from '../../core/module-bootstrap.util';
 import { SfErrorBannerComponent } from '../../shared/ui/error-banner.component';
 import { mapHttpError, type SfHttpErrorView } from '../../shared/ui/http-error.util';
+import { InventoryWorkspaceComponent } from '../inventory/inventory-workspace.component';
 
 type OpsTab = 'library' | 'hostel' | 'transport' | 'payroll';
 
 @Component({
   selector: 'sf-ops',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, SfErrorBannerComponent],
+  imports: [CommonModule, FormsModule, RouterLink, SfErrorBannerComponent, InventoryWorkspaceComponent],
   templateUrl: './ops.component.html',
   styleUrls: ['../../shared/admin-page.scss'],
 })
