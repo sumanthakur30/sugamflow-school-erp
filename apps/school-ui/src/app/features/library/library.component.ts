@@ -17,13 +17,20 @@ import { StudentLookupRow } from '../../shared/student-lookup/student-lookup.mod
 import { SfErrorBannerComponent } from '../../shared/ui/error-banner.component';
 import { mapHttpError, type SfHttpErrorView } from '../../shared/ui/http-error.util';
 import { bootstrapErrorView } from '../../core/module-bootstrap.util';
+import { LibraryWorkspaceComponent } from './library-workspace.component';
 
 type LibraryView = 'catalog' | 'issue' | 'issued' | 'workflow';
 
 @Component({
   selector: 'sf-library',
   standalone: true,
-  imports: [CommonModule, FormsModule, StudentLookupComponent, SfErrorBannerComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    StudentLookupComponent,
+    SfErrorBannerComponent,
+    LibraryWorkspaceComponent,
+  ],
   templateUrl: './library.component.html',
   styleUrls: [
     '../../shared/admin-page.scss',
