@@ -2,6 +2,7 @@ package com.sugamflow.school.settings.service;
 
 import com.sugamflow.school.common.security.SchoolPermissions;
 import com.sugamflow.school.common.tenant.TenantScope;
+import com.sugamflow.school.settings.integration.AuditClient;
 import com.sugamflow.school.settings.model.listconfig.EffectiveListConfig;
 import com.sugamflow.school.settings.model.listconfig.ListColumnDef;
 import com.sugamflow.school.settings.model.listconfig.ListPageDef;
@@ -46,6 +47,9 @@ public class ListConfigService {
   public static final String PAGE_STUDENTS_DIRECTORY = "students.directory";
   public static final String PAGE_STAFF_DIRECTORY = "staff.directory";
   public static final String PAGE_ADMISSION_LEADS = "admission.leads";
+  public static final String PAGE_STUDENTS_MASTER = "students.master";
+  public static final String PAGE_ATTENDANCE_RECORDS = "attendance.records";
+  public static final String ENTITY_LIST_VIEW_CONFIG = "LIST_VIEW_CONFIG";
   public static final String DENSITY_COMPACT = "COMPACT";
   public static final String DENSITY_COMFORTABLE = "COMFORTABLE";
   public static final String DENSITY_SPACIOUS = "SPACIOUS";
@@ -61,14 +65,17 @@ public class ListConfigService {
   private final ListPageRegistryRepository pages;
   private final ListColumnRegistryRepository columns;
   private final ListViewConfigRepository views;
+  private final AuditClient auditClient;
 
   public ListConfigService(
       ListPageRegistryRepository pages,
       ListColumnRegistryRepository columns,
-      ListViewConfigRepository views) {
+      ListViewConfigRepository views,
+      AuditClient auditClient) {
     this.pages = pages;
     this.columns = columns;
     this.views = views;
+    this.auditClient = auditClient;
   }
 
   public List<ListPageDef> listPages(String moduleKey) {
@@ -127,8 +134,9 @@ public class ListConfigService {
     EffectiveListConfig parents =
         resolve(pageKey, scope, parentScope(kind), branch, role, false);
 
-    ListViewConfigEntity entity =
-        findScoped(org, page.getPageKey(), kind, branch, role).orElseGet(ListViewConfigEntity::new);
+    Optional<ListViewConfigEntity> existing = findScoped(org, page.getPageKey(), kind, branch, role);
+    Map<String, Object> oldSnapshot = existing.map(this::snapshotOverride).orElse(null);
+    ListViewConfigEntity entity = existing.orElseGet(ListViewConfigEntity::new);
     entity.setOrganizationId(org);
     entity.setBranchId(branch);
     entity.setRoleCode(role);
@@ -147,6 +155,12 @@ public class ListConfigService {
     entity.setLocked(Boolean.TRUE.equals(req.getLocked()));
     entity.setUpdatedAt(Instant.now());
     views.save(entity);
+    auditClient.recordChange(
+        ENTITY_LIST_VIEW_CONFIG,
+        auditEntityKey(page.getPageKey(), kind, branch, role),
+        oldSnapshot,
+        snapshotOverride(entity),
+        "List table config saved (" + kind + ")");
     return getScopedConfig(pageKey, scope, kind, branch, role);
   }
 
@@ -159,8 +173,50 @@ public class ListConfigService {
     String kind = normalizeAdminScope(scopeKind);
     String branch = SCOPE_CAMPUS.equals(kind) ? requireBranch(scope, branchId) : null;
     String role = SCOPE_ROLE.equals(kind) ? requireRoleCode(scope, roleCode) : null;
-    findScoped(org, page.getPageKey(), kind, branch, role).ifPresent(views::delete);
+    Optional<ListViewConfigEntity> existing = findScoped(org, page.getPageKey(), kind, branch, role);
+    Map<String, Object> oldSnapshot = existing.map(this::snapshotOverride).orElse(null);
+    existing.ifPresent(views::delete);
+    if (oldSnapshot != null) {
+      Map<String, Object> cleared = new LinkedHashMap<>();
+      cleared.put("cleared", true);
+      cleared.put("pageKey", page.getPageKey());
+      cleared.put("scopeKind", kind);
+      auditClient.recordChange(
+          ENTITY_LIST_VIEW_CONFIG,
+          auditEntityKey(page.getPageKey(), kind, branch, role),
+          oldSnapshot,
+          cleared,
+          "List table config reset to inheritance (" + kind + ")");
+    }
     return getScopedConfig(pageKey, scope, kind, branch, role);
+  }
+
+  /** Stable audit key: {@code pageKey|SCOPE|branchOr-|roleOr-}. */
+  public static String auditEntityKey(
+      String pageKey, String scopeKind, String branchId, String roleCode) {
+    return String.join(
+        "|",
+        pageKey == null ? "" : pageKey,
+        scopeKind == null ? SCOPE_SCHOOL : scopeKind,
+        branchId == null || branchId.isBlank() ? "-" : branchId,
+        roleCode == null || roleCode.isBlank() ? "-" : roleCode);
+  }
+
+  private Map<String, Object> snapshotOverride(ListViewConfigEntity entity) {
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("pageKey", entity.getPageKey());
+    out.put("scopeKind", entity.getScopeKind());
+    out.put("branchId", entity.getBranchId());
+    out.put("roleCode", entity.getRoleCode());
+    out.put("columns", entity.getColumns() == null ? List.of() : entity.getColumns());
+    out.put("sortBy", entity.getSortBy());
+    out.put("sortDir", entity.getSortDir());
+    out.put("pageSize", entity.getPageSize());
+    out.put("locked", entity.isLocked());
+    out.put(
+        "density",
+        densityFromPayload(entity.getPayload() == null ? Map.of() : entity.getPayload()));
+    return out;
   }
 
   /** School-scoped editor load (Phase 3 compatibility). */

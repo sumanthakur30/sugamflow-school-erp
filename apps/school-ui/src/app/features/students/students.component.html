@@ -776,22 +776,41 @@
       <p class="panel">Student master is not enabled for this plan (FEATURE_STUDENT_MASTER).</p>
     } @else if (featureEnabled) {
       <section class="panel inbox-panel">
-        <sf-list-toolbar
-          searchPlaceholder="Search name, admission no, class, status…"
-          [(q)]="listQ"
-          [(sortBy)]="sortBy"
-          [(sortDir)]="sortDir"
-          [pageSize]="pageSize"
-          [sortOptions]="sortOptions"
-          [statusOptions]="statusOptions"
-          [(status)]="listStatus"
-          [searching]="searching"
-          [clearEnabled]="listClearEnabled"
-          (pageSizeChange)="pageSize = $event; pageIndex = 0; loadStudents()"
-          (statusChange)="pageIndex = 0; loadStudents()"
-          (search)="pageIndex = 0; loadStudents()"
-          (clear)="clearListFilters()"
-        />
+        <div class="list-chrome-row">
+          <sf-list-toolbar
+            searchPlaceholder="Search name, admission no, class, status…"
+            [(q)]="listQ"
+            [(sortBy)]="sortBy"
+            [(sortDir)]="sortDir"
+            [pageSize]="pageSize"
+            [sortOptions]="sortOptions"
+            [statusOptions]="statusOptions"
+            [(status)]="listStatus"
+            [searching]="searching"
+            [clearEnabled]="listClearEnabled"
+            (pageSizeChange)="pageSize = $event; pageIndex = 0; loadStudents()"
+            (statusChange)="pageIndex = 0; loadStudents()"
+            (search)="pageIndex = 0; loadStudents()"
+            (clear)="clearListFilters()"
+          />
+          <sf-list-personalize
+            [pageKey]="pageKeyStudentsMaster"
+            [columns]="[
+              { key: 'admissionNo', label: 'Admission No', visible: true },
+              { key: 'fullName', label: 'Student Name', visible: true },
+              { key: 'classSection', label: 'Class / Section', visible: true },
+              { key: 'status', label: 'Status', visible: true },
+              { key: 'mobile', label: 'Mobile', visible: true },
+              { key: 'updatedAt', label: 'Updated', visible: true }
+            ]"
+            [effective]="listConfig"
+            [sortBy]="sortBy"
+            [sortDir]="sortDir"
+            [pageSize]="pageSize"
+            [filters]="{ status: listStatus }"
+            (applied)="onPersonalizeApplied($event)"
+          />
+        </div>
 
         <div class="table-wrap">
           <table class="inbox-table">

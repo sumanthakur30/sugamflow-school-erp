@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -18,6 +19,7 @@ import com.sugamflow.school.settings.model.listconfig.SchoolListConfigSaveReques
 import com.sugamflow.school.settings.persistence.entity.ListColumnRegistryEntity;
 import com.sugamflow.school.settings.persistence.entity.ListPageRegistryEntity;
 import com.sugamflow.school.settings.persistence.entity.ListViewConfigEntity;
+import com.sugamflow.school.settings.integration.AuditClient;
 import com.sugamflow.school.settings.persistence.repo.ListColumnRegistryRepository;
 import com.sugamflow.school.settings.persistence.repo.ListPageRegistryRepository;
 import com.sugamflow.school.settings.persistence.repo.ListViewConfigRepository;
@@ -37,6 +39,7 @@ class ListConfigServiceTest {
   private ListPageRegistryRepository pages;
   private ListColumnRegistryRepository columns;
   private ListViewConfigRepository views;
+  private AuditClient auditClient;
   private ListConfigService service;
 
   @BeforeEach
@@ -44,7 +47,8 @@ class ListConfigServiceTest {
     pages = mock(ListPageRegistryRepository.class);
     columns = mock(ListColumnRegistryRepository.class);
     views = mock(ListViewConfigRepository.class);
-    service = new ListConfigService(pages, columns, views);
+    auditClient = mock(AuditClient.class);
+    service = new ListConfigService(pages, columns, views, auditClient);
     when(views.findByOrganizationIdAndPageKey(eq("demo-school"), eq("admission.applications")))
         .thenReturn(List.of());
   }
@@ -377,6 +381,67 @@ class ListConfigServiceTest {
     assertEquals("USER", cap.getValue().getScopeKind());
     assertEquals(1, cap.getValue().getColumns().size());
     assertEquals("mobile", cap.getValue().getColumns().get(0).get("key"));
+  }
+
+  @Test
+  void saveScopedConfigRecordsAuditAndIsolatesTenants() {
+    stubApplicationsPage();
+    when(views.findByOrganizationIdAndPageKey(eq("demo-school"), eq("admission.applications")))
+        .thenReturn(List.of());
+    when(views.findByOrganizationIdAndPageKey(eq("other-school"), eq("admission.applications")))
+        .thenReturn(List.of());
+    when(views.save(any(ListViewConfigEntity.class)))
+        .thenAnswer(inv -> inv.getArgument(0));
+
+    TenantScope demo =
+        new TenantScope("demo-school", "main", "2025-26", "admin", "OWNER", Set.of());
+    SchoolListConfigSaveRequest req = new SchoolListConfigSaveRequest();
+    req.setPageSize(25);
+    req.setColumns(List.of(Map.of("key", "fullName", "visible", true, "sequence", 1)));
+    service.saveSchoolConfig("admission.applications", demo, req);
+
+    verify(auditClient)
+        .recordChange(
+            eq("LIST_VIEW_CONFIG"),
+            eq("admission.applications|SCHOOL|-|-"),
+            isNull(),
+            any(),
+            any());
+
+    // Other org has no overrides — effective stays SYSTEM and never sees demo rows.
+    TenantScope other =
+        new TenantScope("other-school", "main", "2025-26", "admin", "OWNER", Set.of());
+    EffectiveListConfig otherCfg = service.effective("admission.applications", other);
+    assertEquals("SYSTEM", otherCfg.getResolvedFrom());
+    verify(views).findByOrganizationIdAndPageKey(eq("other-school"), eq("admission.applications"));
+  }
+
+  @Test
+  void auditEntityKeyEncodesScopeParts() {
+    assertEquals(
+        "students.directory|CAMPUS|main|-",
+        ListConfigService.auditEntityKey("students.directory", "CAMPUS", "main", null));
+    assertEquals(
+        "admission.applications|ROLE|-|TEACHER",
+        ListConfigService.auditEntityKey("admission.applications", "ROLE", null, "TEACHER"));
+  }
+
+  @Test
+  void hiddenColumnsRemainInEffectiveForExportAllowList() {
+    // D7 — UI hide must not drop the column from the effective catalog used by exporters.
+    stubApplicationsPage();
+    ListViewConfigEntity school = schoolRow();
+    school.setColumns(List.of(Map.of("key", "fatherName", "visible", false)));
+    stubLayers(school);
+
+    TenantScope scope =
+        new TenantScope("demo-school", "main", "2025-26", "admin", "OWNER", Set.of());
+    EffectiveListConfig cfg = service.effective("admission.applications", scope);
+    ListColumnDef father = col(cfg, "fatherName");
+    assertFalse(father.isVisible());
+    assertTrue(
+        cfg.getColumns().stream().anyMatch(c -> "fatherName".equals(c.getKey())),
+        "hidden columns stay in effective.columns for export ≠ hide");
   }
 
   private void stubLayers(ListViewConfigEntity... layers) {

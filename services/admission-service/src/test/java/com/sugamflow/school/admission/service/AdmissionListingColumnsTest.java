@@ -84,6 +84,19 @@ class AdmissionListingColumnsTest {
   }
 
   @Test
+  void registerExportAllowListIgnoresUiHideState() {
+    // D7 export ≠ hide — register columns come from form listColumns, not UI visibility.
+    Map<String, Object> form = admissionFormWithListColumns();
+    List<Map<String, Object>> cols = AdmissionListingColumns.resolveRegisterColumns(form, true);
+    assertTrue(cols.stream().anyMatch(c -> "fatherName".equals(c.get("key"))));
+    assertTrue(cols.stream().anyMatch(c -> "mobile".equals(c.get("key"))));
+    assertEquals(
+        AdmissionListingColumns.resolveMetaKeys(form).size() + 2,
+        cols.size(),
+        "status + createdAt appended; no columns dropped for UI hide");
+  }
+
+  @Test
   void cellValueReadsEnrollmentAdmissionNoAndFather() {
     Map<String, Object> app = new LinkedHashMap<>();
     app.put("enrolledAdmissionNo", "ADM-100");

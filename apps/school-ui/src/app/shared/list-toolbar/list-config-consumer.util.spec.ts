@@ -3,6 +3,7 @@ import {
   isListActionVisible,
   isListFilterVisible,
   mergeCatalogColumnsWithEffective,
+  resolveExportColumnDefs,
   resolveFilterDefault,
   resolveListToolbarDefaults,
 } from './list-config-consumer.util';
@@ -85,5 +86,26 @@ describe('list-config-consumer.util', () => {
     expect(isListActionVisible(effective, 'export')).toBe(false);
     expect(isListActionVisible(effective, 'edit')).toBe(true);
     expect(isListActionVisible(null, 'edit')).toBe(true);
+  });
+
+  it('export columns ignore UI hide and gate sensitive separately (D7)', () => {
+    const cols = resolveExportColumnDefs(
+      [
+        { key: 'fullName', label: 'Name', visible: true, sequence: 10 },
+        { key: 'fatherName', label: 'Father', visible: false, sequence: 20 },
+        { key: 'mobile', label: 'Mobile', visible: false, sensitive: true, sequence: 30 },
+      ],
+      { includeSensitive: true },
+    );
+    expect(cols.map((c) => c.key)).toEqual(['fullName', 'fatherName', 'mobile']);
+
+    const redacted = resolveExportColumnDefs(
+      [
+        { key: 'fullName', label: 'Name', visible: false, sequence: 10 },
+        { key: 'mobile', label: 'Mobile', visible: true, sensitive: true, sequence: 20 },
+      ],
+      { includeSensitive: false },
+    );
+    expect(redacted.map((c) => c.key)).toEqual(['fullName']);
   });
 });

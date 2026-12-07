@@ -32,6 +32,17 @@ class StudentSheetCatalogTest {
   }
 
   @Test
+  void directoryExportAllowListIsIndependentOfUiHide() {
+    // D7 export ≠ hide — directory export keys come from the sheet catalog allow-list,
+    // not from whatever columns a user hid in list-table config.
+    List<String> exportKeys =
+        StudentSheetCatalog.directoryColumns().stream().map(StudentSheetCatalog.Col::key).toList();
+    assertTrue(exportKeys.contains("mobile"));
+    assertTrue(exportKeys.contains("fatherName"));
+    assertFalse(exportKeys.contains("aadhaar"));
+  }
+
+  @Test
   void mapsAliasesAndRoundsGenderParentsAndClass() {
     Map<String, Object> raw = new LinkedHashMap<>();
     raw.put("Father's Name", "Ravi Rao");

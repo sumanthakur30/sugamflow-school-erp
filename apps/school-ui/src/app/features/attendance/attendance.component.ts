@@ -27,6 +27,16 @@ import {
 } from '../../shared/student-lookup';
 import { AttendanceRosterComponent } from '../../shared/attendance-roster';
 import { StaffAttendanceComponent } from './staff-attendance.component';
+import {
+  EffectiveListConfig,
+  PAGE_ATTENDANCE_RECORDS,
+} from '../../shared/list-toolbar/list-config.models';
+import { ListConfigService } from '../../shared/list-toolbar/list-config.service';
+import { resolveListToolbarDefaults } from '../../shared/list-toolbar/list-config-consumer.util';
+import {
+  ListPersonalizeApplyEvent,
+  ListPersonalizeComponent,
+} from '../../shared/list-toolbar/list-personalize.component';
 
 @Component({
   selector: 'sf-attendance',
@@ -36,6 +46,7 @@ import { StaffAttendanceComponent } from './staff-attendance.component';
     FormsModule,
     ListToolbarComponent,
     ListPagerComponent,
+    ListPersonalizeComponent,
     StudentLookupComponent,
     AttendanceRosterComponent,
     StaffAttendanceComponent,
@@ -56,8 +67,13 @@ export class AttendanceComponent implements OnInit, OnDestroy {
   private readonly auth = inject(AuthSessionService);
   private readonly tenantContext = inject(TenantContextService);
   private readonly modules = inject(ModuleBootstrapService);
+  private readonly listConfigApi = inject(ListConfigService);
   private routeSub?: Subscription;
   private campusReadySub?: Subscription;
+  private listConfigSub?: Subscription;
+  listConfig: EffectiveListConfig | null = null;
+  private listDefaultsFromConfig = false;
+  readonly pageKeyAttendance = PAGE_ATTENDANCE_RECORDS;
 
   loading = true;
   error = '';
@@ -111,12 +127,63 @@ export class AttendanceComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.routeSub = this.route.queryParamMap.subscribe((params) => this.syncFromRoute(params));
-    this.campusReadySub = this.tenantContext.whenCampusReady().subscribe(() => this.reload());
+    this.campusReadySub = this.tenantContext.whenCampusReady().subscribe(() => {
+      this.loadListConfig();
+      this.reload();
+    });
   }
 
   ngOnDestroy(): void {
     this.routeSub?.unsubscribe();
     this.campusReadySub?.unsubscribe();
+    this.listConfigSub?.unsubscribe();
+  }
+
+  private loadListConfig(): void {
+    this.listConfigSub?.unsubscribe();
+    this.listConfigSub = this.listConfigApi.effective(PAGE_ATTENDANCE_RECORDS).subscribe((cfg) => {
+      this.listConfig = cfg;
+      this.applyListToolbarDefaults(false);
+    });
+  }
+
+  private applyListToolbarDefaults(force: boolean): void {
+    if (!this.listConfig) {
+      if (force) {
+        this.sortBy = 'updatedAt';
+        this.sortDir = 'DESC';
+        this.pageSize = 50;
+        this.listDefaultsFromConfig = false;
+      }
+      return;
+    }
+    if (!force && this.listDefaultsFromConfig) {
+      return;
+    }
+    const defaults = resolveListToolbarDefaults(this.listConfig, {
+      sortBy: 'updatedAt',
+      sortDir: 'DESC',
+      pageSize: this.pageSize || 50,
+    });
+    this.sortBy = defaults.sortBy;
+    this.sortDir = defaults.sortDir;
+    this.pageSize = defaults.pageSize;
+    this.listDefaultsFromConfig = true;
+  }
+
+  onPersonalizeApplied(ev: ListPersonalizeApplyEvent): void {
+    if (ev.sortBy) this.sortBy = ev.sortBy;
+    const dir = String(ev.sortDir || '').toUpperCase();
+    if (dir === 'ASC' || dir === 'DESC') this.sortDir = dir;
+    if (ev.pageSize && ev.pageSize > 0) this.pageSize = ev.pageSize;
+    if (ev.source === 'reset') {
+      this.loadListConfig();
+      this.pageIndex = 0;
+      this.loadRecords();
+      return;
+    }
+    this.pageIndex = 0;
+    this.loadRecords();
   }
 
   @HostListener('document:keydown.escape')

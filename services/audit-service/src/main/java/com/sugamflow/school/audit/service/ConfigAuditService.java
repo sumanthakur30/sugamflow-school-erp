@@ -21,7 +21,13 @@ public class ConfigAuditService {
   public static final String FEATURE_AUDIT_LOGS = "FEATURE_AUDIT_LOGS";
 
   public static final List<String> ENTITY_TYPES =
-      List.of("DESIGN_THEME", "MODULE_SETTINGS", "LOCALIZATION", "MENU_CONFIG");
+      List.of(
+          "DESIGN_THEME",
+          "MODULE_SETTINGS",
+          "LOCALIZATION",
+          "MENU_CONFIG",
+          "LIST_VIEW_CONFIG",
+          "ORG_BRANCH");
 
   public static final List<String> STATUSES =
       List.of("PENDING_APPROVAL", "APPROVED", "ROLLED_BACK");
@@ -152,6 +158,8 @@ public class ConfigAuditService {
           engines.restoreModuleSettings(scope, original.getEntityKey(), restore);
       case "LOCALIZATION" -> engines.restoreLocalization(scope, restore);
       case "MENU_CONFIG" -> engines.restoreMenus(scope, restore);
+      case "LIST_VIEW_CONFIG" ->
+          engines.restoreListViewConfig(scope, original.getEntityKey(), restore);
       default -> {
         // Audit-only rollback for unknown entity types (sample / future writers).
       }
