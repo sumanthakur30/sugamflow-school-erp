@@ -146,31 +146,34 @@
 
             <label
               class="df-field class-picker-field"
-              [class.df-invalid]="fieldInvalid('sectionLetter') || (!!classGrade && fieldInvalid('classApplied'))"
+              [class.df-invalid]="fieldInvalid('sectionLetter') || (!!classGrade && !classOnlyEnrollment && fieldInvalid('classApplied'))"
             >
               <span class="df-label">
                 Select {{ 'section' | term }}
-                @if (classFieldMandatory) {
+                @if (sectionFieldMandatory) {
                   <span class="df-req" aria-hidden="true">*</span>
+                } @else if (classOnlyEnrollment) {
+                  <span class="optional-tag">Optional</span>
                 }
               </span>
               <select
                 name="classSectionLetter"
                 [ngModel]="classSectionLetter"
                 (ngModelChange)="selectClassSection($event)"
-                [disabled]="submitting || classOptionsLoading || !classGrade"
-                [attr.aria-invalid]="fieldInvalid('sectionLetter') || (!!classGrade && fieldInvalid('classApplied'))"
-                [attr.aria-required]="classFieldMandatory"
-                [attr.aria-describedby]="classGrade && !sectionChoicesForSelectedClass.length ? 'class-section-empty' : null"
+                [disabled]="submitting || classOptionsLoading || !classGrade || classOnlyEnrollment"
+                [attr.aria-invalid]="fieldInvalid('sectionLetter') || (!!classGrade && !classOnlyEnrollment && fieldInvalid('classApplied'))"
+                [attr.aria-required]="sectionFieldMandatory"
+                [attr.aria-describedby]="classOnlyEnrollment ? 'class-section-direct' : null"
               >
-                <option value="">Select Section</option>
+                <option value="">{{ classOnlyEnrollment ? 'Not required' : 'Select Section' }}</option>
                 @for (row of sectionChoicesForSelectedClass; track row.id) {
                   <option [value]="row.name">{{ row.name }}</option>
                 }
               </select>
-              @if (classGrade && !classOptionsLoading && sectionChoicesForSelectedClass.length === 0) {
-                <small class="df-help" id="class-section-empty">
-                  No sections are configured for this {{ 'class' | term | lowercase }} yet.
+              @if (classOnlyEnrollment && !classOptionsLoading) {
+                <small class="df-help" id="class-section-direct">
+                  This {{ 'class' | term | lowercase }} has no active {{ 'section' | term | lowercase }}s —
+                  the student enrolls directly into the {{ 'class' | term | lowercase }}.
                   <a class="linkish class-manage-cta" routerLink="/admin/academic">
                     Manage classes &amp; sections
                   </a>
@@ -178,7 +181,7 @@
               }
               @if (fieldErrors['sectionLetter']) {
                 <small class="df-err" role="alert">{{ fieldErrors['sectionLetter'] }}</small>
-              } @else if (fieldErrors['classApplied'] && classGrade && !fieldErrors['classGrade']) {
+              } @else if (fieldErrors['classApplied'] && classGrade && !fieldErrors['classGrade'] && !classOnlyEnrollment) {
                 <small class="df-err" role="alert">{{ fieldErrors['classApplied'] }}</small>
               }
             </label>
@@ -186,7 +189,11 @@
 
           @if (classAppliedLabel()) {
             <p class="class-picker-preview ready" role="status">
-              Applying for <strong>{{ classAppliedLabel() }}</strong>
+              @if (classOnlyEnrollment) {
+                Enrolling directly into <strong>{{ classAppliedLabel() }}</strong>
+              } @else {
+                Applying for <strong>{{ classAppliedLabel() }}</strong>
+              }
             </p>
           }
         </section>

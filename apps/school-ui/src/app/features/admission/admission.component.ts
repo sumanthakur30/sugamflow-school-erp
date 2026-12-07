@@ -20,6 +20,8 @@ import {
   reconcileAdmissionClassPicker,
   resolveClassOptionName,
   sectionOptionsForClass,
+  sectionRequiredForClassEnrollment,
+  validateClassSectionEnrollment,
 } from '../../shared/academic/academic-class-choices';
 import { canManageAdmissions } from '../../core/admission-access.util';
 import { ApiService, PageResult } from '../../core/api.service';
@@ -1648,6 +1650,30 @@ export class AdmissionComponent implements OnInit, OnDestroy {
     return !!classField?.mandatory;
   }
 
+  /** D2a — section required when selected class has ≥1 ACTIVE section and Class Applied is mandatory. */
+  get sectionFieldMandatory(): boolean {
+    return (
+      this.classFieldMandatory &&
+      sectionRequiredForClassEnrollment(
+        this.academicSectionsRaw,
+        this.academicClasses,
+        this.classGrade,
+      )
+    );
+  }
+
+  /** D2a — selected class has 0 ACTIVE sections → direct class enrollment. */
+  get classOnlyEnrollment(): boolean {
+    return (
+      !!String(this.classGrade || '').trim() &&
+      !sectionRequiredForClassEnrollment(
+        this.academicSectionsRaw,
+        this.academicClasses,
+        this.classGrade,
+      )
+    );
+  }
+
   selectClassGrade(grade: string): void {
     const next = String(grade || '').trim();
     const changed = next !== this.classGrade;
@@ -1673,9 +1699,13 @@ export class AdmissionComponent implements OnInit, OnDestroy {
     const matched = sections.find(
       (row) => row.name.toLowerCase() === String(section || '').trim().toLowerCase(),
     );
+    const allowClassOnly =
+      !!String(grade || '').trim() &&
+      !sectionRequiredForClassEnrollment(this.academicSectionsRaw, this.academicClasses, grade);
     return appliedClassSectionLabel(grade, section, {
       studentLabel: matched?.studentLabel,
       classNoun: this.terminology.term('class'),
+      allowClassOnly,
     });
   }
 
@@ -1688,8 +1718,14 @@ export class AdmissionComponent implements OnInit, OnDestroy {
       this.clearFieldError(f.key);
     }
     this.answers['classGrade'] = this.classGrade;
-    this.answers['sectionLetter'] = this.classSectionLetter;
-    this.answers['section'] = this.classSectionLetter;
+    if (this.classSectionLetter) {
+      this.answers['sectionLetter'] = this.classSectionLetter;
+      this.answers['section'] = this.classSectionLetter;
+    } else {
+      // CSR-2 / D2a — persist empty/NULL section for class-only enrollment.
+      delete this.answers['sectionLetter'];
+      delete this.answers['section'];
+    }
     this.clearFieldError('classGrade');
     this.clearFieldError('sectionLetter');
     this.clearFieldError('classApplied');
@@ -1780,21 +1816,28 @@ export class AdmissionComponent implements OnInit, OnDestroy {
 
     const errors: Record<string, string> = {};
 
-    // Host-owned class picker (hidden from sf-dynamic-form).
+    // Host-owned class picker (hidden from sf-dynamic-form). CSR-2 / D2a:
+    // require section only when the selected class has ≥1 ACTIVE section.
     if (this.showClassPicker()) {
       const classField = this.fields.find((f) => isClassAppliedKey(f.key) && f.enabled !== false);
-      if (classField?.mandatory) {
-        if (!this.classGrade) {
-          const message = 'Select Class is required';
-          errors['classGrade'] = message;
+      const enrollment = validateClassSectionEnrollment({
+        className: this.classGrade,
+        sectionName: this.classSectionLetter,
+        classMandatory: !!classField?.mandatory,
+        sections: this.academicSectionsRaw,
+        classes: this.academicClasses,
+        classNoun: this.terminology.term('class'),
+        sectionNoun: this.terminology.term('section'),
+      });
+      if (enrollment.classError) {
+        errors['classGrade'] = enrollment.classError;
+        if (classField) {
           errors[classField.key] = `${classField.label} is required`;
           errors['classApplied'] = errors[classField.key];
-        } else if (!this.classSectionLetter) {
-          const message =
-            this.sectionChoicesForSelectedClass.length === 0
-              ? 'No sections are available for the selected class'
-              : 'Select Section is required';
-          errors['sectionLetter'] = message;
+        }
+      } else if (enrollment.sectionError) {
+        errors['sectionLetter'] = enrollment.sectionError;
+        if (classField) {
           errors[classField.key] = `${classField.label} is required`;
           errors['classApplied'] = errors[classField.key];
         }
@@ -1935,6 +1978,10 @@ export class AdmissionComponent implements OnInit, OnDestroy {
     if (this.classSectionLetter) {
       out['sectionLetter'] = this.classSectionLetter;
       out['section'] = this.classSectionLetter;
+    } else {
+      // CSR-2 / D2a — omit empty section so backend stores NULL / absent.
+      delete out['sectionLetter'];
+      delete out['section'];
     }
     return out;
   }

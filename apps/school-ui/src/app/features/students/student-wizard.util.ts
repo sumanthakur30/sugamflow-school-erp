@@ -33,7 +33,16 @@ export function sectionVisible(mode: AdmitMode, step: number, section: AdmitSect
   return (STEP_SECTIONS[step] ?? []).includes(section);
 }
 
-const QUICK_KEYS = new Set(['firstName', 'lastName', 'dateOfBirth', 'gender', 'className', 'fatherName', 'mobile']);
+const QUICK_KEYS = new Set([
+  'firstName',
+  'lastName',
+  'dateOfBirth',
+  'gender',
+  'className',
+  'section',
+  'fatherName',
+  'mobile',
+]);
 
 /** Which step owns an error key. Custom field errors (cf_*) belong to step 1. */
 export function stepOfError(key: string): number {
@@ -47,6 +56,7 @@ export function stepOfError(key: string): number {
       'aadhaar',
       'photo',
       'className',
+      'section',
       'admissionDate',
       'sessionId',
       'branchId',
