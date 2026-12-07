@@ -59,7 +59,7 @@ export class SettingsHubComponent implements OnInit {
 
   checklist: SetupRow[] = [
     { key: 'year', label: 'Academic year', path: '/admin/academic', done: false },
-    { key: 'classes', label: 'Classes', path: '/admin/academic', done: false },
+    { key: 'classes', label: 'Class & Section Management', path: '/admin/academic', done: false },
     { key: 'fee', label: 'One fee structure', path: '/admin/settings/fees', done: false },
     { key: 'student', label: 'First student', path: '/admin/students', done: false },
   ];
@@ -71,7 +71,7 @@ export class SettingsHubComponent implements OnInit {
     { group: 'Institution', title: 'Branding', detail: 'Logo and theme for this school only.', path: '/admin/design-studio', feature: 'FEATURE_WHITE_LABEL' },
     { group: 'Modules', title: 'Plan modules', detail: 'What this subscription includes. Turning a module off here is a plan change, not a data delete.', path: '/admin/subscription' },
     { group: 'Modules', title: 'Module settings (Advanced)', detail: 'Raw key editor for modules. Prefer Settings Centre for day-to-day fee/admission settings; use this only for advanced keys. Saving does not remove historical records.', path: '/admin/modules', feature: 'FEATURE_ADMIN_CONFIG' },
-    { group: 'Academics', title: 'Classes and sessions', detail: 'Sessions, classes, and sections.', path: '/admin/academic' },
+    { group: 'Academics', title: 'Class & Section Management', detail: 'Classes, per-class sections, and ladder for this campus session.', path: '/admin/academic' },
     { group: 'Academics', title: 'Calendar', detail: 'Working days and holidays.', path: '/admin/school-calendar' },
     { group: 'Students', title: 'Admission numbers', detail: 'Number format used for the next student.', path: '/admin/settings/setup' },
     { group: 'Students', title: 'Admission number and student fields', detail: 'Form layout and extra fields for this school.', path: '/admin/forms', feature: 'FEATURE_FORM_BUILDER' },

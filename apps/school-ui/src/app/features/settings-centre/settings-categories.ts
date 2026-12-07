@@ -87,7 +87,7 @@ function def(
 export const SETTINGS_CATEGORIES: SettingsCategoryDef[] = [
   def('institution', 'Institution', 'Institution type, name, board, contact details and terminology labels.', 'Organisation / campus',
     'school college coaching board affiliation logo contact name preset terminology labels class grade section noun singular plural',
-    ['Exam Marks', 'Fees', 'Admission', 'Directory', 'Academic Structure', 'Menus', 'Reports', 'Documents'],
+    ['Exam Marks', 'Fees', 'Admission', 'Directory', 'Class & Section Management', 'Menus', 'Reports', 'Documents'],
     [
       { label: 'Terminology & Labels', route: '/admin/settings/institution', fragment: 'terminology' },
       { label: 'Institution type and setup checklist', route: '/admin/settings' },
@@ -98,11 +98,11 @@ export const SETTINGS_CATEGORIES: SettingsCategoryDef[] = [
   def('branches', 'Campuses', 'Campus registry, default campus and seat limits.', 'Organisation',
     'branch campus multi seat limit default', ['Every screen that has a campus switcher'],
     [{ label: 'Campuses', route: '/admin/branches', feature: 'FEATURE_MULTI_BRANCH' }]),
-  def('academic', 'Academic', 'Sessions, terms, working days, holidays, timetable and class ladder.',
-    'Organisation / campus / session', 'session year term semester holiday working days bell timetable class section grade terminology',
-    ['Attendance', 'Exams', 'Timetable', 'Fees'],
+  def('academic', 'Academic', 'Class & Section Management, sessions, working days, holidays, and timetable.',
+    'Organisation / campus / session', 'session year term semester holiday working days bell timetable class section grade terminology management',
+    ['Attendance', 'Exams', 'Timetable', 'Fees', 'Admission'],
     [
-      { label: 'Classes and sessions', route: '/admin/academic' },
+      { label: 'Class & Section Management', route: '/admin/academic' },
       { label: 'School calendar', route: '/admin/school-calendar' },
       { label: 'Timetable', route: '/admin/timetable' },
       { label: 'Terminology & Labels', route: '/admin/settings/institution', fragment: 'terminology' },
