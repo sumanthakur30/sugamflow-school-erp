@@ -303,3 +303,21 @@ button:disabled {
     grid-template-columns: 1fr;
   }
 }
+
+/* Columns & Views: chrome must outrank sticky ACTIONS (z-index ~1–3). */
+.list-chrome-row.sf-lp-open,
+.list-chrome-row:has(sf-list-personalize.lp-host-open) {
+  z-index: 60;
+  isolation: isolate;
+  overflow: visible;
+}
+
+:is(.inbox-panel, .panel, section):has(sf-list-personalize.lp-host-open) {
+  .col-actions {
+    z-index: 1;
+  }
+
+  thead th.col-actions {
+    z-index: 1;
+  }
+}
