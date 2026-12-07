@@ -37,8 +37,10 @@
     >
       {{ trashMode ? 'Exit trash' : 'Trash' }}
     </button>
-    <button type="button" class="btn secondary" (click)="exportCsv()">Export CSV</button>
-    <button type="button" class="btn secondary" (click)="exportExcel()">Export Excel</button>
+    @if (canExportList) {
+      <button type="button" class="btn secondary" (click)="exportCsv()">Export CSV</button>
+      <button type="button" class="btn secondary" (click)="exportExcel()">Export Excel</button>
+    }
     <button type="button" class="btn secondary" (click)="exportUdise()">UDISE+</button>
     <a class="btn secondary" routerLink="/admin/udise-export">UDISE+ columns</a>
   </sf-page-header>
@@ -182,31 +184,35 @@
         (clear)="clearFilters()"
       >
         <div filters class="grid three filter-grid">
-          <label>
-            Status
-            <select [(ngModel)]="status" name="status">
-              <option value="">All</option>
-              <option value="ACTIVE">Active</option>
-              <option value="INACTIVE">Inactive</option>
-              <option value="ALUMNI">Alumni</option>
-              <option value="TC_ISSUED">TC Issued</option>
-              <option value="DROPOUT">Dropped</option>
-              <option value="PASSED_OUT">Passed</option>
-              <option value="SUSPENDED">Suspended</option>
-              <option value="TRANSFERRED">Transferred</option>
-              <option value="LEFT_SCHOOL">Left school</option>
-            </select>
-          </label>
-          <label>
-            {{ 'class' | term }} / {{ 'section' | term }}
-            <select [(ngModel)]="classSection" name="classSection">
-              <option value="">All {{ 'class' | term:true | lowercase }} / {{ 'section' | term:true | lowercase }}</option>
-              @for (section of classSectionOptions; track section) {
-                <option [value]="section">{{ section }}</option>
-              }
-            </select>
-          </label>
-          @if (hasGenderData) {
+          @if (showStatusFilter) {
+            <label>
+              Status
+              <select [(ngModel)]="status" name="status">
+                <option value="">All</option>
+                <option value="ACTIVE">Active</option>
+                <option value="INACTIVE">Inactive</option>
+                <option value="ALUMNI">Alumni</option>
+                <option value="TC_ISSUED">TC Issued</option>
+                <option value="DROPOUT">Dropped</option>
+                <option value="PASSED_OUT">Passed</option>
+                <option value="SUSPENDED">Suspended</option>
+                <option value="TRANSFERRED">Transferred</option>
+                <option value="LEFT_SCHOOL">Left school</option>
+              </select>
+            </label>
+          }
+          @if (showClassSectionFilter) {
+            <label>
+              {{ 'class' | term }} / {{ 'section' | term }}
+              <select [(ngModel)]="classSection" name="classSection">
+                <option value="">All {{ 'class' | term:true | lowercase }} / {{ 'section' | term:true | lowercase }}</option>
+                @for (section of classSectionOptions; track section) {
+                  <option [value]="section">{{ section }}</option>
+                }
+              </select>
+            </label>
+          }
+          @if (showGenderFilter && hasGenderData) {
             <label>
               Gender
               <select [(ngModel)]="gender" name="gender">
@@ -217,14 +223,18 @@
               </select>
             </label>
           }
-          <label class="check">
-            <input type="checkbox" [(ngModel)]="transport" name="transport" />
-            Transport students
-          </label>
-          <label class="check">
-            <input type="checkbox" [(ngModel)]="hostel" name="hostel" />
-            Hostel students
-          </label>
+          @if (showTransportFilter) {
+            <label class="check">
+              <input type="checkbox" [(ngModel)]="transport" name="transport" />
+              Transport students
+            </label>
+          }
+          @if (showHostelFilter) {
+            <label class="check">
+              <input type="checkbox" [(ngModel)]="hostel" name="hostel" />
+              Hostel students
+            </label>
+          }
           <div class="filter-apply">
             <button type="button" class="btn secondary" (click)="search(0)" [disabled]="searching">
               Apply filters

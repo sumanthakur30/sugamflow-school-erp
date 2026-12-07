@@ -83,8 +83,11 @@ export interface ListConfigQuery {
 }
 
 export const PAGE_ADMISSION_APPLICATIONS = 'admission.applications';
+export const PAGE_STUDENTS_DIRECTORY = 'students.directory';
+export const PAGE_STAFF_DIRECTORY = 'staff.directory';
+export const PAGE_ADMISSION_LEADS = 'admission.leads';
 
-export const LIST_PAGE_SIZES = [10, 25, 50, 100, 200] as const;
+export const LIST_PAGE_SIZES = [10, 20, 25, 50, 100, 200] as const;
 
 export const LIST_DENSITIES: Array<{ value: ListDensity; label: string }> = [
   { value: 'COMPACT', label: 'Compact' },

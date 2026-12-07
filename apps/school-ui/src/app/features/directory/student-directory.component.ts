@@ -35,6 +35,19 @@ import {
   pageMeta,
   sortRows,
 } from '../../shared/list-toolbar/list-controls';
+import {
+  EffectiveListConfig,
+  PAGE_STUDENTS_DIRECTORY,
+} from '../../shared/list-toolbar/list-config.models';
+import { ListConfigService } from '../../shared/list-toolbar/list-config.service';
+import {
+  CatalogListColumn,
+  isListActionVisible,
+  isListFilterVisible,
+  mergeCatalogColumnsWithEffective,
+  resolveFilterDefault,
+  resolveListToolbarDefaults,
+} from '../../shared/list-toolbar/list-config-consumer.util';
 import { TermPipe } from '../../shared/terminology/term.pipe';
 import {
   SfCellTemplateDirective,
@@ -81,6 +94,7 @@ export class StudentDirectoryComponent implements OnInit, OnDestroy {
   private readonly tenantContext = inject(TenantContextService);
   private readonly modules = inject(ModuleBootstrapService);
   private readonly terminology = inject(TerminologyService);
+  private readonly listConfigApi = inject(ListConfigService);
   private readonly destroyRef = inject(DestroyRef);
 
   /** SPM-9 / D12 — student writes + parent generate. */
@@ -88,9 +102,13 @@ export class StudentDirectoryComponent implements OnInit, OnDestroy {
     return canManageStudents(this.auth.getRole(), this.auth.getPermissions());
   }
   private campusReadySub?: Subscription;
+  private listConfigSub?: Subscription;
   private readonly pageRequests$ = new Subject<number>();
   private readonly typedQuery$ = new Subject<string>();
   private lastSearchedQ = '';
+  private listConfig: EffectiveListConfig | null = null;
+  private listDefaultsFromConfig = false;
+  private catalogColumns: CatalogListColumn[] = [];
 
   loading = true;
   searching = false;
@@ -98,6 +116,14 @@ export class StudentDirectoryComponent implements OnInit, OnDestroy {
   error = '';
   featureEnabled = false;
   columns: Array<{ key: string; label: string; visible?: boolean }> = [];
+  /** When true, prefer effective list-config columns over preferredKeys shortlist. */
+  listConfigApplied = false;
+  showStatusFilter = true;
+  showClassSectionFilter = true;
+  showGenderFilter = true;
+  showTransportFilter = true;
+  showHostelFilter = true;
+  canExportList = true;
   quickActions: Array<{ key: string; label: string; route?: string }> = [];
   summary: Record<string, unknown> = {};
   page: PageResult<any> = {
@@ -194,11 +220,15 @@ export class StudentDirectoryComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.campusReadySub?.unsubscribe();
+    this.listConfigSub?.unsubscribe();
   }
 
   get displayColumns(): Array<{ key: string; label: string; visible?: boolean }> {
-    const preferred = this.columns.filter((c) => this.preferredKeys.includes(c.key));
-    let cols = preferred.length ? preferred : this.columns;
+    let cols = this.columns;
+    if (!this.listConfigApplied) {
+      const preferred = this.columns.filter((c) => this.preferredKeys.includes(c.key));
+      cols = preferred.length ? preferred : this.columns;
+    }
     const hasName = cols.some((c) => this.isNameKey(c.key));
     cols = cols.filter((c) => {
       if (c.key === 'gender' && !this.hasGenderData) {
@@ -363,15 +393,17 @@ export class StudentDirectoryComponent implements OnInit, OnDestroy {
     this.loading = true;
     this.error = '';
     this.loadClassSectionOptions();
+    this.loadListConfig();
     const path = '/api/student/directory/bootstrap';
     const apply = (boot: any) => {
       this.featureEnabled = !!boot.featureEnabled;
-      this.columns = (boot.columns || []).filter((c: any) => c.visible !== false);
+      this.catalogColumns = (boot.columns || []) as CatalogListColumn[];
       this.quickActions = boot.quickActions || [];
       const opts = boot.pageSizeOptions as number[] | undefined;
-      if (opts?.length && !opts.includes(this.page.size)) {
+      if (opts?.length && !opts.includes(this.page.size) && !this.listDefaultsFromConfig) {
         this.page = { ...this.page, size: boot.defaultPageSize || 50 };
       }
+      this.refreshListChrome();
       this.loading = false;
       if (this.featureEnabled) {
         this.loadSummary();
@@ -396,6 +428,58 @@ export class StudentDirectoryComponent implements OnInit, OnDestroy {
         }
       },
     });
+  }
+
+  private loadListConfig(): void {
+    this.listConfigSub?.unsubscribe();
+    this.listConfigSub = this.listConfigApi.effective(PAGE_STUDENTS_DIRECTORY).subscribe((cfg) => {
+      this.listConfig = cfg;
+      this.applyListToolbarDefaults(false);
+      this.refreshListChrome();
+    });
+  }
+
+  private refreshListChrome(): void {
+    this.columns = mergeCatalogColumnsWithEffective(this.catalogColumns, this.listConfig);
+    this.listConfigApplied = !!this.listConfig?.columns?.length;
+    this.showStatusFilter = isListFilterVisible(this.listConfig, 'status');
+    this.showClassSectionFilter = isListFilterVisible(this.listConfig, 'classSection');
+    this.showGenderFilter = isListFilterVisible(this.listConfig, 'gender');
+    this.showTransportFilter = isListFilterVisible(this.listConfig, 'transport');
+    this.showHostelFilter = isListFilterVisible(this.listConfig, 'hostel');
+    this.canExportList =
+      this.listConfig?.permissions?.export !== false &&
+      isListActionVisible(this.listConfig, 'export');
+    if (!this.showStatusFilter) {
+      this.status = '';
+    }
+  }
+
+  private applyListToolbarDefaults(force: boolean): void {
+    if (!this.listConfig) {
+      if (force) {
+        this.sortBy = 'updatedAt';
+        this.sortDir = 'DESC';
+        this.page = { ...this.page, size: 50 };
+        this.status = '';
+        this.listDefaultsFromConfig = false;
+      }
+      return;
+    }
+    if (!force && this.listDefaultsFromConfig) {
+      return;
+    }
+    const defaults = resolveListToolbarDefaults(this.listConfig, {
+      sortBy: 'updatedAt',
+      sortDir: 'DESC',
+      pageSize: this.page.size || 50,
+    });
+    this.sortBy = defaults.sortBy;
+    this.sortDir = defaults.sortDir;
+    this.page = { ...this.page, size: defaults.pageSize };
+    const statusVisible = isListFilterVisible(this.listConfig, 'status');
+    this.status = statusVisible ? resolveFilterDefault(this.listConfig, 'status') : '';
+    this.listDefaultsFromConfig = true;
   }
 
   loadSummary(): void {
@@ -635,9 +719,7 @@ export class StudentDirectoryComponent implements OnInit, OnDestroy {
     this.transport = false;
     this.hostel = false;
     this.trashMode = false;
-    this.sortBy = 'updatedAt';
-    this.sortDir = 'DESC';
-    this.page = { ...this.page, size: 50 };
+    this.applyListToolbarDefaults(true);
     this.search(0);
   }
 

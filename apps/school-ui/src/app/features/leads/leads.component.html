@@ -8,8 +8,10 @@
       @if (canManageAdmissions) {
         <button type="button" title="Add lead" (click)="openCreate()">Add lead</button>
         <button type="button" class="icon-btn secondary" title="Import CSV or Excel" (click)="pickImport(fileInput)">↓</button>
-        <button type="button" class="icon-btn secondary" title="Export Excel" (click)="exportExcel()">X</button>
-        <button type="button" class="icon-btn secondary" title="Export PDF" (click)="exportPdf()">P</button>
+        @if (canExportList) {
+          <button type="button" class="icon-btn secondary" title="Export Excel" (click)="exportExcel()">X</button>
+          <button type="button" class="icon-btn secondary" title="Export PDF" (click)="exportPdf()">P</button>
+        }
       }
       <button type="button" class="icon-btn secondary" title="Filters" (click)="filtersOpen = !filtersOpen">☰</button>
       <input #fileInput class="file" type="file" accept=".csv,.xlsx,text/csv" (change)="importFile($event)" />
@@ -32,38 +34,46 @@
     <p class="status panel" role="status">{{ statusMsg }}</p>
   }
 
-  <div class="pills" role="toolbar" aria-label="Lead status">
-    @for (item of statuses; track item.key) {
-      <button
-        type="button"
-        class="pill"
-        [ngClass]="item.tone"
-        [class.active]="status === item.key"
-        (click)="toggleStatus(item.key)"
-      >
-        {{ item.label }} ({{ count(item.key) }})
-      </button>
-    }
-  </div>
+  @if (showStatusFilter) {
+    <div class="pills" role="toolbar" aria-label="Lead status">
+      @for (item of statuses; track item.key) {
+        <button
+          type="button"
+          class="pill"
+          [ngClass]="item.tone"
+          [class.active]="status === item.key"
+          (click)="toggleStatus(item.key)"
+        >
+          {{ item.label }} ({{ count(item.key) }})
+        </button>
+      }
+    </div>
+  }
 
   @if (filtersOpen) {
     <div class="filters panel">
-      <label>
-        Applied for
-        <input [(ngModel)]="classAppliedFor" placeholder="Nursery" />
-      </label>
-      <label>
-        Assigned to
-        <input [(ngModel)]="assignedTo" placeholder="Staff name" />
-      </label>
-      <label>
-        Scheduled from
-        <input type="datetime-local" [(ngModel)]="scheduledFrom" />
-      </label>
-      <label>
-        Scheduled to
-        <input type="datetime-local" [(ngModel)]="scheduledTo" />
-      </label>
+      @if (showClassAppliedFilter) {
+        <label>
+          Applied for
+          <input [(ngModel)]="classAppliedFor" placeholder="Nursery" />
+        </label>
+      }
+      @if (showAssignedToFilter) {
+        <label>
+          Assigned to
+          <input [(ngModel)]="assignedTo" placeholder="Staff name" />
+        </label>
+      }
+      @if (showScheduledFilter) {
+        <label>
+          Scheduled from
+          <input type="datetime-local" [(ngModel)]="scheduledFrom" />
+        </label>
+        <label>
+          Scheduled to
+          <input type="datetime-local" [(ngModel)]="scheduledTo" />
+        </label>
+      }
       <div class="actions">
         <button type="button" (click)="applyFilters()">Apply</button>
       </div>
@@ -75,14 +85,9 @@
       <thead>
         <tr>
           <th>#</th>
-          <th>Student</th>
-          <th>Contact</th>
-          <th>Address</th>
-          <th>Applied For</th>
-          <th>Created By</th>
-          <th>Scheduled At</th>
-          <th>Status</th>
-          <th>Remark</th>
+          @for (col of listColumns; track col.key) {
+            <th>{{ col.label }}</th>
+          }
           <th>Actions</th>
         </tr>
       </thead>
@@ -90,12 +95,12 @@
         @if (loading) {
           @for (row of [1, 2, 3, 4, 5]; track row) {
             <tr>
-              <td colspan="10"><div class="sk"></div><div class="sk"></div></td>
+              <td [attr.colspan]="listColSpan"><div class="sk"></div><div class="sk"></div></td>
             </tr>
           }
         } @else if (items.length === 0) {
           <tr>
-            <td colspan="10">
+            <td [attr.colspan]="listColSpan">
               No leads match this view.
               @if (canManageAdmissions) {
                 <button type="button" class="secondary tiny" (click)="loadExample()">Load sample leads</button>
@@ -105,57 +110,63 @@
         } @else {
           @for (lead of items; track lead.id; let i = $index) {
             <tr>
-              <td>{{ page * 20 + i + 1 }}</td>
-              <td>
-                <div class="stack">
-                  @if (canManageAdmissions) {
-                    <button type="button" class="name" (click)="openEdit(lead)">{{ lead.studentName }}</button>
-                  } @else {
-                    <strong>{{ lead.studentName }}</strong>
-                  }
-                  <span class="muted">Father Name: {{ lead.fatherName || '—' }}</span>
-                  <span class="muted">Mother Name: {{ lead.motherName || '—' }}</span>
-                </div>
-              </td>
-              <td>
-                <div class="stack">
-                  <span>
-                    Mobile No.: {{ lead.phone }}
-                    @if (whatsapp(lead.phone)) {
-                      <a class="wa" [href]="whatsapp(lead.phone)" target="_blank" rel="noopener">WA</a>
+              <td>{{ page * pageSize + i + 1 }}</td>
+              @for (col of listColumns; track col.key) {
+                <td>
+                  @switch (col.key) {
+                    @case ('student') {
+                      <div class="stack">
+                        @if (canEditLead()) {
+                          <button type="button" class="name" (click)="openEdit(lead)">{{ lead.studentName }}</button>
+                        } @else {
+                          <strong>{{ lead.studentName }}</strong>
+                        }
+                        <span class="muted">Father Name: {{ lead.fatherName || '—' }}</span>
+                        <span class="muted">Mother Name: {{ lead.motherName || '—' }}</span>
+                      </div>
                     }
-                  </span>
-                  <span class="muted">F. Mobile No.: {{ lead.fatherPhone || '—' }}</span>
-                  <span class="muted">M. Mobile No.: {{ lead.motherPhone || '—' }}</span>
-                </div>
-              </td>
-              <td>{{ lead.address || '—' }}</td>
-              <td>{{ lead.classAppliedFor || '—' }}</td>
-              <td>
-                <div class="stack">
-                  <span>{{ lead.createdBy || '—' }}</span>
-                  <span class="muted">{{ formatWhen(lead.createdAt) }}</span>
-                </div>
-              </td>
-              <td>{{ formatWhen(lead.scheduledAt) || '—' }}</td>
-              <td>
-                @if (canManageAdmissions) {
-                  <select [ngModel]="lead.status" (ngModelChange)="changeStatus(lead, $event)">
-                    @for (item of statuses; track item.key) {
-                      <option [value]="item.key">{{ item.label }}</option>
+                    @case ('contact') {
+                      <div class="stack">
+                        <span>
+                          Mobile No.: {{ lead.phone }}
+                          @if (whatsapp(lead.phone)) {
+                            <a class="wa" [href]="whatsapp(lead.phone)" target="_blank" rel="noopener">WA</a>
+                          }
+                        </span>
+                        <span class="muted">F. Mobile No.: {{ lead.fatherPhone || '—' }}</span>
+                        <span class="muted">M. Mobile No.: {{ lead.motherPhone || '—' }}</span>
+                      </div>
                     }
-                  </select>
-                }
-                <div><span class="pill" [ngClass]="tone(lead.status)">{{ label(lead.status) }}</span></div>
-              </td>
-              <td>
-                <div class="stack">
-                  <span>{{ lead.remark || '—' }}</span>
-                  @if (lead.assignedTo) {
-                    <span class="muted">Assigned to {{ lead.assignedTo }}</span>
+                    @case ('createdBy') {
+                      <div class="stack">
+                        <span>{{ lead.createdBy || '—' }}</span>
+                        <span class="muted">{{ formatWhen(lead.createdAt) }}</span>
+                      </div>
+                    }
+                    @case ('status') {
+                      @if (canEditLead()) {
+                        <select [ngModel]="lead.status" (ngModelChange)="changeStatus(lead, $event)">
+                          @for (item of statuses; track item.key) {
+                            <option [value]="item.key">{{ item.label }}</option>
+                          }
+                        </select>
+                      }
+                      <div><span class="pill" [ngClass]="tone(lead.status)">{{ label(lead.status) }}</span></div>
+                    }
+                    @case ('remark') {
+                      <div class="stack">
+                        <span>{{ lead.remark || '—' }}</span>
+                        @if (lead.assignedTo) {
+                          <span class="muted">Assigned to {{ lead.assignedTo }}</span>
+                        }
+                      </div>
+                    }
+                    @default {
+                      {{ simpleLeadCell(lead, col.key) }}
+                    }
                   }
-                </div>
-              </td>
+                </td>
+              }
               <td>
                 @if (canConvert(lead)) {
                   <button

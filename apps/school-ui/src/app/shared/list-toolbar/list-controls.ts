@@ -10,7 +10,7 @@ export interface ListToolbarState {
   pageSize: number;
 }
 
-export const DEFAULT_PAGE_SIZES = [10, 25, 50, 100, 200] as const;
+export const DEFAULT_PAGE_SIZES = [10, 20, 25, 50, 100, 200] as const;
 
 export interface ListStatusOption {
   value: string;
