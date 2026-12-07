@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { ApiService } from '../../core/api.service';
+import { InventoryWorkspaceComponent } from '../inventory/inventory-workspace.component';
 
 type AddonTab =
   | 'INVENTORY'
@@ -20,7 +21,7 @@ type AddonTab =
 @Component({
   selector: 'sf-addons',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, InventoryWorkspaceComponent],
   templateUrl: './addons.component.html',
   styleUrls: ['../../shared/admin-page.scss'],
 })
