@@ -104,8 +104,13 @@ interface LeadSummary {
         justify-content: space-between;
         margin-bottom: 0.55rem;
         position: relative;
-        z-index: 2;
+        z-index: 10;
         overflow: visible;
+      }
+      .list-chrome-row.sf-lp-open,
+      .list-chrome-row:has(sf-list-personalize.lp-host-open) {
+        z-index: 60;
+        isolation: isolate;
       }
       .list-chrome-row sf-list-personalize {
         flex: 0 0 auto;

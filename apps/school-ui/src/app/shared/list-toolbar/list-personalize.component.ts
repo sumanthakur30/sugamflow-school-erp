@@ -7,6 +7,7 @@ import {
   HostListener,
   Input,
   OnChanges,
+  OnDestroy,
   Output,
   SimpleChanges,
   inject,
@@ -230,8 +231,11 @@ export interface ListPersonalizeApplyEvent {
         z-index: 1;
         max-width: 100%;
       }
+      /* Must sit above sticky inbox ACTIONS (typically z-index 1–3). Parent
+         .list-chrome-row also bumps via .sf-lp-open / :has(.lp-host-open). */
       :host(.lp-host-open) {
-        z-index: 40;
+        z-index: 60;
+        isolation: isolate;
       }
       .lp {
         position: relative;
@@ -239,6 +243,10 @@ export interface ListPersonalizeApplyEvent {
         flex-direction: column;
         align-items: flex-end;
         gap: 0.35rem;
+        z-index: 1;
+      }
+      .lp.open {
+        z-index: 2;
       }
       .lp-toggle {
         white-space: nowrap;
@@ -574,10 +582,11 @@ export interface ListPersonalizeApplyEvent {
     `,
   ],
 })
-export class ListPersonalizeComponent implements OnChanges {
+export class ListPersonalizeComponent implements OnChanges, OnDestroy {
   private readonly api = inject(ListConfigService);
   private readonly dialogs = inject(DialogService);
   private readonly host = inject(ElementRef<HTMLElement>);
+  private chromeRow: HTMLElement | null = null;
 
   @Input({ required: true }) pageKey = '';
   /** Effective / catalog columns used to seed the picker. */
@@ -615,6 +624,10 @@ export class ListPersonalizeComponent implements OnChanges {
     }
   }
 
+  ngOnDestroy(): void {
+    this.syncChromeStacking(false);
+  }
+
   get canDeleteSelected(): boolean {
     const view = this.views.find((v) => v.id === this.selectedViewId);
     return !!view?.ownedByMe;
@@ -631,12 +644,26 @@ export class ListPersonalizeComponent implements OnChanges {
     this.status = '';
     this.draft = this.toDraft(this.columns);
     this.reloadViews();
+    this.syncChromeStacking(true);
   }
 
   close(): void {
     if (!this.open) return;
     this.open = false;
     this.error = '';
+    this.syncChromeStacking(false);
+  }
+
+  /**
+   * Sticky table action columns often use z-index 2–3 in a later sibling.
+   * Raising the chrome row stacking context keeps this panel above them
+   * without portaling (preserves #168 popover UX on every desk).
+   */
+  private syncChromeStacking(open: boolean): void {
+    if (!this.chromeRow) {
+      this.chromeRow = this.host.nativeElement.closest('.list-chrome-row');
+    }
+    this.chromeRow?.classList.toggle('sf-lp-open', open);
   }
 
   @HostListener('document:keydown.escape')

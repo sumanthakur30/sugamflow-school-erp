@@ -406,3 +406,22 @@ button.chip.active:hover:not(:disabled) {
     width: 100%;
   }
 }
+
+/* Columns & Views: chrome must outrank sticky ACTIONS (z-index ~1–3). */
+.list-chrome-row.sf-lp-open,
+.list-chrome-row:has(sf-list-personalize.lp-host-open) {
+  z-index: 60;
+  isolation: isolate;
+  overflow: visible;
+}
+
+/* Demote sticky action cells while the personalize panel is open. */
+:is(.inbox-panel, .panel, section):has(sf-list-personalize.lp-host-open) {
+  .col-actions {
+    z-index: 1;
+  }
+
+  thead th.col-actions {
+    z-index: 1;
+  }
+}
