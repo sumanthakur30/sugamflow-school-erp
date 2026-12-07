@@ -17,6 +17,7 @@ import {
   AcademicSectionOption,
   appliedClassSectionLabel,
   classOptionsFromAcademic,
+  reconcileAdmissionClassPicker,
   resolveClassOptionName,
   sectionOptionsForClass,
 } from '../../shared/academic/academic-class-choices';
@@ -257,6 +258,8 @@ export class AdmissionComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.routeSub = this.route.queryParamMap.subscribe((params) => this.syncFromRoute(params));
+    // Shell remounts this page on campus/session switch (reloadActiveView); whenCampusReady
+    // covers the first post-login sync so Class Applied always hits the current tenant headers.
     this.bootstrapSub = this.tenantContext.whenCampusReady().subscribe(() => {
       this.reload();
       this.loadClassOptions();
@@ -1736,19 +1739,24 @@ export class AdmissionComponent implements OnInit, OnDestroy {
             'Could not load Class Applied options. Retry to refresh classes and sections.';
         } else if (!this.academicClasses.length) {
           this.classOptionsError = 'No classes are configured for this campus yet.';
+        } else {
+          this.classOptionsError = '';
         }
-        // Re-resolve selection once options arrive (edit / race with form hydrate).
+        // Re-resolve selection once options arrive (edit / race with form hydrate / campus reload).
         if (this.classGrade || this.answers['classApplied'] || this.answers['classGrade']) {
           this.hydrateClassPickerFromAnswers(this.answers as Record<string, unknown>);
-          if (
-            this.classSectionLetter &&
-            !this.sectionChoicesForSelectedClass.some(
-              (row) => row.name.toLowerCase() === this.classSectionLetter.toLowerCase(),
-            )
-          ) {
-            this.classSectionLetter = '';
-            this.syncClassAppliedAnswer();
-          }
+        }
+        // CSM-4 / D4: after reload, drop deactivated class/section from the picker.
+        const reconciled = reconcileAdmissionClassPicker({
+          classGrade: this.classGrade,
+          sectionLetter: this.classSectionLetter,
+          classes: this.academicClasses,
+          sections: this.academicSectionsRaw,
+        });
+        if (reconciled.changed) {
+          this.classGrade = reconciled.classGrade;
+          this.classSectionLetter = reconciled.sectionLetter;
+          this.syncClassAppliedAnswer();
         }
       },
       error: () => {
