@@ -73,6 +73,61 @@ public class ConfigEngineClient {
         payload != null ? payload : List.of());
   }
 
+  /**
+   * Phase 8 — restore a list-view override. {@code entityKey} is {@code
+   * pageKey|SCOPE|branchOr-|roleOr-}. A snapshot with {@code cleared=true} deletes the override.
+   */
+  public void restoreListViewConfig(
+      TenantScope scope, String entityKey, Map<String, Object> snapshot) {
+    String[] parts = entityKey == null ? new String[0] : entityKey.split("\\|", -1);
+    String pageKey = parts.length > 0 ? parts[0] : "";
+    String scopeKind = parts.length > 1 && !parts[1].isBlank() ? parts[1] : "SCHOOL";
+    String branchId = parts.length > 2 && !"-".equals(parts[2]) ? parts[2] : "";
+    String roleCode = parts.length > 3 && !"-".equals(parts[3]) ? parts[3] : "";
+    if (pageKey.isBlank()) {
+      throw new IllegalStateException("LIST_VIEW_CONFIG rollback missing pageKey");
+    }
+    StringBuilder url =
+        new StringBuilder(properties.getIntegrations().getSettingsBaseUrl())
+            .append("/api/config/lists/config/")
+            .append(pageKey)
+            .append("?scope=")
+            .append(scopeKind);
+    if (!branchId.isBlank()) {
+      url.append("&branchId=").append(branchId);
+    }
+    if (!roleCode.isBlank()) {
+      url.append("&roleCode=").append(roleCode);
+    }
+    if (snapshot != null && Boolean.TRUE.equals(snapshot.get("cleared"))) {
+      delete(url.toString(), scope);
+      return;
+    }
+    put(url.toString(), scope, snapshot != null ? snapshot : Map.of());
+  }
+
+  private void delete(String url, TenantScope scope) {
+    try {
+      restClientBuilder
+          .build()
+          .delete()
+          .uri(url)
+          .headers(
+              h -> {
+                applyTenant(h, scope);
+                h.set("X-Skip-Config-Audit", "true");
+              })
+          .retrieve()
+          .toBodilessEntity();
+    } catch (RestClientResponseException ex) {
+      log.warn("DELETE {} failed: {}", url, ex.getStatusCode());
+      throw new IllegalStateException("Failed to apply rollback to settings: " + ex.getStatusCode());
+    } catch (Exception ex) {
+      log.warn("DELETE {} failed: {}", url, ex.getMessage());
+      throw new IllegalStateException("Failed to apply rollback to settings: " + ex.getMessage());
+    }
+  }
+
   private Map<String, Object> get(String url, TenantScope scope) {
     try {
       Map<String, Object> envelope =

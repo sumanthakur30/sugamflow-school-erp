@@ -40,6 +40,16 @@ import {
 } from '../../shared/list-toolbar/list-controls';
 import { parseListViewParams } from '../../shared/list-toolbar/list-view-route';
 import { documentVerifyHref } from '../id-cards/document-verify-href.util';
+import {
+  EffectiveListConfig,
+  PAGE_STUDENTS_MASTER,
+} from '../../shared/list-toolbar/list-config.models';
+import { ListConfigService } from '../../shared/list-toolbar/list-config.service';
+import { resolveListToolbarDefaults } from '../../shared/list-toolbar/list-config-consumer.util';
+import {
+  ListPersonalizeApplyEvent,
+  ListPersonalizeComponent,
+} from '../../shared/list-toolbar/list-personalize.component';
 
 @Component({
   selector: 'sf-students',
@@ -50,6 +60,7 @@ import { documentVerifyHref } from '../id-cards/document-verify-href.util';
     RouterLink,
     ListToolbarComponent,
     ListPagerComponent,
+    ListPersonalizeComponent,
     AddStudentPanelComponent,
     DynamicFormComponent,
     TermPipe,
@@ -70,8 +81,13 @@ export class StudentsComponent implements OnInit, OnDestroy {
   private readonly tenantContext = inject(TenantContextService);
   private readonly modules = inject(ModuleBootstrapService);
   private readonly terminology = inject(TerminologyService);
+  private readonly listConfigApi = inject(ListConfigService);
   private routeSub?: Subscription;
   private campusReadySub?: Subscription;
+  private listConfigSub?: Subscription;
+  listConfig: EffectiveListConfig | null = null;
+  private listDefaultsFromConfig = false;
+  readonly pageKeyStudentsMaster = PAGE_STUDENTS_MASTER;
 
   @ViewChild(DynamicFormComponent) editDynamicForm?: DynamicFormComponent;
 
@@ -244,6 +260,7 @@ export class StudentsComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.routeSub = this.route.queryParamMap.subscribe((params) => this.syncFromRoute(params));
     this.campusReadySub = this.tenantContext.whenCampusReady().subscribe(() => {
+      this.loadListConfig();
       this.reload();
       this.loadClassOptions();
     });
@@ -252,7 +269,55 @@ export class StudentsComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.routeSub?.unsubscribe();
     this.campusReadySub?.unsubscribe();
+    this.listConfigSub?.unsubscribe();
     this.revokePhotoUrls();
+  }
+
+  private loadListConfig(): void {
+    this.listConfigSub?.unsubscribe();
+    this.listConfigSub = this.listConfigApi.effective(PAGE_STUDENTS_MASTER).subscribe((cfg) => {
+      this.listConfig = cfg;
+      this.applyListToolbarDefaults(false);
+    });
+  }
+
+  private applyListToolbarDefaults(force: boolean): void {
+    if (!this.listConfig) {
+      if (force) {
+        this.sortBy = 'updatedAt';
+        this.sortDir = 'DESC';
+        this.pageSize = 50;
+        this.listDefaultsFromConfig = false;
+      }
+      return;
+    }
+    if (!force && this.listDefaultsFromConfig) {
+      return;
+    }
+    const defaults = resolveListToolbarDefaults(this.listConfig, {
+      sortBy: 'updatedAt',
+      sortDir: 'DESC',
+      pageSize: this.pageSize || 50,
+    });
+    this.sortBy = defaults.sortBy;
+    this.sortDir = defaults.sortDir;
+    this.pageSize = defaults.pageSize;
+    this.listDefaultsFromConfig = true;
+  }
+
+  onPersonalizeApplied(ev: ListPersonalizeApplyEvent): void {
+    if (ev.sortBy) this.sortBy = ev.sortBy;
+    const dir = String(ev.sortDir || '').toUpperCase();
+    if (dir === 'ASC' || dir === 'DESC') this.sortDir = dir;
+    if (ev.pageSize && ev.pageSize > 0) this.pageSize = ev.pageSize;
+    if (ev.source === 'reset') {
+      this.loadListConfig();
+      this.pageIndex = 0;
+      this.loadStudents();
+      return;
+    }
+    this.pageIndex = 0;
+    this.loadStudents();
   }
 
   @HostListener('document:keydown.escape')

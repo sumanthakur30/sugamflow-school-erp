@@ -129,3 +129,31 @@ export function resolveFilterDefault(
   const raw = row?.default;
   return raw == null ? '' : String(raw).trim();
 }
+
+/**
+ * D7 export ≠ hide: build export columns from the registry allow-list, ignoring UI
+ * `visible`. Sensitive columns require {@code includeSensitive}.
+ */
+export function resolveExportColumnDefs(
+  columns:
+    | Array<{
+        key?: string;
+        label?: string;
+        sensitive?: boolean;
+        visible?: boolean;
+        sequence?: number;
+      }>
+    | null
+    | undefined,
+  opts: { includeSensitive?: boolean } = {},
+): Array<{ key: string; label: string }> {
+  const includeSensitive = opts.includeSensitive !== false;
+  return [...(columns || [])]
+    .filter((c) => !!c?.key)
+    .filter((c) => includeSensitive || c.sensitive !== true)
+    .sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0))
+    .map((c) => ({
+      key: String(c.key),
+      label: String(c.label || c.key),
+    }));
+}

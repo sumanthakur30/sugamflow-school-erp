@@ -49,6 +49,10 @@ interface EditorColumn {
         <p class="muted">
           School → Campus → Role inheritance for registered list pages. Applications is the primary
           editable page. More-specific layers win unless a parent locks the column or view.
+          Hiding a column does not authorize export (export ≠ hide). School/campus/role saves are
+          audited — review or roll back from
+          <a routerLink="/admin/audit">Config audit</a>
+          (entity type LIST_VIEW_CONFIG).
         </p>
       </div>
 

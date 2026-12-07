@@ -278,22 +278,40 @@
         <sf-staff-attendance />
       } @else {
       <section class="panel inbox-panel">
-        <sf-list-toolbar
-          searchPlaceholder="Search student, status…"
-          [(q)]="listQ"
-          [(sortBy)]="sortBy"
-          [(sortDir)]="sortDir"
-          [pageSize]="pageSize"
-          [sortOptions]="sortOptions"
-          [statusOptions]="statusOptions"
-          [(status)]="listStatus"
-          [searching]="searching"
-          [clearEnabled]="listClearEnabled"
-          (pageSizeChange)="pageSize = $event; pageIndex = 0; loadRecords()"
-          (statusChange)="pageIndex = 0; loadRecords()"
-          (search)="pageIndex = 0; loadRecords()"
-          (clear)="clearListFilters()"
-        />
+        <div class="list-chrome-row">
+          <sf-list-toolbar
+            searchPlaceholder="Search student, status…"
+            [(q)]="listQ"
+            [(sortBy)]="sortBy"
+            [(sortDir)]="sortDir"
+            [pageSize]="pageSize"
+            [sortOptions]="sortOptions"
+            [statusOptions]="statusOptions"
+            [(status)]="listStatus"
+            [searching]="searching"
+            [clearEnabled]="listClearEnabled"
+            (pageSizeChange)="pageSize = $event; pageIndex = 0; loadRecords()"
+            (statusChange)="pageIndex = 0; loadRecords()"
+            (search)="pageIndex = 0; loadRecords()"
+            (clear)="clearListFilters()"
+          />
+          <sf-list-personalize
+            [pageKey]="pageKeyAttendance"
+            [columns]="[
+              { key: 'studentName', label: 'Student', visible: true },
+              { key: 'classSection', label: 'Class / Section', visible: true },
+              { key: 'date', label: 'Date', visible: true },
+              { key: 'status', label: 'Status', visible: true },
+              { key: 'updatedAt', label: 'Updated', visible: true }
+            ]"
+            [effective]="listConfig"
+            [sortBy]="sortBy"
+            [sortDir]="sortDir"
+            [pageSize]="pageSize"
+            [filters]="{ status: listStatus }"
+            (applied)="onPersonalizeApplied($event)"
+          />
+        </div>
 
         <div class="table-wrap">
           <table class="inbox-table">

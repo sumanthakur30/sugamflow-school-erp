@@ -115,6 +115,13 @@ export const PAGE_ADMISSION_APPLICATIONS = 'admission.applications';
 export const PAGE_STUDENTS_DIRECTORY = 'students.directory';
 export const PAGE_STAFF_DIRECTORY = 'staff.directory';
 export const PAGE_ADMISSION_LEADS = 'admission.leads';
+export const PAGE_STUDENTS_MASTER = 'students.master';
+export const PAGE_STUDENTS_PARENTS = 'students.parents';
+export const PAGE_ATTENDANCE_RECORDS = 'attendance.records';
+export const PAGE_EXAM_INBOX = 'exam.inbox';
+export const PAGE_FEE_FINANCE = 'fee.finance';
+export const PAGE_STAFF_PAYROLL = 'staff.payroll';
+export const PAGE_AUDIT_CONFIG = 'audit.config';
 
 export const LIST_PAGE_SIZES = [10, 20, 25, 50, 100, 200] as const;
 
