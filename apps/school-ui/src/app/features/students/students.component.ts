@@ -99,6 +99,9 @@ export class StudentsComponent implements OnInit, OnDestroy {
   listConfig: EffectiveListConfig | null = null;
   /** Effective form-layout for Student Master edit (Phase 6); null when API unavailable. */
   formLayout: EffectiveFormLayout | null = null;
+  /** Phase 7 USER prefs. */
+  formLayoutCompact = false;
+  preferredMasterSectionId: string | null = null;
   private listDefaultsFromConfig = false;
   readonly pageKeyStudentsMaster = PAGE_STUDENTS_MASTER;
 
@@ -301,7 +304,26 @@ export class StudentsComponent implements OnInit, OnDestroy {
     const key = this.formKey || FORM_STUDENT_MASTER;
     this.formLayoutSub = this.formLayoutApi.effective(key).subscribe((cfg) => {
       this.formLayout = cfg;
+      this.formLayoutCompact = !!cfg?.compact;
+      this.preferredMasterSectionId = cfg?.lastActiveTabKey || null;
       this.rebuildEditDefinition();
+    });
+  }
+
+  onMasterActiveSectionChange(index: number): void {
+    const section = this.editRuntimeDefinition?.sections?.[index];
+    const key = section?.id || null;
+    if (!key) return;
+    this.preferredMasterSectionId = key;
+    this.formLayoutApi.scheduleSaveUserPrefs(this.formKey || FORM_STUDENT_MASTER, {
+      lastActiveTabKey: key,
+    });
+  }
+
+  setFormLayoutCompact(value: boolean): void {
+    this.formLayoutCompact = !!value;
+    this.formLayoutApi.scheduleSaveUserPrefs(this.formKey || FORM_STUDENT_MASTER, {
+      compact: this.formLayoutCompact,
     });
   }
 
@@ -782,6 +804,14 @@ export class StudentsComponent implements OnInit, OnDestroy {
 
   selectEditSection(id: string): void {
     this.activeEditSectionId = id;
+    const key =
+      this.formLayout?.tabs?.find(
+        (t) => t.key === id || (t.sectionIds || []).includes(id),
+      )?.key || id;
+    this.preferredMasterSectionId = key;
+    this.formLayoutApi.scheduleSaveUserPrefs(this.formKey || FORM_STUDENT_MASTER, {
+      lastActiveTabKey: key,
+    });
   }
 
   visibleEditSections(): Array<{ id: string; title: string }> {
@@ -837,7 +867,18 @@ export class StudentsComponent implements OnInit, OnDestroy {
     this.editOpen = true;
     this.error = '';
     const visible = this.visibleEditSections();
-    this.activeEditSectionId = visible[0]?.id || '';
+    const preferred = this.formLayout?.lastActiveTabKey;
+    const preferredSection =
+      (preferred &&
+        (visible.find((s) => s.id === preferred) ||
+          visible.find((s) =>
+            (this.formLayout?.tabs || [])
+              .find((t) => t.key === preferred)
+              ?.sectionIds?.includes(s.id),
+          ))) ||
+      null;
+    this.activeEditSectionId = preferredSection?.id || visible[0]?.id || '';
+    this.preferredMasterSectionId = preferred || this.activeEditSectionId || null;
   }
 
   private rebuildEditDefinition(): void {

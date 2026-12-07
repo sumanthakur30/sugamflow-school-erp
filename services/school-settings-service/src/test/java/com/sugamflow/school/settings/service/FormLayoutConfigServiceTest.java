@@ -345,6 +345,105 @@ class FormLayoutConfigServiceTest {
   }
 
   @Test
+  void userPrefsOnlySaveWritesPayloadAndSurfacesOnEffective() {
+    stubStudentsAdmit();
+    final List<FormLayoutConfigEntity> held = new ArrayList<>();
+    when(configs.findByOrganizationIdAndFormKey(eq("demo-school"), eq("students.admit")))
+        .thenAnswer(inv -> List.copyOf(held));
+    when(configs.save(any()))
+        .thenAnswer(
+            inv -> {
+              FormLayoutConfigEntity e = inv.getArgument(0);
+              held.removeIf(x -> "USER".equals(x.getScopeKind()) && "u1".equals(x.getUserId()));
+              held.add(e);
+              return e;
+            });
+
+    SchoolFormLayoutSaveRequest req = new SchoolFormLayoutSaveRequest();
+    req.setLastActiveTabKey("family_address");
+    req.setCompact(true);
+
+    TenantScope scope =
+        new TenantScope("demo-school", "main", "2025-26", "u1", "TEACHER", Set.of());
+    EffectiveFormLayout saved = service.saveUserConfig("students.admit", scope, req);
+
+    ArgumentCaptor<FormLayoutConfigEntity> cap = ArgumentCaptor.forClass(FormLayoutConfigEntity.class);
+    verify(configs).save(cap.capture());
+    assertEquals("USER", cap.getValue().getScopeKind());
+    assertTrue(cap.getValue().getTabs() == null || cap.getValue().getTabs().isEmpty());
+    assertEquals("family_address", cap.getValue().getPayload().get("lastActiveTabKey"));
+    assertEquals(Boolean.TRUE, cap.getValue().getPayload().get("compact"));
+    assertEquals("family_address", saved.getLastActiveTabKey());
+    assertTrue(saved.isCompact());
+    assertEquals("USER", saved.getResolvedFrom());
+  }
+
+  @Test
+  void userPrefsStillSaveWhenViewLocked() {
+    stubStudentsAdmit();
+    FormLayoutConfigEntity school = schoolRow();
+    school.setLocked(true);
+    school.setLayoutMode("WIZARD_STEPS");
+    final List<FormLayoutConfigEntity> held = new ArrayList<>(List.of(school));
+    when(configs.findByOrganizationIdAndFormKey(eq("demo-school"), eq("students.admit")))
+        .thenAnswer(inv -> List.copyOf(held));
+    when(configs.save(any()))
+        .thenAnswer(
+            inv -> {
+              FormLayoutConfigEntity e = inv.getArgument(0);
+              held.removeIf(x -> "USER".equals(x.getScopeKind()));
+              held.add(e);
+              return e;
+            });
+
+    SchoolFormLayoutSaveRequest req = new SchoolFormLayoutSaveRequest();
+    req.setLastActiveTabKey("documents_fees");
+    req.setCompact(true);
+    req.setLayoutMode("SINGLE");
+
+    TenantScope scope =
+        new TenantScope("demo-school", "main", "2025-26", "u1", "TEACHER", Set.of());
+    EffectiveFormLayout saved = service.saveUserConfig("students.admit", scope, req);
+
+    assertTrue(saved.isViewLocked());
+    assertEquals("WIZARD_STEPS", saved.getLayoutMode());
+    assertEquals("documents_fees", saved.getLastActiveTabKey());
+    assertTrue(saved.isCompact());
+  }
+
+  @Test
+  void resetUserConfigClearsPrefs() {
+    stubStudentsAdmit();
+    FormLayoutConfigEntity user = new FormLayoutConfigEntity();
+    user.setOrganizationId("demo-school");
+    user.setFormKey("students.admit");
+    user.setScopeKind("USER");
+    user.setUserId("u1");
+    user.setPayload(
+        new LinkedHashMap<>(Map.of("lastActiveTabKey", "family_address", "compact", true)));
+    final List<FormLayoutConfigEntity> held = new ArrayList<>(List.of(user));
+    when(configs.findByOrganizationIdAndFormKey(eq("demo-school"), eq("students.admit")))
+        .thenAnswer(inv -> List.copyOf(held));
+    org.mockito.Mockito.doAnswer(
+            inv -> {
+              held.remove(inv.getArgument(0));
+              return null;
+            })
+        .when(configs)
+        .delete(any());
+
+    TenantScope scope =
+        new TenantScope("demo-school", "main", "2025-26", "u1", "TEACHER", Set.of());
+    EffectiveFormLayout before = service.effective("students.admit", scope);
+    assertEquals("family_address", before.getLastActiveTabKey());
+    assertTrue(before.isCompact());
+
+    EffectiveFormLayout after = service.resetUserConfig("students.admit", scope);
+    assertEquals(null, after.getLastActiveTabKey());
+    assertFalse(after.isCompact());
+  }
+
+  @Test
   void saveSchoolConfigForbiddenWithoutAdmin() {
     stubStudentsAdmit();
     TenantScope teacher =

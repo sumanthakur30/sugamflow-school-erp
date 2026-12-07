@@ -208,6 +208,11 @@ export class DynamicFormComponent implements OnChanges {
   @Input() disabled = false;
   /** When true, re-validate on every change and emit errors. */
   @Input() validateOnChange = false;
+  /**
+   * Phase 7 — restore last-active section by id (section.id). Applied when definition /
+   * preferredSectionId changes; ignored when the id is missing or hidden.
+   */
+  @Input() preferredSectionId: string | null = null;
   @Output() answersChange = new EventEmitter<DynamicAnswers>();
   @Output() errorsChange = new EventEmitter<Record<string, string>>();
   @Output() activeSectionChange = new EventEmitter<number>();
@@ -215,6 +220,7 @@ export class DynamicFormComponent implements OnChanges {
   errors: Record<string, string> = {};
   activeSection = 0;
   private cachedRules: ConditionalVisibilityRule[] = [];
+  private lastAppliedPreferred: string | null = null;
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['definition']) {
@@ -222,8 +228,24 @@ export class DynamicFormComponent implements OnChanges {
       if (this.definition && !Object.keys(this.answers || {}).length) {
         this.answers = mergeAnswers(this.allFields, this.answers);
       }
+      this.lastAppliedPreferred = null;
     }
+    this.applyPreferredSection();
     this.clampActiveSection();
+  }
+
+  private applyPreferredSection(): void {
+    const preferred = this.preferredSectionId?.trim() || '';
+    if (!preferred || preferred === this.lastAppliedPreferred) return;
+    const idx = this.visibleSections.findIndex(
+      (s) => (s.id || '').trim() === preferred || (s.title || '').trim() === preferred,
+    );
+    if (idx < 0) return;
+    this.lastAppliedPreferred = preferred;
+    if (this.activeSection !== idx) {
+      this.activeSection = idx;
+      this.activeSectionChange.emit(this.activeSection);
+    }
   }
 
   get layoutMode(): string {

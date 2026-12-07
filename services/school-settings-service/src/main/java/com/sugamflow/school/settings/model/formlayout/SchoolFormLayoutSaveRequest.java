@@ -11,6 +11,10 @@ public class SchoolFormLayoutSaveRequest {
   private String layoutMode;
   /** When true, more-specific scopes cannot override this layout (Phase 4 consumers). */
   private Boolean locked;
+  /** Phase 7 USER prefs — last focused registry tab key (e.g. student). */
+  private String lastActiveTabKey;
+  /** Phase 7 USER prefs — denser spacing on the live form. */
+  private Boolean compact;
 
   public List<Map<String, Object>> getTabs() {
     return tabs;
@@ -34,5 +38,21 @@ public class SchoolFormLayoutSaveRequest {
 
   public void setLocked(Boolean locked) {
     this.locked = locked;
+  }
+
+  public String getLastActiveTabKey() {
+    return lastActiveTabKey;
+  }
+
+  public void setLastActiveTabKey(String lastActiveTabKey) {
+    this.lastActiveTabKey = lastActiveTabKey;
+  }
+
+  public Boolean getCompact() {
+    return compact;
+  }
+
+  public void setCompact(Boolean compact) {
+    this.compact = compact;
   }
 }

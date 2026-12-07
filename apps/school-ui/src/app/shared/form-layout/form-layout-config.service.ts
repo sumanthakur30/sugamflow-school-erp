@@ -5,12 +5,14 @@ import {
   EffectiveFormLayout,
   FormLayoutConfigQuery,
   FormLayoutSummary,
+  FormLayoutUserPrefsPatch,
   SchoolFormLayoutSaveRequest,
 } from './form-layout-config.models';
 
 @Injectable({ providedIn: 'root' })
 export class FormLayoutConfigService {
   private readonly api = inject(ApiService);
+  private readonly prefsTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   /** Resolved tabs/layoutMode for a registered form. Fail-soft to null. */
   effective(formKey: string): Observable<EffectiveFormLayout | null> {
@@ -67,6 +69,31 @@ export class FormLayoutConfigService {
   resetUserConfig(formKey: string): Observable<EffectiveFormLayout> {
     const key = encodeURIComponent(formKey);
     return this.api.delete<EffectiveFormLayout>(`/api/config/form-layouts/config/${key}/me`);
+  }
+
+  /**
+   * Debounced prefs-only PUT /me (last-active-tab / compact). Soft-fails; does not send tabs.
+   */
+  scheduleSaveUserPrefs(formKey: string, patch: FormLayoutUserPrefsPatch, delayMs = 400): void {
+    if (!formKey) return;
+    const prior = this.prefsTimers.get(formKey);
+    if (prior) clearTimeout(prior);
+    this.prefsTimers.set(
+      formKey,
+      setTimeout(() => {
+        this.prefsTimers.delete(formKey);
+        const body: SchoolFormLayoutSaveRequest = {};
+        if (patch.lastActiveTabKey !== undefined) {
+          body.lastActiveTabKey = patch.lastActiveTabKey;
+        }
+        if (patch.compact !== undefined) {
+          body.compact = patch.compact;
+        }
+        this.saveUserConfig(formKey, body)
+          .pipe(catchError(() => of(null)))
+          .subscribe();
+      }, delayMs),
+    );
   }
 
   private qs(query: FormLayoutConfigQuery): string {

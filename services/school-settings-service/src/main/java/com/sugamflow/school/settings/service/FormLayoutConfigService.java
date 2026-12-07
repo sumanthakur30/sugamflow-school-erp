@@ -221,8 +221,15 @@ public class FormLayoutConfigService {
     } else if (entity.getLayoutMode() == null) {
       entity.setLayoutMode(null);
     }
-    entity.setTabs(sanitizeTabOverrides(form.getFormKey(), req.getTabs(), parents, false));
+    // Prefs-only PUTs omit tabs — keep existing overrides so last-tab saves do not wipe them.
+    if (req.getTabs() != null && !req.getTabs().isEmpty()) {
+      entity.setTabs(sanitizeTabOverrides(form.getFormKey(), req.getTabs(), parents, false));
+    } else if (entity.getTabs() == null) {
+      entity.setTabs(new ArrayList<>());
+    }
     entity.setLocked(false);
+    // Phase 7: last-active-tab / compact are personal chrome — allowed even when view-locked.
+    entity.setPayload(mergeUserPrefsPayload(form.getFormKey(), entity.getPayload(), req));
     entity.setUpdatedAt(Instant.now());
     configs.save(entity);
     return getUserConfig(formKey, scope);
@@ -270,6 +277,9 @@ public class FormLayoutConfigService {
     List<String> chain = new ArrayList<>();
     chain.add(SCOPE_SYSTEM);
     String resolvedFrom = SCOPE_SYSTEM;
+    String lastActiveTabKey = null;
+    boolean compact = false;
+    FormLayoutConfigEntity userLayerEntity = null;
 
     if (scope != null && scope.organizationId() != null && !scope.organizationId().isBlank()) {
       List<FormLayoutConfigEntity> all =
@@ -301,8 +311,10 @@ public class FormLayoutConfigService {
           && shouldApply(SCOPE_USER, stopAtScope)
           && scope.userId() != null
           && !scope.userId().isBlank()) {
-        findLayer(all, SCOPE_USER, null, null, scope.userId())
-            .ifPresent(e -> layers.add(new LayerPick(SCOPE_USER, e)));
+        Optional<FormLayoutConfigEntity> userRow =
+            findLayer(all, SCOPE_USER, null, null, scope.userId());
+        userRow.ifPresent(e -> layers.add(new LayerPick(SCOPE_USER, e)));
+        userLayerEntity = userRow.orElse(null);
       }
 
       for (LayerPick layer : layers) {
@@ -322,6 +334,20 @@ public class FormLayoutConfigService {
         chain.add(layer.kind());
         resolvedFrom = layer.kind();
         customized = true;
+      }
+    }
+
+    // USER personal chrome always surfaces from the USER row, even when view-locked.
+    if (userLayerEntity != null) {
+      PrefsSnap prefs = prefsFromPayload(form.getFormKey(), userLayerEntity.getPayload());
+      lastActiveTabKey = prefs.lastActiveTabKey();
+      compact = prefs.compact();
+      if (lastActiveTabKey != null || compact) {
+        customized = true;
+        if (!chain.contains(SCOPE_USER)) {
+          chain.add(SCOPE_USER);
+        }
+        resolvedFrom = SCOPE_USER;
       }
     }
 
@@ -351,6 +377,8 @@ public class FormLayoutConfigService {
     out.setViewLocked(viewLocked);
     out.setInheritanceChain(chain);
     out.setPermissions(buildPermissions(scope));
+    out.setLastActiveTabKey(lastActiveTabKey);
+    out.setCompact(compact);
     return out;
   }
 
@@ -669,6 +697,45 @@ public class FormLayoutConfigService {
     return out;
   }
 
+  private Map<String, Object> mergeUserPrefsPayload(
+      String formKey, Map<String, Object> existing, SchoolFormLayoutSaveRequest req) {
+    Map<String, Object> payload =
+        existing == null ? new LinkedHashMap<>() : new LinkedHashMap<>(existing);
+    if (req.getLastActiveTabKey() != null) {
+      String key = req.getLastActiveTabKey().trim();
+      if (key.isEmpty()) {
+        payload.remove("lastActiveTabKey");
+      } else if (isKnownTabKey(formKey, key)) {
+        payload.put("lastActiveTabKey", key);
+      }
+    }
+    if (req.getCompact() != null) {
+      payload.put("compact", Boolean.TRUE.equals(req.getCompact()));
+    }
+    return payload;
+  }
+
+  private PrefsSnap prefsFromPayload(String formKey, Map<String, Object> payload) {
+    if (payload == null || payload.isEmpty()) {
+      return new PrefsSnap(null, false);
+    }
+    String last = null;
+    Object rawKey = payload.get("lastActiveTabKey");
+    if (rawKey != null) {
+      String key = String.valueOf(rawKey).trim();
+      if (!key.isEmpty() && isKnownTabKey(formKey, key)) {
+        last = key;
+      }
+    }
+    boolean compact = Boolean.TRUE.equals(payload.get("compact"));
+    return new PrefsSnap(last, compact);
+  }
+
+  private boolean isKnownTabKey(String formKey, String tabKey) {
+    return tabs.findByFormKeyOrderByDefaultSequenceAsc(formKey).stream()
+        .anyMatch(row -> tabKey.equals(row.getTabKey()));
+  }
+
   private static String normalizeLayoutMode(String raw) {
     if (raw == null || raw.isBlank()) {
       return LAYOUT_TABS;
@@ -678,4 +745,6 @@ public class FormLayoutConfigService {
   }
 
   private record LayerPick(String kind, FormLayoutConfigEntity entity) {}
+
+  private record PrefsSnap(String lastActiveTabKey, boolean compact) {}
 }

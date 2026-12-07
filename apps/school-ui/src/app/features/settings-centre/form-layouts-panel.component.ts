@@ -51,7 +51,8 @@ interface EditorTab {
           / Form Builder; this desk owns tabs only (D8). School/campus/role saves are audited —
           review or roll back from
           <a routerLink="/admin/audit">Config audit</a>
-          (entity type FORM_LAYOUT_CONFIG).
+          (entity type FORM_LAYOUT_CONFIG). Per-user last tab and compact density are saved from the
+          live form (<code>/me</code>), not in this admin editor.
         </p>
       </div>
 

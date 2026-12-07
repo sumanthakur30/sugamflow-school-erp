@@ -1003,3 +1003,28 @@ button.tiny.secondary {
   flex: 1 1 18rem;
   min-width: 0;
 }
+
+.edit-student-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: flex-start;
+  margin-bottom: 0.75rem;
+}
+
+.edit-student-head .form-section-title {
+  margin-bottom: 0.25rem;
+}
+
+.compact-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  color: var(--sf-muted, #667085);
+  white-space: nowrap;
+}
+
+.edit-student-panel.form-layout-compact .grid {
+  gap: 0.55rem;
+}

@@ -27,6 +27,10 @@ public class EffectiveFormLayout {
   private String editScope;
   private String editBranchId;
   private String editRoleCode;
+  /** Phase 7 USER prefs — last focused registry tab key. */
+  private String lastActiveTabKey;
+  /** Phase 7 USER prefs — denser live-form spacing. */
+  private boolean compact;
 
   public String getFormKey() {
     return formKey;
@@ -162,5 +166,21 @@ public class EffectiveFormLayout {
 
   public void setEditRoleCode(String editRoleCode) {
     this.editRoleCode = editRoleCode;
+  }
+
+  public String getLastActiveTabKey() {
+    return lastActiveTabKey;
+  }
+
+  public void setLastActiveTabKey(String lastActiveTabKey) {
+    this.lastActiveTabKey = lastActiveTabKey;
+  }
+
+  public boolean isCompact() {
+    return compact;
+  }
+
+  public void setCompact(boolean compact) {
+    this.compact = compact;
   }
 }

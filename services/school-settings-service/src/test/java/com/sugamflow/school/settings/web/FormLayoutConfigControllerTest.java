@@ -166,6 +166,27 @@ class FormLayoutConfigControllerTest {
   }
 
   @Test
+  void userConfigMePutPrefsOnly() throws Exception {
+    EffectiveFormLayout cfg = new EffectiveFormLayout();
+    cfg.setFormKey("students.admit");
+    cfg.setLastActiveTabKey("family_address");
+    cfg.setCompact(true);
+    cfg.setResolvedFrom("USER");
+    when(layouts.saveUserConfig(eq("students.admit"), any(), any())).thenReturn(cfg);
+
+    mvc.perform(
+            put("/api/config/form-layouts/config/students.admit/me")
+                .header("X-Tenant-Id", "demo-school")
+                .header("X-Auth-User", "u1")
+                .header("X-Auth-Role", "TEACHER")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"lastActiveTabKey\":\"family_address\",\"compact\":true}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.lastActiveTabKey").value("family_address"))
+        .andExpect(jsonPath("$.data.compact").value(true));
+  }
+
+  @Test
   void schoolConfigPutBlockedForTeacher() throws Exception {
     mvc.perform(
             put("/api/config/form-layouts/config/students.admit")
