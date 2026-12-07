@@ -153,7 +153,14 @@ export function teacherScopedClasses<T extends { id: string }>(
 export function classOptionsFromAcademic(
   classes: AcademicClassChoiceLike[] | null | undefined,
 ): AcademicClassOption[] {
-  return activeClassesInOrder(classes || []).map((row) => ({
+  // Narrow API nulls → undefined so rows match AcademicClassLike for activeClassesInOrder.
+  const normalized = (classes || []).map((row) => ({
+    id: row?.id == null ? undefined : String(row.id),
+    name: row?.name == null ? undefined : String(row.name),
+    sequenceNo: row?.sequenceNo == null ? undefined : Number(row.sequenceNo),
+    status: row?.status == null ? undefined : String(row.status),
+  }));
+  return activeClassesInOrder(normalized).map((row) => ({
     id: String(row.id),
     name: String(row.name).trim(),
     sequenceNo: Number(row.sequenceNo) || 0,
