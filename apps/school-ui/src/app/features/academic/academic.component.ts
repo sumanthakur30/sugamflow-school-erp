@@ -3,10 +3,10 @@ import { DialogService } from '../../shared/ui/dialog.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { Subscription, forkJoin, of, switchMap } from 'rxjs';
+import { Observable, Subscription, forkJoin, of, switchMap } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { canManageAcademicStructure } from '../../core/academic-access.util';
-import { ApiService } from '../../core/api.service';
+import { ApiService, PageResult } from '../../core/api.service';
 import { AuthSessionService } from '../../core/auth-session.service';
 import { TenantContextService } from '../../core/tenant-context.service';
 import { ModuleBootstrapService } from '../../core/module-bootstrap.service';
@@ -229,22 +229,25 @@ export class AcademicComponent implements OnInit, OnDestroy {
           return of([] as DeskStudentLabelRow[]);
         }),
       )
-      .subscribe((students) => {
+      .subscribe((students: DeskStudentLabelRow[]) => {
         this.enrollmentStats = aggregateEnrollmentStats(this.classes, this.allSections, students);
       });
   }
 
-  private loadDirectoryStudentsForStats() {
+  private loadDirectoryStudentsForStats(): Observable<DeskStudentLabelRow[]> {
     const pageSize = 200;
     const maxPages = 10;
-    const loadPage = (page: number, acc: DeskStudentLabelRow[]) =>
+    const loadPage = (
+      page: number,
+      acc: DeskStudentLabelRow[],
+    ): Observable<DeskStudentLabelRow[]> =>
       this.api
         .getPage<DeskStudentLabelRow>('/api/student/directory/students', page, pageSize, {
           status: 'ACTIVE',
           includeDeleted: 'false',
         })
         .pipe(
-          switchMap((result) => {
+          switchMap((result: PageResult<DeskStudentLabelRow>): Observable<DeskStudentLabelRow[]> => {
             const items = result.items ?? [];
             const merged = acc.concat(items);
             const more =
