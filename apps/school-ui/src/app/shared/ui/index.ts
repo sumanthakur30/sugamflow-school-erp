@@ -17,3 +17,4 @@ export * from './table-pager.component';
 export * from './paging.util';
 export * from './http-error.util';
 export * from './error-banner.component';
+export * from '../module-workspace';

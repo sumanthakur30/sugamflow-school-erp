@@ -17,6 +17,7 @@ import { ApiService } from '../core/api.service';
 import { applySavedMenu, SavedMenuNode } from './menu-drive';
 import { NavGroup, NavItem, SIDE_NAV, TOP_NAV, navHref } from './nav-catalog';
 import { NavSection, buildNavSections, findActiveNav } from './nav-groups';
+import { applyHybridSidebar } from './hybrid-sidebar';
 import { findCategory, settingsPaletteEntries, visibleCategories } from '../features/settings-centre/settings-categories';
 import { NavPrefsService } from './nav-prefs.service';
 import { AcademicSessionSwitcherComponent } from './academic-session-switcher.component';
@@ -27,6 +28,10 @@ import { SfIconComponent } from '../shared/ui/icon.component';
 import { SfBreadcrumbsComponent, SfCrumb } from '../shared/ui/layout-primitives.component';
 import { PaletteEntry, SfCommandPaletteComponent } from '../shared/ui/command-palette.component';
 import { DialogService } from '../shared/ui/dialog.service';
+import {
+  ModuleWorkspaceChromeService,
+  moduleWorkspaceCrumbs,
+} from '../shared/module-workspace';
 
 interface QuickAction {
   label: string;
@@ -88,6 +93,7 @@ export class ShellComponent implements OnInit {
   readonly prefs = inject(NavPrefsService);
   readonly themeService = inject(ThemeService);
   readonly offlineQueue = inject(OfflineQueueService);
+  private readonly moduleWorkspaceChrome = inject(ModuleWorkspaceChromeService);
 
   readonly theme$ = this.themeService.theme$;
   readonly online$ = this.offlineQueue.isOnline$;
@@ -112,6 +118,16 @@ export class ShellComponent implements OnInit {
     return hit ? navHref(hit.item) : '';
   });
   readonly crumbs = computed<SfCrumb[]>(() => {
+    // PRE-SHELL: Module › Slot when a workspace host is mounted.
+    const workspace = this.moduleWorkspaceChrome.state();
+    if (workspace) {
+      return moduleWorkspaceCrumbs(
+        workspace.moduleLabel,
+        workspace.slotLabel,
+        workspace.modulePath,
+        workspace.moduleQueryParams,
+      );
+    }
     const hit = this.active();
     if (!hit || hit.item.path === '/admin/dashboard') return [];
     const crumbs: SfCrumb[] = [];
@@ -366,7 +382,10 @@ export class ShellComponent implements OnInit {
     };
 
     const groups = [...applySavedMenu(TOP_NAV, this.savedMenus, keep), ...applySavedMenu(SIDE_NAV, this.savedMenus, keep)];
-    this.sections.set(buildNavSections(this.presets.current(), groups, this.catalog, keep));
+    // D3c hybrid: opted-in modules keep primary List/Home child; siblings live in-page.
+    this.sections.set(
+      applyHybridSidebar(buildNavSections(this.presets.current(), groups, this.catalog, keep)),
+    );
     this.expandActiveSection();
   }
 

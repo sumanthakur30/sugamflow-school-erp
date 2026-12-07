@@ -1,0 +1,99 @@
+import { applyHybridSidebar, HybridSidebarRule } from './hybrid-sidebar';
+import { NavSection } from './nav-groups';
+
+function section(id: NavSection['id'], labels: Array<[path: string, label: string]>): NavSection {
+  return {
+    id,
+    label: id,
+    icon: id,
+    items: labels.map(([path, label]) => ({ path, label })),
+  };
+}
+
+describe('hybrid sidebar (PRE-SHELL / D3c)', () => {
+  it('keeps primary List child and hides siblings when a module opts in', () => {
+    const students = section('students', [
+      ['/admin/student-directory', 'Directory'],
+      ['/admin/parents', 'Parents'],
+      ['/admin/privacy', 'Student privacy'],
+    ]);
+    const admissions = section('admissions', [
+      ['/admin/admission', 'Applications'],
+      ['/admin/leads', 'Enquiries'],
+    ]);
+    const rules: HybridSidebarRule[] = [
+      {
+        sectionId: 'students',
+        primaryHref: '/admin/student-directory',
+        enabled: true,
+      },
+    ];
+    const next = applyHybridSidebar([students, admissions], rules);
+    expect(next.find((s) => s.id === 'students')?.items.map((i) => i.label)).toEqual(['Directory']);
+    expect(next.find((s) => s.id === 'admissions')?.items.map((i) => i.label)).toEqual([
+      'Applications',
+      'Enquiries',
+    ]);
+  });
+
+  it('can add an optional More-in-module row', () => {
+    const students = section('students', [
+      ['/admin/student-directory', 'Directory'],
+      ['/admin/students?add=1', 'Add student'],
+    ]);
+    const rules: HybridSidebarRule[] = [
+      {
+        sectionId: 'students',
+        primaryHref: '/admin/student-directory',
+        enabled: true,
+        moreHref: '/admin/student-directory',
+        moreLabel: 'More in Students',
+      },
+    ];
+    // moreHref matches primary → more row skipped
+    expect(applyHybridSidebar([students], rules)[0].items.length).toBe(1);
+
+    const withMore: HybridSidebarRule[] = [
+      {
+        sectionId: 'students',
+        primaryHref: '/admin/student-directory',
+        enabled: true,
+        moreHref: '/admin/students/workspace',
+        moreLabel: 'More in Students',
+      },
+    ];
+    const items = applyHybridSidebar([students], withMore)[0].items;
+    expect(items.map((i) => i.label)).toEqual(['Directory', 'More in Students']);
+    expect(items[1].path).toBe('/admin/students/workspace');
+  });
+
+  it('leaves sections untouched when rules are disabled or empty', () => {
+    const finance = section('finance', [
+      ['/admin/finance-workspace', 'Finance Workspace'],
+      ['/admin/fee', 'Fees'],
+    ]);
+    expect(
+      applyHybridSidebar([finance], [
+        { sectionId: 'finance', primaryHref: '/admin/finance-workspace', enabled: false },
+      ])[0].items.length,
+    ).toBe(2);
+    expect(applyHybridSidebar([finance], [])[0].items.length).toBe(2);
+  });
+
+  it('ships Finance as the enabled hybrid example on the default registry', () => {
+    const finance = section('finance', [
+      ['/admin/finance-workspace', 'Finance Workspace'],
+      ['/admin/fee', 'Fees'],
+    ]);
+    const students = section('students', [
+      ['/admin/student-directory', 'Directory'],
+      ['/admin/parents', 'Parents'],
+    ]);
+    const next = applyHybridSidebar([finance, students]);
+    expect(next.find((s) => s.id === 'finance')?.items.map((i) => i.path)).toEqual([
+      '/admin/finance-workspace',
+    ]);
+    // Students not opted in until PRE-STU
+    expect(next.find((s) => s.id === 'students')?.items.length).toBe(2);
+  });
+});

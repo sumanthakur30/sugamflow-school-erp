@@ -2,6 +2,7 @@ import { inject } from '@angular/core';
 import { CanActivateFn, Route, Router, UrlMatchResult, UrlSegment, UrlTree } from '@angular/router';
 import { UnknownRouteComponent } from './unknown-route.component';
 import { repairEncodedQuery } from './legacy-url.util';
+import { workspaceRedirect } from './workspace-redirect';
 
 /**
  * Old menu links put the query string inside the path, so the browser asked for
@@ -22,10 +23,7 @@ export const encodedQueryRedirectGuard: CanActivateFn = (route): UrlTree => {
 
 /** Send old finance URLs into the unified workspace tab (keep id/new/admissionNo). */
 export function financeWorkspaceRedirect(tab: string): CanActivateFn {
-  return (route) =>
-    inject(Router).createUrlTree(['/admin/finance-workspace'], {
-      queryParams: { ...route.queryParams, tab },
-    });
+  return workspaceRedirect('/admin/finance-workspace', { tab });
 }
 
 /**
