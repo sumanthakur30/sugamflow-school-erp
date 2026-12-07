@@ -47,11 +47,15 @@ import {
   resolveFilterDefault,
   resolveListToolbarDefaults,
 } from '../../shared/list-toolbar/list-config-consumer.util';
+import {
+  ListPersonalizeApplyEvent,
+  ListPersonalizeComponent,
+} from '../../shared/list-toolbar/list-personalize.component';
 
 @Component({
   selector: 'sf-staff-directory',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, ListToolbarComponent],
+  imports: [CommonModule, FormsModule, RouterLink, ListToolbarComponent, ListPersonalizeComponent],
   templateUrl: './staff-directory.component.html',
   styleUrls: [
     '../../shared/admin-page.scss',
@@ -76,9 +80,10 @@ export class StaffDirectoryComponent implements OnInit, OnDestroy {
   private readonly pageRequests$ = new Subject<number>();
   private readonly typedQuery$ = new Subject<string>();
   private lastSearchedQ = '';
-  private listConfig: EffectiveListConfig | null = null;
+  listConfig: EffectiveListConfig | null = null;
   private listDefaultsFromConfig = false;
   private catalogColumns: CatalogListColumn[] = [];
+  readonly pageKeyStaff = PAGE_STAFF_DIRECTORY;
 
   loading = true;
   searching = false;
@@ -531,6 +536,30 @@ export class StaffDirectoryComponent implements OnInit, OnDestroy {
     this.joinedWithinDays = null;
     this.activeSummary = 'all';
     this.applyListToolbarDefaults(true);
+    this.search(0);
+  }
+
+  onPersonalizeApplied(ev: ListPersonalizeApplyEvent): void {
+    if (ev.sortBy) this.sortBy = ev.sortBy;
+    const dir = String(ev.sortDir || '').toUpperCase();
+    if (dir === 'ASC' || dir === 'DESC') this.sortDir = dir;
+    if (ev.pageSize && ev.pageSize > 0) {
+      this.page = { ...this.page, size: ev.pageSize };
+    }
+    if (ev.filters && typeof ev.filters['status'] === 'string') {
+      this.status = String(ev.filters['status']);
+    }
+    if (ev.source === 'reset') {
+      this.loadListConfig();
+      this.search(0);
+      return;
+    }
+    this.columns = ev.columns.map((c) => ({
+      key: c.key,
+      label: c.label,
+      visible: c.visible,
+      sortable: true,
+    }));
     this.search(0);
   }
 

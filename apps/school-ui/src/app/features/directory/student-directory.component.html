@@ -167,6 +167,7 @@
     </section>
 
     <sf-filter-bar [activeCount]="activeFilterCount" (cleared)="clearFilters()">
+      <div class="list-chrome-row">
       <sf-list-toolbar
         searchPlaceholder="Search name, admission no, mobile, parent…"
         [(q)]="q"
@@ -242,6 +243,17 @@
           </div>
         </div>
       </sf-list-toolbar>
+      <sf-list-personalize
+        [pageKey]="pageKeyStudents"
+        [columns]="columns"
+        [effective]="listConfig"
+        [sortBy]="sortBy"
+        [sortDir]="sortDir"
+        [pageSize]="page.size"
+        [filters]="{ status: status, classSection: classSection, gender: gender }"
+        (applied)="onPersonalizeApplied($event)"
+      />
+      </div>
     </sf-filter-bar>
 
     @if (hasFilters) {

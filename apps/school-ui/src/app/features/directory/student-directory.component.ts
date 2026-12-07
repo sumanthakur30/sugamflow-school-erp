@@ -48,6 +48,10 @@ import {
   resolveFilterDefault,
   resolveListToolbarDefaults,
 } from '../../shared/list-toolbar/list-config-consumer.util';
+import {
+  ListPersonalizeApplyEvent,
+  ListPersonalizeComponent,
+} from '../../shared/list-toolbar/list-personalize.component';
 import { TermPipe } from '../../shared/terminology/term.pipe';
 import {
   SfCellTemplateDirective,
@@ -77,6 +81,7 @@ import {
     SfDataTableComponent,
     SfCellTemplateDirective,
     SfPaginationComponent,
+    ListPersonalizeComponent,
     TermPipe,
   ],
   templateUrl: './student-directory.component.html',
@@ -106,9 +111,10 @@ export class StudentDirectoryComponent implements OnInit, OnDestroy {
   private readonly pageRequests$ = new Subject<number>();
   private readonly typedQuery$ = new Subject<string>();
   private lastSearchedQ = '';
-  private listConfig: EffectiveListConfig | null = null;
+  listConfig: EffectiveListConfig | null = null;
   private listDefaultsFromConfig = false;
   private catalogColumns: CatalogListColumn[] = [];
+  readonly pageKeyStudents = PAGE_STUDENTS_DIRECTORY;
 
   loading = true;
   searching = false;
@@ -480,6 +486,31 @@ export class StudentDirectoryComponent implements OnInit, OnDestroy {
     const statusVisible = isListFilterVisible(this.listConfig, 'status');
     this.status = statusVisible ? resolveFilterDefault(this.listConfig, 'status') : '';
     this.listDefaultsFromConfig = true;
+  }
+
+  onPersonalizeApplied(ev: ListPersonalizeApplyEvent): void {
+    if (ev.sortBy) this.sortBy = ev.sortBy;
+    const dir = String(ev.sortDir || '').toUpperCase();
+    if (dir === 'ASC' || dir === 'DESC') this.sortDir = dir;
+    if (ev.pageSize && ev.pageSize > 0) {
+      this.page = { ...this.page, size: ev.pageSize };
+    }
+    if (ev.filters && typeof ev.filters['status'] === 'string') {
+      this.status = String(ev.filters['status']);
+    }
+    if (ev.source === 'reset') {
+      this.loadListConfig();
+      this.search(0);
+      return;
+    }
+    this.columns = ev.columns.map((c) => ({
+      key: c.key,
+      label: c.label,
+      visible: c.visible,
+      sortable: true,
+    }));
+    this.listConfigApplied = true;
+    this.search(0);
   }
 
   loadSummary(): void {

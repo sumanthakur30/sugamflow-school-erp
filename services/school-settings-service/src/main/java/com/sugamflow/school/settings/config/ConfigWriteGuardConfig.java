@@ -33,7 +33,10 @@ public class ConfigWriteGuardConfig implements WebMvcConfigurer {
           "/api/config/provision",
           "/api/config/portals/**",
           // Each signed-in user may pin their own favorites / recent pages.
-          "/api/config/ui/nav-prefs");
+          "/api/config/ui/nav-prefs",
+          // Phase 7 — personal list prefs + saved views (owner-scoped in service).
+          "/api/config/lists/config/*/me",
+          "/api/config/lists/views/**");
 
   private final boolean enabled;
 

@@ -18,7 +18,9 @@ import com.sugamflow.school.settings.model.listconfig.EffectiveListConfig;
 import com.sugamflow.school.settings.model.listconfig.ListColumnDef;
 import com.sugamflow.school.settings.model.listconfig.ListPageDef;
 import com.sugamflow.school.settings.model.listconfig.SchoolListConfigSaveRequest;
+import com.sugamflow.school.settings.model.listconfig.ListSavedViewDef;
 import com.sugamflow.school.settings.service.ListConfigService;
+import com.sugamflow.school.settings.service.ListSavedViewService;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,13 +31,15 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 class ListConfigControllerTest {
 
   private ListConfigService lists;
+  private ListSavedViewService savedViews;
   private MockMvc mvc;
 
   @BeforeEach
   void setUp() {
     lists = mock(ListConfigService.class);
+    savedViews = mock(ListSavedViewService.class);
     mvc =
-        MockMvcBuilders.standaloneSetup(new ListConfigController(lists))
+        MockMvcBuilders.standaloneSetup(new ListConfigController(lists, savedViews))
             .addFilters(new TenantFilter())
             .addInterceptors(ConfigWriteGuardConfig.guard(true))
             .build();
@@ -182,5 +186,22 @@ class ListConfigControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.customized").value(false))
         .andExpect(jsonPath("$.data.resolvedFrom").value("SYSTEM"));
+  }
+
+  @Test
+  void savedViewsListRoute() throws Exception {
+    ListSavedViewDef view = new ListSavedViewDef();
+    view.setId(9L);
+    view.setPageKey("admission.applications");
+    view.setName("My desk");
+    when(savedViews.list(eq("admission.applications"), any())).thenReturn(List.of(view));
+
+    mvc.perform(
+            get("/api/config/lists/views/admission.applications")
+                .header("X-Tenant-Id", "demo-school")
+                .header("X-Auth-User", "u1")
+                .header("X-Auth-Role", "TEACHER"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data[0].name").value("My desk"));
   }
 }

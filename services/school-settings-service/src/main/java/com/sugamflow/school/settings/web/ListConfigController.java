@@ -4,12 +4,17 @@ import com.sugamflow.school.common.api.ApiResponse;
 import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.settings.model.listconfig.EffectiveListConfig;
 import com.sugamflow.school.settings.model.listconfig.ListPageDef;
+import com.sugamflow.school.settings.model.listconfig.ListSavedViewDef;
+import com.sugamflow.school.settings.model.listconfig.ListSavedViewSaveRequest;
 import com.sugamflow.school.settings.model.listconfig.SchoolListConfigSaveRequest;
 import com.sugamflow.school.settings.service.ListConfigService;
+import com.sugamflow.school.settings.service.ListSavedViewService;
 import java.util.List;
+import java.util.Map;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -17,8 +22,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * List &amp; Table Configuration APIs — registry, effective resolve with inheritance, and scoped
- * editors (Phase 4).
+ * List &amp; Table Configuration APIs — registry, effective resolve with inheritance, scoped
+ * editors, user prefs, and saved views (Phase 7).
  *
  * <p>Page keys use {@code {pageKey}} (matches dots, not slashes) so {@code .../config/{key}/me}
  * stays distinct from the scoped editor routes.
@@ -28,9 +33,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class ListConfigController {
 
   private final ListConfigService lists;
+  private final ListSavedViewService savedViews;
 
-  public ListConfigController(ListConfigService lists) {
+  public ListConfigController(ListConfigService lists, ListSavedViewService savedViews) {
     this.lists = lists;
+    this.savedViews = savedViews;
   }
 
   @GetMapping("/pages")
@@ -100,5 +107,33 @@ public class ListConfigController {
       @RequestParam(name = "roleCode", required = false) String roleCode) {
     return ApiResponse.ok(
         lists.resetScopedConfig(pageKey, TenantContext.require(), scope, branchId, roleCode));
+  }
+
+  /** Phase 7 — saved views for the current user (plus shared views on the page). */
+  @GetMapping("/views/{pageKey}")
+  public ApiResponse<List<ListSavedViewDef>> listViews(@PathVariable("pageKey") String pageKey) {
+    return ApiResponse.ok(savedViews.list(pageKey, TenantContext.require()));
+  }
+
+  @PostMapping("/views/{pageKey}")
+  public ApiResponse<ListSavedViewDef> createView(
+      @PathVariable("pageKey") String pageKey,
+      @RequestBody(required = false) ListSavedViewSaveRequest body) {
+    return ApiResponse.ok(savedViews.create(pageKey, TenantContext.require(), body));
+  }
+
+  @PutMapping("/views/{pageKey}/{viewId}")
+  public ApiResponse<ListSavedViewDef> updateView(
+      @PathVariable("pageKey") String pageKey,
+      @PathVariable("viewId") Long viewId,
+      @RequestBody(required = false) ListSavedViewSaveRequest body) {
+    return ApiResponse.ok(savedViews.update(pageKey, viewId, TenantContext.require(), body));
+  }
+
+  @DeleteMapping("/views/{pageKey}/{viewId}")
+  public ApiResponse<Map<String, Object>> deleteView(
+      @PathVariable("pageKey") String pageKey, @PathVariable("viewId") Long viewId) {
+    savedViews.delete(pageKey, viewId, TenantContext.require());
+    return ApiResponse.ok(Map.of("deleted", true, "id", viewId));
   }
 }
