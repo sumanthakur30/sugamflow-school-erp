@@ -1,4 +1,4 @@
-/** Form Layout Configuration — Phase 2 DTOs (mirror list-config effective shape). */
+/** Form Layout Configuration — DTOs (Phase 2 effective + Phase 3 school editor). */
 
 export interface EffectiveFormTab {
   key: string;
@@ -25,7 +25,42 @@ export interface EffectiveFormLayout {
   permissions?: { configure?: boolean };
   resolvedFrom?: string;
   customized?: boolean;
+  viewLocked?: boolean;
+  editScope?: string;
 }
+
+export interface FormLayoutSummary {
+  formKey: string;
+  moduleKey?: string;
+  routePath?: string;
+  title?: string;
+  featureFlag?: string;
+  defaultLayoutMode?: string;
+  source?: string;
+  definitionFormKey?: string;
+  active?: boolean;
+}
+
+export interface SchoolFormLayoutSaveRequest {
+  tabs?: Array<{
+    key: string;
+    visible?: boolean;
+    sequence?: number;
+    label?: string;
+    hint?: string;
+    locked?: boolean;
+  }>;
+  layoutMode?: string;
+  locked?: boolean;
+}
+
+export type FormLayoutModeOption = 'SINGLE' | 'TABS' | 'WIZARD_STEPS';
+
+export const FORM_LAYOUT_MODES: { value: FormLayoutModeOption; label: string }[] = [
+  { value: 'TABS', label: 'Tabs' },
+  { value: 'WIZARD_STEPS', label: 'Wizard steps' },
+  { value: 'SINGLE', label: 'Single scroll' },
+];
 
 export const FORM_STUDENTS_ADMIT = 'students.admit';
 

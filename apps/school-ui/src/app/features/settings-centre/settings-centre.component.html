@@ -104,6 +104,9 @@
       @if (selectedKey() === 'list_tables') {
         <sf-list-tables-panel />
       }
+      @if (selectedKey() === 'form_layouts') {
+        <sf-form-layouts-panel />
+      }
 
       @if (docsLoading()) {
         <sf-skeleton [rows]="6" />
@@ -269,7 +272,7 @@
         }
       }
 
-      @if (!modules().length && centre() && !docsLoading() && selectedKey() !== 'list_tables') {
+      @if (!modules().length && centre() && !docsLoading() && selectedKey() !== 'list_tables' && selectedKey() !== 'form_layouts') {
         <sf-empty-state
           title="Managed on its own screens"
           message="This category has no single form. Use the screens listed below to change it."

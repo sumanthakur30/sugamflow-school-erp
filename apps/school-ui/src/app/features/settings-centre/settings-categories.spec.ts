@@ -17,9 +17,9 @@ import {
 const OWNER_ADMIN_ONLY = ['forms_fields', 'workflows_rules', 'printing_branding', 'localization', 'security_audit', 'subscription'];
 
 describe('settings categories', () => {
-  it('defines all 24 categories with unique keys and a route each', () => {
-    expect(SETTINGS_CATEGORIES.length).toBe(24);
-    expect(new Set(SETTINGS_CATEGORIES.map((c) => c.key)).size).toBe(24);
+  it('defines all 25 categories with unique keys and a route each', () => {
+    expect(SETTINGS_CATEGORIES.length).toBe(25);
+    expect(new Set(SETTINGS_CATEGORIES.map((c) => c.key)).size).toBe(25);
     for (const c of SETTINGS_CATEGORIES) {
       expect(categoryUrl(c.key)).toBe('/admin/settings/' + c.key);
     }
@@ -34,7 +34,7 @@ describe('settings categories', () => {
 describe('settings RBAC', () => {
   it('shows every category to owners and admins', () => {
     for (const role of ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN']) {
-      expect(visibleCategories(role, []).length).toBe(24);
+      expect(visibleCategories(role, []).length).toBe(25);
     }
   });
 
@@ -45,6 +45,7 @@ describe('settings RBAC', () => {
     }
     expect(keys).toContain('fee');
     expect(keys).toContain('list_tables');
+    expect(keys).toContain('form_layouts');
   });
 
   it('limits a teacher, an accountant and reception to their own areas', () => {
@@ -129,7 +130,10 @@ describe('searchSettings', () => {
     const hits = searchSettings('list table', all, {});
     expect(hits.some((h) => h.categoryKey === 'list_tables')).toBe(true);
     expect(searchSettings('density', all, {}).some((h) => h.categoryKey === 'list_tables')).toBe(true);
+    expect(searchSettings('form layout', all, {}).some((h) => h.categoryKey === 'form_layouts')).toBe(true);
+    expect(searchSettings('students.admit', all, {}).some((h) => h.categoryKey === 'form_layouts')).toBe(true);
     const cat = findCategory('list_tables')!;
+    expect(findCategory('form_layouts')!.title).toContain('Form Layout');
     expect(cat.links.some((l) => l.route === '/admin/admission')).toBe(true);
     expect(canViewCategory(cat, 'PRINCIPAL', [])).toBe(true);
     expect(canEditSettings('TEACHER', [])).toBe(false);
@@ -203,10 +207,10 @@ describe('DOC-5 document template ops (D10 — no new Document Design nav)', () 
 describe('settingsPaletteEntries', () => {
   it('adds one Settings entry per category with a stable id and a url', () => {
     const entries = settingsPaletteEntries(visibleCategories('ADMIN', []));
-    expect(entries.length).toBe(24);
+    expect(entries.length).toBe(25);
     expect(entries[0].group).toBe('Settings');
     expect(entries[0].label.startsWith('Settings: ')).toBe(true);
-    expect(new Set(entries.map((e) => e.id)).size).toBe(24);
+    expect(new Set(entries.map((e) => e.id)).size).toBe(25);
   });
 });
 

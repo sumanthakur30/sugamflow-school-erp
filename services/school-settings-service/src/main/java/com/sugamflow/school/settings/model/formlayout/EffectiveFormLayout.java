@@ -20,6 +20,9 @@ public class EffectiveFormLayout {
   private Map<String, Object> permissions = new LinkedHashMap<>();
   private String resolvedFrom = "SYSTEM";
   private boolean customized;
+  private boolean viewLocked;
+  /** Scope being edited when loaded via scoped config APIs. */
+  private String editScope;
 
   public String getFormKey() {
     return formKey;
@@ -115,5 +118,21 @@ public class EffectiveFormLayout {
 
   public void setCustomized(boolean customized) {
     this.customized = customized;
+  }
+
+  public boolean isViewLocked() {
+    return viewLocked;
+  }
+
+  public void setViewLocked(boolean viewLocked) {
+    this.viewLocked = viewLocked;
+  }
+
+  public String getEditScope() {
+    return editScope;
+  }
+
+  public void setEditScope(String editScope) {
+    this.editScope = editScope;
   }
 }
