@@ -1,0 +1,128 @@
+package com.sugamflow.school.settings.model.listconfig;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/** Resolved list configuration for the current tenant context. */
+public class EffectiveListConfig {
+
+  private String pageKey;
+  private String title;
+  private String routePath;
+  private String featureFlag;
+  private List<ListColumnDef> columns = new ArrayList<>();
+  private List<Map<String, Object>> filters = new ArrayList<>();
+  private List<Map<String, Object>> actions = new ArrayList<>();
+  private String sortBy;
+  private String sortDir;
+  private int pageSize;
+  private boolean supportsExport;
+  private Map<String, Object> permissions = new LinkedHashMap<>();
+  private String resolvedFrom = "SYSTEM";
+
+  public String getPageKey() {
+    return pageKey;
+  }
+
+  public void setPageKey(String pageKey) {
+    this.pageKey = pageKey;
+  }
+
+  public String getTitle() {
+    return title;
+  }
+
+  public void setTitle(String title) {
+    this.title = title;
+  }
+
+  public String getRoutePath() {
+    return routePath;
+  }
+
+  public void setRoutePath(String routePath) {
+    this.routePath = routePath;
+  }
+
+  public String getFeatureFlag() {
+    return featureFlag;
+  }
+
+  public void setFeatureFlag(String featureFlag) {
+    this.featureFlag = featureFlag;
+  }
+
+  public List<ListColumnDef> getColumns() {
+    return columns;
+  }
+
+  public void setColumns(List<ListColumnDef> columns) {
+    this.columns = columns == null ? new ArrayList<>() : columns;
+  }
+
+  public List<Map<String, Object>> getFilters() {
+    return filters;
+  }
+
+  public void setFilters(List<Map<String, Object>> filters) {
+    this.filters = filters == null ? new ArrayList<>() : filters;
+  }
+
+  public List<Map<String, Object>> getActions() {
+    return actions;
+  }
+
+  public void setActions(List<Map<String, Object>> actions) {
+    this.actions = actions == null ? new ArrayList<>() : actions;
+  }
+
+  public String getSortBy() {
+    return sortBy;
+  }
+
+  public void setSortBy(String sortBy) {
+    this.sortBy = sortBy;
+  }
+
+  public String getSortDir() {
+    return sortDir;
+  }
+
+  public void setSortDir(String sortDir) {
+    this.sortDir = sortDir;
+  }
+
+  public int getPageSize() {
+    return pageSize;
+  }
+
+  public void setPageSize(int pageSize) {
+    this.pageSize = pageSize;
+  }
+
+  public boolean isSupportsExport() {
+    return supportsExport;
+  }
+
+  public void setSupportsExport(boolean supportsExport) {
+    this.supportsExport = supportsExport;
+  }
+
+  public Map<String, Object> getPermissions() {
+    return permissions;
+  }
+
+  public void setPermissions(Map<String, Object> permissions) {
+    this.permissions = permissions == null ? new LinkedHashMap<>() : permissions;
+  }
+
+  public String getResolvedFrom() {
+    return resolvedFrom;
+  }
+
+  public void setResolvedFrom(String resolvedFrom) {
+    this.resolvedFrom = resolvedFrom;
+  }
+}

@@ -1,4 +1,5 @@
 import { DynamicFormDefinition } from '../../shared/dynamic-form/dynamic-form.models';
+import { EffectiveListConfig } from '../../shared/list-toolbar/list-config.models';
 import {
   DEFAULT_META_LIST_KEYS,
   resolveListingColumns,
@@ -166,5 +167,75 @@ describe('admission-listing.util', () => {
       { key: 'fullName', label: 'Student Name' },
       { key: 'rollNo', label: 'Roll No.' },
     ]);
+  });
+
+  it('bridges form listColumns with effective registry (D4)', () => {
+    const form = sampleForm({
+      listColumns: ['fullName', 'fatherName', 'mobile', 'classApplied'],
+    });
+    const effective: EffectiveListConfig = {
+      pageKey: 'admission.applications',
+      columns: [
+        {
+          key: 'fatherName',
+          label: 'Father',
+          source: 'FORM',
+          visible: false,
+          sequence: 10,
+        },
+        {
+          key: 'fullName',
+          label: 'Applicant',
+          source: 'FORM',
+          visible: true,
+          sequence: 20,
+          sortable: true,
+        },
+        {
+          key: 'mobile',
+          source: 'FORM',
+          visible: true,
+          sequence: 30,
+        },
+        {
+          key: 'status',
+          label: 'Status',
+          source: 'ENTITY',
+          kind: 'status',
+          visible: true,
+          mandatory: true,
+          sequence: 80,
+          sortable: true,
+        },
+        {
+          key: 'step',
+          source: 'ENTITY',
+          kind: 'step',
+          visible: true,
+          mandatory: true,
+          sequence: 90,
+        },
+        {
+          key: 'updatedAt',
+          source: 'ENTITY',
+          kind: 'updatedAt',
+          visible: true,
+          mandatory: true,
+          sequence: 100,
+          sortable: true,
+        },
+      ],
+    };
+    const cols = resolveListingColumns(form, effective);
+    expect(cols.map((c) => c.key)).toEqual([
+      'fullName',
+      'mobile',
+      'status',
+      'step',
+      'updatedAt',
+      'classApplied', // form SoT forward-compat (absent from effective registry)
+    ]);
+    expect(cols.find((c) => c.key === 'fullName')?.label).toBe('Applicant');
+    expect(cols.some((c) => c.key === 'fatherName')).toBe(false); // hidden by effective
   });
 });
