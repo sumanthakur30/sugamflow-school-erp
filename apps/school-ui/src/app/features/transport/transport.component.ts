@@ -15,13 +15,20 @@ import {
 import { StudentLookupComponent } from '../../shared/student-lookup/student-lookup.component';
 import { StudentLookupRow } from '../../shared/student-lookup/student-lookup.models';
 import { TransportDeskComponent } from './transport-desk.component';
+import { TransportWorkspaceComponent } from './transport-workspace.component';
 
 type TransportView = 'desk' | 'routes' | 'assign' | 'assignments' | 'workflow';
 
 @Component({
   selector: 'sf-transport',
   standalone: true,
-  imports: [CommonModule, FormsModule, StudentLookupComponent, TransportDeskComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    StudentLookupComponent,
+    TransportDeskComponent,
+    TransportWorkspaceComponent,
+  ],
   templateUrl: './transport.component.html',
   styleUrls: [
     '../../shared/admin-page.scss',
