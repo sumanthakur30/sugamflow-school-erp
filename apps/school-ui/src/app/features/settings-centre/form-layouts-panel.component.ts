@@ -5,8 +5,12 @@ import { RouterLink } from '@angular/router';
 import { AuthSessionService } from '../../core/auth-session.service';
 import {
   EffectiveFormLayout,
+  FORM_EDIT_SCOPES,
   FORM_LAYOUT_MODES,
+  FORM_ROLE_OPTIONS,
   FORM_STUDENTS_ADMIT,
+  FormLayoutConfigQuery,
+  FormLayoutConfigScope,
   FormLayoutModeOption,
   FormLayoutSummary,
   SchoolFormLayoutSaveRequest,
@@ -24,6 +28,9 @@ interface EditorTab {
   sequence: number;
   mandatory: boolean;
   locked: boolean;
+  lockedBy?: string | null;
+  inheritedFrom?: string | null;
+  parentLocked: boolean;
   sectionIds: string[];
 }
 
@@ -36,9 +43,10 @@ interface EditorTab {
       <div class="flp-head">
         <h3>Form Layout Configuration</h3>
         <p class="muted">
-          School-level tab order, labels, visibility and layout mode for registered long forms.
-          Student Admission is the pilot. Hiding a tab does not skip required-field validation on
-          submit. School saves are audited — review or roll back from
+          School → Campus → Role inheritance for registered long forms. Student Admission is the
+          pilot. More-specific layers win unless a parent locks the tab or view. Hiding a tab does
+          not skip required-field validation on submit. School/campus/role saves are audited —
+          review or roll back from
           <a routerLink="/admin/audit">Config audit</a>
           (entity type FORM_LAYOUT_CONFIG).
         </p>
@@ -73,7 +81,24 @@ interface EditorTab {
             }
           </select>
         </label>
-        <span class="scope-pill">Edit scope: School</span>
+        <label>
+          <span>Edit scope</span>
+          <select [ngModel]="editScope()" (ngModelChange)="onScopeChange($event)" [disabled]="loadingConfig()">
+            @for (s of editScopes; track s.value) {
+              <option [value]="s.value">{{ s.label }}</option>
+            }
+          </select>
+        </label>
+        @if (editScope() === 'ROLE') {
+          <label>
+            <span>Role</span>
+            <select [ngModel]="editRoleCode()" (ngModelChange)="onRoleChange($event)" [disabled]="loadingConfig()">
+              @for (r of roleOptions; track r) {
+                <option [value]="r">{{ r }}</option>
+              }
+            </select>
+          </label>
+        }
         @if (selectedForm(); as form) {
           <a class="open-page" [routerLink]="form.routePath || '/admin/students'">Open form</a>
         }
@@ -89,8 +114,11 @@ interface EditorTab {
         }
 
         <div class="meta muted">
-          Editing school
+          Editing {{ scopeLabel() }}
           · Effective from {{ resolvedFrom() }}
+          @if (inheritanceChain().length) {
+            · Chain {{ inheritanceChain().join(' → ') }}
+          }
           @if (viewLocked()) {
             · view locked for lower scopes
           }
@@ -112,7 +140,7 @@ interface EditorTab {
               [disabled]="!canEdit || busy()"
               (change)="setViewLocked($any($event.target).checked)"
             />
-            <span>Lock this school layout for lower scopes</span>
+            <span>Lock this {{ scopeLabel().toLowerCase() }} for lower scopes</span>
           </label>
           <label>
             <span>Layout mode</span>
@@ -131,7 +159,7 @@ interface EditorTab {
         <div class="preview" [attr.data-layout]="layoutMode()" aria-label="Live preview">
           <div class="preview-toolbar">
             <strong>{{ selectedForm()?.title || selectedFormKey() }}</strong>
-            <span class="muted">{{ layoutModeLabel() }} · {{ visibleTabs().length }} tabs</span>
+            <span class="muted">{{ layoutModeLabel() }} · {{ visibleTabs().length }} tabs · {{ resolvedFrom() }}</span>
           </div>
           @if (layoutMode() === 'SINGLE') {
             <div class="preview-stack">
@@ -179,13 +207,13 @@ interface EditorTab {
             <span></span>
           </div>
           @for (tab of tabs(); track tab.key; let i = $index) {
-            <div class="editor-row" role="row">
+            <div class="editor-row" role="row" [class.locked-row]="tab.parentLocked">
               <span class="seq">{{ i + 1 }}</span>
               <label class="check">
                 <input
                   type="checkbox"
                   [checked]="tab.visible"
-                  [disabled]="!canEdit || busy() || tab.mandatory"
+                  [disabled]="!canEdit || busy() || tab.mandatory || tab.parentLocked"
                   (change)="setVisible(tab.key, $any($event.target).checked)"
                 />
               </label>
@@ -193,30 +221,49 @@ interface EditorTab {
                 <input
                   type="checkbox"
                   [checked]="tab.locked"
-                  [disabled]="!canEdit || busy()"
+                  [disabled]="!canEdit || busy() || tab.parentLocked"
                   (change)="setLocked(tab.key, $any($event.target).checked)"
                 />
               </label>
-              <code>{{ tab.key }}</code>
+              <div>
+                <code>{{ tab.key }}</code>
+                <div class="hints">
+                  @if (tab.mandatory) {
+                    <span class="chip">Mandatory</span>
+                  }
+                  @if (tab.inheritedFrom) {
+                    <span class="chip muted-chip">{{ tab.inheritedFrom }}</span>
+                  }
+                  @if (tab.locked || tab.parentLocked) {
+                    <span class="chip warn">Locked{{ tab.lockedBy ? ' by ' + tab.lockedBy : '' }}</span>
+                  }
+                </div>
+              </div>
               <input
                 type="text"
                 [ngModel]="tab.label"
                 (ngModelChange)="setLabel(tab.key, $event)"
-                [disabled]="!canEdit || busy()"
+                [disabled]="!canEdit || busy() || tab.parentLocked"
               />
               <input
                 type="text"
                 [ngModel]="tab.hint"
                 (ngModelChange)="setHint(tab.key, $event)"
-                [disabled]="!canEdit || busy()"
+                [disabled]="!canEdit || busy() || tab.parentLocked"
               />
               <span class="sections muted">{{ tab.sectionIds.join(', ') || '—' }}</span>
               <span class="move">
-                <button type="button" (click)="move(tab.key, -1)" [disabled]="!canEdit || busy() || i === 0">↑</button>
+                <button
+                  type="button"
+                  (click)="move(tab.key, -1)"
+                  [disabled]="!canEdit || busy() || tab.parentLocked || i === 0"
+                >
+                  ↑
+                </button>
                 <button
                   type="button"
                   (click)="move(tab.key, 1)"
-                  [disabled]="!canEdit || busy() || i === tabs().length - 1"
+                  [disabled]="!canEdit || busy() || tab.parentLocked || i === tabs().length - 1"
                 >
                   ↓
                 </button>
@@ -232,7 +279,7 @@ interface EditorTab {
             </button>
             <button type="button" (click)="cancel()" [disabled]="busy()">Cancel</button>
             <button type="button" class="danger" (click)="reset()" [disabled]="busy()">
-              Reset to system defaults
+              Reset this scope
             </button>
           </div>
         }
@@ -289,14 +336,6 @@ interface EditorTab {
         border: 1px solid #d0d5dd;
         border-radius: 8px;
         background: #fff;
-      }
-      .scope-pill {
-        align-self: center;
-        font-size: 0.85rem;
-        color: var(--sf-muted, #667085);
-        border: 1px solid #e4e7ec;
-        border-radius: 999px;
-        padding: 0.35rem 0.7rem;
       }
       .open-page {
         align-self: center;
@@ -380,8 +419,32 @@ interface EditorTab {
         border-radius: 10px;
         padding: 0.45rem 0.55rem;
       }
+      .editor-row.locked-row {
+        background: #f8fafc;
+        opacity: 0.92;
+      }
       .seq {
         font-variant-numeric: tabular-nums;
+      }
+      .hints {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.25rem;
+        margin-top: 0.2rem;
+      }
+      .chip {
+        font-size: 0.7rem;
+        border: 1px solid #d0d5dd;
+        border-radius: 999px;
+        padding: 0.05rem 0.4rem;
+      }
+      .muted-chip {
+        color: var(--sf-muted, #667085);
+      }
+      .chip.warn {
+        border-color: #f5d9a8;
+        background: #fff8eb;
+        color: #b54708;
       }
       .sections {
         font-size: 0.8rem;
@@ -427,6 +490,8 @@ export class FormLayoutsPanelComponent implements OnInit {
 
   readonly canEdit = canEditSettings(this.auth.getRole(), this.auth.getPermissions());
   readonly layoutModes = FORM_LAYOUT_MODES;
+  readonly editScopes = FORM_EDIT_SCOPES;
+  readonly roleOptions = FORM_ROLE_OPTIONS;
 
   readonly loadingForms = signal(true);
   readonly loadingConfig = signal(false);
@@ -437,6 +502,8 @@ export class FormLayoutsPanelComponent implements OnInit {
   readonly forms = signal<FormLayoutSummary[]>([]);
   readonly moduleFilter = signal('');
   readonly selectedFormKey = signal(FORM_STUDENTS_ADMIT);
+  readonly editScope = signal<Exclude<FormLayoutConfigScope, 'USER' | 'SYSTEM'>>('SCHOOL');
+  readonly editRoleCode = signal<string>('TEACHER');
   readonly draft = signal<EffectiveFormLayout | null>(null);
   readonly tabs = signal<EditorTab[]>([]);
   readonly layoutMode = signal<FormLayoutModeOption>('TABS');
@@ -444,6 +511,7 @@ export class FormLayoutsPanelComponent implements OnInit {
   readonly viewLocked = signal(false);
   readonly viewLockedDraft = signal(false);
   readonly resolvedFrom = signal('SYSTEM');
+  readonly inheritanceChain = signal<string[]>([]);
   readonly previewTab = signal(0);
 
   private baselineJson = '';
@@ -474,6 +542,10 @@ export class FormLayoutsPanelComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadForms();
+  }
+
+  scopeLabel(): string {
+    return FORM_EDIT_SCOPES.find((s) => s.value === this.editScope())?.label || this.editScope();
   }
 
   moduleLabel(moduleKey: string): string {
@@ -509,6 +581,20 @@ export class FormLayoutsPanelComponent implements OnInit {
     this.loadConfig(formKey);
   }
 
+  onScopeChange(scope: string): void {
+    const next =
+      scope === 'CAMPUS' || scope === 'ROLE' || scope === 'SCHOOL' ? scope : 'SCHOOL';
+    this.editScope.set(next);
+    this.loadConfig(this.selectedFormKey());
+  }
+
+  onRoleChange(role: string): void {
+    this.editRoleCode.set(role || 'TEACHER');
+    if (this.editScope() === 'ROLE') {
+      this.loadConfig(this.selectedFormKey());
+    }
+  }
+
   setLayoutMode(value: string): void {
     const next =
       value === 'SINGLE' || value === 'WIZARD_STEPS' || value === 'TABS' ? value : 'TABS';
@@ -523,23 +609,31 @@ export class FormLayoutsPanelComponent implements OnInit {
 
   setVisible(key: string, visible: boolean): void {
     this.tabs.update((tabs) =>
-      tabs.map((t) => (t.key === key && !t.mandatory ? { ...t, visible } : t)),
+      tabs.map((t) =>
+        t.key === key && !t.mandatory && !t.parentLocked ? { ...t, visible } : t,
+      ),
     );
     this.markDirty();
   }
 
   setLocked(key: string, locked: boolean): void {
-    this.tabs.update((tabs) => tabs.map((t) => (t.key === key ? { ...t, locked } : t)));
+    this.tabs.update((tabs) =>
+      tabs.map((t) => (t.key === key && !t.parentLocked ? { ...t, locked } : t)),
+    );
     this.markDirty();
   }
 
   setLabel(key: string, label: string): void {
-    this.tabs.update((tabs) => tabs.map((t) => (t.key === key ? { ...t, label } : t)));
+    this.tabs.update((tabs) =>
+      tabs.map((t) => (t.key === key && !t.parentLocked ? { ...t, label } : t)),
+    );
     this.markDirty();
   }
 
   setHint(key: string, hint: string): void {
-    this.tabs.update((tabs) => tabs.map((t) => (t.key === key ? { ...t, hint } : t)));
+    this.tabs.update((tabs) =>
+      tabs.map((t) => (t.key === key && !t.parentLocked ? { ...t, hint } : t)),
+    );
     this.markDirty();
   }
 
@@ -548,6 +642,7 @@ export class FormLayoutsPanelComponent implements OnInit {
     const idx = tabs.findIndex((t) => t.key === key);
     const target = idx + delta;
     if (idx < 0 || target < 0 || target >= tabs.length) return;
+    if (tabs[idx].parentLocked || tabs[target].parentLocked) return;
     const [row] = tabs.splice(idx, 1);
     tabs.splice(target, 0, row);
     this.tabs.set(tabs.map((t, i) => ({ ...t, sequence: (i + 1) * 10 })));
@@ -567,11 +662,11 @@ export class FormLayoutsPanelComponent implements OnInit {
     this.busy.set(true);
     this.error.set('');
     this.message.set('');
-    this.layouts.saveSchoolConfig(formKey, this.buildSaveBody()).subscribe({
+    this.layouts.saveSchoolConfig(formKey, this.buildSaveBody(), this.query()).subscribe({
       next: (cfg) => {
         this.applyConfig(cfg);
         this.busy.set(false);
-        this.message.set('Saved school form layout.');
+        this.message.set(`Saved ${this.scopeLabel().toLowerCase()}.`);
       },
       error: (err) => {
         this.busy.set(false);
@@ -587,17 +682,26 @@ export class FormLayoutsPanelComponent implements OnInit {
     this.busy.set(true);
     this.error.set('');
     this.message.set('');
-    this.layouts.resetSchoolConfig(formKey).subscribe({
+    this.layouts.resetSchoolConfig(formKey, this.query()).subscribe({
       next: (cfg) => {
         this.applyConfig(cfg);
         this.busy.set(false);
-        this.message.set('Reset to system defaults.');
+        this.message.set(`Reset ${this.scopeLabel().toLowerCase()}.`);
       },
       error: (err) => {
         this.busy.set(false);
         this.error.set(mapHttpError(err, 'Could not reset form layout.').message);
       },
     });
+  }
+
+  private query(): FormLayoutConfigQuery {
+    const scope = this.editScope();
+    return {
+      scope,
+      branchId: scope === 'CAMPUS' ? this.auth.getBranchId() || 'main' : null,
+      roleCode: scope === 'ROLE' ? this.editRoleCode() : null,
+    };
   }
 
   private loadForms(): void {
@@ -624,7 +728,7 @@ export class FormLayoutsPanelComponent implements OnInit {
     this.loadingConfig.set(true);
     this.error.set('');
     this.message.set('');
-    this.layouts.schoolConfig(formKey).subscribe({
+    this.layouts.schoolConfig(formKey, this.query()).subscribe({
       next: (cfg) => {
         this.applyConfig(cfg);
         this.loadingConfig.set(false);
@@ -642,7 +746,10 @@ export class FormLayoutsPanelComponent implements OnInit {
     this.resolvedFrom.set(cfg.resolvedFrom || 'SYSTEM');
     this.customized.set(!!cfg.customized);
     this.viewLocked.set(!!cfg.viewLocked);
-    this.viewLockedDraft.set(!!cfg.viewLocked);
+    this.viewLockedDraft.set(
+      !!cfg.viewLocked && (cfg.resolvedFrom === this.editScope() || this.editScope() === 'SCHOOL'),
+    );
+    this.inheritanceChain.set(cfg.inheritanceChain || []);
     const mode =
       cfg.layoutMode === 'SINGLE' || cfg.layoutMode === 'WIZARD_STEPS' || cfg.layoutMode === 'TABS'
         ? cfg.layoutMode
@@ -650,21 +757,33 @@ export class FormLayoutsPanelComponent implements OnInit {
     this.layoutMode.set(mode);
     const tabs = [...(cfg.tabs || [])]
       .sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0))
-      .map((t, i) => ({
-        key: t.key,
-        label: t.label || t.key,
-        hint: t.hint || '',
-        defaultLabel: t.label || t.key,
-        visible: t.mandatory ? true : t.visible !== false,
-        sequence: t.sequence ?? (i + 1) * 10,
-        mandatory: !!t.mandatory,
-        locked: !!t.locked,
-        sectionIds: [...(t.sectionIds || [])],
-      }));
+      .map((t, i) => this.toEditorTab(t, i));
     this.tabs.set(tabs);
     this.previewTab.set(0);
     this.baselineJson = JSON.stringify(this.buildSaveBody());
     this.dirty.set(false);
+  }
+
+  private toEditorTab(
+    t: NonNullable<EffectiveFormLayout['tabs']>[number],
+    index: number,
+  ): EditorTab {
+    const lockedBy = t.lockedBy || null;
+    const parentLocked = !!t.locked && !!lockedBy && lockedBy !== this.editScope();
+    return {
+      key: t.key,
+      label: t.label || t.key,
+      hint: t.hint || '',
+      defaultLabel: t.label || t.key,
+      visible: t.mandatory ? true : t.visible !== false,
+      sequence: t.sequence ?? (index + 1) * 10,
+      mandatory: !!t.mandatory,
+      locked: !!t.locked && (!lockedBy || lockedBy === this.editScope()),
+      lockedBy,
+      inheritedFrom: t.inheritedFrom || null,
+      parentLocked,
+      sectionIds: [...(t.sectionIds || [])],
+    };
   }
 
   private buildSaveBody(): SchoolFormLayoutSaveRequest {
@@ -677,12 +796,13 @@ export class FormLayoutsPanelComponent implements OnInit {
         sequence: (i + 1) * 10,
         label: t.label?.trim() || undefined,
         hint: t.hint?.trim() || undefined,
-        locked: t.locked,
+        locked: t.parentLocked ? true : t.locked,
       })),
     };
   }
 
   private markDirty(): void {
     this.dirty.set(JSON.stringify(this.buildSaveBody()) !== this.baselineJson);
+    this.message.set('');
   }
 }

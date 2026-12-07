@@ -64,6 +64,7 @@ class FormLayoutConfigServiceTest {
     assertEquals("HOST_FORM", cfg.getSource());
     assertEquals("student_admit", cfg.getDefinitionFormKey());
     assertFalse(cfg.isCustomized());
+    assertEquals(List.of("SYSTEM"), cfg.getInheritanceChain());
     assertEquals(3, cfg.getTabs().size());
     assertEquals("student", cfg.getTabs().get(0).getKey());
     assertEquals("Student", cfg.getTabs().get(0).getLabel());
@@ -79,10 +80,7 @@ class FormLayoutConfigServiceTest {
   void effectiveAppliesSchoolTabOverrides() {
     stubStudentsAdmit();
 
-    FormLayoutConfigEntity school = new FormLayoutConfigEntity();
-    school.setOrganizationId("demo-school");
-    school.setFormKey("students.admit");
-    school.setScopeKind("SCHOOL");
+    FormLayoutConfigEntity school = schoolRow();
     school.setLayoutMode("WIZARD_STEPS");
     Map<String, Object> rename = new LinkedHashMap<>();
     rename.put("key", "student");
@@ -92,11 +90,7 @@ class FormLayoutConfigServiceTest {
     bump.put("key", "family_address");
     bump.put("sequence", 1);
     school.setTabs(List.of(rename, bump));
-
-    when(configs
-            .findByOrganizationIdAndFormKeyAndScopeKindAndBranchIdIsNullAndRoleCodeIsNullAndUserIdIsNull(
-                eq("demo-school"), eq("students.admit"), eq("SCHOOL")))
-        .thenReturn(Optional.of(school));
+    stubLayers(school);
 
     TenantScope scope =
         new TenantScope("demo-school", "main", "2025-26", "admin", "OWNER", Set.of());
@@ -107,16 +101,93 @@ class FormLayoutConfigServiceTest {
     assertEquals("WIZARD_STEPS", cfg.getLayoutMode());
     assertEquals("family_address", cfg.getTabs().get(0).getKey());
     assertEquals("Learner", cfg.getTabs().get(1).getLabel());
+    assertEquals("SCHOOL", cfg.getTabs().get(1).getInheritedFrom());
     assertTrue(cfg.getTabs().stream().allMatch(FormTabDef::isVisible));
+  }
+
+  @Test
+  void inheritanceUserBeatsRoleCampusSchool() {
+    stubStudentsAdmit();
+
+    FormLayoutConfigEntity school = schoolRow();
+    school.setLayoutMode("WIZARD_STEPS");
+    school.setTabs(List.of(Map.of("key", "student", "label", "Learner", "locked", true)));
+
+    FormLayoutConfigEntity campus = new FormLayoutConfigEntity();
+    campus.setOrganizationId("demo-school");
+    campus.setBranchId("main");
+    campus.setFormKey("students.admit");
+    campus.setScopeKind("CAMPUS");
+    campus.setLayoutMode("SINGLE");
+    campus.setTabs(List.of(Map.of("key", "family_address", "label", "Campus family")));
+
+    FormLayoutConfigEntity role = new FormLayoutConfigEntity();
+    role.setOrganizationId("demo-school");
+    role.setRoleCode("TEACHER");
+    role.setFormKey("students.admit");
+    role.setScopeKind("ROLE");
+    role.setTabs(List.of(Map.of("key", "documents_fees", "label", "Role docs")));
+
+    FormLayoutConfigEntity user = new FormLayoutConfigEntity();
+    user.setOrganizationId("demo-school");
+    user.setUserId("u1");
+    user.setFormKey("students.admit");
+    user.setScopeKind("USER");
+    user.setLayoutMode("TABS");
+    user.setTabs(
+        List.of(
+            Map.of("key", "student", "label", "My learner"), // locked by school — ignored
+            Map.of("key", "family_address", "label", "My family"), // unlocked — wins
+            Map.of("key", "documents_fees", "label", "My docs")));
+
+    stubLayers(school, campus, role, user);
+
+    TenantScope scope =
+        new TenantScope("demo-school", "main", "2025-26", "u1", "TEACHER", Set.of());
+    EffectiveFormLayout cfg = service.effective("students.admit", scope);
+
+    assertEquals("USER", cfg.getResolvedFrom());
+    assertEquals(List.of("SYSTEM", "SCHOOL", "CAMPUS", "ROLE", "USER"), cfg.getInheritanceChain());
+    assertEquals("TABS", cfg.getLayoutMode());
+    FormTabDef student = tab(cfg, "student");
+    assertEquals("Learner", student.getLabel());
+    assertTrue(student.isLocked());
+    assertEquals("SCHOOL", student.getLockedBy());
+    assertEquals("My family", tab(cfg, "family_address").getLabel());
+    assertEquals("My docs", tab(cfg, "documents_fees").getLabel());
+  }
+
+  @Test
+  void viewLockedBlocksLowerScopes() {
+    stubStudentsAdmit();
+    FormLayoutConfigEntity school = schoolRow();
+    school.setLocked(true);
+    school.setLayoutMode("SINGLE");
+    school.setTabs(List.of(Map.of("key", "family_address", "label", "School family")));
+
+    FormLayoutConfigEntity user = new FormLayoutConfigEntity();
+    user.setOrganizationId("demo-school");
+    user.setUserId("u1");
+    user.setFormKey("students.admit");
+    user.setScopeKind("USER");
+    user.setLayoutMode("TABS");
+    user.setTabs(List.of(Map.of("key", "family_address", "label", "My family")));
+    stubLayers(school, user);
+
+    TenantScope scope =
+        new TenantScope("demo-school", "main", "2025-26", "u1", "OWNER", Set.of());
+    EffectiveFormLayout cfg = service.effective("students.admit", scope);
+
+    assertTrue(cfg.isViewLocked());
+    assertEquals("SCHOOL", cfg.getResolvedFrom());
+    assertEquals("SINGLE", cfg.getLayoutMode());
+    assertEquals("School family", tab(cfg, "family_address").getLabel());
+    assertEquals(List.of("SYSTEM", "SCHOOL"), cfg.getInheritanceChain());
   }
 
   @Test
   void saveSchoolConfigPersistsAndAudits() {
     stubStudentsAdmit();
-    when(configs
-            .findByOrganizationIdAndFormKeyAndScopeKindAndBranchIdIsNullAndRoleCodeIsNullAndUserIdIsNull(
-                eq("demo-school"), eq("students.admit"), eq("SCHOOL")))
-        .thenReturn(Optional.empty());
     when(configs.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
     SchoolFormLayoutSaveRequest req = new SchoolFormLayoutSaveRequest();
@@ -142,10 +213,69 @@ class FormLayoutConfigServiceTest {
     verify(auditClient)
         .recordChange(
             eq(FormLayoutConfigService.ENTITY_FORM_LAYOUT_CONFIG),
-            eq("students.admit|SCHOOL"),
+            eq("students.admit|SCHOOL|-|-"),
             isNull(),
             any(),
             eq("Form layout config saved (SCHOOL)"));
+  }
+
+  @Test
+  void saveScopedCampusConfigRecordsAudit() {
+    stubStudentsAdmit();
+    when(configs.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+    SchoolFormLayoutSaveRequest req = new SchoolFormLayoutSaveRequest();
+    req.setLayoutMode("SINGLE");
+    req.setTabs(List.of(Map.of("key", "student", "label", "Campus learner", "sequence", 10)));
+
+    TenantScope scope =
+        new TenantScope("demo-school", "main", "2025-26", "admin", "OWNER", Set.of());
+    EffectiveFormLayout cfg =
+        service.saveScopedConfig("students.admit", scope, "CAMPUS", "main", null, req);
+
+    assertEquals("CAMPUS", cfg.getEditScope());
+    assertEquals("main", cfg.getEditBranchId());
+    verify(auditClient)
+        .recordChange(
+            eq(FormLayoutConfigService.ENTITY_FORM_LAYOUT_CONFIG),
+            eq("students.admit|CAMPUS|main|-"),
+            isNull(),
+            any(),
+            eq("Form layout config saved (CAMPUS)"));
+  }
+
+  @Test
+  void userSaveSkipsLockedTabs() {
+    stubStudentsAdmit();
+    FormLayoutConfigEntity school = schoolRow();
+    school.setTabs(List.of(Map.of("key", "student", "label", "Learner", "locked", true)));
+    final List<FormLayoutConfigEntity> held = new ArrayList<>(List.of(school));
+    when(configs.findByOrganizationIdAndFormKey(eq("demo-school"), eq("students.admit")))
+        .thenAnswer(inv -> List.copyOf(held));
+    when(configs.save(any()))
+        .thenAnswer(
+            inv -> {
+              FormLayoutConfigEntity e = inv.getArgument(0);
+              held.removeIf(x -> "USER".equals(x.getScopeKind()));
+              held.add(e);
+              return e;
+            });
+
+    SchoolFormLayoutSaveRequest req = new SchoolFormLayoutSaveRequest();
+    req.setTabs(
+        List.of(
+            Map.of("key", "student", "label", "My learner"),
+            Map.of("key", "family_address", "label", "My family")));
+
+    TenantScope scope =
+        new TenantScope("demo-school", "main", "2025-26", "u1", "OWNER", Set.of());
+    service.saveUserConfig("students.admit", scope, req);
+
+    ArgumentCaptor<FormLayoutConfigEntity> cap = ArgumentCaptor.forClass(FormLayoutConfigEntity.class);
+    verify(configs).save(cap.capture());
+    assertEquals("USER", cap.getValue().getScopeKind());
+    assertEquals(1, cap.getValue().getTabs().size());
+    assertEquals("family_address", cap.getValue().getTabs().get(0).get("key"));
   }
 
   @Test
@@ -172,6 +302,53 @@ class FormLayoutConfigServiceTest {
     TenantScope scope =
         new TenantScope("demo-school", "main", "2025-26", "admin", "OWNER", Set.of());
     assertThrows(ResponseStatusException.class, () -> service.effective("missing", scope));
+  }
+
+  @Test
+  void auditEntityKeyEncodesScopeParts() {
+    assertEquals(
+        "students.admit|CAMPUS|main|-",
+        FormLayoutConfigService.auditEntityKey("students.admit", "CAMPUS", "main", null));
+    assertEquals(
+        "students.admit|ROLE|-|TEACHER",
+        FormLayoutConfigService.auditEntityKey("students.admit", "ROLE", null, "TEACHER"));
+  }
+
+  @Test
+  void saveScopedConfigIsolatesTenants() {
+    stubStudentsAdmit();
+    when(configs.findByOrganizationIdAndFormKey(eq("other-school"), eq("students.admit")))
+        .thenReturn(List.of());
+    when(configs.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+    TenantScope demo =
+        new TenantScope("demo-school", "main", "2025-26", "admin", "OWNER", Set.of());
+    SchoolFormLayoutSaveRequest req = new SchoolFormLayoutSaveRequest();
+    req.setTabs(List.of(Map.of("key", "student", "label", "Learner", "sequence", 1)));
+    service.saveSchoolConfig("students.admit", demo, req);
+
+    TenantScope other =
+        new TenantScope("other-school", "main", "2025-26", "admin", "OWNER", Set.of());
+    EffectiveFormLayout otherCfg = service.effective("students.admit", other);
+    assertEquals("SYSTEM", otherCfg.getResolvedFrom());
+    verify(configs).findByOrganizationIdAndFormKey(eq("other-school"), eq("students.admit"));
+  }
+
+  private void stubLayers(FormLayoutConfigEntity... layers) {
+    when(configs.findByOrganizationIdAndFormKey(eq("demo-school"), eq("students.admit")))
+        .thenReturn(List.of(layers));
+  }
+
+  private static FormLayoutConfigEntity schoolRow() {
+    FormLayoutConfigEntity school = new FormLayoutConfigEntity();
+    school.setOrganizationId("demo-school");
+    school.setFormKey("students.admit");
+    school.setScopeKind("SCHOOL");
+    return school;
+  }
+
+  private static FormTabDef tab(EffectiveFormLayout cfg, String key) {
+    return cfg.getTabs().stream().filter(t -> key.equals(t.getKey())).findFirst().orElseThrow();
   }
 
   private void stubStudentsAdmit() {
@@ -218,10 +395,8 @@ class FormLayoutConfigServiceTest {
             true));
     when(tabs.findByFormKeyOrderByDefaultSequenceAsc("students.admit")).thenReturn(tabRows);
 
-    when(configs
-            .findByOrganizationIdAndFormKeyAndScopeKindAndBranchIdIsNullAndRoleCodeIsNullAndUserIdIsNull(
-                eq("demo-school"), eq("students.admit"), eq("SCHOOL")))
-        .thenReturn(Optional.empty());
+    when(configs.findByOrganizationIdAndFormKey(eq("demo-school"), eq("students.admit")))
+        .thenReturn(List.of());
   }
 
   private static FormTabRegistryEntity tab(

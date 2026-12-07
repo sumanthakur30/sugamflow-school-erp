@@ -16,6 +16,10 @@ public class FormTabDef {
   private int sequence;
   private boolean mandatory;
   private boolean locked;
+  /** Scope that locked this tab (SCHOOL|CAMPUS|ROLE). */
+  private String lockedBy;
+  /** Last layer that set presentation (SYSTEM|SCHOOL|…). */
+  private String inheritedFrom;
   private Map<String, Object> payload = new LinkedHashMap<>();
 
   public String getKey() {
@@ -80,6 +84,22 @@ public class FormTabDef {
 
   public void setLocked(boolean locked) {
     this.locked = locked;
+  }
+
+  public String getLockedBy() {
+    return lockedBy;
+  }
+
+  public void setLockedBy(String lockedBy) {
+    this.lockedBy = lockedBy;
+  }
+
+  public String getInheritedFrom() {
+    return inheritedFrom;
+  }
+
+  public void setInheritedFrom(String inheritedFrom) {
+    this.inheritedFrom = inheritedFrom;
   }
 
   public Map<String, Object> getPayload() {

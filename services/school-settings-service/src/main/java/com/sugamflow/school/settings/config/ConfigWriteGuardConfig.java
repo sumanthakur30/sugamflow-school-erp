@@ -37,7 +37,9 @@ public class ConfigWriteGuardConfig implements WebMvcConfigurer {
           "/api/config/ui/nav-prefs",
           // Phase 7 — personal list prefs + saved views (owner-scoped in service).
           "/api/config/lists/config/*/me",
-          "/api/config/lists/views/**");
+          "/api/config/lists/views/**",
+          // Phase 4 — personal form-layout prefs (owner-scoped in service).
+          "/api/config/form-layouts/config/*/me");
 
   private final boolean enabled;
 
