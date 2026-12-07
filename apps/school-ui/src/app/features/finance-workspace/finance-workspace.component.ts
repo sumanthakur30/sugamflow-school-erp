@@ -1,10 +1,27 @@
-import { Component, OnInit, Type, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnInit,
+  Type,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { CommonModule, NgComponentOutlet } from '@angular/common';
-import { ActivatedRoute, Router } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute } from '@angular/router';
 import { AuthSessionService } from '../../core/auth-session.service';
 import { EntitlementsService } from '../../core/entitlements.service';
 import {
-  FINANCE_WORKSPACE_HEADING,
+  ModuleWorkspaceSlotDef,
+  SfModuleWorkspaceComponent,
+} from '../../shared/module-workspace';
+import {
+  FINANCE_WORKSPACE_MODULE_LABEL,
+  FINANCE_WORKSPACE_MODULE_PATH,
+  buildFinanceWorkspaceSlots,
+} from './finance-workspace.slots';
+import {
   FinanceTab,
   FinanceTabKey,
   resolveFinanceTab,
@@ -20,32 +37,26 @@ const LOADERS: Record<FinanceTabKey, () => Promise<Type<unknown>>> = {
   structure: () => import('../settings-hub/standard-fee.component').then((m) => m.StandardFeeComponent),
 };
 
+/**
+ * Fees & Finance Module Workspace host (PRE-FIN).
+ * Shared Overview/List/Add/Reports/Settings chrome over existing `?tab=` desks.
+ * Preserves FEATURE_FEE + MANAGE_FINANCE gates and legacy finance aliases.
+ */
 @Component({
   selector: 'sf-finance-workspace',
   standalone: true,
-  imports: [CommonModule, NgComponentOutlet],
+  imports: [CommonModule, NgComponentOutlet, SfModuleWorkspaceComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <section class="fw">
-      <header class="fw-head">
-        <h2>{{ heading }}</h2>
-        <p>Collections, dues, payments, income and expense, and standard fees in one place.</p>
-      </header>
-
+    <sf-module-workspace
+      [moduleLabel]="moduleLabel"
+      [modulePath]="modulePath"
+      [title]="title"
+      [subtitle]="subtitle"
+      [slotDefs]="slotDefs()"
+      [activeSlotHint]="activeSlotHint()"
+    >
       @if (tabs.length) {
-        <nav class="fw-tabs" role="tablist" aria-label="Finance sections">
-          @for (t of tabs; track t.key) {
-            <button
-              type="button"
-              role="tab"
-              class="fw-tab"
-              [class.active]="t.key === active()?.key"
-              [attr.aria-selected]="t.key === active()?.key"
-              (click)="select(t)"
-            >
-              {{ t.label }}
-            </button>
-          }
-        </nav>
         @if (component(); as c) {
           <ng-container *ngComponentOutlet="c" />
         } @else if (loadFailed()) {
@@ -56,42 +67,10 @@ const LOADERS: Record<FinanceTabKey, () => Promise<Type<unknown>>> = {
       } @else {
         <p class="fw-error">Your role does not have access to any finance section.</p>
       }
-    </section>
+    </sf-module-workspace>
   `,
   styles: [
     `
-      .fw {
-        display: flex;
-        flex-direction: column;
-        gap: 0.75rem;
-      }
-      .fw-head h2 {
-        margin: 0 0 0.2rem;
-      }
-      .fw-head p {
-        margin: 0;
-        color: #66756d;
-      }
-      .fw-tabs {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.35rem;
-        border-bottom: 1px solid color-mix(in srgb, var(--sf-text, #26352e) 14%, transparent);
-      }
-      .fw-tab {
-        border: 0;
-        background: none;
-        padding: 0.55rem 0.9rem;
-        font: inherit;
-        font-weight: 650;
-        color: var(--sf-text, #26352e);
-        border-bottom: 3px solid transparent;
-        cursor: pointer;
-      }
-      .fw-tab.active {
-        color: var(--sf-primary, #176b45);
-        border-bottom-color: var(--sf-primary, #176b45);
-      }
       .fw-error {
         color: #b42318;
       }
@@ -99,9 +78,14 @@ const LOADERS: Record<FinanceTabKey, () => Promise<Type<unknown>>> = {
   ],
 })
 export class FinanceWorkspaceComponent implements OnInit {
-  readonly heading = FINANCE_WORKSPACE_HEADING;
+  /** Shell Module › Slot crumbs come from sf-module-workspace (PRE-FIN). */
+  readonly moduleLabel = FINANCE_WORKSPACE_MODULE_LABEL;
+  readonly modulePath = FINANCE_WORKSPACE_MODULE_PATH;
+  /** Optional in-page heading; shell already shows Module › Slot. */
+  readonly title = '';
+  readonly subtitle = '';
+
   private readonly route = inject(ActivatedRoute);
-  private readonly router = inject(Router);
   private readonly auth = inject(AuthSessionService);
   private readonly entitlements = inject(EntitlementsService);
 
@@ -110,17 +94,40 @@ export class FinanceWorkspaceComponent implements OnInit {
   readonly component = signal<Type<unknown> | null>(null);
   readonly loadFailed = signal(false);
 
+  private readonly entitlementsState = toSignal(this.entitlements.entitlements$, {
+    initialValue: this.entitlements.current(),
+  });
+  private readonly queryParams = toSignal(this.route.queryParamMap, {
+    initialValue: this.route.snapshot.queryParamMap,
+  });
+
+  readonly slotDefs = computed<ModuleWorkspaceSlotDef[]>(() => {
+    void this.entitlementsState();
+    return buildFinanceWorkspaceSlots({
+      isEnabled: (feature) => this.entitlements.isEnabled(feature),
+      hasAnyPermission: (codes) => this.auth.hasAnyPermission(codes),
+    });
+  });
+
+  /**
+   * Prefer Settings / Add from `?tab=` / `?new=` so shared-path desks do not
+   * stay lit on List when the query already names another slot.
+   */
+  readonly activeSlotHint = computed(() => {
+    const params = this.queryParams();
+    const key = params.get('tab') ?? this.active()?.key ?? null;
+    if (key === 'structure') return 'settings';
+    if (key === 'collection' && params.get('new') === '1') return 'add';
+    if (key) return 'list';
+    return undefined;
+  });
+
   ngOnInit(): void {
     this.tabs = visibleFinanceTabs(
       (feature) => this.entitlements.isEnabled(feature),
       (codes) => this.auth.hasAnyPermission(codes),
     );
     this.route.queryParamMap.subscribe((params) => this.open(resolveFinanceTab(params.get('tab'), this.tabs)));
-  }
-
-  select(tab: FinanceTab): void {
-    if (tab.key === this.active()?.key) return;
-    void this.router.navigate([], { relativeTo: this.route, queryParams: { tab: tab.key } });
   }
 
   private open(tab: FinanceTab | null): void {

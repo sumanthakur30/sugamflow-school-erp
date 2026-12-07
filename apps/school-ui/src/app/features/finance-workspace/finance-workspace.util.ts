@@ -1,6 +1,9 @@
 export type FinanceTabKey = 'collection' | 'dues' | 'payments' | 'income-expense' | 'structure';
 
-/** Shell heading for the unified Finance Workspace (D3 / FF-2). */
+/**
+ * Legacy shell heading (FF-2). PRE-FIN breadcrumbs use
+ * `FINANCE_WORKSPACE_MODULE_LABEL` ("Fees & Finance") via sf-module-workspace.
+ */
 export const FINANCE_WORKSPACE_HEADING = 'Finance Workspace';
 
 export interface FinanceTab {

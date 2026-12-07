@@ -8,8 +8,8 @@ import { NavSection, NavSectionId } from './nav-groups';
  *
  * Modules opt in as they adopt `sf-module-workspace`
  * (Students = PRE-STU, Admissions = PRE-ADM, Attendance = PRE-ATT,
- * Academics = PRE-ACAD, Examinations = PRE-EXAM).
- * Finance is already a single catalog entry; the rule documents the pattern.
+ * Academics = PRE-ACAD, Examinations = PRE-EXAM, Fees & Finance = PRE-FIN).
+ * Finance remains a single catalog entry; the rule documents the hybrid pattern.
  */
 export interface HybridSidebarRule {
   sectionId: NavSectionId;
@@ -26,8 +26,9 @@ export interface HybridSidebarRule {
 }
 
 /**
- * Opt-in registry. Finance is already a single catalog entry; Students opts in
- * at PRE-STU with Directory as the canonical List child (D3c / D4a).
+ * Opt-in registry. Fees & Finance (PRE-FIN) keeps Finance Workspace as the sole
+ * sidebar child; in-page slots cover List/Add/Settings over `?tab=` desks.
+ * Students opts in at PRE-STU with Directory as the canonical List child (D3c / D4a).
  * Admissions opts in at PRE-ADM with Applications as the canonical List child.
  * Attendance opts in at PRE-ATT with the student roster as the canonical List child.
  * Academics opts in at PRE-ACAD with CSR Academic Structure as the canonical List child.
