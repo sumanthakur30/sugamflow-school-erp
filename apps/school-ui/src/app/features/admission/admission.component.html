@@ -496,7 +496,6 @@
       </div>
       @if (featureEnabled && !loading) {
         <div class="head-actions">
-          <a class="ghost" routerLink="/admin/admission/merit-seats">Merit &amp; seats</a>
           @if (canExportRegister) {
             <button type="button" class="ghost" (click)="downloadRegister('PDF')">Print register</button>
             <button type="button" class="ghost" (click)="downloadRegister('EXCEL')">Export Excel</button>

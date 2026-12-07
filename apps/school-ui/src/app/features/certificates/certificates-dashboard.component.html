@@ -5,9 +5,9 @@
     subtitle="Issued, revoked, and expiring documents across the school. Issue and revoke need MANAGE_CERTIFICATES (or campus admin)."
     [breadcrumbs]="breadcrumbs"
   >
-    <a class="btn secondary" routerLink="/admin/certificates">All Certificates</a>
-    <a class="btn secondary" routerLink="/admin/certificate-types">Types</a>
-    <a class="btn secondary" routerLink="/admin/reports" [queryParams]="{ from: 'certificates' }">Designer</a>
+    <button type="button" class="btn secondary" (click)="reload()" [disabled]="loading()">
+      Refresh
+    </button>
   </sf-page-header>
 
   @if (error()) {

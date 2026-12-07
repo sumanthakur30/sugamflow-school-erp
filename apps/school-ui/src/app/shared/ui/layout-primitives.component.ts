@@ -54,6 +54,11 @@ export interface SfCrumb {
       color: var(--sf-text, #26352e);
       font-weight: 600;
     }
+    a:focus-visible {
+      outline: 2px solid color-mix(in srgb, var(--sf-primary, #176b45) 55%, #fff);
+      outline-offset: 2px;
+      border-radius: 2px;
+    }
     .sep {
       opacity: 0.6;
     }
@@ -155,16 +160,17 @@ export interface SfOverflowAction {
         class="sf-overflow-trigger secondary"
         [attr.aria-expanded]="open()"
         aria-haspopup="menu"
+        [attr.aria-controls]="menuId"
         [attr.aria-label]="label()"
         (click)="toggle($event)"
       >
-        <sf-icon name="more-horizontal" [size]="16" />
+        <sf-icon name="more-horizontal" [size]="16" aria-hidden="true" />
         @if (label() && showLabel()) {
           <span>{{ label() }}</span>
         }
       </button>
       @if (open()) {
-        <div class="sf-overflow-menu" role="menu">
+        <div class="sf-overflow-menu" role="menu" [attr.id]="menuId">
           @for (item of actions(); track item.id) {
             <button
               type="button"
@@ -183,6 +189,7 @@ export interface SfOverflowAction {
   `,
   host: {
     '(document:click)': 'onDocClick()',
+    '(document:keydown.escape)': 'onEscape()',
   },
   styles: `
     .sf-overflow {
@@ -206,6 +213,10 @@ export interface SfOverflowAction {
     .sf-overflow-trigger:hover,
     .sf-overflow.open .sf-overflow-trigger {
       background: var(--sf-chrome-muted-bg, var(--sf-neutral-50, #f8fafc));
+    }
+    .sf-overflow-trigger:focus-visible {
+      outline: 2px solid color-mix(in srgb, var(--sf-primary, #176b45) 55%, #fff);
+      outline-offset: 1px;
     }
     .sf-overflow-menu {
       position: absolute;
@@ -256,6 +267,7 @@ export class SfActionOverflowComponent {
   readonly showLabel = input<boolean>(false);
   readonly action = output<SfOverflowAction>();
   readonly open = signal(false);
+  readonly menuId = `sf-overflow-menu-${Math.random().toString(36).slice(2, 9)}`;
 
   toggle(event: Event): void {
     event.stopPropagation();
@@ -263,6 +275,12 @@ export class SfActionOverflowComponent {
   }
 
   onDocClick(): void {
+    if (this.open()) {
+      this.open.set(false);
+    }
+  }
+
+  onEscape(): void {
     if (this.open()) {
       this.open.set(false);
     }
@@ -495,8 +513,13 @@ export class SfKpiCardComponent {
   imports: [SfIconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="sf-empty">
-      <sf-icon [name]="icon()" [size]="28" />
+    <div
+      class="sf-empty"
+      [class.sf-empty--compact]="compact()"
+      role="status"
+      [attr.aria-live]="live()"
+    >
+      <sf-icon [name]="icon()" [size]="compact() ? 22 : 28" />
       <strong>{{ title() }}</strong>
       @if (message()) {
         <p>{{ message() }}</p>
@@ -509,10 +532,14 @@ export class SfKpiCardComponent {
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 0.4rem;
-      padding: 2rem 1rem;
+      gap: var(--sf-space-2, 0.5rem);
+      padding: var(--sf-space-6, 2rem) var(--sf-space-4, 1rem);
       text-align: center;
       color: var(--sf-text-muted, #64736a);
+    }
+    .sf-empty--compact {
+      gap: var(--sf-space-1, 0.25rem);
+      padding: var(--sf-space-4, 1rem) var(--sf-space-3, 0.75rem);
     }
     strong {
       color: var(--sf-text, #26352e);
@@ -522,9 +549,11 @@ export class SfKpiCardComponent {
       max-width: 36ch;
     }
     .sf-empty-actions {
-      margin-top: 0.4rem;
+      margin-top: var(--sf-space-2, 0.5rem);
       display: flex;
-      gap: 0.5rem;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: var(--sf-space-2, 0.5rem);
     }
   `,
 })
@@ -532,6 +561,9 @@ export class SfEmptyStateComponent {
   readonly title = input<string>('Nothing here yet');
   readonly message = input<string>('');
   readonly icon = input<string>('file');
+  /** Tighter padding for panel / desk empties inside Module Workspace. */
+  readonly compact = input<boolean>(false);
+  readonly live = input<'off' | 'polite'>('polite');
 }
 
 @Component({

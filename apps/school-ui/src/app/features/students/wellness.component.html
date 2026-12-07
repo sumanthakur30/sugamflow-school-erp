@@ -210,7 +210,12 @@
       </div>
 
       @if (!records.length) {
-        <p class="empty-hint">{{ emptyHint || 'No health or discipline records yet.' }}</p>
+        <sf-empty-state
+          [compact]="true"
+          icon="students"
+          [title]="emptyHint || 'No health or discipline records yet'"
+          message="Add a record for a student, or adjust filters."
+        />
       } @else {
         <div class="table-wrap">
           <table class="data-table">

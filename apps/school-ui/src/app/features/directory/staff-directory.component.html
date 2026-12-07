@@ -12,12 +12,6 @@
           Staff list
         </button>
       } @else {
-        <a class="staff-btn staff-btn--secondary" routerLink="/admin/payroll">Payroll</a>
-        @if (canInviteLogin) {
-          <a class="staff-btn staff-btn--secondary" routerLink="/admin/staff-directory/invite"
-            >Invite login</a
-          >
-        }
         <a class="staff-btn staff-btn--primary" routerLink="/admin/staff-directory/add">+ Add staff</a>
       }
     </div>

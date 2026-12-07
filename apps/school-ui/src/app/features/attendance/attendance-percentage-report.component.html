@@ -5,7 +5,6 @@
     subtitle="Present-day share per student for the selected class (last 180 roster days)."
     [breadcrumbs]="breadcrumbs"
   >
-    <a routerLink="/admin/attendance" class="btn ghost">Mark attendance</a>
     <button type="button" class="btn primary" (click)="loadSummary()" [disabled]="busy() || !sectionId">
       {{ busy() ? 'Loading…' : 'Refresh' }}
     </button>

@@ -6,6 +6,7 @@ import { canManageAdmissions } from '../../core/admission-access.util';
 import { ApiService } from '../../core/api.service';
 import { AuthSessionService } from '../../core/auth-session.service';
 import {
+  SfEmptyStateComponent,
   SfErrorBannerComponent,
   SfPageHeaderComponent,
   SfSkeletonComponent,
@@ -52,6 +53,7 @@ type MeritRankResult = {
     SfPageHeaderComponent,
     SfSkeletonComponent,
     SfErrorBannerComponent,
+    SfEmptyStateComponent,
     AdmissionsWorkspaceComponent,
   ],
   templateUrl: './merit-seat.component.html',

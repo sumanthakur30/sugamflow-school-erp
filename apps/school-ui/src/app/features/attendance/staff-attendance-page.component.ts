@@ -1,6 +1,5 @@
 import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterLink } from '@angular/router';
 import { SfPageHeaderComponent } from '../../shared/ui';
 import { StaffAttendanceComponent } from './staff-attendance.component';
 import { AttendanceWorkspaceComponent } from './attendance-workspace.component';
@@ -11,7 +10,6 @@ import { AttendanceWorkspaceComponent } from './attendance-workspace.component';
   standalone: true,
   imports: [
     CommonModule,
-    RouterLink,
     SfPageHeaderComponent,
     StaffAttendanceComponent,
     AttendanceWorkspaceComponent,
