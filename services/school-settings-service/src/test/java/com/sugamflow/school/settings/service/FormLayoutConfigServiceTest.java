@@ -104,6 +104,45 @@ class FormLayoutConfigServiceTest {
   }
 
   @Test
+  void effectiveUsesSystemDefaultsForStudentMaster() {
+    stubStudentMaster();
+
+    TenantScope scope =
+        new TenantScope("demo-school", "main", "2025-26", "admin", "OWNER", Set.of());
+    EffectiveFormLayout cfg = service.effective("student_master", scope);
+
+    assertEquals("SYSTEM", cfg.getResolvedFrom());
+    assertEquals("TABS", cfg.getLayoutMode());
+    assertEquals("DYNAMIC_FORM", cfg.getSource());
+    assertEquals("student_master", cfg.getDefinitionFormKey());
+    assertEquals(6, cfg.getTabs().size());
+    assertEquals("student", cfg.getTabs().get(0).getKey());
+    assertEquals(List.of("main"), cfg.getTabs().get(0).getSectionIds());
+    assertEquals("more", cfg.getTabs().get(5).getKey());
+    assertFalse(cfg.getTabs().get(5).isMandatory());
+    assertTrue(cfg.getHostChrome().contains("house"));
+    assertTrue(cfg.getHostChrome().contains("class_picker"));
+  }
+
+  @Test
+  void listFormsIncludesWave1HostForms() {
+    stubStudentMaster();
+    FormLayoutRegistryEntity gate = new FormLayoutRegistryEntity();
+    gate.setFormKey("gate_pass");
+    gate.setModuleKey("reception");
+    gate.setTitle("Gate Pass");
+    gate.setDefaultLayoutMode("TABS");
+    gate.setSource("HOST_FORM");
+    gate.setActive(true);
+    when(forms.findByActiveTrueOrderByModuleKeyAscTitleAsc())
+        .thenReturn(List.of(gate));
+
+    assertEquals(1, service.listForms(null).size());
+    assertEquals("gate_pass", service.listForms(null).get(0).getFormKey());
+    assertEquals("HOST_FORM", service.listForms(null).get(0).getSource());
+  }
+
+  @Test
   void effectiveAppliesSchoolTabOverrides() {
     stubStudentsAdmit();
 
@@ -481,6 +520,56 @@ class FormLayoutConfigServiceTest {
             Map.of("hostChrome", List.of("paper"))));
     when(tabs.findByFormKeyOrderByDefaultSequenceAsc("admission_form")).thenReturn(tabRows);
     when(configs.findByOrganizationIdAndFormKey(eq("demo-school"), eq("admission_form")))
+        .thenReturn(List.of());
+  }
+
+  private void stubStudentMaster() {
+    FormLayoutRegistryEntity form = new FormLayoutRegistryEntity();
+    form.setFormKey("student_master");
+    form.setModuleKey("student");
+    form.setRoutePath("/admin/students");
+    form.setTitle("Student Master");
+    form.setFeatureFlag("FEATURE_STUDENT_MASTER");
+    form.setDefaultLayoutMode("TABS");
+    form.setSource("DYNAMIC_FORM");
+    form.setDefinitionFormKey("student_master");
+    form.setActive(true);
+    Map<String, Object> payload = new LinkedHashMap<>();
+    payload.put("hostChrome", List.of("house", "class_picker"));
+    form.setPayload(payload);
+    when(forms.findByFormKey("student_master")).thenReturn(Optional.of(form));
+
+    List<FormTabRegistryEntity> tabRows = new ArrayList<>();
+    tabRows.add(
+        tab(
+            "student_master",
+            "student",
+            "Student",
+            "Name, class and contact",
+            1,
+            List.of("main"),
+            true,
+            Map.of("hostChrome", List.of("class_picker"))));
+    tabRows.add(
+        tab("student_master", "profile", "Profile", "Demographics", 2, List.of("profile"), true, Map.of()));
+    tabRows.add(
+        tab("student_master", "parents", "Parents", "Parents", 3, List.of("parents"), true, Map.of()));
+    tabRows.add(
+        tab("student_master", "address", "Address", "Address", 4, List.of("address"), true, Map.of()));
+    tabRows.add(
+        tab(
+            "student_master",
+            "government_ids",
+            "Government IDs",
+            "IDs",
+            5,
+            List.of("government_ids"),
+            true,
+            Map.of()));
+    tabRows.add(
+        tab("student_master", "more", "More", "Extras", 6, List.of("_more"), false, Map.of()));
+    when(tabs.findByFormKeyOrderByDefaultSequenceAsc("student_master")).thenReturn(tabRows);
+    when(configs.findByOrganizationIdAndFormKey(eq("demo-school"), eq("student_master")))
         .thenReturn(List.of());
   }
 
