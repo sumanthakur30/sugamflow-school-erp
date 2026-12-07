@@ -6,7 +6,8 @@ import { NavSection, NavSectionId } from './nav-groups';
  * keep the primary List/Home child visible; hide siblings that live in the
  * Module Workspace sub-nav (those URLs stay reachable via redirects — D5a).
  *
- * Modules opt in as they adopt `sf-module-workspace` (Students = PRE-STU).
+ * Modules opt in as they adopt `sf-module-workspace`
+ * (Students = PRE-STU, Admissions = PRE-ADM).
  * Finance is already a single catalog entry; the rule documents the pattern.
  */
 export interface HybridSidebarRule {
@@ -26,6 +27,7 @@ export interface HybridSidebarRule {
 /**
  * Opt-in registry. Finance is already a single catalog entry; Students opts in
  * at PRE-STU with Directory as the canonical List child (D3c / D4a).
+ * Admissions opts in at PRE-ADM with Applications as the canonical List child.
  */
 export const HYBRID_SIDEBAR_RULES: HybridSidebarRule[] = [
   {
@@ -36,6 +38,11 @@ export const HYBRID_SIDEBAR_RULES: HybridSidebarRule[] = [
   {
     sectionId: 'students',
     primaryHref: '/admin/student-directory',
+    enabled: true,
+  },
+  {
+    sectionId: 'admissions',
+    primaryHref: '/admin/admission',
     enabled: true,
   },
 ];

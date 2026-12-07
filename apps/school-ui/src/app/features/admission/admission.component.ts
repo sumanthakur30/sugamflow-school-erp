@@ -98,6 +98,7 @@ import {
   missingRequiredLabels,
   resolveChecklistStatus,
 } from './admission-documents.util';
+import { AdmissionsWorkspaceComponent } from './admissions-workspace.component';
 
 type FormField = {
   key: string;
@@ -121,6 +122,7 @@ type FormField = {
     ListPersonalizeComponent,
     DynamicFormComponent,
     TermPipe,
+    AdmissionsWorkspaceComponent,
   ],
   templateUrl: './admission.component.html',
   styleUrls: [
