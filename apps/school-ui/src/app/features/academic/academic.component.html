@@ -132,6 +132,7 @@
               {{ sectionSummary(c.id) }}
               <span *ngIf="c.code"> · {{ c.code }}</span>
               <span> · seq {{ c.sequenceNo }}</span>
+              <span *ngIf="statsError"> · {{ statsError }}</span>
             </p>
           </div>
           <div class="row-actions" *ngIf="canManage" (click)="$event.stopPropagation()">
@@ -157,11 +158,11 @@
               >
                 <div class="section-main">
                   <strong>{{ s.name }}</strong>
+                  <span class="muted student-count">{{ sectionCountLine(s) }}</span>
                   <span class="muted">
                     <code>{{ s.studentLabel || '—' }}</code>
                     <span *ngIf="s.classTeacherUsername"> · {{ s.classTeacherUsername }}</span>
                     <span *ngIf="s.room"> · {{ s.room }}</span>
-                    <span *ngIf="s.capacity != null"> · cap {{ s.capacity }}</span>
                   </span>
                 </div>
                 <div class="section-side">
