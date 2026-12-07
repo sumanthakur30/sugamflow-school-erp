@@ -5,6 +5,8 @@ import {
   EffectiveListConfig,
   ListConfigQuery,
   ListPageSummary,
+  ListSavedView,
+  ListSavedViewSaveRequest,
   SchoolListConfigSaveRequest,
 } from './list-config.models';
 
@@ -44,6 +46,49 @@ export class ListConfigService {
   resetSchoolConfig(pageKey: string, query: ListConfigQuery = {}): Observable<EffectiveListConfig> {
     const key = encodeURIComponent(pageKey);
     return this.api.delete<EffectiveListConfig>(`/api/config/lists/config/${key}${this.qs(query)}`);
+  }
+
+  /** Thin USER prefs — non-locked fields only. */
+  saveUserConfig(
+    pageKey: string,
+    body: SchoolListConfigSaveRequest,
+  ): Observable<EffectiveListConfig> {
+    const key = encodeURIComponent(pageKey);
+    return this.api.put<EffectiveListConfig>(`/api/config/lists/config/${key}/me`, body);
+  }
+
+  resetUserConfig(pageKey: string): Observable<EffectiveListConfig> {
+    const key = encodeURIComponent(pageKey);
+    return this.api.delete<EffectiveListConfig>(`/api/config/lists/config/${key}/me`);
+  }
+
+  listSavedViews(pageKey: string): Observable<ListSavedView[]> {
+    const key = encodeURIComponent(pageKey);
+    return this.api.get<ListSavedView[]>(`/api/config/lists/views/${key}`).pipe(
+      catchError(() => of([])),
+    );
+  }
+
+  createSavedView(
+    pageKey: string,
+    body: ListSavedViewSaveRequest,
+  ): Observable<ListSavedView> {
+    const key = encodeURIComponent(pageKey);
+    return this.api.post<ListSavedView>(`/api/config/lists/views/${key}`, body);
+  }
+
+  updateSavedView(
+    pageKey: string,
+    viewId: number,
+    body: ListSavedViewSaveRequest,
+  ): Observable<ListSavedView> {
+    const key = encodeURIComponent(pageKey);
+    return this.api.put<ListSavedView>(`/api/config/lists/views/${key}/${viewId}`, body);
+  }
+
+  deleteSavedView(pageKey: string, viewId: number): Observable<{ deleted?: boolean }> {
+    const key = encodeURIComponent(pageKey);
+    return this.api.delete<{ deleted?: boolean }>(`/api/config/lists/views/${key}/${viewId}`);
   }
 
   private qs(query: ListConfigQuery): string {

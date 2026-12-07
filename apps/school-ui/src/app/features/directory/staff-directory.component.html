@@ -202,6 +202,7 @@
       </section>
 
       <section class="panel filters">
+      <div class="list-chrome-row">
       <sf-list-toolbar
         searchPlaceholder="Name, employee ID, mobile, email…"
         [(q)]="q"
@@ -286,6 +287,17 @@
           </div>
         }
       </sf-list-toolbar>
+      <sf-list-personalize
+        [pageKey]="pageKeyStaff"
+        [columns]="columns"
+        [effective]="listConfig"
+        [sortBy]="sortBy"
+        [sortDir]="sortDir"
+        [pageSize]="page.size"
+        [filters]="{ status: status, department: department, designation: designation }"
+        (applied)="onPersonalizeApplied($event)"
+      />
+      </div>
       </section>
     }
 

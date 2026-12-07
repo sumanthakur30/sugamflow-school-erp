@@ -20,6 +20,10 @@ import {
   resolveFilterDefault,
   resolveListToolbarDefaults,
 } from '../../shared/list-toolbar/list-config-consumer.util';
+import {
+  ListPersonalizeApplyEvent,
+  ListPersonalizeComponent,
+} from '../../shared/list-toolbar/list-personalize.component';
 
 const LEAD_CATALOG_COLUMNS: CatalogListColumn[] = [
   { key: 'student', label: 'Student', visible: true, sortable: true },
@@ -87,11 +91,19 @@ interface LeadSummary {
 @Component({
   selector: 'sf-leads',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, ListPersonalizeComponent],
   styleUrls: ['../../shared/admin-page.scss'],
   templateUrl: './leads.component.html',
   styles: [
     `
+      .list-chrome-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.55rem;
+        align-items: flex-start;
+        justify-content: space-between;
+        margin-bottom: 0.55rem;
+      }
       .toolbar {
         display: flex;
         justify-content: space-between;
@@ -240,8 +252,9 @@ export class LeadsComponent implements OnInit, OnDestroy {
   private readonly destroyRef = inject(DestroyRef);
   private readonly search$ = new Subject<string>();
   private listConfigSub?: Subscription;
-  private listConfig: EffectiveListConfig | null = null;
+  listConfig: EffectiveListConfig | null = null;
   private listDefaultsFromConfig = false;
+  readonly pageKeyLeads = PAGE_ADMISSION_LEADS;
   convertingId = '';
 
   /** AM-9 / D8 — lead writes/export need MANAGE_ADMISSIONS (or campus admin). */
@@ -511,6 +524,29 @@ export class LeadsComponent implements OnInit, OnDestroy {
 
   canEditLead(): boolean {
     return this.canEditAction && this.canManageAdmissions;
+  }
+
+  onPersonalizeApplied(ev: ListPersonalizeApplyEvent): void {
+    if (ev.pageSize && ev.pageSize > 0) {
+      this.pageSize = ev.pageSize;
+    }
+    if (ev.filters && typeof ev.filters['status'] === 'string') {
+      this.status = String(ev.filters['status']) as LeadStatus | '';
+    }
+    if (ev.source === 'reset') {
+      this.loadListConfig();
+      this.page = 0;
+      this.load();
+      return;
+    }
+    this.listColumns = ev.columns.map((c) => ({
+      key: c.key,
+      label: c.label,
+      visible: c.visible,
+      sortable: true,
+    }));
+    this.page = 0;
+    this.load();
   }
 
   simpleLeadCell(lead: Lead, key: string): string {

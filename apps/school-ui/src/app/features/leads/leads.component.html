@@ -19,13 +19,25 @@
     </div>
   </header>
 
-  <input
-    class="search"
-    type="search"
-    [ngModel]="q"
-    (ngModelChange)="onSearch($event)"
-    placeholder="Search student by name, father name, admission no or mobile no."
-  />
+  <div class="list-chrome-row">
+    <input
+      class="search"
+      type="search"
+      [ngModel]="q"
+      (ngModelChange)="onSearch($event)"
+      placeholder="Search student by name, father name, admission no or mobile no."
+    />
+    <sf-list-personalize
+      [pageKey]="pageKeyLeads"
+      [columns]="listColumns"
+      [effective]="listConfig"
+      [sortBy]="'updatedAt'"
+      [sortDir]="'DESC'"
+      [pageSize]="pageSize"
+      [filters]="{ status: status, classAppliedFor: classAppliedFor, assignedTo: assignedTo }"
+      (applied)="onPersonalizeApplied($event)"
+    />
+  </div>
 
   @if (error) {
     <p class="error panel" role="alert">{{ error }}</p>

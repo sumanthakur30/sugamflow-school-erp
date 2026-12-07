@@ -279,3 +279,6 @@ sf-pagination {
     grid-template-columns: 1fr;
   }
 }
+
+.list-chrome-row{display:flex;flex-wrap:wrap;gap:0.55rem;align-items:flex-start;justify-content:space-between;margin-bottom:0.55rem}
+.list-chrome-row sf-list-toolbar{flex:1 1 18rem;min-width:0}

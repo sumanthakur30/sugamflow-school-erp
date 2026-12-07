@@ -39,6 +39,10 @@ import {
 } from '../../shared/list-toolbar/list-config.models';
 import { ListConfigService } from '../../shared/list-toolbar/list-config.service';
 import {
+  ListPersonalizeApplyEvent,
+  ListPersonalizeComponent,
+} from '../../shared/list-toolbar/list-personalize.component';
+import {
   DynamicAnswers,
   DynamicFormComponent,
   DynamicFormDefinition,
@@ -97,6 +101,7 @@ type FormField = {
     RouterLink,
     ListToolbarComponent,
     ListPagerComponent,
+    ListPersonalizeComponent,
     DynamicFormComponent,
     TermPipe,
   ],
@@ -122,7 +127,7 @@ export class AdmissionComponent implements OnInit, OnDestroy {
   private bootstrapSub?: Subscription;
   private listConfigSub?: Subscription;
   /** Effective list-config from settings-service (Phase 2+); null when API unavailable. */
-  private listConfig: EffectiveListConfig | null = null;
+  listConfig: EffectiveListConfig | null = null;
   /** Apply sort/pageSize from effective config once per campus session. */
   private listDefaultsFromConfig = false;
   private statusDefaultFromConfig = false;
@@ -166,6 +171,18 @@ export class AdmissionComponent implements OnInit, OnDestroy {
   showStatusFilter = true;
   /** Header register export — manage admissions + effective permissions.export. */
   canExportRegister = false;
+  /** Phase 7 — columns exposed to the in-list personalize picker. */
+  get personalizeColumns() {
+    return (this.listConfig?.columns?.length
+      ? this.listConfig.columns
+      : this.listColumns.map((c, i) => ({
+          key: c.key,
+          label: c.label,
+          visible: true,
+          sequence: (i + 1) * 10,
+          mandatory: c.kind !== 'meta',
+        }))) as EffectiveListConfig['columns'];
+  }
   selectedId: string | null = null;
   selected: any = null;
   /** List-first: form/detail driven by ?new=1 / ?id= / ?id=&edit=1 */
@@ -650,6 +667,47 @@ export class AdmissionComponent implements OnInit, OnDestroy {
     if (!this.showStatusFilter) {
       this.listStatus = '';
     }
+  }
+
+  /** Phase 7 — column picker / saved view applied on Applications. */
+  onPersonalizeApplied(ev: ListPersonalizeApplyEvent): void {
+    if (ev.sortBy) {
+      this.sortBy = ev.sortBy;
+    }
+    const dir = String(ev.sortDir || '').toUpperCase();
+    if (dir === 'ASC' || dir === 'DESC') {
+      this.sortDir = dir;
+    }
+    if (ev.pageSize && ev.pageSize > 0) {
+      this.pageSize = ev.pageSize;
+      this.page = { ...this.page, size: ev.pageSize };
+    }
+    if (ev.filters && typeof ev.filters['status'] === 'string') {
+      this.listStatus = String(ev.filters['status']);
+    }
+    if (ev.source === 'reset') {
+      this.listConfigSub?.unsubscribe();
+      this.loadListConfig();
+      this.pageIndex = 0;
+      this.loadApplications();
+      return;
+    }
+    if (this.listConfig?.columns?.length) {
+      const vis = new Map(ev.columns.map((c) => [c.key, c.visible]));
+      const seq = new Map(ev.columns.map((c, i) => [c.key, c.sequence ?? (i + 1) * 10]));
+      this.listConfig = {
+        ...this.listConfig,
+        columns: this.listConfig.columns.map((c) => ({
+          ...c,
+          visible: c.mandatory ? true : (vis.has(c.key) ? !!vis.get(c.key) : c.visible),
+          sequence: seq.get(c.key) ?? c.sequence,
+        })),
+      };
+    }
+    this.refreshListChrome();
+    this.pageIndex = 0;
+    this.loadApplications();
+    this.cdr.markForCheck();
   }
 
   /** Apply sort/pageSize/status defaults from effective config once (or force on Clear filters). */

@@ -82,6 +82,35 @@ export interface ListConfigQuery {
   roleCode?: string | null;
 }
 
+export interface ListSavedView {
+  id: number;
+  pageKey: string;
+  name: string;
+  shared?: boolean;
+  ownedByMe?: boolean;
+  payload?: ListSavedViewPayload;
+  updatedAt?: string;
+}
+
+export interface ListSavedViewPayload {
+  columns?: Array<{
+    key: string;
+    visible?: boolean;
+    sequence?: number;
+    label?: string;
+  }>;
+  filters?: Record<string, unknown> | Array<Record<string, unknown>>;
+  sortBy?: string;
+  sortDir?: 'ASC' | 'DESC' | string;
+  pageSize?: number;
+}
+
+export interface ListSavedViewSaveRequest {
+  name: string;
+  shared?: boolean;
+  payload?: ListSavedViewPayload;
+}
+
 export const PAGE_ADMISSION_APPLICATIONS = 'admission.applications';
 export const PAGE_STUDENTS_DIRECTORY = 'students.directory';
 export const PAGE_STAFF_DIRECTORY = 'staff.directory';

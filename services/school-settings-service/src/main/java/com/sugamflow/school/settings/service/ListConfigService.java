@@ -179,7 +179,7 @@ public class ListConfigService {
     return resetScopedConfig(pageKey, scope, SCOPE_SCHOOL, null, null);
   }
 
-  /** User prefs for non-locked fields (thin USER layer; saved views stay Phase 7). */
+  /** User prefs for non-locked fields (thin USER layer). Saved views are Phase 7. */
   public EffectiveListConfig getUserConfig(String pageKey, TenantScope scope) {
     EffectiveListConfig out = effective(pageKey, scope);
     out.setEditScope(SCOPE_USER);

@@ -445,23 +445,35 @@
       <p class="muted panel">Admission is on your plan, but setup is incomplete. Fix the error above and refresh.</p>
     } @else {
       <section class="panel inbox-panel">
-        <sf-list-toolbar
-          searchPlaceholder="Search applicant, mobile, class, status…"
-          [live]="true"
-          [(q)]="listQ"
-          [(sortBy)]="sortBy"
-          [(sortDir)]="sortDir"
-          [pageSize]="pageSize"
-          [sortOptions]="sortOptions"
-          [statusOptions]="showStatusFilter ? statusOptions : null"
-          [(status)]="listStatus"
-          [searching]="searching"
-          [clearEnabled]="listClearEnabled"
-          (pageSizeChange)="pageSize = $event; pageIndex = 0; loadApplications()"
-          (statusChange)="pageIndex = 0; loadApplications()"
-          (search)="pageIndex = 0; loadApplications()"
-          (clear)="clearListFilters()"
-        />
+        <div class="list-chrome-row">
+          <sf-list-toolbar
+            searchPlaceholder="Search applicant, mobile, class, status…"
+            [live]="true"
+            [(q)]="listQ"
+            [(sortBy)]="sortBy"
+            [(sortDir)]="sortDir"
+            [pageSize]="pageSize"
+            [sortOptions]="sortOptions"
+            [statusOptions]="showStatusFilter ? statusOptions : null"
+            [(status)]="listStatus"
+            [searching]="searching"
+            [clearEnabled]="listClearEnabled"
+            (pageSizeChange)="pageSize = $event; pageIndex = 0; loadApplications()"
+            (statusChange)="pageIndex = 0; loadApplications()"
+            (search)="pageIndex = 0; loadApplications()"
+            (clear)="clearListFilters()"
+          />
+          <sf-list-personalize
+            [pageKey]="'admission.applications'"
+            [columns]="personalizeColumns"
+            [effective]="listConfig"
+            [sortBy]="sortBy"
+            [sortDir]="sortDir"
+            [pageSize]="pageSize"
+            [filters]="{ status: listStatus }"
+            (applied)="onPersonalizeApplied($event)"
+          />
+        </div>
 
         <div class="table-wrap desktop-inbox">
           <table class="inbox-table">
