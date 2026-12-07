@@ -13,11 +13,13 @@ import com.sugamflow.school.academic.persistence.repo.ClassSectionRepository;
 import com.sugamflow.school.academic.persistence.repo.SubjectRepository;
 import com.sugamflow.school.academic.persistence.repo.TeachingAssignmentRepository;
 import com.sugamflow.school.academic.web.AcademicException;
+import com.sugamflow.school.common.security.SchoolPermissions;
 import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.common.tenant.TenantScope;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -65,6 +67,36 @@ class AcademicStructureServiceTest {
     Map<String, Object> created = service.createClass(Map.of("name", "Grade 1", "sequenceNo", 1));
     assertEquals("Grade 1", created.get("name"));
     assertEquals(1, created.get("sequenceNo"));
+  }
+
+  @Test
+  void manageAdmissionsAloneCannotCreateClass() {
+    TenantContext.set(
+        new TenantScope(
+            "NAT-01",
+            "main",
+            "2025-26",
+            "reception_NAT-01",
+            "RECEPTION",
+            Set.of(SchoolPermissions.MANAGE_ADMISSIONS)));
+    assertThrows(
+        SecurityException.class, () -> service.createClass(Map.of("name", "Grade 2")));
+  }
+
+  @Test
+  void manageAcademicStructurePermissionCanCreateClass() {
+    TenantContext.set(
+        new TenantScope(
+            "NAT-01",
+            "main",
+            "2025-26",
+            "staff_NAT-01",
+            "STAFF",
+            Set.of(SchoolPermissions.MANAGE_ACADEMIC_STRUCTURE)));
+    when(classes.save(any(AcademicClassEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+    Map<String, Object> created = service.createClass(Map.of("name", "Nursery"));
+    assertEquals("Nursery", created.get("name"));
   }
 
   @Test

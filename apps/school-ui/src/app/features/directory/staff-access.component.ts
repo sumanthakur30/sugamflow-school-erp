@@ -32,6 +32,16 @@ const SCHOOL_PERMISSION_OPTIONS: { code: string; label: string; hint: string }[]
   { code: 'MANAGE_GST', label: 'GST / tax', hint: 'Tax reporting where enabled' },
   { code: 'PROCUREMENT_VIEW', label: 'Procurement view', hint: 'View purchase / expense data' },
   { code: 'PROCUREMENT_FINANCE', label: 'Procurement finance', hint: 'Approve finance for purchases' },
+  {
+    code: 'MANAGE_ACADEMIC_STRUCTURE',
+    label: 'Class & Section Management',
+    hint: 'Create/edit classes, sections, subjects, and teaching assignments (not admission ops)',
+  },
+  {
+    code: 'MANAGE_ADMISSIONS',
+    label: 'Manage admissions',
+    hint: 'Applications / leads writes — does not grant Class & Section Management',
+  },
 ];
 
 @Component({

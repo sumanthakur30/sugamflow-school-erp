@@ -107,7 +107,7 @@ export const SETTINGS_CATEGORIES: SettingsCategoryDef[] = [
       { label: 'Timetable', route: '/admin/timetable' },
       { label: 'Terminology & Labels', route: '/admin/settings/institution', fragment: 'terminology' },
     ],
-    { roles: ['TEACHER'] }),
+    { roles: ['TEACHER'], permissions: ['MANAGE_ACADEMIC_STRUCTURE'] }),
   def('admission', 'Admission', 'Admission numbering, approval and family messages.', 'Organisation / campus / session',
     'admission number prefix separator padding enroll approve enquiry registration receipt',
     ['Admission desk', 'Student Master', 'Family messages'],

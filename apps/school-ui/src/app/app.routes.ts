@@ -26,6 +26,8 @@ function portalPage(path: string, title: string, mode: string, feature?: string)
 
 const PLATFORM_ADMIN_ROLES = ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN'];
 const CAMPUS_ADMIN_ROLES = [...PLATFORM_ADMIN_ROLES, 'PRINCIPAL'];
+/** Mirrors school-common SchoolPermissions.CONFIG_ADMIN_ROLES (CSM-3). */
+const CONFIG_ADMIN_ROLES = [...CAMPUS_ADMIN_ROLES, 'OWNER', 'SCHOOL_OWNER', 'SCHOOL_ADMIN'];
 const SETTINGS_VIEW_ROLES = [...CAMPUS_ADMIN_ROLES, 'TEACHER', 'ACCOUNTANT', 'RECEPTION'];
 const STAFF_DASHBOARD_ROLES = [
   ...CAMPUS_ADMIN_ROLES,
@@ -642,7 +644,11 @@ export const routes: Routes = [
       {
         path: 'admin/academic',
         canActivate: [featureGuard],
-        data: { roles: CAMPUS_ADMIN_ROLES },
+        data: {
+          roles: CONFIG_ADMIN_ROLES,
+          permissions: ['MANAGE_ACADEMIC_STRUCTURE'],
+          access: 'any',
+        },
         loadComponent: () =>
           import('./features/academic/academic.component').then((m) => m.AcademicComponent),
       },

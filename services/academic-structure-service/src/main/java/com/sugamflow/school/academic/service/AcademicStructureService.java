@@ -9,7 +9,7 @@ import com.sugamflow.school.academic.persistence.repo.ClassSectionRepository;
 import com.sugamflow.school.academic.persistence.repo.SubjectRepository;
 import com.sugamflow.school.academic.persistence.repo.TeachingAssignmentRepository;
 import com.sugamflow.school.academic.web.AcademicException;
-import com.sugamflow.school.common.security.PersonaRoles;
+import com.sugamflow.school.common.security.SchoolPermissions;
 import com.sugamflow.school.common.tenant.TenantContext;
 import com.sugamflow.school.common.tenant.TenantScope;
 import java.time.Instant;
@@ -55,7 +55,7 @@ public class AcademicStructureService {
         "classCount", classes.countByOrganizationId(org),
         "sectionCount", sections.countByOrganizationId(org),
         "subjectCount", subjects.countByOrganizationId(org),
-        "canManage", !PersonaRoles.isRelationshipRestricted(scope.roleCode()));
+        "canManage", SchoolPermissions.canManageAcademicStructure(scope));
   }
 
   // ---- classes --------------------------------------------------------------
@@ -532,13 +532,10 @@ public class AcademicStructureService {
 
   // ---- helpers --------------------------------------------------------------
 
+  /** CSM-3 / D6 — config admin or {@code MANAGE_ACADEMIC_STRUCTURE}; not {@code MANAGE_ADMISSIONS}. */
   private TenantScope requireStaff() {
     TenantScope scope = TenantContext.require();
-    PersonaRoles.requireStaffWrite(scope);
-    if (PersonaRoles.isRelationshipRestricted(scope.roleCode())) {
-      throw new SecurityException(
-          "Academic structure changes require a staff role: " + scope.roleCode());
-    }
+    SchoolPermissions.requireManageAcademicStructure(scope);
     return scope;
   }
 

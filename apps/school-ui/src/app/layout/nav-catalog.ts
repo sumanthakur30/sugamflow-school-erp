@@ -6,6 +6,8 @@ export interface NavItem {
   feature?: string;
   roles?: string[];
   permissions?: string[];
+  /** Default `all` = roles AND permissions. `any` = roles OR permissions (CSM-3). */
+  access?: 'all' | 'any';
 }
 
 /** Path plus query string. Saved menus store routes in this form. */
@@ -132,7 +134,17 @@ export const TOP_NAV: NavGroup[] = [
         {
           path: '/admin/academic',
           label: 'Academic Structure',
-          roles: ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN', 'PRINCIPAL'],
+          roles: [
+            'SHOP_OWNER',
+            'SUPER_ADMIN',
+            'ADMIN',
+            'PRINCIPAL',
+            'OWNER',
+            'SCHOOL_OWNER',
+            'SCHOOL_ADMIN',
+          ],
+          permissions: ['MANAGE_ACADEMIC_STRUCTURE'],
+          access: 'any',
         },
         {
           path: '/admin/timetable',
