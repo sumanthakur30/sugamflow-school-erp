@@ -7,7 +7,8 @@ import { NavSection, NavSectionId } from './nav-groups';
  * Module Workspace sub-nav (those URLs stay reachable via redirects — D5a).
  *
  * Modules opt in as they adopt `sf-module-workspace`
- * (Students = PRE-STU, Admissions = PRE-ADM, Attendance = PRE-ATT, Academics = PRE-ACAD).
+ * (Students = PRE-STU, Admissions = PRE-ADM, Attendance = PRE-ATT,
+ * Academics = PRE-ACAD, Examinations = PRE-EXAM).
  * Finance is already a single catalog entry; the rule documents the pattern.
  */
 export interface HybridSidebarRule {
@@ -30,6 +31,7 @@ export interface HybridSidebarRule {
  * Admissions opts in at PRE-ADM with Applications as the canonical List child.
  * Attendance opts in at PRE-ATT with the student roster as the canonical List child.
  * Academics opts in at PRE-ACAD with CSR Academic Structure as the canonical List child.
+ * Examinations opts in at PRE-EXAM with the Exams desk as the canonical List child.
  */
 export const HYBRID_SIDEBAR_RULES: HybridSidebarRule[] = [
   {
@@ -55,6 +57,11 @@ export const HYBRID_SIDEBAR_RULES: HybridSidebarRule[] = [
   {
     sectionId: 'academics',
     primaryHref: '/admin/academic',
+    enabled: true,
+  },
+  {
+    sectionId: 'exams',
+    primaryHref: '/admin/exam',
     enabled: true,
   },
 ];

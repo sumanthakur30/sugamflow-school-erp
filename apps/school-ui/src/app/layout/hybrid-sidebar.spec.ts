@@ -80,7 +80,7 @@ describe('hybrid sidebar (PRE-SHELL / D3c)', () => {
     expect(applyHybridSidebar([finance], [])[0].items.length).toBe(2);
   });
 
-  it('ships Finance, Students, Admissions, Attendance, and Academics as enabled hybrid modules on the default registry', () => {
+  it('ships Finance, Students, Admissions, Attendance, Academics, and Examinations as enabled hybrid modules on the default registry', () => {
     const finance = section('finance', [
       ['/admin/finance-workspace', 'Finance Workspace'],
       ['/admin/fee', 'Fees'],
@@ -111,7 +111,20 @@ describe('hybrid sidebar (PRE-SHELL / D3c)', () => {
       ['/admin/classroom', 'Classroom'],
       ['/admin/online-classes', 'Online Classes'],
     ]);
-    const next = applyHybridSidebar([finance, students, admissions, attendance, academics]);
+    const exams = section('exams', [
+      ['/admin/exam', 'Exams'],
+      ['/admin/exam/report-cards', 'Report cards'],
+      ['/admin/exam?tab=student', 'Result approvals'],
+      ['/admin/reports?template=admit_card', 'Admit Cards'],
+    ]);
+    const next = applyHybridSidebar([
+      finance,
+      students,
+      admissions,
+      attendance,
+      academics,
+      exams,
+    ]);
     expect(next.find((s) => s.id === 'finance')?.items.map((i) => i.path)).toEqual([
       '/admin/finance-workspace',
     ]);
@@ -131,5 +144,7 @@ describe('hybrid sidebar (PRE-SHELL / D3c)', () => {
     expect(next.find((s) => s.id === 'academics')?.items.map((i) => i.label)).toEqual([
       'Academic Structure',
     ]);
+    // PRE-EXAM — Exams desk is the sole Examinations sidebar child (D3c).
+    expect(next.find((s) => s.id === 'exams')?.items.map((i) => i.label)).toEqual(['Exams']);
   });
 });
