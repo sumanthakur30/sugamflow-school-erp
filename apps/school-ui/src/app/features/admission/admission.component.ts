@@ -52,6 +52,11 @@ import {
   mergeAnswers,
 } from '../../shared/dynamic-form';
 import {
+  EffectiveFormLayout,
+  FORM_ADMISSION_APPLICATION,
+} from '../../shared/form-layout/form-layout-config.models';
+import { FormLayoutConfigService } from '../../shared/form-layout/form-layout-config.service';
+import {
   classAppliedLabel,
   isClassAppliedKey,
   isClassPartKey,
@@ -60,6 +65,10 @@ import {
   toAdmissionRuntimeDefinition,
   toDynamicFormDefinition,
 } from './admission-dynamic-form.util';
+import {
+  admissionHostChromeVisible,
+  applyAdmissionFormLayout,
+} from './admission-form-layout.util';
 import {
   ListingColumn,
   VisibleRowActions,
@@ -120,14 +129,18 @@ export class AdmissionComponent implements OnInit, OnDestroy {
   private readonly admissionBootstrap = inject(AdmissionBootstrapService);
   private readonly terminology = inject(TerminologyService);
   private readonly listConfigApi = inject(ListConfigService);
+  private readonly formLayoutApi = inject(FormLayoutConfigService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly cdr = inject(ChangeDetectorRef);
   private routeSub?: Subscription;
   private bootstrapSub?: Subscription;
   private listConfigSub?: Subscription;
+  private formLayoutSub?: Subscription;
   /** Effective list-config from settings-service (Phase 2+); null when API unavailable. */
   listConfig: EffectiveListConfig | null = null;
+  /** Effective form-layout for Admission Application (Phase 5); null when API unavailable. */
+  formLayout: EffectiveFormLayout | null = null;
   /** Apply sort/pageSize from effective config once per campus session. */
   private listDefaultsFromConfig = false;
   private statusDefaultFromConfig = false;
@@ -241,6 +254,7 @@ export class AdmissionComponent implements OnInit, OnDestroy {
     this.routeSub?.unsubscribe();
     this.bootstrapSub?.unsubscribe();
     this.listConfigSub?.unsubscribe();
+    this.formLayoutSub?.unsubscribe();
     this.listLoadSub?.unsubscribe();
   }
 
@@ -462,7 +476,20 @@ export class AdmissionComponent implements OnInit, OnDestroy {
 
   /** Class Applied is still host-owned (grade × section picker). */
   showClassPicker(): boolean {
-    return this.fields.some((f) => isClassAppliedKey(f.key) && f.enabled !== false);
+    return (
+      this.fields.some((f) => isClassAppliedKey(f.key) && f.enabled !== false) &&
+      this.showHostClassPicker()
+    );
+  }
+
+  /** Host admission paper — adjacent to Documents tab chrome (Phase 5). */
+  showHostPaper(): boolean {
+    return admissionHostChromeVisible('paper', this.formLayout);
+  }
+
+  /** Host class picker — adjacent to Applicant tab chrome (Phase 5). */
+  showHostClassPicker(): boolean {
+    return admissionHostChromeVisible('class_picker', this.formLayout);
   }
 
   /**
@@ -619,7 +646,7 @@ export class AdmissionComponent implements OnInit, OnDestroy {
   private applyBootstrap(boot: any): void {
     this.featureEnabled = !!boot.featureEnabled;
     this.bootstrapBlocked = false;
-    this.formKey = boot.formKey || 'admission_form';
+    this.formKey = boot.formKey || FORM_ADMISSION_APPLICATION;
     this.workflowKey = boot.workflowKey;
     this.formVersion = resolveFormVersion(boot.form, boot.formVersion);
     this.formDefinition = toDynamicFormDefinition(boot.form, {
@@ -627,9 +654,8 @@ export class AdmissionComponent implements OnInit, OnDestroy {
       formVersion: this.formVersion,
     });
     this.refreshListChrome();
-    this.runtimeDefinition = toAdmissionRuntimeDefinition(this.formDefinition, {
-      houseOptions: this.houseOptions,
-    });
+    this.rebuildRuntimeFromLayout();
+    this.loadFormLayout();
     this.fields = this.extractFields(boot.form);
     this.formSections = this.extractSections(boot.form);
     const visible = this.visibleFormSections();
@@ -639,6 +665,28 @@ export class AdmissionComponent implements OnInit, OnDestroy {
     } else {
       this.answers = mergeAnswers(flattenFields(this.formDefinition.sections), this.answers);
     }
+  }
+
+  private loadFormLayout(): void {
+    this.formLayoutSub?.unsubscribe();
+    const key = this.formKey || FORM_ADMISSION_APPLICATION;
+    this.formLayoutSub = this.formLayoutApi.effective(key).subscribe((cfg) => {
+      this.formLayout = cfg;
+      this.rebuildRuntimeFromLayout();
+      this.cdr.markForCheck();
+    });
+  }
+
+  /** Stamp effective TABS onto Form Builder sections (layout wins for registered forms — D8). */
+  private rebuildRuntimeFromLayout(): void {
+    if (!this.formDefinition) {
+      this.runtimeDefinition = null;
+      return;
+    }
+    const laid = applyAdmissionFormLayout(this.formDefinition, this.formLayout);
+    this.runtimeDefinition = toAdmissionRuntimeDefinition(laid, {
+      houseOptions: this.houseOptions,
+    });
   }
 
   private loadListConfig(): void {

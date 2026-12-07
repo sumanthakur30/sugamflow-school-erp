@@ -44,6 +44,7 @@ public class FormLayoutConfigService {
   public static final String SCOPE_ROLE = "ROLE";
   public static final String SCOPE_USER = "USER";
   public static final String FORM_STUDENTS_ADMIT = "students.admit";
+  public static final String FORM_ADMISSION_APPLICATION = "admission_form";
   public static final String LAYOUT_SINGLE = "SINGLE";
   public static final String LAYOUT_TABS = "TABS";
   public static final String LAYOUT_WIZARD = "WIZARD_STEPS";

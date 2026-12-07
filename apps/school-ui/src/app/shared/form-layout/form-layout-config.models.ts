@@ -93,6 +93,7 @@ export const FORM_ROLE_OPTIONS = [
 ] as const;
 
 export const FORM_STUDENTS_ADMIT = 'students.admit';
+export const FORM_ADMISSION_APPLICATION = 'admission_form';
 
 /** System default tabs for Student Admission (matches registry seed / WIZARD_STEPS). */
 export const DEFAULT_ADMIT_LAYOUT_TABS: EffectiveFormTab[] = [
@@ -122,5 +123,38 @@ export const DEFAULT_ADMIT_LAYOUT_TABS: EffectiveFormTab[] = [
     visible: true,
     mandatory: true,
     sectionIds: ['additional', 'fees'],
+  },
+];
+
+/** System default tabs for Admission Application (matches V13 registry seed). */
+export const DEFAULT_ADMISSION_LAYOUT_TABS: EffectiveFormTab[] = [
+  {
+    key: 'applicant',
+    label: 'Applicant',
+    hint: 'Name, contact and class applied',
+    sequence: 1,
+    visible: true,
+    mandatory: true,
+    sectionIds: ['applicant'],
+    payload: { hostChrome: ['class_picker'] },
+  },
+  {
+    key: 'family_ids',
+    label: 'Family & IDs',
+    hint: 'Parent / guardian and government IDs',
+    sequence: 2,
+    visible: true,
+    mandatory: true,
+    sectionIds: ['guardian', 'government_ids'],
+  },
+  {
+    key: 'documents',
+    label: 'Documents',
+    hint: 'Uploads and admission paper',
+    sequence: 3,
+    visible: true,
+    mandatory: true,
+    sectionIds: ['documents'],
+    payload: { hostChrome: ['paper'] },
   },
 ];

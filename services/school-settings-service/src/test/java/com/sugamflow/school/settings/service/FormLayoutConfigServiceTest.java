@@ -77,6 +77,33 @@ class FormLayoutConfigServiceTest {
   }
 
   @Test
+  void effectiveUsesSystemDefaultsForAdmissionForm() {
+    stubAdmissionForm();
+
+    TenantScope scope =
+        new TenantScope("demo-school", "main", "2025-26", "admin", "OWNER", Set.of());
+    EffectiveFormLayout cfg = service.effective("admission_form", scope);
+
+    assertEquals("SYSTEM", cfg.getResolvedFrom());
+    assertEquals("TABS", cfg.getLayoutMode());
+    assertEquals("DYNAMIC_FORM", cfg.getSource());
+    assertEquals("admission_form", cfg.getDefinitionFormKey());
+    assertEquals(3, cfg.getTabs().size());
+    assertEquals("applicant", cfg.getTabs().get(0).getKey());
+    assertEquals(List.of("applicant"), cfg.getTabs().get(0).getSectionIds());
+    assertEquals("family_ids", cfg.getTabs().get(1).getKey());
+    assertEquals(List.of("guardian", "government_ids"), cfg.getTabs().get(1).getSectionIds());
+    assertEquals("documents", cfg.getTabs().get(2).getKey());
+    assertTrue(cfg.getHostChrome().contains("paper"));
+    assertTrue(cfg.getHostChrome().contains("class_picker"));
+    assertEquals(
+        List.of("class_picker"),
+        (List<?>) cfg.getTabs().get(0).getPayload().get("hostChrome"));
+    assertEquals(
+        List.of("paper"), (List<?>) cfg.getTabs().get(2).getPayload().get("hostChrome"));
+  }
+
+  @Test
   void effectiveAppliesSchoolTabOverrides() {
     stubStudentsAdmit();
 
@@ -371,38 +398,103 @@ class FormLayoutConfigServiceTest {
     List<FormTabRegistryEntity> tabRows = new ArrayList<>();
     tabRows.add(
         tab(
+            "students.admit",
             "student",
             "Student",
             "Personal and class details",
             1,
             List.of("personal", "custom", "academic"),
-            true));
+            true,
+            Map.of()));
     tabRows.add(
         tab(
+            "students.admit",
             "family_address",
             "Family & address",
             "Parents, guardian and address",
             2,
             List.of("family", "address"),
-            true));
+            true,
+            Map.of()));
     tabRows.add(
         tab(
+            "students.admit",
             "documents_fees",
             "Documents & fees",
             "Extras, documents, fees and transport",
             3,
             List.of("additional", "fees"),
-            true));
+            true,
+            Map.of("hostChrome", List.of("documents", "fees", "transport"))));
     when(tabs.findByFormKeyOrderByDefaultSequenceAsc("students.admit")).thenReturn(tabRows);
 
     when(configs.findByOrganizationIdAndFormKey(eq("demo-school"), eq("students.admit")))
         .thenReturn(List.of());
   }
 
+  private void stubAdmissionForm() {
+    FormLayoutRegistryEntity form = new FormLayoutRegistryEntity();
+    form.setFormKey("admission_form");
+    form.setModuleKey("admission");
+    form.setRoutePath("/admin/admission");
+    form.setTitle("Admission Application");
+    form.setFeatureFlag("FEATURE_ADMISSION");
+    form.setDefaultLayoutMode("TABS");
+    form.setSource("DYNAMIC_FORM");
+    form.setDefinitionFormKey("admission_form");
+    form.setActive(true);
+    Map<String, Object> payload = new LinkedHashMap<>();
+    payload.put("hostChrome", List.of("paper", "class_picker"));
+    form.setPayload(payload);
+    when(forms.findByFormKey("admission_form")).thenReturn(Optional.of(form));
+
+    List<FormTabRegistryEntity> tabRows = new ArrayList<>();
+    tabRows.add(
+        tab(
+            "admission_form",
+            "applicant",
+            "Applicant",
+            "Name, contact and class applied",
+            1,
+            List.of("applicant"),
+            true,
+            Map.of("hostChrome", List.of("class_picker"))));
+    tabRows.add(
+        tab(
+            "admission_form",
+            "family_ids",
+            "Family & IDs",
+            "Parent / guardian and government IDs",
+            2,
+            List.of("guardian", "government_ids"),
+            true,
+            Map.of()));
+    tabRows.add(
+        tab(
+            "admission_form",
+            "documents",
+            "Documents",
+            "Uploads and admission paper",
+            3,
+            List.of("documents"),
+            true,
+            Map.of("hostChrome", List.of("paper"))));
+    when(tabs.findByFormKeyOrderByDefaultSequenceAsc("admission_form")).thenReturn(tabRows);
+    when(configs.findByOrganizationIdAndFormKey(eq("demo-school"), eq("admission_form")))
+        .thenReturn(List.of());
+  }
+
   private static FormTabRegistryEntity tab(
-      String key, String label, String hint, int seq, List<String> sections, boolean mandatory) {
+      String formKey,
+      String key,
+      String label,
+      String hint,
+      int seq,
+      List<String> sections,
+      boolean mandatory,
+      Map<String, Object> payload) {
     FormTabRegistryEntity row = new FormTabRegistryEntity();
-    row.setFormKey("students.admit");
+    row.setFormKey(formKey);
     row.setTabKey(key);
     row.setLabelDefault(label);
     row.setHintDefault(hint);
@@ -410,6 +502,7 @@ class FormLayoutConfigServiceTest {
     row.setSectionIds(new ArrayList<>(sections));
     row.setMandatory(mandatory);
     row.setDefaultVisible(true);
+    row.setPayload(payload == null ? new LinkedHashMap<>() : new LinkedHashMap<>(payload));
     return row;
   }
 }
