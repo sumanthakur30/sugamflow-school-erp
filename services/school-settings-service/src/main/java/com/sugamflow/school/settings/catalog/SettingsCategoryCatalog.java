@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * The 23 Settings Control Centre categories and who may open each one. Opening a category is
+ * The Settings Control Centre categories and who may open each one. Opening a category is
  * separate from changing it: edits stay behind {@link SchoolPermissions#canManageInstitutionSettings}.
  */
 public final class SettingsCategoryCatalog {
@@ -61,6 +61,9 @@ public final class SettingsCategoryCatalog {
               PRINCIPAL, NONE),
           cat("forms_fields", "Forms and fields", "Custom fields and the dynamic form builder.",
               "Organisation / campus / session", List.of(), NONE, NONE),
+          cat("list_tables", "List & Table Configuration",
+              "Column visibility, order, labels, density and page size for registered list pages.",
+              "Organisation", List.of(), PRINCIPAL, NONE),
           cat("workflows_rules", "Workflows and rules", "Approval workflows and automation rules.",
               "Organisation / campus", List.of("workflow"), NONE, NONE),
           cat("printing_branding", "Printing and branding", "Theme, document visibility matrix and report templates.",

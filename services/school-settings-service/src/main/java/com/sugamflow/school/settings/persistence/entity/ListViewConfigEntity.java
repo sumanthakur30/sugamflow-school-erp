@@ -8,6 +8,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -62,6 +63,10 @@ public class ListViewConfigEntity {
 
   @Column(nullable = false)
   private boolean locked;
+
+  @JdbcTypeCode(SqlTypes.JSON)
+  @Column(nullable = false, columnDefinition = "jsonb")
+  private Map<String, Object> payload = new LinkedHashMap<>();
 
   @Column(name = "updated_at", nullable = false)
   private Instant updatedAt = Instant.now();
@@ -176,6 +181,14 @@ public class ListViewConfigEntity {
 
   public void setLocked(boolean locked) {
     this.locked = locked;
+  }
+
+  public Map<String, Object> getPayload() {
+    return payload;
+  }
+
+  public void setPayload(Map<String, Object> payload) {
+    this.payload = payload == null ? new LinkedHashMap<>() : payload;
   }
 
   public Instant getUpdatedAt() {
