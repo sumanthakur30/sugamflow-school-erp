@@ -1,10 +1,10 @@
+<sf-students-workspace>
 <div class="page wellness-page">
   <sf-page-header
     title="Health &amp; discipline"
     subtitle="Infirmary visits, allergies, counseling notes, and behaviour incidents — linked to real student records."
     [breadcrumbs]="breadcrumbs"
   >
-    <a class="btn ghost" routerLink="/admin/student-directory">Directory</a>
     <button type="button" class="btn ghost" [disabled]="loading() || busy()" (click)="reload()">
       Refresh
     </button>
@@ -321,3 +321,4 @@
     </section>
   }
 </div>
+</sf-students-workspace>

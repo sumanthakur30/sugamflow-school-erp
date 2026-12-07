@@ -5,6 +5,7 @@ import { ApiService } from '../../core/api.service';
 import { AuthSessionService } from '../../core/auth-session.service';
 import { ThemeService } from '../../core/theme.service';
 import { StudentLookupComponent, StudentLookupRow } from '../../shared/student-lookup';
+import { StudentsWorkspaceComponent } from '../students/students-workspace.component';
 import {
   EMPTY_FILTERS,
   GateFilters,
@@ -38,7 +39,7 @@ interface SectionRow {
 @Component({
   selector: 'sf-gate-pass',
   standalone: true,
-  imports: [CommonModule, FormsModule, StudentLookupComponent],
+  imports: [CommonModule, FormsModule, StudentLookupComponent, StudentsWorkspaceComponent],
   templateUrl: './gate-pass.component.html',
   styleUrls: [
     '../../shared/admin-page.scss',

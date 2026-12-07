@@ -24,13 +24,18 @@ export interface HybridSidebarRule {
 }
 
 /**
- * Opt-in registry. PRE-SHELL ships Finance as already-hybrid (catalog is one item).
- * PRE-STU will enable Students here when Directory becomes the primary List child.
+ * Opt-in registry. Finance is already a single catalog entry; Students opts in
+ * at PRE-STU with Directory as the canonical List child (D3c / D4a).
  */
 export const HYBRID_SIDEBAR_RULES: HybridSidebarRule[] = [
   {
     sectionId: 'finance',
     primaryHref: '/admin/finance-workspace',
+    enabled: true,
+  },
+  {
+    sectionId: 'students',
+    primaryHref: '/admin/student-directory',
     enabled: true,
   },
 ];

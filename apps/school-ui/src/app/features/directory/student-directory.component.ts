@@ -2,7 +2,7 @@ import { Component, DestroyRef, OnDestroy, OnInit, inject } from '@angular/core'
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   EMPTY,
   Subject,
@@ -53,12 +53,15 @@ import {
   ListPersonalizeComponent,
 } from '../../shared/list-toolbar/list-personalize.component';
 import { TermPipe } from '../../shared/terminology/term.pipe';
+import { StudentsWorkspaceComponent } from '../students/students-workspace.component';
 import {
+  SfActionOverflowComponent,
   SfCellTemplateDirective,
   SfColumn,
   SfDataTableComponent,
   SfFilterBarComponent,
   SfKpiCardComponent,
+  SfOverflowAction,
   SfPageHeaderComponent,
   SfPaginationComponent,
 } from '../../shared/ui';
@@ -75,7 +78,9 @@ import {
     StudentBulkEditComponent,
     ParentLoginActionsComponent,
     ParentLoginBulkComponent,
+    StudentsWorkspaceComponent,
     SfPageHeaderComponent,
+    SfActionOverflowComponent,
     SfKpiCardComponent,
     SfFilterBarComponent,
     SfDataTableComponent,
@@ -96,6 +101,7 @@ export class StudentDirectoryComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthSessionService);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly tenantContext = inject(TenantContextService);
   private readonly modules = inject(ModuleBootstrapService);
   private readonly terminology = inject(TerminologyService);
@@ -151,6 +157,10 @@ export class StudentDirectoryComponent implements OnInit, OnDestroy {
   hostel = false;
   /** Trash mode — elevated roles; lists soft-deleted students only. */
   trashMode = false;
+  /** PRE-STU — Overview uses full summary KPIs; List keeps a slim strip (S2 / D6a). */
+  workspaceSlot: 'overview' | 'list' = 'list';
+  /** Rare household linker stays behind overflow (S3). */
+  showHouseholdTools = false;
   /** Students who still need a photo before ID cards or admit cards are printed. */
   missingPhotoOnly = false;
   selectedIds = new Set<string>();
@@ -207,6 +217,10 @@ export class StudentDirectoryComponent implements OnInit, OnDestroy {
       this.status = status.toUpperCase();
     }
     this.missingPhotoOnly = this.route.snapshot.queryParamMap.get('missingPhoto') === '1';
+    this.syncWorkspaceSlot(this.route.snapshot.queryParamMap.get('slot'));
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+      this.syncWorkspaceSlot(params.get('slot'));
+    });
     this.pageRequests$
       .pipe(
         switchMap((page) => this.runSearch(page)),
@@ -222,6 +236,89 @@ export class StudentDirectoryComponent implements OnInit, OnDestroy {
       )
       .subscribe(() => this.search(0));
     this.campusReadySub = this.tenantContext.whenCampusReady().subscribe(() => this.reload());
+  }
+
+  private syncWorkspaceSlot(raw: string | null): void {
+    this.workspaceSlot = raw === 'overview' ? 'overview' : 'list';
+  }
+
+  get isOverviewSlot(): boolean {
+    return this.workspaceSlot === 'overview';
+  }
+
+  get directoryTitle(): string {
+    return this.isOverviewSlot ? 'Directory pulse' : 'Directory';
+  }
+
+  get directorySubtitle(): string {
+    return this.isOverviewSlot
+      ? 'Live roster counts from the directory summary — open List for search and bulk tools.'
+      : 'Search the school roster, open Student 360, or jump to master edit and promotion.';
+  }
+
+  /** Primary + overflow header actions (S1); nav siblings live in workspace slots. */
+  get headerOverflowActions(): SfOverflowAction[] {
+    const actions: SfOverflowAction[] = [];
+    if (this.canManageStudents) {
+      actions.push({
+        id: 'bulk-edit',
+        label: this.bulkEditMode ? 'Exit bulk edit' : 'Bulk edit',
+        disabled: this.trashMode,
+      });
+      actions.push({
+        id: 'household',
+        label: this.showHouseholdTools ? 'Hide household linker' : 'Link household',
+      });
+    }
+    actions.push({
+      id: 'missing-photos',
+      label: this.missingPhotoOnly ? 'Show all students' : 'Missing photos',
+    });
+    actions.push({
+      id: 'trash',
+      label: this.trashMode ? 'Exit trash' : 'Trash',
+    });
+    if (this.canExportList) {
+      actions.push({ id: 'export-csv', label: 'Export CSV' });
+      actions.push({ id: 'export-excel', label: 'Export Excel' });
+    }
+    actions.push({ id: 'export-udise', label: 'UDISE+' });
+    return actions;
+  }
+
+  onHeaderOverflow(action: SfOverflowAction): void {
+    switch (action.id) {
+      case 'bulk-edit':
+        this.toggleBulkEdit();
+        break;
+      case 'household':
+        this.showHouseholdTools = !this.showHouseholdTools;
+        break;
+      case 'missing-photos':
+        this.toggleMissingPhotos();
+        break;
+      case 'trash':
+        this.toggleTrash();
+        break;
+      case 'export-csv':
+        this.exportCsv();
+        break;
+      case 'export-excel':
+        this.exportExcel();
+        break;
+      case 'export-udise':
+        this.exportUdise();
+        break;
+      default:
+        break;
+    }
+  }
+
+  openListSlot(): void {
+    void this.router.navigate(['/admin/student-directory'], {
+      queryParams: { slot: null },
+      queryParamsHandling: 'merge',
+    });
   }
 
   ngOnDestroy(): void {
@@ -801,6 +898,16 @@ export class StudentDirectoryComponent implements OnInit, OnDestroy {
       } else {
         this.status = '';
       }
+    }
+    if (this.isOverviewSlot) {
+      // KPI filters belong on List; Overview is the summary pulse (D6a / S2).
+      void this.router.navigate(['/admin/student-directory'], {
+        queryParams: {
+          slot: null,
+          status: this.status || null,
+        },
+        queryParamsHandling: 'merge',
+      });
     }
     this.search(0);
   }

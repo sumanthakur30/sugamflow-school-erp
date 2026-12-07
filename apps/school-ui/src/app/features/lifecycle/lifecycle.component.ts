@@ -2,7 +2,7 @@ import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { DialogService } from '../../shared/ui/dialog.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 import { Subscription, forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { ApiService } from '../../core/api.service';
@@ -17,6 +17,7 @@ import {
   SfDataTableComponent,
   SfPageHeaderComponent,
 } from '../../shared/ui';
+import { StudentsWorkspaceComponent } from '../students/students-workspace.component';
 import { formatMigrationDate, migrationActorLabel } from './migration-history.util';
 import { PromotionWizardComponent } from './promotion-wizard.component';
 
@@ -60,8 +61,8 @@ export interface MigrationStudentRow {
   imports: [
     CommonModule,
     FormsModule,
-    RouterLink,
     StudentLookupComponent,
+    StudentsWorkspaceComponent,
     SfPageHeaderComponent,
     SfDataTableComponent,
     SfCellTemplateDirective,
@@ -78,10 +79,8 @@ export class LifecycleComponent implements OnInit, OnDestroy {
   private readonly modules = inject(ModuleBootstrapService);
   private campusReadySub?: Subscription;
 
-  readonly breadcrumbs: SfCrumb[] = [
-    { label: 'Students', link: '/admin/student-directory' },
-    { label: 'Promotion' },
-  ];
+  /** Shell Module › Slot crumbs come from sf-students-workspace (PRE-STU). */
+  readonly breadcrumbs: SfCrumb[] = [];
 
   loading = true;
   error = '';

@@ -1,10 +1,10 @@
+<sf-students-workspace>
 <div class="page parents-page">
   <sf-page-header
     title="Parents"
     subtitle="One parent login, many children — generate accounts from Directory, then invite, reset, link, or merge here."
     [breadcrumbs]="breadcrumbs"
   >
-    <a class="btn secondary" routerLink="/admin/student-directory">Directory</a>
     <a class="btn secondary" routerLink="/admin/app-users">App users</a>
     <button type="button" class="btn secondary" (click)="load()" [disabled]="loading">Refresh</button>
   </sf-page-header>
@@ -250,3 +250,4 @@
     </section>
   }
 </div>
+</sf-students-workspace>
