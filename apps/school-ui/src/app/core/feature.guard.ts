@@ -19,26 +19,30 @@ export const featureGuard: CanActivateFn = (route) => {
   const feature = route.data?.['feature'] as string | undefined;
   const roles = route.data?.['roles'] as string[] | undefined;
   const permissions = route.data?.['permissions'] as string[] | undefined;
+  /** Default `all` = role AND permission gates. `any` = role OR permission (CSM-3 academic). */
+  const accessAny = route.data?.['access'] === 'any';
   const role = roleKey(auth.getRole());
 
-  if (roles?.length) {
-    const ok = roles.some((allowed) => roleKey(allowed) === role);
+  const hasRoleGate = !!roles?.length;
+  const hasPermGate = !!permissions?.length;
+  if (hasRoleGate || hasPermGate) {
+    const roleOk = !hasRoleGate || roles!.some((allowed) => roleKey(allowed) === role);
+    const permOk = !hasPermGate || auth.hasAnyPermission(permissions);
+    const ok = accessAny ? (hasRoleGate && roleOk) || (hasPermGate && permOk) : roleOk && permOk;
     if (!ok) {
       const home = roleHome(role);
       // Prevent infinite redirects when home is this same guarded route.
-      const here = '/' + route.pathFromRoot
-        .map((r) => r.url.map((s) => s.path).join('/'))
-        .filter(Boolean)
-        .join('/');
+      const here =
+        '/' +
+        route.pathFromRoot
+          .map((r) => r.url.map((s) => s.path).join('/'))
+          .filter(Boolean)
+          .join('/');
       if (home === here || home === router.url.split('?')[0]) {
         return router.createUrlTree(['/login']);
       }
       return router.createUrlTree([home]);
     }
-  }
-
-  if (permissions?.length && !auth.hasAnyPermission(permissions)) {
-    return router.createUrlTree([roleHome(role)]);
   }
 
   if (!feature) {

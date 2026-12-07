@@ -351,13 +351,16 @@ export class ShellComponent implements OnInit {
       if (this.runtimeHealth.isNavPathUnhealthy(item.path)) {
         return false;
       }
-      if (item.roles?.length) {
-        if (!item.roles.map((r) => roleKey(r)).includes(role)) {
-          return false;
-        }
-      }
-      if (item.permissions?.length && !this.auth.hasAnyPermission(item.permissions)) {
-        return false;
+      const hasRoleGate = !!item.roles?.length;
+      const hasPermGate = !!item.permissions?.length;
+      if (hasRoleGate || hasPermGate) {
+        const roleOk = !hasRoleGate || item.roles!.map((r) => roleKey(r)).includes(role);
+        const permOk = !hasPermGate || this.auth.hasAnyPermission(item.permissions);
+        const ok =
+          item.access === 'any'
+            ? (hasRoleGate && roleOk) || (hasPermGate && permOk)
+            : roleOk && permOk;
+        if (!ok) return false;
       }
       return true;
     };

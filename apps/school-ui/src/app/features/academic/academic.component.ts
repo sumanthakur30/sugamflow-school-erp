@@ -5,7 +5,9 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Subscription, forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
+import { canManageAcademicStructure } from '../../core/academic-access.util';
 import { ApiService } from '../../core/api.service';
+import { AuthSessionService } from '../../core/auth-session.service';
 import { TenantContextService } from '../../core/tenant-context.service';
 import { ModuleBootstrapService } from '../../core/module-bootstrap.service';
 import { TerminologyService } from '../../core/terminology.service';
@@ -20,6 +22,7 @@ import { TermPipe } from '../../shared/terminology/term.pipe';
 })
 export class AcademicComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
+  private readonly auth = inject(AuthSessionService);
   private readonly dialog = inject(DialogService);
   private readonly tenantContext = inject(TenantContextService);
   private readonly modules = inject(ModuleBootstrapService);
@@ -105,8 +108,9 @@ export class AcademicComponent implements OnInit, OnDestroy {
     this.subjectsError = '';
     this.assignmentsError = '';
     const path = '/api/academic/bootstrap';
-    const apply = (boot: any) => {
-      this.canManage = !!boot.canManage;
+    const apply = (_boot: any) => {
+      // CSM-3 / D6: mirror SchoolPermissions.canManageAcademicStructure (not MANAGE_ADMISSIONS).
+      this.canManage = canManageAcademicStructure(this.auth.getRole(), this.auth.getPermissions());
       this.loadLists();
     };
     const peeked = this.modules.peek(path);

@@ -30,6 +30,11 @@ public final class SchoolPermissions {
   public static final String MANAGE_INSTITUTION_SETTINGS = "MANAGE_INSTITUTION_SETTINGS";
   /** Issue / revoke / school-wide certificate register (CM-6). Designer stays institution settings. */
   public static final String MANAGE_CERTIFICATES = "MANAGE_CERTIFICATES";
+  /**
+   * Class / section / subject / teaching-assignment writes (CSM-3 / D6). Does not include
+   * {@link #MANAGE_ADMISSIONS} — admission ops never get structure write from that code alone.
+   */
+  public static final String MANAGE_ACADEMIC_STRUCTURE = "MANAGE_ACADEMIC_STRUCTURE";
   public static final String EXPORT_SENSITIVE_DATA = "EXPORT_SENSITIVE_DATA";
 
   /** {@link PersonaRoles#ELEVATED} plus school owner/admin template codes used by live logins. */
@@ -148,6 +153,30 @@ public final class SchoolPermissions {
       throw new SecurityException(
           "Student writes require "
               + MANAGE_STUDENTS
+              + " or an admin role (role: "
+              + role
+              + ")");
+    }
+  }
+
+  /**
+   * Academic structure writes (classes, sections, subjects, teaching assignments): config admins, or
+   * holders of {@link #MANAGE_ACADEMIC_STRUCTURE}. {@link #MANAGE_ADMISSIONS} alone never qualifies.
+   * Portal personas never qualify.
+   */
+  public static boolean canManageAcademicStructure(TenantScope scope) {
+    if (!isStaffScope(scope)) {
+      return false;
+    }
+    return isConfigAdminRole(scope.roleCode()) || scope.hasPermission(MANAGE_ACADEMIC_STRUCTURE);
+  }
+
+  public static void requireManageAcademicStructure(TenantScope scope) {
+    if (!canManageAcademicStructure(scope)) {
+      String role = scope == null || scope.roleCode() == null ? "" : scope.roleCode();
+      throw new SecurityException(
+          "Academic structure changes require "
+              + MANAGE_ACADEMIC_STRUCTURE
               + " or an admin role (role: "
               + role
               + ")");
