@@ -74,7 +74,7 @@ public class ConfigEngineClient {
   }
 
   /**
-   * Phase 8 — restore a list-view override. {@code entityKey} is {@code
+   * List Phase 8 — restore a list-view override. {@code entityKey} is {@code
    * pageKey|SCOPE|branchOr-|roleOr-}. A snapshot with {@code cleared=true} deletes the override.
    */
   public void restoreListViewConfig(
@@ -104,6 +104,58 @@ public class ConfigEngineClient {
       return;
     }
     put(url.toString(), scope, snapshot != null ? snapshot : Map.of());
+  }
+
+  /**
+   * Form Layout Phase 8 — restore a form-layout override. {@code entityKey} is {@code
+   * formKey|SCOPE|branchOr-|roleOr-}. A snapshot with {@code cleared=true} deletes the override.
+   * Tenant headers are applied; {@code X-Skip-Config-Audit} avoids restore noise.
+   */
+  public void restoreFormLayoutConfig(
+      TenantScope scope, String entityKey, Map<String, Object> snapshot) {
+    String[] parts = entityKey == null ? new String[0] : entityKey.split("\\|", -1);
+    String formKey = parts.length > 0 ? parts[0] : "";
+    String scopeKind = parts.length > 1 && !parts[1].isBlank() ? parts[1] : "SCHOOL";
+    String branchId = parts.length > 2 && !"-".equals(parts[2]) ? parts[2] : "";
+    String roleCode = parts.length > 3 && !"-".equals(parts[3]) ? parts[3] : "";
+    if (formKey.isBlank()) {
+      throw new IllegalStateException("FORM_LAYOUT_CONFIG rollback missing formKey");
+    }
+    StringBuilder url =
+        new StringBuilder(properties.getIntegrations().getSettingsBaseUrl())
+            .append("/api/config/form-layouts/config/")
+            .append(formKey)
+            .append("?scope=")
+            .append(scopeKind);
+    if (!branchId.isBlank()) {
+      url.append("&branchId=").append(branchId);
+    }
+    if (!roleCode.isBlank()) {
+      url.append("&roleCode=").append(roleCode);
+    }
+    if (snapshot != null && Boolean.TRUE.equals(snapshot.get("cleared"))) {
+      delete(url.toString(), scope);
+      return;
+    }
+    put(url.toString(), scope, snapshotBodyForFormLayout(snapshot));
+  }
+
+  /** Strip audit-only keys so the settings PUT matches SchoolFormLayoutSaveRequest. */
+  private static Map<String, Object> snapshotBodyForFormLayout(Map<String, Object> snapshot) {
+    if (snapshot == null || snapshot.isEmpty()) {
+      return Map.of();
+    }
+    Map<String, Object> body = new LinkedHashMap<>();
+    if (snapshot.get("tabs") != null) {
+      body.put("tabs", snapshot.get("tabs"));
+    }
+    if (snapshot.get("layoutMode") != null) {
+      body.put("layoutMode", snapshot.get("layoutMode"));
+    }
+    if (snapshot.get("locked") != null) {
+      body.put("locked", snapshot.get("locked"));
+    }
+    return body;
   }
 
   private void delete(String url, TenantScope scope) {

@@ -143,6 +143,59 @@ class FormLayoutConfigServiceTest {
   }
 
   @Test
+  void listFormsIncludesWave2RemainingHosts() {
+    FormLayoutRegistryEntity fee = new FormLayoutRegistryEntity();
+    fee.setFormKey("fee_structure");
+    fee.setModuleKey("finance");
+    fee.setTitle("Fee Structure");
+    fee.setDefaultLayoutMode("TABS");
+    fee.setSource("HOST_FORM");
+    fee.setActive(true);
+    FormLayoutRegistryEntity staff = new FormLayoutRegistryEntity();
+    staff.setFormKey("employee_master");
+    staff.setModuleKey("staff");
+    staff.setTitle("Staff / Employee");
+    staff.setDefaultLayoutMode("TABS");
+    staff.setSource("HOST_FORM");
+    staff.setActive(true);
+    when(forms.findByActiveTrueOrderByModuleKeyAscTitleAsc()).thenReturn(List.of(fee, staff));
+
+    assertEquals(2, service.listForms(null).size());
+    assertEquals("fee_structure", service.listForms(null).get(0).getFormKey());
+    assertEquals("employee_master", service.listForms(null).get(1).getFormKey());
+  }
+
+  @Test
+  void saveSchoolSnapshotShapeSupportsAuditRestore() {
+    stubStudentsAdmit();
+    when(configs.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+    SchoolFormLayoutSaveRequest req = new SchoolFormLayoutSaveRequest();
+    req.setLayoutMode("TABS");
+    req.setLocked(true);
+    req.setTabs(List.of(Map.of("key", "student", "label", "Learner", "sequence", 1)));
+
+    TenantScope scope =
+        new TenantScope("demo-school", "main", "2025-26", "admin", "OWNER", Set.of());
+    service.saveSchoolConfig("students.admit", scope, req);
+
+    ArgumentCaptor<Map<String, Object>> newSnap = ArgumentCaptor.forClass(Map.class);
+    verify(auditClient)
+        .recordChange(
+            eq(FormLayoutConfigService.ENTITY_FORM_LAYOUT_CONFIG),
+            eq("students.admit|SCHOOL|-|-"),
+            isNull(),
+            newSnap.capture(),
+            any());
+    Map<String, Object> snap = newSnap.getValue();
+    assertEquals("students.admit", snap.get("formKey"));
+    assertEquals("SCHOOL", snap.get("scopeKind"));
+    assertEquals("TABS", snap.get("layoutMode"));
+    assertEquals(Boolean.TRUE, snap.get("locked"));
+    assertTrue(snap.get("tabs") instanceof List);
+  }
+
+  @Test
   void effectiveAppliesSchoolTabOverrides() {
     stubStudentsAdmit();
 

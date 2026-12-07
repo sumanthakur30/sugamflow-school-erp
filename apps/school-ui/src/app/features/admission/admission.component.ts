@@ -56,6 +56,7 @@ import {
   FORM_ADMISSION_APPLICATION,
 } from '../../shared/form-layout/form-layout-config.models';
 import { FormLayoutConfigService } from '../../shared/form-layout/form-layout-config.service';
+import { validateFullFormDefinition } from '../../shared/form-layout/form-layout-validation.util';
 import {
   classAppliedLabel,
   isClassAppliedKey,
@@ -1662,10 +1663,12 @@ export class AdmissionComponent implements OnInit, OnDestroy {
       }
     }
 
+    // Visible tabs via engine; D10 also validates the full pre-layout definition.
     const engineOk = this.dynamicForm?.runValidation() ?? true;
     if (this.dynamicForm) {
       Object.assign(errors, this.dynamicForm.errors || {});
     }
+    Object.assign(errors, validateFullFormDefinition(this.formDefinition, this.answers));
 
     // Extra DOB / age range checks kept from the desk UX.
     for (const f of this.fields) {

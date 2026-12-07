@@ -255,8 +255,8 @@ export const SETTINGS_CATEGORIES: SettingsCategoryDef[] = [
     'Form Layout Configuration',
     'Tab order, labels, visibility and layout mode for registered long forms.',
     'Organisation',
-    'form layout tabs wizard steps visibility order label students.admit admission_form student_master gate_pass school_profile compliance_profile admission_lead student admission application master configure multi-tab',
-    ['Student Admission', 'Admission Application', 'Student Master'],
+    'form layout tabs wizard steps visibility order label students.admit admission_form student_master gate_pass school_profile compliance_profile admission_lead fee_structure employee_master compliance_document student admission application master staff fee configure multi-tab',
+    ['Student Admission', 'Admission Application', 'Student Master', 'Fee Structure', 'Staff'],
     [
       { label: 'Add Student', route: '/admin/students', feature: 'FEATURE_STUDENT_MASTER' },
       { label: 'Student Master', route: '/admin/students', feature: 'FEATURE_STUDENT_MASTER' },

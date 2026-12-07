@@ -5,6 +5,9 @@ import {
   FORM_STUDENTS_ADMIT,
   FORM_ADMISSION_APPLICATION,
   FORM_STUDENT_MASTER,
+  FORM_FEE_STRUCTURE,
+  FORM_EMPLOYEE_MASTER,
+  FORM_COMPLIANCE_DOCUMENT,
   DEFAULT_ADMIT_LAYOUT_TABS,
   DEFAULT_ADMISSION_LAYOUT_TABS,
   DEFAULT_STUDENT_MASTER_LAYOUT_TABS,
@@ -38,5 +41,11 @@ describe('form-layout-config.models', () => {
     expect(DEFAULT_STUDENT_MASTER_LAYOUT_TABS[0].sectionIds).toContain('main');
     expect(DEFAULT_STUDENT_MASTER_LAYOUT_TABS[5].key).toBe('more');
     expect(DEFAULT_STUDENT_MASTER_LAYOUT_TABS[5].mandatory).toBeFalse();
+  });
+
+  it('exposes Phase 8 wave-2 registry keys', () => {
+    expect(FORM_FEE_STRUCTURE).toBe('fee_structure');
+    expect(FORM_EMPLOYEE_MASTER).toBe('employee_master');
+    expect(FORM_COMPLIANCE_DOCUMENT).toBe('compliance_document');
   });
 });

@@ -27,6 +27,7 @@ public class ConfigAuditService {
           "LOCALIZATION",
           "MENU_CONFIG",
           "LIST_VIEW_CONFIG",
+          "FORM_LAYOUT_CONFIG",
           "ORG_BRANCH");
 
   public static final List<String> STATUSES =
@@ -160,6 +161,8 @@ public class ConfigAuditService {
       case "MENU_CONFIG" -> engines.restoreMenus(scope, restore);
       case "LIST_VIEW_CONFIG" ->
           engines.restoreListViewConfig(scope, original.getEntityKey(), restore);
+      case "FORM_LAYOUT_CONFIG" ->
+          engines.restoreFormLayoutConfig(scope, original.getEntityKey(), restore);
       default -> {
         // Audit-only rollback for unknown entity types (sample / future writers).
       }

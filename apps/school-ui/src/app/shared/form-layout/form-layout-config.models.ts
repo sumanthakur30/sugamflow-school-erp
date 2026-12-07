@@ -108,6 +108,10 @@ export const FORM_ROLE_OPTIONS = [
 export const FORM_STUDENTS_ADMIT = 'students.admit';
 export const FORM_ADMISSION_APPLICATION = 'admission_form';
 export const FORM_STUDENT_MASTER = 'student_master';
+/** Phase 8 wave-2 registry-only keys (host UIs deferred). */
+export const FORM_FEE_STRUCTURE = 'fee_structure';
+export const FORM_EMPLOYEE_MASTER = 'employee_master';
+export const FORM_COMPLIANCE_DOCUMENT = 'compliance_document';
 
 /** System default tabs for Student Admission (matches registry seed / WIZARD_STEPS). */
 export const DEFAULT_ADMIT_LAYOUT_TABS: EffectiveFormTab[] = [
