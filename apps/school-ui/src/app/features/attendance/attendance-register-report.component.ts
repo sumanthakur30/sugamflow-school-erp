@@ -10,11 +10,19 @@ import {
   AttendancePeriod,
   AttendanceSection,
 } from '../../shared/attendance-roster/attendance-roster.models';
+import { AttendanceWorkspaceComponent } from './attendance-workspace.component';
 
 @Component({
   selector: 'sf-attendance-register-report',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, SfPageHeaderComponent, SfSkeletonComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    RouterLink,
+    SfPageHeaderComponent,
+    SfSkeletonComponent,
+    AttendanceWorkspaceComponent,
+  ],
   templateUrl: './attendance-register-report.component.html',
   styleUrls: ['../../shared/admin-page.scss', './attendance-register-report.component.scss'],
 })
@@ -23,11 +31,8 @@ export class AttendanceRegisterReportComponent implements OnInit, OnDestroy {
   private readonly tenantContext = inject(TenantContextService);
   private campusSub?: Subscription;
 
-  readonly breadcrumbs = [
-    { label: 'Home', link: '/admin/dashboard' },
-    { label: 'Attendance', link: '/admin/attendance' },
-    { label: 'Register report' },
-  ];
+  /** Shell Module › Slot crumbs come from sf-attendance-workspace (PRE-ATT). */
+  readonly breadcrumbs: { label: string; link?: string }[] = [];
 
   sections: AttendanceSection[] = [];
   periods: AttendancePeriod[] = [];

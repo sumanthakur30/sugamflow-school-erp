@@ -80,7 +80,7 @@ describe('hybrid sidebar (PRE-SHELL / D3c)', () => {
     expect(applyHybridSidebar([finance], [])[0].items.length).toBe(2);
   });
 
-  it('ships Finance, Students, and Admissions as enabled hybrid modules on the default registry', () => {
+  it('ships Finance, Students, Admissions, and Attendance as enabled hybrid modules on the default registry', () => {
     const finance = section('finance', [
       ['/admin/finance-workspace', 'Finance Workspace'],
       ['/admin/fee', 'Fees'],
@@ -95,7 +95,15 @@ describe('hybrid sidebar (PRE-SHELL / D3c)', () => {
       ['/admin/admission/form-settings', 'Form Settings'],
       ['/admin/admission/merit-seats', 'Merit & seats'],
     ]);
-    const next = applyHybridSidebar([finance, students, admissions]);
+    const attendance = section('attendance', [
+      ['/admin/attendance', 'Attendance'],
+      ['/admin/attendance/staff', 'Staff attendance'],
+      ['/admin/attendance/pending', 'Pending attendance'],
+      ['/admin/attendance/percentage', 'Attendance percentage'],
+      ['/admin/attendance/register', 'Attendance register'],
+      ['/admin/attendance/settings', 'Attendance settings'],
+    ]);
+    const next = applyHybridSidebar([finance, students, admissions, attendance]);
     expect(next.find((s) => s.id === 'finance')?.items.map((i) => i.path)).toEqual([
       '/admin/finance-workspace',
     ]);
@@ -106,6 +114,10 @@ describe('hybrid sidebar (PRE-SHELL / D3c)', () => {
     // PRE-ADM — Applications is the sole Admissions sidebar child (D3c).
     expect(next.find((s) => s.id === 'admissions')?.items.map((i) => i.label)).toEqual([
       'Applications',
+    ]);
+    // PRE-ATT — roster is the sole Attendance sidebar child (D3c).
+    expect(next.find((s) => s.id === 'attendance')?.items.map((i) => i.label)).toEqual([
+      'Attendance',
     ]);
   });
 });

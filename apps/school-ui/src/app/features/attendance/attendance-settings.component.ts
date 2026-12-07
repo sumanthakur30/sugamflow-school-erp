@@ -15,6 +15,7 @@ import {
   mergeAttendanceSettings,
   validateAttendanceSettings,
 } from './attendance-settings.model';
+import { AttendanceWorkspaceComponent } from './attendance-workspace.component';
 
 @Component({
   selector: 'sf-attendance-settings',
@@ -26,6 +27,7 @@ import {
     SfPageHeaderComponent,
     SfFormFieldComponent,
     SfSkeletonComponent,
+    AttendanceWorkspaceComponent,
   ],
   templateUrl: './attendance-settings.component.html',
   styleUrls: ['../../shared/admin-page.scss', './attendance-settings.component.scss'],
@@ -33,11 +35,8 @@ import {
 export class AttendanceSettingsComponent implements OnInit {
   private readonly api = inject(ApiService);
 
-  readonly breadcrumbs = [
-    { label: 'Home', link: '/admin/dashboard' },
-    { label: 'Attendance', link: '/admin/attendance' },
-    { label: 'Settings' },
-  ];
+  /** Shell Module › Slot crumbs come from sf-attendance-workspace (PRE-ATT). */
+  readonly breadcrumbs: { label: string; link?: string }[] = [];
 
   readonly hourOptions = attendanceHourOptions();
   readonly channelOptions = ATTENDANCE_CHANNEL_OPTIONS;

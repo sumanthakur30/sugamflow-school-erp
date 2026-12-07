@@ -13,11 +13,19 @@ import {
   formatPercentage,
   sortPercentageRows,
 } from './attendance-percentage-report.model';
+import { AttendanceWorkspaceComponent } from './attendance-workspace.component';
 
 @Component({
   selector: 'sf-attendance-percentage-report',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, SfPageHeaderComponent, SfSkeletonComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    RouterLink,
+    SfPageHeaderComponent,
+    SfSkeletonComponent,
+    AttendanceWorkspaceComponent,
+  ],
   templateUrl: './attendance-percentage-report.component.html',
   styleUrls: ['../../shared/admin-page.scss', './attendance-percentage-report.component.scss'],
 })
@@ -26,11 +34,8 @@ export class AttendancePercentageReportComponent implements OnInit, OnDestroy {
   private readonly tenantContext = inject(TenantContextService);
   private campusSub?: Subscription;
 
-  readonly breadcrumbs = [
-    { label: 'Home', link: '/admin/dashboard' },
-    { label: 'Attendance', link: '/admin/attendance' },
-    { label: 'Percentage report' },
-  ];
+  /** Shell Module › Slot crumbs come from sf-attendance-workspace (PRE-ATT). */
+  readonly breadcrumbs: { label: string; link?: string }[] = [];
 
   sections: AttendanceSection[] = [];
   sectionId = '';

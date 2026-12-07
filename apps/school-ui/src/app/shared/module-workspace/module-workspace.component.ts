@@ -16,7 +16,6 @@ import { ModuleWorkspaceChromeService } from './module-workspace-chrome.service'
 import { ModuleWorkspaceSlotDef, ModuleWorkspaceSlotId } from './module-workspace.types';
 import {
   findModuleWorkspaceSlotForUrl,
-  isModuleWorkspaceLinkActive,
   resolveModuleWorkspaceLink,
   resolveModuleWorkspaceSlot,
   visibleModuleWorkspaceSlots,
@@ -72,8 +71,8 @@ import {
                 class="sf-mw-item"
                 [routerLink]="item.path"
                 [queryParams]="item.queryParams"
-                [class.active]="isActive(item)"
-                [attr.aria-current]="isActive(item) ? 'page' : null"
+                [class.active]="activeLink()?.id === item.id"
+                [attr.aria-current]="activeLink()?.id === item.id ? 'page' : null"
               >
                 {{ item.label }}
               </a>
@@ -227,10 +226,11 @@ export class SfModuleWorkspaceComponent implements OnDestroy {
     this.chrome.clear();
   }
 
-  isActive(item: { path: string; queryParams?: Record<string, string> }): boolean {
-    return isModuleWorkspaceLinkActive(this.url(), item);
-  }
-
+  /**
+   * Prefer the best-scoring link in the active slot so parent paths
+   * (e.g. `/admin/attendance`) do not stay lit on nested siblings
+   * (`/admin/attendance/staff`).
+   */
   activeLink() {
     const slot = this.activeSlot();
     if (!slot) return null;

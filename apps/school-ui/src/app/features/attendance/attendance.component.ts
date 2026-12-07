@@ -37,6 +37,7 @@ import {
   ListPersonalizeApplyEvent,
   ListPersonalizeComponent,
 } from '../../shared/list-toolbar/list-personalize.component';
+import { AttendanceWorkspaceComponent } from './attendance-workspace.component';
 
 @Component({
   selector: 'sf-attendance',
@@ -50,6 +51,7 @@ import {
     StudentLookupComponent,
     AttendanceRosterComponent,
     StaffAttendanceComponent,
+    AttendanceWorkspaceComponent,
   ],
   templateUrl: './attendance.component.html',
   styleUrls: [
