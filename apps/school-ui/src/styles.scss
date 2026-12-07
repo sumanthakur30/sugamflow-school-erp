@@ -25,6 +25,46 @@
   --sf-font: 'Source Sans 3', 'Segoe UI', sans-serif;
   --sf-display: 'Source Sans 3', 'Segoe UI', sans-serif;
   --sf-font-size: 14px;
+
+  /* Spacing scale (PRE-DS) — prefer these over literal rem in new chrome */
+  --sf-space-1: 0.25rem;
+  --sf-space-2: 0.5rem;
+  --sf-space-3: 0.75rem;
+  --sf-space-4: 1rem;
+  --sf-space-5: 1.5rem;
+  --sf-space-6: 2rem;
+  --sf-space-8: 3rem;
+
+  /* Elevation scale (PRE-DS) */
+  --sf-shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --sf-shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06);
+  --sf-shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
+  --sf-shadow-lg: 0 8px 24px rgba(15, 23, 42, 0.12);
+  --sf-shadow-xl: 0 16px 40px rgba(15, 23, 42, 0.18);
+
+  /* Neutral / chrome ink scale — maps former shell slate hexes (PRE-DS / D9a) */
+  --sf-neutral-50: #f8fafc;
+  --sf-neutral-100: #f1f5f9;
+  --sf-neutral-200: #e2e8f0;
+  --sf-neutral-300: #cbd5e1;
+  --sf-neutral-400: #94a3b8;
+  --sf-neutral-500: #64748b;
+  --sf-neutral-600: #475569;
+  --sf-neutral-700: #334155;
+  --sf-neutral-800: #1e293b;
+  --sf-neutral-900: #0f172a;
+  --sf-on-nav: #e5e7eb;
+  --sf-on-nav-muted: #cbd5e1;
+  --sf-on-nav-faint: #94a3b8;
+  --sf-chrome-muted-bg: var(--sf-neutral-50);
+  --sf-chrome-muted-bg-hover: var(--sf-neutral-100);
+  --sf-chrome-ink: var(--sf-neutral-900);
+  --sf-chrome-ink-secondary: var(--sf-neutral-700);
+  --sf-chrome-ink-muted: var(--sf-neutral-500);
+  --sf-chrome-ink-faint: var(--sf-neutral-400);
+  --sf-chrome-border: var(--sf-neutral-200);
+  --sf-warning-strong: #c2410c;
+  --sf-accent-star: #facc15;
 }
 
 * {

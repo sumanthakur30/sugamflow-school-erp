@@ -146,6 +146,35 @@
   font-weight: 600;
 }
 
+.color-group-title {
+  margin: 1rem 0 0.5rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--sf-text, #26352e);
+}
+
+.locked-colors label.locked-color {
+  opacity: 0.72;
+  position: relative;
+}
+
+.locked-badge {
+  display: inline-block;
+  margin-left: 0.35rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: var(--sf-neutral-100, #f1f5f9);
+  color: var(--sf-chrome-ink-muted, #64748b);
+}
+
+.locked-colors input[type='color']:disabled {
+  cursor: not-allowed;
+}
+
 @media (max-width: 900px) {
   .asset-grid {
     grid-template-columns: 1fr;

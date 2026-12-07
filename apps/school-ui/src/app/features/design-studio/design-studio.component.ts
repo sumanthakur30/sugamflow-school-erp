@@ -2,7 +2,12 @@ import { Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
 import { CommonModule } from '@angular/common';
-import { DesignTheme, ThemeService } from '../../core/theme.service';
+import {
+  DesignTheme,
+  SF_LIVE_COLOR_KEYS,
+  SF_LOCKED_CHROME_COLOR_KEYS,
+  ThemeService,
+} from '../../core/theme.service';
 import { environment } from '../../environments/environment';
 
 type BrandingAssetKey =
@@ -31,19 +36,12 @@ export class DesignStudioComponent implements OnInit {
   uploadingKey: BrandingAssetKey | null = null;
   uploadError = '';
 
-  readonly colorKeys = [
-    'primary',
-    'secondary',
-    'accent',
-    'menu',
-    'button',
-    'text',
-    'warning',
-    'success',
-    'error',
-    'surface',
-    'panel',
-  ];
+  /** Colors that paint live (primary actions). Kept as array for ensureMaps compatibility. */
+  readonly liveColorKeys = [...SF_LIVE_COLOR_KEYS];
+  /** Platform-locked chrome keys (saved for API compat; lockChrome prevents paint). */
+  readonly lockedColorKeys = [...SF_LOCKED_CHROME_COLOR_KEYS];
+  /** All color keys persisted on the theme payload. */
+  readonly colorKeys = [...this.liveColorKeys, ...this.lockedColorKeys];
 
   readonly imageSlots: Array<{
     key: BrandingAssetKey;

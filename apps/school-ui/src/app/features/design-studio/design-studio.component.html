@@ -95,14 +95,30 @@
   <div class="panel">
     <h3>Colors</h3>
     <p class="muted">
-      Logo, school name, and the primary action color follow this school. Navigation, page
-      background, and table headers stay on the SugamFlow palette.
+      Logo, school name, fonts, radius, and the <strong>primary / button</strong> action color follow
+      this school. Navigation, page background, panels, text, and status colors stay on the
+      SugamFlow platform palette (<code>lockChrome</code> — D9a).
     </p>
+    <h4 class="color-group-title">Live (apply on preview)</h4>
     <div class="grid three">
-      @for (key of colorKeys; track key) {
+      @for (key of liveColorKeys; track key) {
         <label
           >{{ key }}
           <input type="color" [(ngModel)]="t.colors![key]" (ngModelChange)="preview()" />
+        </label>
+      }
+    </div>
+    <h4 class="color-group-title">Platform-locked chrome</h4>
+    <p class="hint brand-hint">
+      Values below are stored for compatibility but do not repaint the shell. Premium look comes
+      from density tokens and shared primitives, not tenant shell colors.
+    </p>
+    <div class="grid three locked-colors">
+      @for (key of lockedColorKeys; track key) {
+        <label class="locked-color"
+          >{{ key }}
+          <span class="locked-badge">locked</span>
+          <input type="color" [(ngModel)]="t.colors![key]" (ngModelChange)="preview()" disabled />
         </label>
       }
     </div>
@@ -117,7 +133,7 @@
   </div>
 
   <div class="panel">
-    <h3>Typography & Shape</h3>
+    <h3>Typography &amp; Shape</h3>
     <div class="grid two">
       <label
         >Font Family<input
@@ -134,9 +150,27 @@
           [(ngModel)]="t.typography!['borderRadius']"
           (ngModelChange)="preview()"
       /></label>
-      <label>Card Style<input [(ngModel)]="t.typography!['cardStyle']" /></label>
-      <label>Spacing<input [(ngModel)]="t.typography!['spacing']" /></label>
+      <label
+        >Card Style
+        <select [(ngModel)]="t.typography!['cardStyle']" (ngModelChange)="preview()">
+          <option value="">Default</option>
+          <option value="flat">Flat</option>
+          <option value="elevated">Elevated</option>
+        </select>
+      </label>
+      <label
+        >Spacing
+        <select [(ngModel)]="t.typography!['spacing']" (ngModelChange)="preview()">
+          <option value="">Default</option>
+          <option value="compact">Compact</option>
+          <option value="comfortable">Comfortable</option>
+        </select>
+      </label>
     </div>
+    <p class="hint brand-hint">
+      Spacing / card style map onto <code>--sf-space-*</code> and <code>--sf-shadow-*</code> when set
+      to the options above.
+    </p>
   </div>
 
   <div class="panel">

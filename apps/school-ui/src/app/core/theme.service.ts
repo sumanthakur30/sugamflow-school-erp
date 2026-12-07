@@ -18,6 +18,31 @@ export interface DesignTheme {
   lightModeEnabled?: boolean;
 }
 
+/**
+ * Design Studio color keys that actually tint the live UI (D9a / PRE-DS).
+ * Primary action / button only — shell chrome stays platform-locked via lockChrome().
+ */
+export const SF_LIVE_COLOR_KEYS = ['primary', 'button'] as const;
+
+/**
+ * Color keys operators may still save for payload compatibility, but lockChrome()
+ * re-asserts platform values so they do not paint nav / page / panel / status chrome.
+ */
+export const SF_LOCKED_CHROME_COLOR_KEYS = [
+  'secondary',
+  'accent',
+  'menu',
+  'text',
+  'warning',
+  'success',
+  'error',
+  'surface',
+  'panel',
+] as const;
+
+export type SfLiveColorKey = (typeof SF_LIVE_COLOR_KEYS)[number];
+export type SfLockedChromeColorKey = (typeof SF_LOCKED_CHROME_COLOR_KEYS)[number];
+
 @Injectable({ providedIn: 'root' })
 export class ThemeService {
   private readonly http = inject(HttpClient);
@@ -141,7 +166,7 @@ export class ThemeService {
 
   /**
    * Tenant colors may tint primary actions. Sidebar, page background, table
-   * headers, and status text stay on the platform palette.
+   * headers, and status text stay on the platform palette (D9a lockChrome).
    */
   private writeCssVars(theme: DesignTheme): void {
     const root = document.documentElement;
@@ -154,19 +179,9 @@ export class ThemeService {
       button.toLowerCase() === '#176b45' ? '#125638' : this.mixHex(button, '#000000', 0.18),
     );
 
-    const skipped = new Set([
-      'primary',
-      'button',
-      'menu',
-      'accent',
-      'surface',
-      'panel',
-      'text',
-      'warning',
-      'success',
-      'error',
-      'info',
-    ]);
+    // Skip live + locked chrome keys: live are set above; locked re-asserted in lockChrome().
+    // `info` is lockChrome-only (not a Design Studio swatch) but must not paint from payload.
+    const skipped = new Set<string>([...SF_LIVE_COLOR_KEYS, ...SF_LOCKED_CHROME_COLOR_KEYS, 'info']);
     for (const [key, value] of Object.entries(colors)) {
       if (value && !skipped.has(key)) {
         root.style.setProperty(`--sf-${key}`, String(value));
@@ -187,6 +202,8 @@ export class ThemeService {
     if (typography['fontSize']) {
       root.style.setProperty('--sf-font-size', String(typography['fontSize']));
     }
+    // Optional density hooks from Design Studio (PRE-DS) — only when operators set them.
+    this.applyDensityVars(root, typography);
 
     const login = theme.loginScreen ?? {};
     const bg = login['backgroundImage'];
@@ -199,6 +216,44 @@ export class ThemeService {
 
     root.style.removeProperty('--sf-bg-glow-a');
     root.style.removeProperty('--sf-bg-glow-b');
+  }
+
+  /**
+   * Map Design Studio spacing / cardStyle hints onto CSS vars when recognizable.
+   * Unknown free-text values are ignored so operators cannot break the scale.
+   */
+  private applyDensityVars(root: HTMLElement, typography: Record<string, unknown>): void {
+    const spacing = String(typography['spacing'] || '')
+      .trim()
+      .toLowerCase();
+    if (spacing === 'compact') {
+      root.style.setProperty('--sf-space-1', '0.2rem');
+      root.style.setProperty('--sf-space-2', '0.4rem');
+      root.style.setProperty('--sf-space-3', '0.6rem');
+      root.style.setProperty('--sf-space-4', '0.85rem');
+      root.style.setProperty('--sf-space-5', '1.25rem');
+      root.style.setProperty('--sf-space-6', '1.75rem');
+      root.style.setProperty('--sf-space-8', '2.5rem');
+    } else if (spacing === 'comfortable' || spacing === 'relaxed') {
+      root.style.setProperty('--sf-space-1', '0.3rem');
+      root.style.setProperty('--sf-space-2', '0.6rem');
+      root.style.setProperty('--sf-space-3', '0.9rem');
+      root.style.setProperty('--sf-space-4', '1.15rem');
+      root.style.setProperty('--sf-space-5', '1.75rem');
+      root.style.setProperty('--sf-space-6', '2.25rem');
+      root.style.setProperty('--sf-space-8', '3.5rem');
+    }
+
+    const cardStyle = String(typography['cardStyle'] || '')
+      .trim()
+      .toLowerCase();
+    if (cardStyle === 'flat') {
+      root.style.setProperty('--sf-shadow-sm', 'none');
+      root.style.setProperty('--sf-shadow-md', 'none');
+    } else if (cardStyle === 'elevated' || cardStyle === 'raised') {
+      root.style.setProperty('--sf-shadow-sm', '0 2px 6px rgba(15, 23, 42, 0.08)');
+      root.style.setProperty('--sf-shadow-md', '0 6px 18px rgba(15, 23, 42, 0.12)');
+    }
   }
 
   /** Re-assert chrome after any saved theme so a brown menu cannot repaint the shell. */
@@ -220,6 +275,27 @@ export class ThemeService {
       '--sf-success': '#166534',
       '--sf-error': '#991B1B',
       '--sf-info': '#1D4ED8',
+      /* Chrome neutrals stay platform-fixed (shell slate → --sf-* mapping). */
+      '--sf-neutral-50': '#F8FAFC',
+      '--sf-neutral-100': '#F1F5F9',
+      '--sf-neutral-200': '#E2E8F0',
+      '--sf-neutral-300': '#CBD5E1',
+      '--sf-neutral-400': '#94A3B8',
+      '--sf-neutral-500': '#64748B',
+      '--sf-neutral-600': '#475569',
+      '--sf-neutral-700': '#334155',
+      '--sf-neutral-800': '#1E293B',
+      '--sf-neutral-900': '#0F172A',
+      '--sf-on-nav': '#E5E7EB',
+      '--sf-on-nav-muted': '#CBD5E1',
+      '--sf-on-nav-faint': '#94A3B8',
+      '--sf-chrome-muted-bg': '#F8FAFC',
+      '--sf-chrome-muted-bg-hover': '#F1F5F9',
+      '--sf-chrome-ink': '#0F172A',
+      '--sf-chrome-ink-secondary': '#334155',
+      '--sf-chrome-ink-muted': '#64748B',
+      '--sf-chrome-ink-faint': '#94A3B8',
+      '--sf-chrome-border': '#E2E8F0',
     };
     for (const [name, value] of Object.entries(locked)) {
       root.style.setProperty(name, value);
