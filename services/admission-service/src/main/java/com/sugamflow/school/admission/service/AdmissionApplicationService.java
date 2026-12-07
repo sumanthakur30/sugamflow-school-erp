@@ -171,7 +171,13 @@ public class AdmissionApplicationService {
     String formKey = resolveFormKey(module);
     Map<String, Object> form = engines.getForm(scope, formKey);
     PageResult<Map<String, Object>> page = list(0, 500, q, status, "updatedAt", "DESC");
-    List<Map<String, Object>> columns = AdmissionListingColumns.resolveRegisterColumns(form);
+    // D7: export columns follow form listColumns (not UI hide). Sensitive meta needs
+    // EXPORT_SENSITIVE_DATA or institution-settings admin — not merely MANAGE_ADMISSIONS.
+    boolean includeSensitive =
+        SchoolPermissions.canManageInstitutionSettings(scope)
+            || scope.hasPermission(SchoolPermissions.EXPORT_SENSITIVE_DATA);
+    List<Map<String, Object>> columns =
+        AdmissionListingColumns.resolveRegisterColumns(form, includeSensitive);
     List<Map<String, Object>> rows = new ArrayList<>();
     for (Map<String, Object> app : page.items()) {
       Map<String, Object> row = new LinkedHashMap<>();

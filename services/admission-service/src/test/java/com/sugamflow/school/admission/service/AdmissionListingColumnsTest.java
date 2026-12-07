@@ -74,6 +74,16 @@ class AdmissionListingColumnsTest {
   }
 
   @Test
+  void registerColumnsOmitSensitiveWhenNotAllowed() {
+    List<Map<String, Object>> cols =
+        AdmissionListingColumns.resolveRegisterColumns(admissionFormWithListColumns(), false);
+    assertTrue(cols.stream().anyMatch(c -> "fullName".equals(c.get("key"))));
+    assertFalse(cols.stream().anyMatch(c -> "mobile".equals(c.get("key"))));
+    assertFalse(cols.stream().anyMatch(c -> "email".equals(c.get("key"))));
+    assertEquals("status", cols.get(cols.size() - 2).get("key"));
+  }
+
+  @Test
   void cellValueReadsEnrollmentAdmissionNoAndFather() {
     Map<String, Object> app = new LinkedHashMap<>();
     app.put("enrolledAdmissionNo", "ADM-100");

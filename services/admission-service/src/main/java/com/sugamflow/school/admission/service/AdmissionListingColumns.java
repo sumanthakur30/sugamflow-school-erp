@@ -90,11 +90,23 @@ public final class AdmissionListingColumns {
     return collapseClassColumns(raw);
   }
 
+  /**
+   * D7 export ≠ hide: register uses form {@code listColumns} / showInListing (not UI hide).
+   * Sensitive meta fields are omitted when {@code includeSensitive} is false.
+   */
   public static List<Map<String, Object>> resolveRegisterColumns(Map<String, Object> form) {
+    return resolveRegisterColumns(form, true);
+  }
+
+  public static List<Map<String, Object>> resolveRegisterColumns(
+      Map<String, Object> form, boolean includeSensitive) {
     Map<String, FieldMeta> fields = fieldIndex(form);
     List<Map<String, Object>> columns = new ArrayList<>();
     for (String key : resolveMetaKeys(form)) {
       FieldMeta meta = fields.get(key);
+      if (!includeSensitive && isSensitiveKey(key, meta)) {
+        continue;
+      }
       String label =
           LABEL_OVERRIDES.getOrDefault(
               key, meta != null && meta.label != null && !meta.label.isBlank() ? meta.label : key);
@@ -107,6 +119,16 @@ public final class AdmissionListingColumns {
     columns.add(Map.of("key", "status", "label", "Status"));
     columns.add(Map.of("key", "createdAt", "label", "Applied On"));
     return columns;
+  }
+
+  private static final Set<String> SENSITIVE_KEYS =
+      Set.of("mobile", "aadhaar", "aadhar", "email", "phone");
+
+  private static boolean isSensitiveKey(String key, FieldMeta meta) {
+    if (meta != null && meta.sensitive) {
+      return true;
+    }
+    return SENSITIVE_KEYS.contains(normalize(key));
   }
 
   /** Pull a display value for a register/list column from a list DTO + answers. */
@@ -227,7 +249,8 @@ public final class AdmissionListingColumns {
         }
         boolean enabled = !Boolean.FALSE.equals(field.get("enabled"));
         boolean listing = Boolean.TRUE.equals(field.get("showInListing"));
-        out.put(key, new FieldMeta(key, str(field.get("label")), enabled, listing));
+        boolean sensitive = Boolean.TRUE.equals(field.get("sensitive"));
+        out.put(key, new FieldMeta(key, str(field.get("label")), enabled, listing, sensitive));
       }
     }
     return out;
@@ -246,5 +269,6 @@ public final class AdmissionListingColumns {
     return b == null ? "" : b;
   }
 
-  private record FieldMeta(String key, String label, boolean enabled, boolean showInListing) {}
+  private record FieldMeta(
+      String key, String label, boolean enabled, boolean showInListing, boolean sensitive) {}
 }

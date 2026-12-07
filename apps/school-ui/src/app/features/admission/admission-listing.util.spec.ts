@@ -5,6 +5,9 @@ import {
   resolveListingColumns,
   resolveMetaListColumnKeys,
   resolveRegisterColumnDefs,
+  resolveStatusFilterDefault,
+  resolveStatusFilterVisible,
+  resolveVisibleRowActions,
 } from './admission-listing.util';
 
 function sampleForm(overrides?: Partial<DynamicFormDefinition>): DynamicFormDefinition {
@@ -158,7 +161,7 @@ describe('admission-listing.util', () => {
     expect(cols.find((c) => c.key === 'classApplied')?.label).toBe('Class');
   });
 
-  it('builds register column defs from the same metadata', () => {
+  it('builds register column defs from the same metadata (export ≠ hide)', () => {
     const cols = resolveRegisterColumnDefs(
       sampleForm({ listColumns: ['admissionNo', 'fullName', 'rollNo'] }),
     );
@@ -166,7 +169,79 @@ describe('admission-listing.util', () => {
       { key: 'admissionNo', label: 'Admission No.' },
       { key: 'fullName', label: 'Student Name' },
       { key: 'rollNo', label: 'Roll No.' },
+      { key: 'status', label: 'Status' },
+      { key: 'createdAt', label: 'Applied On' },
     ]);
+  });
+
+  it('export columns keep form listColumns even when effective hides them (D7)', () => {
+    const form = sampleForm({
+      listColumns: ['fullName', 'fatherName', 'mobile'],
+    });
+    const effective: EffectiveListConfig = {
+      pageKey: 'admission.applications',
+      columns: [
+        { key: 'fullName', source: 'FORM', visible: true, sequence: 10, label: 'Applicant' },
+        { key: 'fatherName', source: 'FORM', visible: false, sequence: 20 },
+        { key: 'mobile', source: 'FORM', visible: false, sequence: 30 },
+      ],
+    };
+    const cols = resolveRegisterColumnDefs(form, effective, { includeSensitive: true });
+    expect(cols.map((c) => c.key)).toEqual([
+      'fullName',
+      'fatherName',
+      'mobile',
+      'status',
+      'createdAt',
+    ]);
+    expect(cols.find((c) => c.key === 'fullName')?.label).toBe('Applicant');
+  });
+
+  it('omits sensitive meta from export when includeSensitive is false', () => {
+    const cols = resolveRegisterColumnDefs(
+      sampleForm({ listColumns: ['fullName', 'mobile', 'email'] }),
+      null,
+      { includeSensitive: false },
+    );
+    expect(cols.map((c) => c.key)).toEqual(['fullName', 'status', 'createdAt']);
+  });
+
+  it('resolves row actions from effective config with permission override', () => {
+    const effective: EffectiveListConfig = {
+      pageKey: 'admission.applications',
+      columns: [],
+      actions: [
+        { key: 'open', visible: true },
+        { key: 'edit', visible: true },
+        { key: 'print', visible: false },
+        { key: 'download', visible: true },
+      ],
+    };
+    expect(resolveVisibleRowActions(effective, { canManageAdmissions: true })).toEqual({
+      open: true,
+      edit: true,
+      print: false,
+      download: true,
+    });
+    expect(resolveVisibleRowActions(effective, { canManageAdmissions: false }).edit).toBe(false);
+  });
+
+  it('resolves status filter visibility and default', () => {
+    expect(resolveStatusFilterVisible(null)).toBe(true);
+    expect(
+      resolveStatusFilterVisible({
+        pageKey: 'admission.applications',
+        columns: [],
+        filters: [{ key: 'status', visible: false }],
+      }),
+    ).toBe(false);
+    expect(
+      resolveStatusFilterDefault({
+        pageKey: 'admission.applications',
+        columns: [],
+        filters: [{ key: 'status', visible: true, default: 'IN_PROGRESS' }],
+      }),
+    ).toBe('IN_PROGRESS');
   });
 
   it('bridges form listColumns with effective registry (D4)', () => {

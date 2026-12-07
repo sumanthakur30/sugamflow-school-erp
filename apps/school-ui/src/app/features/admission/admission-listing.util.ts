@@ -212,16 +212,122 @@ function columnKindFromEffective(col: EffectiveListColumn): ListingColumnKind {
   return 'meta';
 }
 
-/** Register export columns — metadata only (status/applied-on appended by caller if desired). */
+export type ListRowActionKey = 'open' | 'edit' | 'print' | 'download';
+
+export type VisibleRowActions = Record<ListRowActionKey, boolean>;
+
+const DEFAULT_ROW_ACTIONS: VisibleRowActions = {
+  open: true,
+  edit: true,
+  print: true,
+  download: true,
+};
+
+const SENSITIVE_META_KEYS = new Set(['mobile', 'aadhaar', 'aadhar', 'email', 'phone']);
+
+/**
+ * Phase 5 — row actions from effective config. Permissions always win: Edit needs manage
+ * admissions; missing action entries default to visible.
+ */
+export function resolveVisibleRowActions(
+  effective: EffectiveListConfig | null | undefined,
+  opts: { canManageAdmissions: boolean },
+): VisibleRowActions {
+  const out: VisibleRowActions = { ...DEFAULT_ROW_ACTIONS };
+  const actions = effective?.actions;
+  if (Array.isArray(actions)) {
+    for (const row of actions) {
+      const key = String((row as { key?: unknown })?.key || '')
+        .trim()
+        .toLowerCase() as ListRowActionKey;
+      if (!(key in out)) continue;
+      const visible = (row as { visible?: unknown }).visible;
+      if (visible === false) {
+        out[key] = false;
+      }
+    }
+  }
+  if (!opts.canManageAdmissions) {
+    out.edit = false;
+  }
+  return out;
+}
+
+/** Status toolbar filter — hidden when effective filters mark status visible=false. */
+export function resolveStatusFilterVisible(
+  effective: EffectiveListConfig | null | undefined,
+): boolean {
+  const filters = effective?.filters;
+  if (!Array.isArray(filters) || !filters.length) {
+    return true;
+  }
+  const status = filters.find(
+    (f) => String((f as { key?: unknown })?.key || '').toLowerCase() === 'status',
+  );
+  if (!status) {
+    return true;
+  }
+  return (status as { visible?: unknown }).visible !== false;
+}
+
+/** Optional default status value from effective filters. */
+export function resolveStatusFilterDefault(
+  effective: EffectiveListConfig | null | undefined,
+): string {
+  const filters = effective?.filters;
+  if (!Array.isArray(filters)) {
+    return '';
+  }
+  const status = filters.find(
+    (f) => String((f as { key?: unknown })?.key || '').toLowerCase() === 'status',
+  ) as { default?: unknown } | undefined;
+  const raw = status?.default;
+  return raw == null ? '' : String(raw).trim();
+}
+
+/**
+ * D7 export ≠ hide: register columns use form listColumns (SoT), not effective UI visibility.
+ * Sensitive meta keys are omitted unless {@code includeSensitive}. Labels prefer registry overrides.
+ */
 export function resolveRegisterColumnDefs(
   form: DynamicFormDefinition | null | undefined,
+  effective?: EffectiveListConfig | null,
+  opts: { includeSensitive?: boolean } = {},
 ): Array<{ key: string; label: string }> {
   const fields = flattenFields(form?.sections);
   const labelByKey = new Map(fields.map((f) => [f.key, String(f.label || f.key)]));
-  return resolveMetaListColumnKeys(form).map((key) => ({
-    key,
-    label: columnLabel(key, labelByKey.get(key)),
-  }));
+  const includeSensitive = opts.includeSensitive !== false;
+  const registryLabel = new Map<string, string>();
+  for (const col of effective?.columns || []) {
+    if (col?.key && col.label) {
+      registryLabel.set(normalizeFieldKey(col.key), String(col.label));
+      if (col.formFieldKey) {
+        registryLabel.set(normalizeFieldKey(col.formFieldKey), String(col.label));
+      }
+    }
+  }
+
+  const meta = resolveMetaListColumnKeys(form)
+    .filter((key) => {
+      if (includeSensitive) return true;
+      const field = fields.find((f) => f.key === key);
+      if (field && (field as { sensitive?: boolean }).sensitive === true) {
+        return false;
+      }
+      return !SENSITIVE_META_KEYS.has(normalizeFieldKey(key));
+    })
+    .map((key) => ({
+      key,
+      label:
+        registryLabel.get(normalizeFieldKey(key)) ||
+        columnLabel(key, labelByKey.get(key)),
+    }));
+
+  return [
+    ...meta,
+    { key: 'status', label: 'Status' },
+    { key: 'createdAt', label: 'Applied On' },
+  ];
 }
 
 export function listingColSpan(columns: ListingColumn[]): number {
