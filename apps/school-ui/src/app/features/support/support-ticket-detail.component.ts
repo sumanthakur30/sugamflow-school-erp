@@ -7,13 +7,15 @@ import {
   SupportTicket,
   SupportTicketService,
 } from './support-ticket.service';
+import { CommsWorkspaceComponent } from '../comms/comms-workspace.component';
 
 @Component({
   selector: 'sf-support-ticket-detail',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, CommsWorkspaceComponent],
   styleUrls: ['../../shared/admin-page.scss'],
   template: `
+    <sf-comms-workspace>
     <section class="page">
       <div class="page-head head-row">
         <div>
@@ -123,6 +125,7 @@ import {
         </div>
       }
     </section>
+    </sf-comms-workspace>
   `,
   styles: `
     .head-row {

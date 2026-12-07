@@ -2,13 +2,15 @@ import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { SupportTicket, SupportTicketService } from './support-ticket.service';
+import { CommsWorkspaceComponent } from '../comms/comms-workspace.component';
 
 @Component({
   selector: 'sf-support-ticket-list',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule, RouterLink, CommsWorkspaceComponent],
   styleUrls: ['../../shared/admin-page.scss'],
   template: `
+    <sf-comms-workspace>
     <section class="page">
       <div class="page-head head-row">
         <div>
@@ -77,6 +79,7 @@ import { SupportTicket, SupportTicketService } from './support-ticket.service';
         }
       </div>
     </section>
+    </sf-comms-workspace>
   `,
   styles: `
     .head-row {

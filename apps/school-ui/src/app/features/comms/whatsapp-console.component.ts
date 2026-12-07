@@ -29,6 +29,7 @@ import {
   statusClass,
   withWhatsAppChannel,
 } from './whatsapp-console.util';
+import { CommsWorkspaceComponent } from './comms-workspace.component';
 
 @Component({
   selector: 'sf-whatsapp-console',
@@ -40,6 +41,7 @@ import {
     SfPageHeaderComponent,
     SfSkeletonComponent,
     SfErrorBannerComponent,
+    CommsWorkspaceComponent,
   ],
   templateUrl: './whatsapp-console.component.html',
   styleUrls: ['../../shared/admin-page.scss', './whatsapp-console.component.scss'],

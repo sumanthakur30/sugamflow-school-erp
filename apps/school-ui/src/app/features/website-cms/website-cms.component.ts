@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../environments/environment';
 import { ClientPager, SfTablePagerComponent } from '../../shared/ui';
+import { CommsWorkspaceComponent } from '../comms/comms-workspace.component';
 
 interface PageRow {
   id: string;
@@ -138,7 +139,7 @@ type Tab = ModuleId;
 @Component({
   selector: 'sf-website-cms',
   standalone: true,
-  imports: [CommonModule, FormsModule, SfTablePagerComponent],
+  imports: [CommonModule, FormsModule, SfTablePagerComponent, CommsWorkspaceComponent],
   templateUrl: './website-cms.component.html',
   styleUrl: './website-cms.component.scss',
 })

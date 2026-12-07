@@ -9,13 +9,15 @@ import {
   SupportTicketPriority,
   SupportTicketService,
 } from './support-ticket.service';
+import { CommsWorkspaceComponent } from '../comms/comms-workspace.component';
 
 @Component({
   selector: 'sf-support-ticket-form',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, RouterLink],
+  imports: [CommonModule, ReactiveFormsModule, RouterLink, CommsWorkspaceComponent],
   styleUrls: ['../../shared/admin-page.scss'],
   template: `
+    <sf-comms-workspace>
     <section class="page">
       <div class="page-head">
         <h2>Report issue</h2>
@@ -114,6 +116,7 @@ import {
         </form>
       </div>
     </section>
+    </sf-comms-workspace>
   `,
   styles: `
     .file-list {
