@@ -225,7 +225,7 @@
           }
           @if (classOnlyEnrollment) {
             <span class="hint" id="add-student-direct-enroll">
-              This class has no active sections — the student enrolls directly into the class.
+              {{ classOnlyEnrollmentHint() }}
             </span>
           }
           @if (fieldErrors['section']) {

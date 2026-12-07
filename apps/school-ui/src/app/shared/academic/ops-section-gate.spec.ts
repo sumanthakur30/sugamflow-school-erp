@@ -52,4 +52,21 @@ describe('ops-section-gate (CSR-5 / D3a)', () => {
       'division',
     );
   });
+
+  it('CSR-6: class-mode empty copy points operators at Add First Section, not schema forks', () => {
+    const examClass = opsSectionGateMessage({
+      desk: 'exam',
+      mode: 'class',
+      classNoun: 'Grade',
+      sectionNoun: 'Division',
+    });
+    expect(examClass).toContain('grade');
+    expect(examClass).toContain('divisions');
+    expect(examClass).toContain('Exam marks');
+    expect(examClass).toContain('require');
+
+    const attendanceCampus = opsSectionGateMessage({ desk: 'attendance', mode: 'campus' });
+    expect(attendanceCampus).toContain('Class & Section Management');
+    expect(opsSectionGateCtaLabel()).toBe('Add First Section');
+  });
 });

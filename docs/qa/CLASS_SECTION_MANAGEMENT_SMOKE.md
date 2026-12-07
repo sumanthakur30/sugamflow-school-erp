@@ -2,12 +2,14 @@
 
 Manual smoke after CSM-1→CSM-5. Reuses `academic_class` / `class_section` and `/admin/academic`. **No** public-website Class Applied dropdowns (CSM-6 deferred).
 
+**Redesign follow-on (CSR-1→CSR-6):** use [`CLASSES_SECTIONS_REDESIGN_SMOKE.md`](./CLASSES_SECTIONS_REDESIGN_SMOKE.md) for expandable desk, optional-section enrollment, stats, delete guards, and ops desk gates. Keep this CSM checklist for baseline deactivate / RBAC / discoverability.
+
 ## Automated (merge gate)
 
 | # | Check | Pass criteria |
 |---|--------|---------------|
-| A1 | `academic-structure-service` unit tests | `AcademicStructureServiceTest` covers class/section soft status + RBAC deny for `MANAGE_ADMISSIONS` alone |
-| A2 | school-ui unit tests | `academic-class-choices.spec.ts` ACTIVE-only + reconcile; `academic-structure-status.util.spec.ts`; `academic-access.util.spec.ts`; settings Academic deep-link |
+| A1 | `academic-structure-service` unit tests | `AcademicStructureServiceTest` covers class/section soft status + RBAC deny for `MANAGE_ADMISSIONS` alone (+ CSR-4 delete guards) |
+| A2 | school-ui unit tests | `academic-class-choices.spec.ts` ACTIVE-only + reconcile + D2a; `academic-desk.util.spec.ts` empty states/stats/guards; `ops-section-gate.spec.ts`; `academic-structure-status.util.spec.ts`; `academic-access.util.spec.ts`; settings Academic deep-link |
 | A3 | school-ui build | `npm run build` in `apps/school-ui` |
 
 ```bash
@@ -41,6 +43,7 @@ npm run build
 - Public / HCP website application Class Applied academic dropdowns (CSM-6 / O6b)
 - Shop / CRM / subscription catalog changes
 - New master tables or Flyway for class/section
+- Redesign UX details — see [`CLASSES_SECTIONS_REDESIGN_SMOKE.md`](./CLASSES_SECTIONS_REDESIGN_SMOKE.md)
 
 ## Sign-off
 

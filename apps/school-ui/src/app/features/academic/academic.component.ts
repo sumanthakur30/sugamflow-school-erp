@@ -13,16 +13,21 @@ import { ModuleBootstrapService } from '../../core/module-bootstrap.service';
 import { TerminologyService } from '../../core/terminology.service';
 import { TermPipe } from '../../shared/terminology/term.pipe';
 import {
+  addFirstSectionCtaLabel,
   aggregateEnrollmentStats,
   classHardDeleteBlockReason,
   classHardDeleteConfirmMessage,
   classSectionSummary,
+  classShowsDirectEnrollmentEmptyState,
   DeskEnrollmentStats,
   DeskStudentLabelRow,
+  directEnrollmentCopy,
+  directEnrollmentHeadline,
   sectionHardDeleteBlockReason,
   sectionHardDeleteConfirmMessage,
   sectionsForClass,
   sectionStudentSummary,
+  smartCreateFirstSectionError,
   suggestedSectionLabel,
 } from './academic-desk.util';
 import {
@@ -364,6 +369,23 @@ export class AcademicComponent implements OnInit, OnDestroy {
     return sectionsForClass(this.allSections, classId);
   }
 
+  /** CSR-1 / CSR-6 — expanded class with 0 sections shows Direct enrollment empty state. */
+  showsDirectEnrollment(classId: string | null | undefined): boolean {
+    return classShowsDirectEnrollmentEmptyState(this.sectionsOf(classId).length);
+  }
+
+  directEnrollmentTitle(): string {
+    return directEnrollmentHeadline();
+  }
+
+  directEnrollmentBody(className: string | null | undefined): string {
+    return directEnrollmentCopy(className, this.terminology.termPlural('section'));
+  }
+
+  addFirstSectionLabel(): string {
+    return addFirstSectionCtaLabel(this.terminology.term('section'));
+  }
+
   sectionSummary(classId: string | null | undefined): string {
     const id = classId != null ? String(classId) : '';
     const students = id ? this.enrollmentStats.byClassId[id] : undefined;
@@ -494,8 +516,13 @@ export class AcademicComponent implements OnInit, OnDestroy {
       this.error = 'Class name is required';
       return;
     }
-    if (this.addFirstSectionNow && !this.editingClassId && !this.firstSectionDraft.name.trim()) {
-      this.error = 'First section name is required when "Add first section now" is on';
+    const firstSectionError = smartCreateFirstSectionError(
+      this.addFirstSectionNow,
+      !!this.editingClassId,
+      this.firstSectionDraft.name,
+    );
+    if (firstSectionError) {
+      this.error = firstSectionError;
       return;
     }
     this.busy = true;
