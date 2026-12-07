@@ -4,7 +4,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -17,6 +19,7 @@ import com.sugamflow.school.settings.service.FormLayoutConfigService;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -71,5 +74,39 @@ class FormLayoutConfigControllerTest {
                 .header("X-Auth-Role", "ADMIN"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data[0].formKey").value("students.admit"));
+  }
+
+  @Test
+  void schoolConfigGetPutDeleteAcceptDottedFormKey() throws Exception {
+    EffectiveFormLayout cfg = new EffectiveFormLayout();
+    cfg.setFormKey("students.admit");
+    cfg.setLayoutMode("TABS");
+    cfg.setEditScope("SCHOOL");
+    cfg.setCustomized(true);
+    when(layouts.getSchoolConfig(eq("students.admit"), any())).thenReturn(cfg);
+    when(layouts.saveSchoolConfig(eq("students.admit"), any(), any())).thenReturn(cfg);
+    when(layouts.resetSchoolConfig(eq("students.admit"), any())).thenReturn(cfg);
+
+    mvc.perform(
+            get("/api/config/form-layouts/config/students.admit?scope=SCHOOL")
+                .header("X-Tenant-Id", "demo-school")
+                .header("X-Auth-Role", "OWNER"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.editScope").value("SCHOOL"));
+
+    mvc.perform(
+            put("/api/config/form-layouts/config/students.admit?scope=SCHOOL")
+                .header("X-Tenant-Id", "demo-school")
+                .header("X-Auth-Role", "OWNER")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"layoutMode\":\"TABS\",\"tabs\":[{\"key\":\"student\",\"label\":\"Learner\",\"sequence\":10,\"visible\":true}]}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.formKey").value("students.admit"));
+
+    mvc.perform(
+            delete("/api/config/form-layouts/config/students.admit?scope=SCHOOL")
+                .header("X-Tenant-Id", "demo-school")
+                .header("X-Auth-Role", "OWNER"))
+        .andExpect(status().isOk());
   }
 }

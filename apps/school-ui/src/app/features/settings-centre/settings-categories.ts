@@ -245,6 +245,19 @@ export const SETTINGS_CATEGORIES: SettingsCategoryDef[] = [
     ],
     { roles: ['PRINCIPAL'] },
   ),
+  def(
+    'form_layouts',
+    'Form Layout Configuration',
+    'Tab order, labels, visibility and layout mode for registered long forms.',
+    'Organisation',
+    'form layout tabs wizard steps visibility order label students.admit student admission configure multi-tab',
+    ['Student Admission', 'Admission Application'],
+    [
+      { label: 'Add Student', route: '/admin/students', feature: 'FEATURE_STUDENT_MASTER' },
+      { label: 'Form Builder', route: '/admin/forms', feature: 'FEATURE_FORM_BUILDER' },
+    ],
+    { roles: ['PRINCIPAL'] },
+  ),
   def('workflows_rules', 'Workflows and rules', 'Approval workflows and automation rules.', 'Organisation / campus',
     'workflow approval rule automation sla condition inbox', ['Admission', 'Leave', 'Fee concessions', 'Approval Inbox'],
     [
