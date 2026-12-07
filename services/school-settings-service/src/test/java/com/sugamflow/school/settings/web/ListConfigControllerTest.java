@@ -2,6 +2,7 @@ package com.sugamflow.school.settings.web;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -80,14 +81,18 @@ class ListConfigControllerTest {
   }
 
   @Test
-  void schoolConfigGetAndPutAcceptDottedPageKey() throws Exception {
+  void scopedConfigGetAndPutAcceptDottedPageKey() throws Exception {
     EffectiveListConfig cfg = new EffectiveListConfig();
     cfg.setPageKey("admission.applications");
     cfg.setDensity("COMPACT");
     cfg.setCustomized(true);
     cfg.setPageSize(25);
-    when(lists.getSchoolConfig(eq("admission.applications"), any())).thenReturn(cfg);
-    when(lists.saveSchoolConfig(eq("admission.applications"), any(), any())).thenReturn(cfg);
+    cfg.setEditScope("SCHOOL");
+    when(lists.getScopedConfig(eq("admission.applications"), any(), eq("SCHOOL"), isNull(), isNull()))
+        .thenReturn(cfg);
+    when(lists.saveScopedConfig(
+            eq("admission.applications"), any(), eq("SCHOOL"), isNull(), isNull(), any()))
+        .thenReturn(cfg);
 
     mvc.perform(
             get("/api/config/lists/config/admission.applications")
@@ -106,7 +111,48 @@ class ListConfigControllerTest {
                     "{\"pageSize\":25,\"density\":\"COMPACT\",\"columns\":[{\"key\":\"fullName\",\"visible\":true,\"sequence\":1}]}"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.pageKey").value("admission.applications"));
-    verify(lists).saveSchoolConfig(eq("admission.applications"), any(), any(SchoolListConfigSaveRequest.class));
+    verify(lists)
+        .saveScopedConfig(
+            eq("admission.applications"),
+            any(),
+            eq("SCHOOL"),
+            isNull(),
+            isNull(),
+            any(SchoolListConfigSaveRequest.class));
+  }
+
+  @Test
+  void campusScopePassesBranchId() throws Exception {
+    EffectiveListConfig cfg = new EffectiveListConfig();
+    cfg.setPageKey("admission.applications");
+    cfg.setEditScope("CAMPUS");
+    when(lists.getScopedConfig(eq("admission.applications"), any(), eq("CAMPUS"), eq("main"), isNull()))
+        .thenReturn(cfg);
+
+    mvc.perform(
+            get("/api/config/lists/config/admission.applications")
+                .param("scope", "CAMPUS")
+                .param("branchId", "main")
+                .header("X-Tenant-Id", "demo-school")
+                .header("X-Auth-Role", "ADMIN"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.editScope").value("CAMPUS"));
+  }
+
+  @Test
+  void userConfigMeRoute() throws Exception {
+    EffectiveListConfig cfg = new EffectiveListConfig();
+    cfg.setPageKey("admission.applications");
+    cfg.setEditScope("USER");
+    when(lists.getUserConfig(eq("admission.applications"), any())).thenReturn(cfg);
+
+    mvc.perform(
+            get("/api/config/lists/config/admission.applications/me")
+                .header("X-Tenant-Id", "demo-school")
+                .header("X-Auth-User", "u1")
+                .header("X-Auth-Role", "TEACHER"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.editScope").value("USER"));
   }
 
   @Test
@@ -126,7 +172,8 @@ class ListConfigControllerTest {
     cfg.setPageKey("admission.applications");
     cfg.setCustomized(false);
     cfg.setResolvedFrom("SYSTEM");
-    when(lists.resetSchoolConfig(eq("admission.applications"), any())).thenReturn(cfg);
+    when(lists.resetScopedConfig(eq("admission.applications"), any(), eq("SCHOOL"), isNull(), isNull()))
+        .thenReturn(cfg);
 
     mvc.perform(
             delete("/api/config/lists/config/admission.applications")

@@ -1,6 +1,7 @@
 /** List configuration models from school-settings-service `/api/config/lists/*`. */
 
 export type ListDensity = 'COMPACT' | 'COMFORTABLE' | 'SPACIOUS';
+export type ListConfigScope = 'SCHOOL' | 'CAMPUS' | 'ROLE' | 'USER' | 'SYSTEM';
 
 export interface EffectiveListColumn {
   key: string;
@@ -15,9 +16,11 @@ export interface EffectiveListColumn {
   sequence?: number;
   mandatory?: boolean;
   locked?: boolean;
+  lockedBy?: string | null;
   kind?: string | null;
   width?: string | null;
   align?: 'left' | 'center' | 'right' | string | null;
+  inheritedFrom?: string | null;
 }
 
 export interface EffectiveListConfig {
@@ -34,8 +37,13 @@ export interface EffectiveListConfig {
   density?: ListDensity | string;
   supportsExport?: boolean;
   customized?: boolean;
+  viewLocked?: boolean;
   permissions?: { export?: boolean; configure?: boolean };
   resolvedFrom?: string;
+  inheritanceChain?: string[];
+  editScope?: ListConfigScope | string;
+  editBranchId?: string | null;
+  editRoleCode?: string | null;
 }
 
 export interface ListPageSummary {
@@ -59,11 +67,19 @@ export interface SchoolListConfigSaveRequest {
     label?: string;
     width?: string | null;
     align?: string | null;
+    locked?: boolean;
   }>;
   sortBy?: string | null;
   sortDir?: string | null;
   pageSize?: number | null;
   density?: ListDensity | string | null;
+  locked?: boolean;
+}
+
+export interface ListConfigQuery {
+  scope?: ListConfigScope | string;
+  branchId?: string | null;
+  roleCode?: string | null;
 }
 
 export const PAGE_ADMISSION_APPLICATIONS = 'admission.applications';
@@ -75,3 +91,17 @@ export const LIST_DENSITIES: Array<{ value: ListDensity; label: string }> = [
   { value: 'COMFORTABLE', label: 'Comfortable' },
   { value: 'SPACIOUS', label: 'Spacious' },
 ];
+
+export const LIST_EDIT_SCOPES: Array<{ value: Exclude<ListConfigScope, 'USER' | 'SYSTEM'>; label: string }> = [
+  { value: 'SCHOOL', label: 'School defaults' },
+  { value: 'CAMPUS', label: 'This campus' },
+  { value: 'ROLE', label: 'Role defaults' },
+];
+
+export const LIST_ROLE_OPTIONS = [
+  'PRINCIPAL',
+  'TEACHER',
+  'ACCOUNTANT',
+  'RECEPTION',
+  'ADMIN',
+] as const;

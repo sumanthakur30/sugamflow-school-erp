@@ -7,7 +7,11 @@ import {
   EffectiveListColumn,
   EffectiveListConfig,
   LIST_DENSITIES,
+  LIST_EDIT_SCOPES,
   LIST_PAGE_SIZES,
+  LIST_ROLE_OPTIONS,
+  ListConfigQuery,
+  ListConfigScope,
   ListDensity,
   ListPageSummary,
   PAGE_ADMISSION_APPLICATIONS,
@@ -25,6 +29,9 @@ interface EditorColumn {
   sequence: number;
   mandatory: boolean;
   locked: boolean;
+  lockedBy?: string | null;
+  inheritedFrom?: string | null;
+  parentLocked: boolean;
   sortable: boolean;
   source?: string;
   width: string;
@@ -40,8 +47,8 @@ interface EditorColumn {
       <div class="ltp-head">
         <h3>List &amp; Table Configuration</h3>
         <p class="muted">
-          Set school defaults for registered list pages. Applications is the primary editable page in
-          this phase. Campus / role / user layers arrive later.
+          School → Campus → Role inheritance for registered list pages. Applications is the primary
+          editable page. More-specific layers win unless a parent locks the column or view.
         </p>
       </div>
 
@@ -74,6 +81,24 @@ interface EditorColumn {
             }
           </select>
         </label>
+        <label>
+          <span>Edit scope</span>
+          <select [ngModel]="editScope()" (ngModelChange)="onScopeChange($event)" [disabled]="loadingConfig()">
+            @for (s of editScopes; track s.value) {
+              <option [value]="s.value">{{ s.label }}</option>
+            }
+          </select>
+        </label>
+        @if (editScope() === 'ROLE') {
+          <label>
+            <span>Role</span>
+            <select [ngModel]="editRoleCode()" (ngModelChange)="onRoleChange($event)" [disabled]="loadingConfig()">
+              @for (r of roleOptions; track r) {
+                <option [value]="r">{{ r }}</option>
+              }
+            </select>
+          </label>
+        }
         @if (selectedPage(); as page) {
           <a class="open-page" [routerLink]="page.routePath || '/admin/admission'">Open page</a>
         }
@@ -89,8 +114,14 @@ interface EditorColumn {
         }
 
         <div class="meta muted">
-          Scope: school defaults
-          · Source {{ resolvedFrom() }}
+          Editing {{ scopeLabel() }}
+          · Effective from {{ resolvedFrom() }}
+          @if (inheritanceChain().length) {
+            · Chain {{ inheritanceChain().join(' → ') }}
+          }
+          @if (viewLocked()) {
+            · view locked for lower scopes
+          }
           @if (customized()) {
             · customized
           } @else {
@@ -102,6 +133,15 @@ interface EditorColumn {
         </div>
 
         <div class="defaults">
+          <label class="check">
+            <input
+              type="checkbox"
+              [checked]="viewLockedDraft()"
+              [disabled]="!canEdit || busy()"
+              (change)="setViewLocked($any($event.target).checked)"
+            />
+            <span>Lock this {{ scopeLabel().toLowerCase() }} for lower scopes</span>
+          </label>
           <label>
             <span>Density</span>
             <select
@@ -158,6 +198,7 @@ interface EditorColumn {
             <span class="preview-title">{{ draft()!.title || selectedPageKey() }}</span>
             <span class="preview-chip">{{ pageSize() }} / page</span>
             <span class="preview-chip">{{ densityLabel() }}</span>
+            <span class="preview-chip">{{ resolvedFrom() }}</span>
           </div>
           <table>
             <thead>
@@ -186,6 +227,7 @@ interface EditorColumn {
             <tr>
               <th>Order</th>
               <th>Visible</th>
+              <th>Lock</th>
               <th>Column</th>
               <th>Label</th>
               <th>Width</th>
@@ -195,14 +237,23 @@ interface EditorColumn {
           </thead>
           <tbody>
             @for (c of columns(); track c.key; let i = $index) {
-              <tr>
+              <tr [class.locked-row]="c.parentLocked">
                 <td class="seq">{{ i + 1 }}</td>
                 <td>
                   <input
                     type="checkbox"
                     [checked]="c.visible"
-                    [disabled]="!canEdit || busy() || c.mandatory"
+                    [disabled]="!canEdit || busy() || c.mandatory || c.parentLocked"
                     (change)="setVisible(c.key, $any($event.target).checked)"
+                  />
+                </td>
+                <td>
+                  <input
+                    type="checkbox"
+                    [checked]="c.locked"
+                    [disabled]="!canEdit || busy() || c.parentLocked"
+                    (change)="setLocked(c.key, $any($event.target).checked)"
+                    [attr.aria-label]="'Lock ' + c.key"
                   />
                 </td>
                 <td>
@@ -214,8 +265,11 @@ interface EditorColumn {
                     @if (c.source === 'FORM') {
                       <span class="chip">From form</span>
                     }
-                    @if (c.locked) {
-                      <span class="chip">Locked</span>
+                    @if (c.inheritedFrom) {
+                      <span class="chip muted-chip">{{ c.inheritedFrom }}</span>
+                    }
+                    @if (c.locked || c.parentLocked) {
+                      <span class="chip warn">Locked{{ c.lockedBy ? ' by ' + c.lockedBy : '' }}</span>
                     }
                   </div>
                 </td>
@@ -224,7 +278,7 @@ interface EditorColumn {
                     type="text"
                     [ngModel]="c.label"
                     (ngModelChange)="setLabel(c.key, $event)"
-                    [disabled]="!canEdit || busy()"
+                    [disabled]="!canEdit || busy() || c.parentLocked"
                     maxlength="64"
                   />
                 </td>
@@ -234,7 +288,7 @@ interface EditorColumn {
                     class="width"
                     [ngModel]="c.width"
                     (ngModelChange)="setWidth(c.key, $event)"
-                    [disabled]="!canEdit || busy()"
+                    [disabled]="!canEdit || busy() || c.parentLocked"
                     placeholder="e.g. 8rem"
                     maxlength="32"
                   />
@@ -243,7 +297,7 @@ interface EditorColumn {
                   <select
                     [ngModel]="c.align"
                     (ngModelChange)="setAlign(c.key, $event)"
-                    [disabled]="!canEdit || busy()"
+                    [disabled]="!canEdit || busy() || c.parentLocked"
                   >
                     <option value="left">Left</option>
                     <option value="center">Center</option>
@@ -251,8 +305,8 @@ interface EditorColumn {
                   </select>
                 </td>
                 <td class="move">
-                  <button type="button" class="icon-btn" (click)="move(c.key, -1)" [disabled]="!canEdit || busy() || i === 0" aria-label="Move up">↑</button>
-                  <button type="button" class="icon-btn" (click)="move(c.key, 1)" [disabled]="!canEdit || busy() || i === columns().length - 1" aria-label="Move down">↓</button>
+                  <button type="button" class="icon-btn" (click)="move(c.key, -1)" [disabled]="!canEdit || busy() || c.parentLocked || i === 0" aria-label="Move up">↑</button>
+                  <button type="button" class="icon-btn" (click)="move(c.key, 1)" [disabled]="!canEdit || busy() || c.parentLocked || i === columns().length - 1" aria-label="Move down">↓</button>
                 </td>
               </tr>
             }
@@ -268,7 +322,7 @@ interface EditorColumn {
               Cancel
             </button>
             <button type="button" class="btn ghost" (click)="reset()" [disabled]="busy()">
-              Reset to system defaults
+              Reset this scope
             </button>
           </div>
         }
@@ -285,6 +339,7 @@ interface EditorColumn {
       .note { background: #eff6ff; color: #1e3a8a; padding: 0.55rem 0.7rem; border-radius: 8px; margin-bottom: 0.75rem; font-size: 0.88rem; }
       .selectors, .defaults { display: flex; flex-wrap: wrap; gap: 0.75rem 1rem; align-items: end; margin: 0 0 0.85rem; }
       .selectors label, .defaults label { display: grid; gap: 0.25rem; font-size: 0.82rem; color: var(--sf-text-muted, #64736a); }
+      .defaults label.check { display: flex; align-items: center; gap: 0.4rem; grid-auto-flow: column; }
       select, input[type='text'] { border: 1px solid var(--sf-border, #dce4df); border-radius: 6px; padding: 0.35rem 0.5rem; font: inherit; color: var(--sf-text, #26352e); background: #fff; min-width: 8rem; }
       .open-page { font-size: 0.88rem; color: var(--sf-primary, #176b45); align-self: center; }
       .meta { margin: 0 0 0.65rem; font-size: 0.82rem; }
@@ -299,10 +354,13 @@ interface EditorColumn {
       .editor { margin-top: 0.25rem; }
       .editor th, .editor td { border-bottom: 1px solid #e2e8f0; padding: 0.45rem 0.35rem; text-align: left; vertical-align: middle; }
       .editor th { font-size: 0.78rem; color: var(--sf-text-muted, #64736a); font-weight: 600; }
+      .locked-row { background: #f8fafc; }
       .seq { width: 2.5rem; color: var(--sf-text-muted, #64736a); }
       code { font-size: 0.78rem; background: #f1f5f9; padding: 0.1rem 0.3rem; border-radius: 4px; }
       .hints { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.2rem; }
       .chip { font-size: 0.7rem; padding: 0.05rem 0.35rem; border-radius: 999px; background: #eef2ff; color: #3730a3; }
+      .chip.muted-chip { background: #f1f5f9; color: #475569; }
+      .chip.warn { background: #fff7ed; color: #9a3412; }
       .width { max-width: 6.5rem; }
       .move { white-space: nowrap; }
       .icon-btn { border: 1px solid var(--sf-border, #dce4df); background: #fff; border-radius: 4px; padding: 0.15rem 0.4rem; cursor: pointer; margin-right: 0.15rem; }
@@ -312,8 +370,8 @@ interface EditorColumn {
       .btn:disabled { opacity: 0.55; cursor: not-allowed; }
       .btn.ghost { background: #f1f5f9; color: #0f172a; }
       @media (max-width: 900px) {
-        .editor th:nth-child(5), .editor td:nth-child(5),
-        .editor th:nth-child(6), .editor td:nth-child(6) { display: none; }
+        .editor th:nth-child(6), .editor td:nth-child(6),
+        .editor th:nth-child(7), .editor td:nth-child(7) { display: none; }
       }
     `,
   ],
@@ -325,6 +383,8 @@ export class ListTablesPanelComponent implements OnInit {
   readonly canEdit = canEditSettings(this.auth.getRole(), this.auth.getPermissions());
   readonly densities = LIST_DENSITIES;
   readonly pageSizes = LIST_PAGE_SIZES;
+  readonly editScopes = LIST_EDIT_SCOPES;
+  readonly roleOptions = LIST_ROLE_OPTIONS;
   readonly sampleRows = [1, 2, 3];
 
   readonly loadingPages = signal(true);
@@ -336,6 +396,8 @@ export class ListTablesPanelComponent implements OnInit {
   readonly pages = signal<ListPageSummary[]>([]);
   readonly moduleFilter = signal('');
   readonly selectedPageKey = signal(PAGE_ADMISSION_APPLICATIONS);
+  readonly editScope = signal<Exclude<ListConfigScope, 'USER' | 'SYSTEM'>>('SCHOOL');
+  readonly editRoleCode = signal<string>('TEACHER');
   readonly draft = signal<EffectiveListConfig | null>(null);
   readonly columns = signal<EditorColumn[]>([]);
   readonly density = signal<ListDensity>('COMFORTABLE');
@@ -343,7 +405,10 @@ export class ListTablesPanelComponent implements OnInit {
   readonly sortBy = signal('updatedAt');
   readonly sortDir = signal<'ASC' | 'DESC'>('DESC');
   readonly customized = signal(false);
+  readonly viewLocked = signal(false);
+  readonly viewLockedDraft = signal(false);
   readonly resolvedFrom = signal('SYSTEM');
+  readonly inheritanceChain = signal<string[]>([]);
 
   private baselineJson = '';
 
@@ -373,6 +438,10 @@ export class ListTablesPanelComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadPages();
+  }
+
+  scopeLabel(): string {
+    return LIST_EDIT_SCOPES.find((s) => s.value === this.editScope())?.label || this.editScope();
   }
 
   moduleLabel(moduleKey: string): string {
@@ -405,6 +474,20 @@ export class ListTablesPanelComponent implements OnInit {
     this.loadConfig(pageKey);
   }
 
+  onScopeChange(scope: string): void {
+    const next =
+      scope === 'CAMPUS' || scope === 'ROLE' || scope === 'SCHOOL' ? scope : 'SCHOOL';
+    this.editScope.set(next);
+    this.loadConfig(this.selectedPageKey());
+  }
+
+  onRoleChange(role: string): void {
+    this.editRoleCode.set(role || 'TEACHER');
+    if (this.editScope() === 'ROLE') {
+      this.loadConfig(this.selectedPageKey());
+    }
+  }
+
   setDensity(value: string): void {
     this.density.set((value as ListDensity) || 'COMFORTABLE');
     this.markDirty();
@@ -425,26 +508,46 @@ export class ListTablesPanelComponent implements OnInit {
     this.markDirty();
   }
 
+  setViewLocked(locked: boolean): void {
+    this.viewLockedDraft.set(locked);
+    this.markDirty();
+  }
+
   setVisible(key: string, visible: boolean): void {
     this.columns.update((cols) =>
-      cols.map((c) => (c.key === key && !c.mandatory ? { ...c, visible } : c)),
+      cols.map((c) =>
+        c.key === key && !c.mandatory && !c.parentLocked ? { ...c, visible } : c,
+      ),
+    );
+    this.markDirty();
+  }
+
+  setLocked(key: string, locked: boolean): void {
+    this.columns.update((cols) =>
+      cols.map((c) => (c.key === key && !c.parentLocked ? { ...c, locked } : c)),
     );
     this.markDirty();
   }
 
   setLabel(key: string, label: string): void {
-    this.columns.update((cols) => cols.map((c) => (c.key === key ? { ...c, label } : c)));
+    this.columns.update((cols) =>
+      cols.map((c) => (c.key === key && !c.parentLocked ? { ...c, label } : c)),
+    );
     this.markDirty();
   }
 
   setWidth(key: string, width: string): void {
-    this.columns.update((cols) => cols.map((c) => (c.key === key ? { ...c, width } : c)));
+    this.columns.update((cols) =>
+      cols.map((c) => (c.key === key && !c.parentLocked ? { ...c, width } : c)),
+    );
     this.markDirty();
   }
 
   setAlign(key: string, align: string): void {
     const next = align === 'center' || align === 'right' ? align : 'left';
-    this.columns.update((cols) => cols.map((c) => (c.key === key ? { ...c, align: next } : c)));
+    this.columns.update((cols) =>
+      cols.map((c) => (c.key === key && !c.parentLocked ? { ...c, align: next } : c)),
+    );
     this.markDirty();
   }
 
@@ -453,6 +556,7 @@ export class ListTablesPanelComponent implements OnInit {
     const idx = cols.findIndex((c) => c.key === key);
     const target = idx + delta;
     if (idx < 0 || target < 0 || target >= cols.length) return;
+    if (cols[idx].parentLocked || cols[target].parentLocked) return;
     const [row] = cols.splice(idx, 1);
     cols.splice(target, 0, row);
     this.columns.set(cols.map((c, i) => ({ ...c, sequence: (i + 1) * 10 })));
@@ -487,11 +591,11 @@ export class ListTablesPanelComponent implements OnInit {
     this.busy.set(true);
     this.error.set('');
     this.message.set('');
-    this.lists.saveSchoolConfig(pageKey, this.buildSaveBody()).subscribe({
+    this.lists.saveSchoolConfig(pageKey, this.buildSaveBody(), this.query()).subscribe({
       next: (cfg) => {
         this.applyConfig(cfg);
         this.busy.set(false);
-        this.message.set('List configuration saved for this school.');
+        this.message.set(`Saved ${this.scopeLabel().toLowerCase()}.`);
       },
       error: (err) => {
         this.busy.set(false);
@@ -507,17 +611,26 @@ export class ListTablesPanelComponent implements OnInit {
     this.busy.set(true);
     this.error.set('');
     this.message.set('');
-    this.lists.resetSchoolConfig(pageKey).subscribe({
+    this.lists.resetSchoolConfig(pageKey, this.query()).subscribe({
       next: (cfg) => {
         this.applyConfig(cfg);
         this.busy.set(false);
-        this.message.set('Reset to system defaults.');
+        this.message.set(`Reset ${this.scopeLabel().toLowerCase()}.`);
       },
       error: (err) => {
         this.busy.set(false);
         this.error.set(mapHttpError(err, 'Could not reset list configuration.').message);
       },
     });
+  }
+
+  private query(): ListConfigQuery {
+    const scope = this.editScope();
+    return {
+      scope,
+      branchId: scope === 'CAMPUS' ? this.auth.getBranchId() || 'main' : null,
+      roleCode: scope === 'ROLE' ? this.editRoleCode() : null,
+    };
   }
 
   private loadPages(): void {
@@ -546,10 +659,11 @@ export class ListTablesPanelComponent implements OnInit {
   }
 
   private loadConfig(pageKey: string): void {
+    if (!pageKey) return;
     this.loadingConfig.set(true);
     this.error.set('');
     this.message.set('');
-    this.lists.schoolConfig(pageKey).subscribe({
+    this.lists.schoolConfig(pageKey, this.query()).subscribe({
       next: (cfg) => {
         this.applyConfig(cfg);
         this.loadingConfig.set(false);
@@ -569,7 +683,13 @@ export class ListTablesPanelComponent implements OnInit {
     this.sortBy.set(cfg.sortBy || 'updatedAt');
     this.sortDir.set(cfg.sortDir === 'ASC' ? 'ASC' : 'DESC');
     this.customized.set(!!cfg.customized);
+    this.viewLocked.set(!!cfg.viewLocked);
+    // Checkbox reflects lock owned by the scope being edited (not an ancestor lock alone).
+    this.viewLockedDraft.set(
+      !!cfg.viewLocked && (cfg.resolvedFrom === this.editScope() || this.editScope() === 'SCHOOL'),
+    );
     this.resolvedFrom.set(cfg.resolvedFrom || 'SYSTEM');
+    this.inheritanceChain.set(cfg.inheritanceChain || []);
     const cols = [...(cfg.columns || [])]
       .sort((a, b) => (a.sequence || 0) - (b.sequence || 0))
       .map((c, i) => this.toEditorColumn(c, i));
@@ -581,6 +701,8 @@ export class ListTablesPanelComponent implements OnInit {
   private toEditorColumn(c: EffectiveListColumn, index: number): EditorColumn {
     const align =
       c.align === 'center' || c.align === 'right' ? c.align : ('left' as const);
+    const lockedBy = c.lockedBy || null;
+    const parentLocked = !!c.locked && !!lockedBy && lockedBy !== this.editScope();
     return {
       key: c.key,
       label: c.label || c.key,
@@ -588,7 +710,10 @@ export class ListTablesPanelComponent implements OnInit {
       visible: c.mandatory ? true : c.visible !== false,
       sequence: c.sequence ?? (index + 1) * 10,
       mandatory: !!c.mandatory,
-      locked: !!c.locked,
+      locked: !!c.locked && (!lockedBy || lockedBy === this.editScope()),
+      lockedBy,
+      inheritedFrom: c.inheritedFrom || null,
+      parentLocked,
       sortable: !!c.sortable,
       source: c.source,
       width: c.width || '',
@@ -605,11 +730,13 @@ export class ListTablesPanelComponent implements OnInit {
         label: c.label?.trim() || undefined,
         width: c.width?.trim() || undefined,
         align: c.align,
+        locked: c.parentLocked ? true : c.locked,
       })),
       sortBy: this.sortBy(),
       sortDir: this.sortDir(),
       pageSize: this.pageSize(),
       density: this.density(),
+      locked: this.viewLockedDraft(),
     };
   }
 

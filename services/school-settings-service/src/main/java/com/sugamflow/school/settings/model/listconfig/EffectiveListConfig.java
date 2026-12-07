@@ -22,8 +22,15 @@ public class EffectiveListConfig {
   private String density = "COMFORTABLE";
   private boolean supportsExport;
   private boolean customized;
+  private boolean viewLocked;
   private Map<String, Object> permissions = new LinkedHashMap<>();
   private String resolvedFrom = "SYSTEM";
+  /** Layers applied least→most specific, e.g. SYSTEM, SCHOOL, CAMPUS. */
+  private List<String> inheritanceChain = new ArrayList<>();
+  /** Scope being edited when loaded via scoped config APIs. */
+  private String editScope;
+  private String editBranchId;
+  private String editRoleCode;
 
   public String getPageKey() {
     return pageKey;
@@ -129,6 +136,14 @@ public class EffectiveListConfig {
     this.customized = customized;
   }
 
+  public boolean isViewLocked() {
+    return viewLocked;
+  }
+
+  public void setViewLocked(boolean viewLocked) {
+    this.viewLocked = viewLocked;
+  }
+
   public Map<String, Object> getPermissions() {
     return permissions;
   }
@@ -143,5 +158,37 @@ public class EffectiveListConfig {
 
   public void setResolvedFrom(String resolvedFrom) {
     this.resolvedFrom = resolvedFrom;
+  }
+
+  public List<String> getInheritanceChain() {
+    return inheritanceChain;
+  }
+
+  public void setInheritanceChain(List<String> inheritanceChain) {
+    this.inheritanceChain = inheritanceChain == null ? new ArrayList<>() : inheritanceChain;
+  }
+
+  public String getEditScope() {
+    return editScope;
+  }
+
+  public void setEditScope(String editScope) {
+    this.editScope = editScope;
+  }
+
+  public String getEditBranchId() {
+    return editBranchId;
+  }
+
+  public void setEditBranchId(String editBranchId) {
+    this.editBranchId = editBranchId;
+  }
+
+  public String getEditRoleCode() {
+    return editRoleCode;
+  }
+
+  public void setEditRoleCode(String editRoleCode) {
+    this.editRoleCode = editRoleCode;
   }
 }
