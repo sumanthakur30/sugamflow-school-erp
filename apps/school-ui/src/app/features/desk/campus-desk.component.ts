@@ -5,12 +5,13 @@ import { ActivatedRoute } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { ApiService } from '../../core/api.service';
 import { TenantContextService } from '../../core/tenant-context.service';
+import { StudentsWorkspaceComponent } from '../students/students-workspace.component';
 import { ClientPager, SfTablePagerComponent } from '../../shared/ui';
 
 @Component({
   selector: 'sf-campus-desk',
   standalone: true,
-  imports: [CommonModule, FormsModule, SfTablePagerComponent],
+  imports: [CommonModule, FormsModule, SfTablePagerComponent, StudentsWorkspaceComponent],
   templateUrl: './campus-desk.component.html',
   styleUrls: ['../../shared/admin-page.scss'],
 })

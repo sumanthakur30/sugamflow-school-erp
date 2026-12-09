@@ -26,6 +26,7 @@ import {
   sectionLetterChoicesFromAcademic,
 } from '../../shared/academic/academic-class-choices';
 import { AddStudentPanelComponent, StudentCreated } from './add-student-panel.component';
+import { StudentsWorkspaceComponent } from './students-workspace.component';
 import {
   studentDynamicFormsEnabled,
   toStudentEditRuntimeDefinition,
@@ -72,6 +73,7 @@ import {
     ListPagerComponent,
     ListPersonalizeComponent,
     AddStudentPanelComponent,
+    StudentsWorkspaceComponent,
     DynamicFormComponent,
     TermPipe,
   ],
