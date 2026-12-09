@@ -71,6 +71,8 @@ describe('module workspace utils (PRE-SHELL)', () => {
     const visible = visibleModuleWorkspaceSlots(STUDENTS_SLOTS);
     expect(findModuleWorkspaceSlotForUrl(visible, '/admin/parents')?.id).toBe('list');
     expect(findModuleWorkspaceSlotForUrl(visible, '/admin/id-cards')?.id).toBe('reports');
+    // Add form (?add=1) must stay under the Add slot so secondary tabs remain active.
+    expect(findModuleWorkspaceSlotForUrl(visible, '/admin/students?add=1')?.id).toBe('add');
     expect(resolveModuleWorkspaceLink(visible[0].items, '/admin/parents')?.id).toBe('parents');
     expect(
       resolveModuleWorkspaceLink(visible[1].items, '/admin/students?add=1')?.id,

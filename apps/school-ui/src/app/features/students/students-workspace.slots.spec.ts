@@ -29,6 +29,14 @@ describe('buildStudentsWorkspaceSlots (PRE-STU)', () => {
     ]);
   });
 
+  it('deep-links Add to /admin/students?add=1 (must keep module workspace chrome)', () => {
+    const add = visibleModuleWorkspaceSlots(buildStudentsWorkspaceSlots(allOn)).find(
+      (s) => s.id === 'add',
+    );
+    expect(add?.primary.path).toBe('/admin/students');
+    expect(add?.primary.queryParams).toEqual({ add: '1' });
+  });
+
   it('omits gated Report / Settings / Import items for non-admin roles', () => {
     const visible = visibleModuleWorkspaceSlots(
       buildStudentsWorkspaceSlots({
