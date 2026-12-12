@@ -186,6 +186,35 @@ class IdCardLineComposerTest {
   }
 
   @Test
+  void guardianNameFieldResolvesFatherOrGuardiansArray() {
+    Map<String, IdCardLineComposer.Field> fields = new LinkedHashMap<>();
+    IdCardLineComposer.absorb(
+        fields,
+        form(
+            field("guardianName", "Guardian Name", true, 0),
+            field("mobile", "Mobile", true, 1)));
+    assertTrue(fields.containsKey("guardianFullName"));
+    assertFalse(fields.containsKey("guardianName"));
+
+    Map<String, Object> answers = new LinkedHashMap<>();
+    answers.put("fatherName", "Suresh Kapoor");
+    answers.put("mobile", "9876543210");
+    IdCardLineComposer.ComposeResult fromFather =
+        IdCardLineComposer.compose(fields.values(), answers, Map.of("mobile", "9876543210"));
+    assertEquals("Suresh Kapoor", fromFather.lines().get(0).get("value"));
+    assertEquals("guardianFullName", fromFather.lines().get(0).get("key"));
+
+    Map<String, Object> withGuardians = new LinkedHashMap<>();
+    withGuardians.put(
+        "guardians",
+        List.of(Map.of("fullName", "Rina Kapoor", "relation", "Mother", "isPrimary", true)));
+    withGuardians.put("mobile", "9876543210");
+    IdCardLineComposer.ComposeResult fromGuardians =
+        IdCardLineComposer.compose(fields.values(), withGuardians, Map.of("mobile", "9876543210"));
+    assertEquals("Rina Kapoor", fromGuardians.lines().get(0).get("value"));
+  }
+
+  @Test
   void parentAbsorbRemapsKeysAndSkipsCollisions() {
     Map<String, IdCardLineComposer.Field> fields = new LinkedHashMap<>();
     IdCardLineComposer.absorb(fields, form(field("admissionNo", "Admission No", true, null)));

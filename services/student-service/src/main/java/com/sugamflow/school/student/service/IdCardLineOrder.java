@@ -105,6 +105,8 @@ public final class IdCardLineOrder {
       case "mobileNo", "contactNo", "contactNumber", "phone", "studentMobile" -> "mobile";
       case "pen" -> "penNumber";
       case "name", "studentName" -> "fullName";
+      // Student-master guardianName and parent_master remap share one ID-card line.
+      case "guardianName" -> "guardianFullName";
       default -> key.trim();
     };
   }

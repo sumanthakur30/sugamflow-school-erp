@@ -59,6 +59,13 @@ class IdCardLineOrderTest {
   }
 
   @Test
+  void guardianNameCanonicalizesToGuardianFullName() {
+    assertEquals("guardianFullName", IdCardLineOrder.canonicalKey("guardianName"));
+    assertEquals("guardianFullName", IdCardLineOrder.canonicalKey("guardianFullName"));
+    assertTrue(IdCardLineOrder.isAliasOf("guardianName", "guardianFullName"));
+  }
+
+  @Test
   void capLinesTruncatesAtEight() {
     List<String> lines = new ArrayList<>();
     for (int i = 0; i < 12; i++) {

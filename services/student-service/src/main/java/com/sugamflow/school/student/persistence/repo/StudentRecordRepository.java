@@ -153,7 +153,14 @@ public interface StudentRecordRepository extends JpaRepository<StudentRecordEnti
                 LIKE replace(replace(lower(cast(:classLike as text)), ' ', ''), '-', '') OR
               replace(replace(lower(coalesce(s.answers->>'classSection', '')), ' ', ''), '-', '')
                 LIKE replace(replace(lower(cast(:classLike as text)), ' ', ''), '-', '') OR
+              -- classGrade+section alone ("3a") and with Grade prefix ("grade3a") both match UI "Grade 3-A"
               replace(replace(lower(concat(
+                coalesce(s.answers->>'classGrade', ''),
+                coalesce(s.answers->>'sectionLetter', s.answers->>'section', '')
+              )), ' ', ''), '-', '')
+                LIKE replace(replace(lower(regexp_replace(cast(:classLike as text), '^\\s*grade\\s*', '', 'i')), ' ', ''), '-', '') OR
+              replace(replace(lower(concat(
+                'grade',
                 coalesce(s.answers->>'classGrade', ''),
                 coalesce(s.answers->>'sectionLetter', s.answers->>'section', '')
               )), ' ', ''), '-', '')
@@ -165,7 +172,17 @@ public interface StudentRecordRepository extends JpaRepository<StudentRecordEnti
             AND (:transportBlank = true OR lower(coalesce(s.answers->>'transport', 'false')) IN ('true','yes','1'))
             AND (:hostelBlank = true OR lower(coalesce(s.answers->>'hostel', 'false')) IN ('true','yes','1'))
             AND (:scholarshipBlank = true OR lower(coalesce(s.answers->>'scholarship', 'false')) IN ('true','yes','1'))
-          ORDER BY s.updated_at DESC
+          ORDER BY
+            CASE
+              WHEN :qBlank = true THEN 3
+              WHEN lower(coalesce(s.answers->>'fullName', s.answers->>'studentName', ''))
+                LIKE lower(cast(:q as text)) || '%' THEN 0
+              WHEN lower(coalesce(s.answers->>'fullName', s.answers->>'studentName', ''))
+                LIKE '%' || lower(cast(:q as text)) || '%' THEN 1
+              WHEN lower(coalesce(s.admission_no, '')) LIKE '%' || lower(cast(:q as text)) || '%' THEN 2
+              ELSE 3
+            END,
+            s.updated_at DESC
           """,
       countQuery =
           """
@@ -195,6 +212,12 @@ public interface StudentRecordRepository extends JpaRepository<StudentRecordEnti
               replace(replace(lower(coalesce(s.answers->>'classSection', '')), ' ', ''), '-', '')
                 LIKE replace(replace(lower(cast(:classLike as text)), ' ', ''), '-', '') OR
               replace(replace(lower(concat(
+                coalesce(s.answers->>'classGrade', ''),
+                coalesce(s.answers->>'sectionLetter', s.answers->>'section', '')
+              )), ' ', ''), '-', '')
+                LIKE replace(replace(lower(regexp_replace(cast(:classLike as text), '^\\s*grade\\s*', '', 'i')), ' ', ''), '-', '') OR
+              replace(replace(lower(concat(
+                'grade',
                 coalesce(s.answers->>'classGrade', ''),
                 coalesce(s.answers->>'sectionLetter', s.answers->>'section', '')
               )), ' ', ''), '-', '')

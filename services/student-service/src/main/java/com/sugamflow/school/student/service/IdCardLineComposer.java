@@ -170,6 +170,7 @@ public final class IdCardLineComposer {
     String name = stringOr(guardian.get("fullName"), stringOr(guardian.get("name"), ""));
     if (!name.isBlank()) {
       values.putIfAbsent("guardianFullName", name);
+      values.putIfAbsent("guardianName", name);
     }
     String relation = stringOr(guardian.get("relation"), "");
     if (!relation.isBlank()) {
@@ -416,10 +417,17 @@ public final class IdCardLineComposer {
             dashIfBlank(stringOr(values.get("mobile"), stringOr(values.get("mobileNo"), "")))));
     String father = guardianName(answers, "Father");
     if (father.isBlank()) {
-      father = firstAnswer(answers, "fatherName", "parentName");
+      father = firstAnswer(answers, "fatherName", "parentName", "guardianName");
     }
     if (father.isBlank()) {
-      father = stringOr(values.get("fatherName"), "");
+      Map<String, Object> primary = primaryGuardian(answers);
+      father = stringOr(primary.get("fullName"), stringOr(primary.get("name"), ""));
+    }
+    if (father.isBlank()) {
+      father =
+          stringOr(
+              values.get("fatherName"),
+              stringOr(values.get("guardianName"), stringOr(values.get("guardianFullName"), "")));
     }
     lines.add(idLine("fatherName", "Father", dashIfBlank(father)));
     return lines;
@@ -489,24 +497,37 @@ public final class IdCardLineComposer {
     }
     if (raw.isEmpty() && "fatherName".equals(key)) {
       raw = guardianName(answers, "Father");
+      if (raw.isEmpty()) {
+        raw = firstAnswer(answers, "guardianName", "parentName");
+      }
     }
     if (raw.isEmpty() && "motherName".equals(key)) {
       raw = guardianName(answers, "Mother");
     }
     if (raw.isEmpty()
         && ("guardianFullName".equals(key)
+            || "guardianName".equals(key)
             || "guardianRelation".equals(key)
             || "guardianMobile".equals(key)
             || "guardianEmail".equals(key))) {
-      Map<String, Object> guardian = primaryGuardian(answers);
-      if ("guardianFullName".equals(key)) {
-        raw = present(stringOr(guardian.get("fullName"), stringOr(guardian.get("name"), "")));
-      } else if ("guardianRelation".equals(key)) {
-        raw = present(stringOr(guardian.get("relation"), ""));
-      } else if ("guardianMobile".equals(key)) {
-        raw = present(stringOr(guardian.get("mobile"), stringOr(guardian.get("mobileNo"), "")));
+      if ("guardianFullName".equals(key) || "guardianName".equals(key)) {
+        raw = firstAnswer(answers, "guardianName", "fatherName", "parentName");
+        if (raw.isEmpty()) {
+          raw = guardianName(answers, "Father");
+        }
+        if (raw.isEmpty()) {
+          Map<String, Object> guardian = primaryGuardian(answers);
+          raw = present(stringOr(guardian.get("fullName"), stringOr(guardian.get("name"), "")));
+        }
       } else {
-        raw = present(stringOr(guardian.get("email"), ""));
+        Map<String, Object> guardian = primaryGuardian(answers);
+        if ("guardianRelation".equals(key)) {
+          raw = present(stringOr(guardian.get("relation"), ""));
+        } else if ("guardianMobile".equals(key)) {
+          raw = present(stringOr(guardian.get("mobile"), stringOr(guardian.get("mobileNo"), "")));
+        } else {
+          raw = present(stringOr(guardian.get("email"), ""));
+        }
       }
     }
     if (raw.isEmpty() && ("penNumber".equals(key) || "pen".equals(key))) {
@@ -531,9 +552,10 @@ public final class IdCardLineComposer {
       case "bloodGroup" -> new String[] {"bloodGroup", "blood_group", "bloodType"};
       case "penNumber", "pen" -> new String[] {"penNumber", "pen"};
       case "apaarId" -> new String[] {"apaarId", "apaarNumber"};
-      case "fatherName" -> new String[] {"fatherName", "parentName"};
+      case "fatherName" -> new String[] {"fatherName", "parentName", "guardianName"};
       case "motherName" -> new String[] {"motherName"};
-      case "guardianFullName" -> new String[] {"guardianFullName", "fullName", "name"};
+      case "guardianFullName", "guardianName" ->
+          new String[] {"guardianFullName", "guardianName", "fatherName", "parentName"};
       case "guardianRelation" -> new String[] {"guardianRelation", "relation"};
       case "guardianMobile" -> new String[] {"guardianMobile", "mobile", "mobileNo"};
       case "guardianEmail" -> new String[] {"guardianEmail", "email"};

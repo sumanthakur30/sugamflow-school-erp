@@ -952,6 +952,23 @@ public class StudentDocumentService {
     full.put("apaarId", dashIfBlank(stringOr(studentDto.get("apaarId"), "")));
     full.put("samagraId", stringOr(studentDto.get("samagraId"), ""));
     full.put("schoolStudentId", stringOr(studentDto.get("schoolStudentId"), ""));
+    // Mirror preview values so scalar template binds (Guardian Name / Father) resolve on issue.
+    String father = firstAnswer(answers, "fatherName", "parentName", "guardianName");
+    if (father.isBlank()) {
+      father = guardianName(answers, "Father");
+    }
+    if (father.isBlank()) {
+      Map<String, Object> primary = IdCardLineComposer.primaryGuardian(answers);
+      father = stringOr(primary.get("fullName"), stringOr(primary.get("name"), ""));
+    }
+    full.put("fatherName", father);
+    full.put("guardianName", father);
+    full.put("guardianFullName", father);
+    String mother = firstAnswer(answers, "motherName");
+    if (mother.isBlank()) {
+      mother = guardianName(answers, "Mother");
+    }
+    full.put("motherName", mother);
     if (TYPE_ID_CARD.equals(documentType)) {
       full.put("idCardLines", buildIdCardLines(scope, student, answers, full));
     }
@@ -1236,11 +1253,17 @@ public class StudentDocumentService {
     full.put("apaarId", dashIfBlank(stringOr(studentDto.get("apaarId"), "")));
     full.put("samagraId", stringOr(studentDto.get("samagraId"), ""));
     full.put("schoolStudentId", stringOr(studentDto.get("schoolStudentId"), ""));
-    String father = firstAnswer(answers, "fatherName", "parentName");
+    String father = firstAnswer(answers, "fatherName", "parentName", "guardianName");
     if (father.isBlank()) {
       father = guardianName(answers, "Father");
     }
+    if (father.isBlank()) {
+      Map<String, Object> primary = IdCardLineComposer.primaryGuardian(answers);
+      father = stringOr(primary.get("fullName"), stringOr(primary.get("name"), ""));
+    }
     full.put("fatherName", father);
+    full.put("guardianName", father);
+    full.put("guardianFullName", father);
     String mother = firstAnswer(answers, "motherName");
     if (mother.isBlank()) {
       mother = guardianName(answers, "Mother");
@@ -1330,6 +1353,13 @@ public class StudentDocumentService {
         }
         if ("guardianMobile".equals(key)) {
           keys.add("guardianMobile");
+        }
+        if ("guardianFullName".equals(key)
+            || "guardianName".equals(key)
+            || "fatherName".equals(key)) {
+          keys.add("guardianFullName");
+          keys.add("guardianName");
+          keys.add("fatherName");
         }
       }
       if (!sawFlag) {

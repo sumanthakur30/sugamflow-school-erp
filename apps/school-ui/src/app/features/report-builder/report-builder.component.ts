@@ -1076,6 +1076,8 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
       case 'name':
       case 'studentName':
         return 'fullName';
+      case 'guardianName':
+        return 'guardianFullName';
       default:
         return k;
     }
@@ -1104,7 +1106,10 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
   /** Used when the student and admission forms have not marked any ID-card fields. */
   private defaultIdCardLines(student: Record<string, unknown>): IdCardLine[] {
     const klass = this.classDisplay(student);
-    const father = this.text(student['fatherName']) || this.guardianName(student, 'Father');
+    const father =
+      this.text(student['fatherName'] || student['guardianName'] || student['parentName']) ||
+      this.guardianName(student, 'Father') ||
+      this.primaryGuardianName(student);
     return [
       { key: 'classApplied', label: this.terminology.term('class'), value: klass.classSection },
       {
@@ -1192,7 +1197,13 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
     }
     let raw = this.lookupText(student, this.idCardAliases(field.key));
     if (!raw && field.key === 'fatherName') {
-      raw = this.guardianName(student, 'Father');
+      raw = this.guardianName(student, 'Father') || this.primaryGuardianName(student);
+    }
+    if (!raw && (field.key === 'guardianName' || field.key === 'guardianFullName')) {
+      raw =
+        this.guardianName(student, 'Father') ||
+        this.primaryGuardianName(student) ||
+        this.lookupText(student, ['fatherName', 'parentName', 'guardianName']);
     }
     if (!raw && field.key === 'motherName') {
       raw = this.guardianName(student, 'Mother');
@@ -1213,7 +1224,10 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
       case 'apaarId':
         return ['apaarId', 'apaarNumber'];
       case 'fatherName':
-        return ['fatherName', 'parentName'];
+        return ['fatherName', 'parentName', 'guardianName'];
+      case 'guardianName':
+      case 'guardianFullName':
+        return ['guardianFullName', 'guardianName', 'fatherName', 'parentName'];
       case 'motherName':
         return ['motherName'];
       default:
@@ -1247,6 +1261,33 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
       return this.text(guardian['fullName'] || guardian['name']);
     }
     return '';
+  }
+
+  /** Primary guardian row (isPrimary, else first named) — mirrors server IdCardLineComposer. */
+  private primaryGuardianName(answers: Record<string, unknown>): string {
+    const guardians = answers['guardians'];
+    if (!Array.isArray(guardians)) {
+      return '';
+    }
+    let fallback = '';
+    for (const row of guardians) {
+      if (!row || typeof row !== 'object') {
+        continue;
+      }
+      const guardian = row as Record<string, unknown>;
+      const name = this.text(guardian['fullName'] || guardian['name']);
+      if (!name) {
+        continue;
+      }
+      if (!fallback) {
+        fallback = name;
+      }
+      const primary = guardian['isPrimary'];
+      if (primary === true || String(primary).toLowerCase() === 'true') {
+        return name;
+      }
+    }
+    return fallback;
   }
 
   private dash(value: string): string {
@@ -1985,7 +2026,10 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
     const admissionNo = this.text(student?.admissionNo || answers['admissionNo']);
     const card = this.idCardStudent(answers, admissionNo, name);
     const classSection = this.classDisplay(answers).classSection;
-    const fatherName = this.text(answers['fatherName'] || answers['parentName']);
+    const fatherName =
+      this.text(answers['fatherName'] || answers['parentName'] || answers['guardianName']) ||
+      this.guardianName(answers, 'Father') ||
+      this.primaryGuardianName(answers);
     const photoDirectUrl = await this.resolveStudentPhoto(this.text(student?.id || id), answers, admission);
     const studentMap: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(answers)) {
@@ -2004,6 +2048,8 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
     studentMap['classSection'] = classSection;
     studentMap['classApplied'] = classSection;
     studentMap['fatherName'] = fatherName;
+    studentMap['guardianName'] = fatherName;
+    studentMap['guardianFullName'] = fatherName;
     studentMap['pen'] = card.pen;
     studentMap['penNumber'] = card.pen;
     studentMap['apaarId'] = card.apaarId;
@@ -2060,11 +2106,47 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
       year: 'numeric',
       timeZone: 'Asia/Kolkata',
     }).format(new Date());
-    const years = this.text(context['sessionLabel']).match(/^(\d{4})-(\d{4})$/);
-    if (years) {
-      context['expiresAt'] = `31 Mar ${years[2]}`;
+    // Match IdCardIssueDates: parse YYYY-YY / YYYY-YYYY from session id or label (not only YYYY-YYYY).
+    const expiresAt =
+      this.sessionEndLabel(sessionId) || this.sessionEndLabel(this.text(context['sessionLabel']));
+    if (expiresAt) {
+      context['expiresAt'] = expiresAt;
     }
     return context;
+  }
+
+  /** Academic-session end label "31 Mar YYYY" — mirrors server IdCardIssueDates.sessionEndLabel. */
+  private sessionEndLabel(sessionKey: string): string {
+    const endYear = this.sessionEndYear(sessionKey);
+    if (endYear == null) {
+      return '';
+    }
+    return `31 Mar ${endYear}`;
+  }
+
+  private sessionEndYear(sessionKey: string): number | null {
+    const value = this.text(sessionKey);
+    if (!value) {
+      return null;
+    }
+    if (/^\d{4}-\d{2}$/.test(value)) {
+      return Number(value.slice(0, 4)) + 1;
+    }
+    if (/^\d{4}-\d{4}$/.test(value)) {
+      return Number(value.slice(5, 9));
+    }
+    if (/^\d{4}\/\d{2}$/.test(value)) {
+      return Number(value.slice(0, 4)) + 1;
+    }
+    if (/^\d{4}\/\d{4}$/.test(value)) {
+      return Number(value.slice(5, 9));
+    }
+    const labeled = value.match(/^(\d{4})\s*[-/]\s*(\d{2}|\d{4})\b/);
+    if (labeled) {
+      const end = labeled[2];
+      return end.length === 2 ? Number(labeled[1]) + 1 : Number(end);
+    }
+    return null;
   }
 
   private humanizeId(raw: string): string {
