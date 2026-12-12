@@ -266,6 +266,8 @@ services:
       STUDENT_FORMS_URL: http://form-builder-service:8183
       STUDENT_REPORTS_URL: http://report-builder-service:8186
       STUDENT_STAFF_URL: http://staff-service:8198
+      # ID-card / certificate issue calls rule-engine; must not fall back to localhost:8185.
+      STUDENT_RULES_URL: ${STUDENT_RULES_URL:-http://rule-engine-service:8185}
       # QR / verify links on issued PDFs must use the public School UI host, not localhost.
       STUDENT_PUBLIC_UI_URL: ${STUDENT_PUBLIC_UI_URL:-https://school.sugamflow.com}
       STUDENT_PUBLIC_API_URL: ${STUDENT_PUBLIC_API_URL:-https://school.sugamflow.com}
