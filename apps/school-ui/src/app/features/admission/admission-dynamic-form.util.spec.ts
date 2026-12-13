@@ -62,8 +62,43 @@ describe('admission-dynamic-form.util', () => {
     expect(byKey['sectionLetter'].enabled).toBe(false);
     expect(byKey['fullName'].enabled).not.toBe(false);
     expect(byKey['house'].options).toEqual(['Red', 'Blue', 'Green', 'Yellow']);
+    expect(byKey['bloodGroup'].type).toBe('DROPDOWN');
+    expect(byKey['bloodGroup'].options).toEqual([
+      'A+',
+      'A-',
+      'B+',
+      'B-',
+      'AB+',
+      'AB-',
+      'O+',
+      'O-',
+    ]);
     expect(isClassAppliedKey('classApplied')).toBe(true);
     expect(isClassPartKey('sectionLetter')).toBe(true);
+  });
+
+  it('fills incomplete bloodGroup options on existing field', () => {
+    const base = toDynamicFormDefinition({
+      sections: [
+        {
+          id: 'applicant',
+          title: 'Applicant',
+          fields: [
+            { key: 'fullName', label: 'Name', type: 'TEXTBOX', mandatory: true },
+            {
+              key: 'bloodGroup',
+              label: 'Blood Group',
+              type: 'TEXTBOX',
+              options: ['A+', 'O+'],
+            },
+          ],
+        },
+      ],
+    });
+    const runtime = toAdmissionRuntimeDefinition(base);
+    const blood = (runtime.sections?.[0].fields ?? []).find((f) => f.key === 'bloodGroup');
+    expect(blood?.type).toBe('DROPDOWN');
+    expect(blood?.options).toEqual(['A+', 'O+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O-']);
   });
 
   it('builds public definition from flat fields', () => {

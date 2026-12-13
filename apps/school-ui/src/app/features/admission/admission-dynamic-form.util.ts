@@ -112,17 +112,38 @@ function normalizeField(field: any): DynamicFormField {
   };
 }
 
+/** Standard ABO set; empty / unset = not specified (matches student masters). */
+export const DEFAULT_BLOOD_GROUP_OPTIONS = [
+  'A+',
+  'A-',
+  'B+',
+  'B-',
+  'AB+',
+  'AB-',
+  'O+',
+  'O-',
+] as const;
+
 /**
  * Runtime definition for Admission create/edit:
  * - hides grade/section part keys (host class picker owns them)
  * - hides classApplied (host class picker)
- * - injects house options when missing
+ * - injects house / blood-group options when missing
+ * - soft-injects bloodGroup into Applicant when the published form lacks it
  */
 export function toAdmissionRuntimeDefinition(
   definition: DynamicFormDefinition,
-  opts?: { houseOptions?: string[]; hideClassPickerFields?: boolean },
+  opts?: {
+    houseOptions?: string[];
+    bloodGroupOptions?: string[];
+    hideClassPickerFields?: boolean;
+  },
 ): DynamicFormDefinition {
   const houseOptions = opts?.houseOptions ?? ['Red', 'Blue', 'Green', 'Yellow'];
+  const bloodGroupOptions =
+    opts?.bloodGroupOptions?.length
+      ? opts.bloodGroupOptions
+      : [...DEFAULT_BLOOD_GROUP_OPTIONS];
   const hideClass = opts?.hideClassPickerFields !== false;
   const hasChecklist = (definition.sections ?? []).some((section) =>
     (section.fields ?? []).some((field) => {
@@ -133,7 +154,10 @@ export function toAdmissionRuntimeDefinition(
       return t === 'ATTACHMENT' || t === 'IMAGE' || t === 'SIGNATURE';
     }),
   );
-  const sections = (definition.sections ?? []).map((section) => ({
+  const hasBloodGroup = (definition.sections ?? []).some((section) =>
+    (section.fields ?? []).some((field) => normalizeFieldKey(field.key) === 'bloodgroup'),
+  );
+  let sections: DynamicFormSection[] = (definition.sections ?? []).map((section) => ({
     ...section,
     fields: (section.fields ?? []).map((field) => {
       let next: DynamicFormField = { ...field };
@@ -147,10 +171,87 @@ export function toAdmissionRuntimeDefinition(
       if (field.key === 'house' && !(next.options?.length)) {
         next = { ...next, type: 'DROPDOWN', options: [...houseOptions] };
       }
+      if (normalizeFieldKey(field.key) === 'bloodgroup') {
+        next = {
+          ...next,
+          type: 'DROPDOWN',
+          options: mergeChoiceOptions(next.options, bloodGroupOptions),
+        };
+      }
       return next;
     }),
   }));
+
+  if (!hasBloodGroup) {
+    sections = injectBloodGroupField(sections, bloodGroupOptions);
+  }
+
   return { ...definition, sections };
+}
+
+function mergeChoiceOptions(existing: string[] | undefined, required: string[]): string[] {
+  const out: string[] = [];
+  for (const value of [...(existing ?? []), ...required]) {
+    const trimmed = String(value || '').trim();
+    if (trimmed && !out.includes(trimmed)) {
+      out.push(trimmed);
+    }
+  }
+  return out;
+}
+
+/** Soft-inject Blood Group after DOB/age in Applicant (or first) section. */
+function injectBloodGroupField(
+  sections: DynamicFormSection[],
+  bloodGroupOptions: string[],
+): DynamicFormSection[] {
+  if (!sections.length) {
+    return [
+      {
+        id: 'applicant',
+        title: 'Applicant',
+        fields: [bloodGroupField(bloodGroupOptions)],
+      },
+    ];
+  }
+  const targetIndex = Math.max(
+    0,
+    sections.findIndex((s) => String(s.id || '').toLowerCase() === 'applicant'),
+  );
+  return sections.map((section, index) => {
+    if (index !== targetIndex) {
+      return section;
+    }
+    const fields = [...(section.fields ?? [])];
+    const after = fields.findIndex((f) => {
+      const key = normalizeFieldKey(f.key);
+      return key === 'dateofbirth' || key === 'age';
+    });
+    const insertAt =
+      after >= 0
+        ? after +
+          (normalizeFieldKey(fields[after]?.key) === 'dateofbirth' &&
+          normalizeFieldKey(fields[after + 1]?.key) === 'age'
+            ? 2
+            : 1)
+        : Math.min(fields.length, 1);
+    fields.splice(insertAt, 0, bloodGroupField(bloodGroupOptions));
+    return { ...section, fields };
+  });
+}
+
+function bloodGroupField(options: string[]): DynamicFormField {
+  return {
+    key: 'bloodGroup',
+    label: 'Blood Group',
+    type: 'DROPDOWN',
+    mandatory: false,
+    required: false,
+    options: [...options],
+    enabled: true,
+    showInListing: false,
+    showOnPrint: true,
+  };
 }
 
 /** Public form schema → engine definition (flat fields promoted to one section). */

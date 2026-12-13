@@ -313,4 +313,66 @@ describe('admission-listing.util', () => {
     expect(cols.find((c) => c.key === 'fullName')?.label).toBe('Applicant');
     expect(cols.some((c) => c.key === 'fatherName')).toBe(false); // hidden by effective
   });
+
+  it('shows registered form field when Columns & Views toggles it on (bloodGroup)', () => {
+    const form = sampleForm({ listColumns: ['fullName', 'mobile'] });
+    form.sections = form.sections?.map((section) =>
+      section.id === 'applicant'
+        ? {
+            ...section,
+            fields: [
+              ...(section.fields ?? []),
+              {
+                key: 'bloodGroup',
+                label: 'Blood Group',
+                type: 'DROPDOWN',
+                enabled: true,
+                showInListing: false,
+              },
+            ],
+          }
+        : section,
+    );
+    const effective: EffectiveListConfig = {
+      pageKey: 'admission.applications',
+      columns: [
+        { key: 'fullName', source: 'FORM', visible: true, sequence: 10 },
+        { key: 'bloodGroup', source: 'FORM', visible: true, sequence: 20, label: 'Blood Group' },
+        { key: 'mobile', source: 'FORM', visible: true, sequence: 30 },
+        {
+          key: 'status',
+          source: 'ENTITY',
+          kind: 'status',
+          visible: true,
+          mandatory: true,
+          sequence: 80,
+        },
+        {
+          key: 'step',
+          source: 'ENTITY',
+          kind: 'step',
+          visible: true,
+          mandatory: true,
+          sequence: 90,
+        },
+        {
+          key: 'updatedAt',
+          source: 'ENTITY',
+          kind: 'updatedAt',
+          visible: true,
+          mandatory: true,
+          sequence: 100,
+        },
+      ],
+    };
+    const cols = resolveListingColumns(form, effective);
+    expect(cols.map((c) => c.key)).toEqual([
+      'fullName',
+      'bloodGroup',
+      'mobile',
+      'status',
+      'step',
+      'updatedAt',
+    ]);
+  });
 });

@@ -749,6 +749,10 @@ export class AdmissionComponent implements OnInit, OnDestroy {
     this.runtimeDefinition = toAdmissionRuntimeDefinition(laid, {
       houseOptions: this.houseOptions,
     });
+    // Soft-injected form fields (e.g. bloodGroup) must refresh Columns & Views.
+    if (this.listConfig) {
+      this.refreshListChrome();
+    }
   }
 
   private loadListConfig(): void {
@@ -762,7 +766,11 @@ export class AdmissionComponent implements OnInit, OnDestroy {
   }
 
   private refreshListColumns(): void {
-    this.listColumns = resolveListingColumns(this.formDefinition, this.listConfig);
+    // Prefer runtime (soft-injects bloodGroup etc.) so Columns & Views can toggle new form fields.
+    this.listColumns = resolveListingColumns(
+      this.runtimeDefinition ?? this.formDefinition,
+      this.listConfig,
+    );
   }
 
   /** Columns + filters + actions + export gate from effective config (Phase 5). */

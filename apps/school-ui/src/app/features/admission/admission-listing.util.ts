@@ -40,6 +40,7 @@ const LABEL_OVERRIDES: Record<string, string> = {
   sectionLetter: 'Section',
   mobile: 'Mobile',
   email: 'Email',
+  bloodGroup: 'Blood Group',
 };
 
 export type ListingColumnKind = 'meta' | 'status' | 'step' | 'updatedAt';
@@ -106,9 +107,10 @@ export function resolveListingColumnsFromFormOnly(
 }
 
 /**
- * D4 bridge: form listColumns / showInListing remain source of truth for which FORM fields
- * appear; effective config controls visibility/order/labels for registry columns and supplies
- * system ENTITY columns (status/step/updatedAt).
+ * D4 bridge: form listColumns / showInListing remain the default source of truth for which
+ * FORM fields appear. Effective Columns & Views may also surface an enabled form field that
+ * is registered (e.g. Blood Group) even when it is not yet in listColumns — so personalize
+ * toggles work without a Form Settings round-trip. System ENTITY columns come from registry.
  */
 export function resolveListingColumnsWithEffective(
   form: DynamicFormDefinition | null | undefined,
@@ -116,6 +118,11 @@ export function resolveListingColumnsWithEffective(
 ): ListingColumn[] {
   const fields = flattenFields(form?.sections);
   const labelByKey = new Map(fields.map((f) => [f.key, String(f.label || f.key)]));
+  const enabledFormNorm = new Map(
+    fields
+      .filter((f) => f.enabled !== false && f.key)
+      .map((f) => [normalizeFieldKey(f.key), f.key] as const),
+  );
   const formMetaKeys = resolveMetaListColumnKeys(form);
   const formMetaNorm = new Map(formMetaKeys.map((k) => [normalizeFieldKey(k), k]));
 
@@ -142,6 +149,8 @@ export function resolveListingColumnsWithEffective(
       const formKey =
         formMetaNorm.get(normalizeFieldKey(col.key)) ||
         formMetaNorm.get(normalizeFieldKey(col.formFieldKey || '')) ||
+        enabledFormNorm.get(normalizeFieldKey(col.key)) ||
+        enabledFormNorm.get(normalizeFieldKey(col.formFieldKey || '')) ||
         null;
       if (!formKey) {
         continue;

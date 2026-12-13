@@ -21,6 +21,8 @@ public final class CoreFieldCatalog {
     out.add(def("fullName", "Full Name", "TEXTBOX", "Applicant", "textbox", true, true, true));
     out.add(def("age", "Age (years)", "NUMBER", "Applicant", "number", true, false, false));
     out.add(def("dateOfBirth", "Date of Birth", "DATE", "Applicant", "date", true, false, false));
+    out.add(
+        def("bloodGroup", "Blood Group", "DROPDOWN", "Applicant", "dropdown", true, false, false));
     out.add(def("mobile", "Mobile", "PHONE", "Applicant", "phone", true, true, true));
     out.add(def("email", "Email", "EMAIL", "Applicant", "email", true, false, false));
     // Academic
