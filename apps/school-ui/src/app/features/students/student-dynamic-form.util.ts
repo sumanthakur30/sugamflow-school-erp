@@ -11,6 +11,7 @@ import {
   FormLayoutMode,
 } from '../../shared/dynamic-form';
 import {
+  DEFAULT_BLOOD_GROUP_OPTIONS,
   isClassAppliedKey,
   isClassPartKey,
   toDynamicFormDefinition,
@@ -31,6 +32,7 @@ export function studentDynamicFormsEnabled(): boolean {
 export interface StudentEditRuntimeOptions {
   houseOptions?: string[];
   genderOptions?: string[];
+  bloodGroupOptions?: string[];
   /** Extra profile keys shown even when missing from configured student_master. */
   editableExtraKeys?: string[];
   /** Answer key for guardians array — never rendered as a scalar field. */
@@ -50,7 +52,7 @@ const EXTRA_LABELS: Record<string, string> = {
   classSection: 'Class / section',
   dateOfBirth: 'Date of birth',
   address: 'Address',
-  bloodGroup: 'Blood group',
+  bloodGroup: 'Blood Group',
   aadhaar: 'Aadhaar',
   penNumber: 'PEN number',
   apaarId: 'APAAR ID',
@@ -62,7 +64,8 @@ const EXTRA_LABELS: Record<string, string> = {
  * Runtime definition for Master edit:
  * - hides grade/section part keys + classApplied (host class picker)
  * - hides guardians array key
- * - injects house / gender options
+ * - injects house / gender / blood-group options
+ * - soft-injects bloodGroup after age/DOB when the published form lacks it
  * - appends common extras under "More" when absent from configured form
  */
 export function toStudentEditRuntimeDefinition(
@@ -71,26 +74,35 @@ export function toStudentEditRuntimeDefinition(
 ): DynamicFormDefinition {
   const houseOptions = opts?.houseOptions?.length ? opts.houseOptions : DEFAULT_HOUSE;
   const genderOptions = opts?.genderOptions?.length ? opts.genderOptions : DEFAULT_GENDER;
+  const bloodGroupOptions = opts?.bloodGroupOptions?.length
+    ? opts.bloodGroupOptions
+    : [...DEFAULT_BLOOD_GROUP_OPTIONS];
   const guardiansKey = opts?.guardiansAnswerKey || 'guardians';
   const base = toDynamicFormDefinition(form, {
     formKey: String((form as { formKey?: string } | null)?.formKey || 'student_master'),
   });
 
   const seen = new Set<string>();
-  const sections: DynamicFormSection[] = (base.sections ?? []).map((section) => ({
+  let sections: DynamicFormSection[] = (base.sections ?? []).map((section) => ({
     ...section,
     fields: (section.fields ?? [])
       .filter((field) => field.key && field.key !== guardiansKey && field.key !== 'guardians')
       .map((field) => {
         seen.add(field.key);
-        return normalizeEditField(field, { houseOptions, genderOptions });
+        return normalizeEditField(field, { houseOptions, genderOptions, bloodGroupOptions });
       }),
   }));
+
+  if (!seen.has('bloodGroup') && !hasBloodGroupField(sections)) {
+    sections = injectBloodGroupField(sections, bloodGroupOptions);
+    seen.add('bloodGroup');
+  }
 
   const extras: DynamicFormField[] = [];
   for (const key of opts?.editableExtraKeys ?? []) {
     if (!key || seen.has(key) || isClassPartKey(key) || isClassAppliedKey(key)) continue;
     if (key === guardiansKey || key === 'guardians') continue;
+    if (key === 'bloodGroup') continue; // handled via soft-inject above
     seen.add(key);
     extras.push(
       normalizeEditField(
@@ -99,9 +111,16 @@ export function toStudentEditRuntimeDefinition(
           label: EXTRA_LABELS[key] || prettyLabel(key),
           type: extraType(key),
           mandatory: key === 'house',
-          options: key === 'house' ? houseOptions : key === 'gender' ? genderOptions : undefined,
+          options:
+            key === 'house'
+              ? houseOptions
+              : key === 'gender'
+                ? genderOptions
+                : key === 'bloodGroup'
+                  ? bloodGroupOptions
+                  : undefined,
         },
-        { houseOptions, genderOptions },
+        { houseOptions, genderOptions, bloodGroupOptions },
       ),
     );
   }
@@ -133,7 +152,11 @@ export function toStudentEditRuntimeDefinition(
 
 function normalizeEditField(
   field: DynamicFormField,
-  opts: { houseOptions: string[]; genderOptions: string[] },
+  opts: {
+    houseOptions: string[];
+    genderOptions: string[];
+    bloodGroupOptions: string[];
+  },
 ): DynamicFormField {
   let next: DynamicFormField = { ...field, type: String(field.type || 'TEXTBOX').toUpperCase() };
   if (field.key === 'house') {
@@ -151,6 +174,16 @@ function normalizeEditField(
       options: next.options?.length ? next.options : [...opts.genderOptions],
     };
   }
+  if (normalizeFieldKey(field.key) === 'bloodgroup') {
+    next = {
+      ...next,
+      key: 'bloodGroup',
+      label: next.label || 'Blood Group',
+      type: 'DROPDOWN',
+      options: mergeChoiceOptions(next.options, opts.bloodGroupOptions),
+      enabled: next.enabled !== false,
+    };
+  }
   if (field.key === 'dateOfBirth') {
     next = { ...next, type: 'DATE' };
   }
@@ -162,9 +195,72 @@ function normalizeEditField(
 
 function extraType(key: string): string {
   if (key === 'hostel' || key === 'transport' || key === 'scholarship') return 'CHECKBOX';
-  if (key === 'gender' || key === 'house') return 'DROPDOWN';
+  if (key === 'gender' || key === 'house' || key === 'bloodGroup') return 'DROPDOWN';
   if (key === 'dateOfBirth') return 'DATE';
   return 'TEXTBOX';
+}
+
+function normalizeFieldKey(key: string | undefined | null): string {
+  return String(key || '')
+    .replace(/[^a-z0-9]/gi, '')
+    .toLowerCase();
+}
+
+function mergeChoiceOptions(existing: string[] | undefined, required: string[]): string[] {
+  const out: string[] = [];
+  for (const value of [...(existing ?? []), ...required]) {
+    const trimmed = String(value || '').trim();
+    if (trimmed && !out.includes(trimmed)) {
+      out.push(trimmed);
+    }
+  }
+  return out;
+}
+
+function hasBloodGroupField(sections: DynamicFormSection[]): boolean {
+  return sections.some((section) =>
+    (section.fields ?? []).some((field) => normalizeFieldKey(field.key) === 'bloodgroup'),
+  );
+}
+
+/** Soft-inject Blood Group after age/DOB in main/personal/profile (or first) section. */
+function injectBloodGroupField(
+  sections: DynamicFormSection[],
+  bloodGroupOptions: string[],
+): DynamicFormSection[] {
+  const field: DynamicFormField = {
+    key: 'bloodGroup',
+    label: 'Blood Group',
+    type: 'DROPDOWN',
+    mandatory: false,
+    required: false,
+    options: [...bloodGroupOptions],
+    enabled: true,
+  };
+  if (!sections.length) {
+    return [{ id: 'main', title: 'Student', fields: [field] }];
+  }
+  const preferred = ['main', 'personal', 'profile', 'applicant', 'student'];
+  let targetIndex = sections.findIndex((s) => preferred.includes(String(s.id || '').toLowerCase()));
+  if (targetIndex < 0) targetIndex = 0;
+  return sections.map((section, index) => {
+    if (index !== targetIndex) return section;
+    const fields = [...(section.fields ?? [])];
+    const after = fields.findIndex((f) => {
+      const key = normalizeFieldKey(f.key);
+      return key === 'dateofbirth' || key === 'age';
+    });
+    const insertAt =
+      after >= 0
+        ? after +
+          (normalizeFieldKey(fields[after]?.key) === 'dateofbirth' &&
+          normalizeFieldKey(fields[after + 1]?.key) === 'age'
+            ? 2
+            : 1)
+        : Math.min(fields.length, 1);
+    fields.splice(insertAt, 0, field);
+    return { ...section, fields };
+  });
 }
 
 function prettyLabel(key: string): string {

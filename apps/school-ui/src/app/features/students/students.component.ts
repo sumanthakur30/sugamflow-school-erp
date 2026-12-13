@@ -276,6 +276,7 @@ export class StudentsComponent implements OnInit, OnDestroy {
     'schoolStudentId',
   ];
   readonly genderOptions = ['Male', 'Female', 'Other'];
+  readonly bloodGroupOptions = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
   houseInvalid = false;
 
   ngOnInit(): void {
@@ -687,6 +688,15 @@ export class StudentsComponent implements OnInit, OnDestroy {
     fields: Array<{ key: string; label: string; value: string }>;
   }> {
     const all = this.studentFields();
+    const byKey = new Map(all.map((f) => [f.key, f]));
+    // Always surface Blood Group under Personal (even when unset) so clerks can open Edit.
+    if (!byKey.has('bloodGroup')) {
+      byKey.set('bloodGroup', {
+        key: 'bloodGroup',
+        label: this.prettyLabel('bloodGroup'),
+        value: '—',
+      });
+    }
     const buckets: Record<string, Set<string>> = {
       personal: new Set(['gender', 'dateOfBirth', 'age', 'bloodGroup', 'category']),
       contact: new Set(['mobile', 'email', 'address']),
@@ -703,7 +713,9 @@ export class StudentsComponent implements OnInit, OnDestroy {
     };
     const used = new Set<string>();
     const pick = (keys: Set<string>) => {
-      const fields = all.filter((f) => keys.has(f.key));
+      const fields = [...keys]
+        .map((key) => byKey.get(key))
+        .filter((f): f is { key: string; label: string; value: string } => !!f);
       fields.forEach((f) => used.add(f.key));
       return fields;
     };
@@ -795,11 +807,9 @@ export class StudentsComponent implements OnInit, OnDestroy {
         type:
           key === 'hostel' || key === 'transport' || key === 'scholarship'
             ? 'CHECKBOX'
-            : key === 'gender'
+            : key === 'gender' || key === 'house' || key === 'bloodGroup'
               ? 'DROPDOWN'
-              : key === 'house'
-                ? 'DROPDOWN'
-                : 'TEXTBOX',
+              : 'TEXTBOX',
         mandatory: key === 'house',
         sectionId: '_more',
       });
@@ -895,6 +905,7 @@ export class StudentsComponent implements OnInit, OnDestroy {
     const base = toStudentEditRuntimeDefinition(this.bootstrapForm, {
       houseOptions: this.houseOptions,
       genderOptions: this.genderOptions,
+      bloodGroupOptions: this.bloodGroupOptions,
       editableExtraKeys: this.editableExtraKeys,
       guardiansAnswerKey: this.guardiansAnswerKey,
     });
@@ -1742,7 +1753,7 @@ export class StudentsComponent implements OnInit, OnDestroy {
       classApplied: 'Class',
       classSection: 'Class section',
       dateOfBirth: 'Date of birth',
-      bloodGroup: 'Blood group',
+      bloodGroup: 'Blood Group',
       house: 'House',
       gender: 'Gender',
       category: 'Category',

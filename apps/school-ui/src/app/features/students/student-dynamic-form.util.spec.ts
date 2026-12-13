@@ -54,7 +54,7 @@ describe('student-dynamic-form.util', () => {
         ],
       },
       {
-        editableExtraKeys: ['fatherName', 'gender', 'house'],
+        editableExtraKeys: ['fatherName', 'gender', 'house', 'bloodGroup'],
         genderOptions: ['Male', 'Female', 'Other'],
         houseOptions: ['Red', 'Blue'],
       },
@@ -67,11 +67,60 @@ describe('student-dynamic-form.util', () => {
     expect(byKey['classGrade'].enabled).toBe(false);
     expect(byKey['house'].enabled).toBe(false);
     expect(byKey['guardians']).toBe(undefined);
+    // Soft-inject Blood Group onto main (near age/DOB) when published form lacks it.
+    expect(byKey['bloodGroup'].type).toBe('DROPDOWN');
+    expect(byKey['bloodGroup'].options).toEqual([
+      'A+',
+      'A-',
+      'B+',
+      'B-',
+      'AB+',
+      'AB-',
+      'O+',
+      'O-',
+    ]);
     const more = runtime.sections?.find((s) => s.id === '_more');
     expect(more?.fields?.some((f) => f.key === 'fatherName')).toBe(true);
     expect(more?.fields?.some((f) => f.key === 'gender')).toBe(true);
     // house already in main — not duplicated in More
     expect(more?.fields?.some((f) => f.key === 'house')).toBe(false);
+    // bloodGroup soft-injected on main — not duplicated in More
+    expect(more?.fields?.some((f) => f.key === 'bloodGroup')).toBe(false);
+  });
+
+  it('normalizes existing bloodGroup to ABO dropdown and places soft-inject after age', () => {
+    const withBlood = toStudentEditRuntimeDefinition({
+      formKey: 'student_master',
+      sections: [
+        {
+          id: 'profile',
+          title: 'Profile',
+          fields: [{ key: 'bloodGroup', label: 'Blood Group', type: 'TEXTBOX' }],
+        },
+      ],
+    });
+    const blood = withBlood.sections
+      ?.flatMap((s) => s.fields ?? [])
+      .find((f) => f.key === 'bloodGroup');
+    expect(blood?.type).toBe('DROPDOWN');
+    expect(blood?.options?.length).toBe(8);
+
+    const withAge = toStudentEditRuntimeDefinition({
+      formKey: 'student_master',
+      sections: [
+        {
+          id: 'main',
+          title: 'Student',
+          fields: [
+            { key: 'fullName', label: 'Name', type: 'TEXTBOX' },
+            { key: 'age', label: 'Age', type: 'NUMBER' },
+            { key: 'mobile', label: 'Mobile', type: 'PHONE' },
+          ],
+        },
+      ],
+    });
+    const keys = (withAge.sections?.[0].fields ?? []).map((f) => f.key);
+    expect(keys.indexOf('bloodGroup')).toBe(keys.indexOf('age') + 1);
   });
 
   it('builds quick / wizard step / full admit definitions', () => {
