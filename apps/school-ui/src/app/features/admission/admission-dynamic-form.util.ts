@@ -157,7 +157,7 @@ export function toAdmissionRuntimeDefinition(
   const hasBloodGroup = (definition.sections ?? []).some((section) =>
     (section.fields ?? []).some((field) => normalizeFieldKey(field.key) === 'bloodgroup'),
   );
-  let sections = (definition.sections ?? []).map((section) => ({
+  let sections: DynamicFormSection[] = (definition.sections ?? []).map((section) => ({
     ...section,
     fields: (section.fields ?? []).map((field) => {
       let next: DynamicFormField = { ...field };
