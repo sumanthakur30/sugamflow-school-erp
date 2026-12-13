@@ -130,6 +130,28 @@ class IdCardLineComposerTest {
   }
 
   @Test
+  void applyOverridesReplaceAbsorbedOrderSoDragCanRaiseIndex() {
+    Map<String, IdCardLineComposer.Field> fields = new LinkedHashMap<>();
+    IdCardLineComposer.absorb(
+        fields,
+        form(
+            field("admissionNo", "Admission No", true, 0),
+            field("bloodGroup", "Blood Group", true, 1)));
+    // Panel drag: Blood Group first, Admission later (higher index than absorbed).
+    IdCardLineComposer.applyOverrides(
+        fields,
+        List.of(
+            Map.of("key", "bloodGroup", "showOnIdCard", true, "idCardOrder", 0),
+            Map.of("key", "admissionNo", "showOnIdCard", true, "idCardOrder", 1)));
+    IdCardLineComposer.ComposeResult result =
+        IdCardLineComposer.compose(
+            fields.values(), Map.of(), IdCardLineComposer.sampleStudentValues());
+    assertEquals(
+        List.of("bloodGroup", "admissionNo"),
+        result.lines().stream().map(l -> String.valueOf(l.get("key"))).toList());
+  }
+
+  @Test
   void zeroEnabledFieldsUsesD6Fallback() {
     Map<String, IdCardLineComposer.Field> fields = new LinkedHashMap<>();
     IdCardLineComposer.absorb(fields, form(field("email", "Email", false, null)));
