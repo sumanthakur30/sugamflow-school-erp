@@ -188,15 +188,18 @@ public final class IdCardLineComposer {
 
   /**
    * Overlay draft panel toggles/order onto absorbed fields (CFG-1/2 live preview before save).
-   * Keys are canonicalized (dob→dateOfBirth, …). Alias rows in one batch OR {@code showOnIdCard}
-   * and keep the lower {@code idCardOrder}.
+   * Keys are canonicalized (dob→dateOfBirth, …). Alias rows in one batch OR {@code showOnIdCard}.
+   * Explicit {@code idCardOrder} from the panel <strong>replaces</strong> absorbed form order (so
+   * drag / ↑↓ can move a field to a higher index); alias duplicates in the same batch keep the
+   * lower order.
    */
   @SuppressWarnings("unchecked")
   public static void applyOverrides(Map<String, Field> fields, Object rawOverrides) {
     if (!(rawOverrides instanceof List<?> list) || fields == null) {
       return;
     }
-    java.util.Set<String> touched = new java.util.HashSet<>();
+    java.util.Set<String> showTouched = new java.util.HashSet<>();
+    java.util.Set<String> orderTouched = new java.util.HashSet<>();
     for (Object item : list) {
       if (!(item instanceof Map<?, ?> raw)) {
         continue;
@@ -208,10 +211,8 @@ public final class IdCardLineComposer {
       }
       boolean hasShow = row.containsKey("showOnIdCard");
       boolean on = hasShow ? truthy(row.get("showOnIdCard")) : false;
-      Integer order =
-          row.containsKey("idCardOrder")
-              ? IdCardLineOrder.parseOrder(row.get("idCardOrder"))
-              : null;
+      boolean hasOrder = row.containsKey("idCardOrder");
+      Integer order = hasOrder ? IdCardLineOrder.parseOrder(row.get("idCardOrder")) : null;
       Field existing = fields.get(key);
       if (existing == null) {
         if (!hasShow) {
@@ -224,18 +225,27 @@ public final class IdCardLineComposer {
         created.on = on;
         created.order = order;
         fields.put(key, created);
-        touched.add(key);
+        showTouched.add(key);
+        if (hasOrder) {
+          orderTouched.add(key);
+        }
       } else {
         if (hasShow) {
-          if (touched.contains(key)) {
+          if (showTouched.contains(key)) {
             existing.on = existing.on || on;
           } else {
             existing.on = on;
-            touched.add(key);
+            showTouched.add(key);
           }
         }
-        if (row.containsKey("idCardOrder")) {
-          existing.order = IdCardLineOrder.mergeOrder(existing.order, order);
+        if (hasOrder) {
+          // Draft panel order replaces absorbed form order; only alias duplicates merge min.
+          if (orderTouched.contains(key)) {
+            existing.order = IdCardLineOrder.mergeOrder(existing.order, order);
+          } else {
+            existing.order = order;
+            orderTouched.add(key);
+          }
         }
         String label = stringOr(row.get("label"), "");
         if (!label.isBlank()
@@ -274,15 +284,24 @@ public final class IdCardLineComposer {
     List<Map<String, Object>> lines = new ArrayList<>();
 
     if (useCustomOrder) {
+      boolean classLineEmitted = false;
       for (Field field : ordered) {
         if (!field.on || IdCardLineOrder.isChromeOrSkippedLine(field.key, field.type)) {
           continue;
         }
         if (IdCardLineOrder.isClassKey(field.key)) {
+          // One Class line only — classApplied / classGrade / classSection must not stack.
+          if (classLineEmitted) {
+            continue;
+          }
           String[] gradeSection =
               gradeAndSection(safeAnswers, stringOr(safeValues.get("classSection"), ""));
+          int before = lines.size();
           addLineIfPresent(
               lines, field.key, field.label, classLine(gradeSection[0], gradeSection[1]));
+          if (lines.size() > before) {
+            classLineEmitted = true;
+          }
           continue;
         }
         addLineIfPresent(

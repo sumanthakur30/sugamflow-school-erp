@@ -15,15 +15,19 @@ import {
   disabledIdCardRows,
   enabledOnCardCount,
   hasAnyIdCardOrder,
+  isBeyondPrintCap,
   mergeIdCardFieldRows,
   moveIdCardRow,
   overLineCap,
   parseIdCardOrder,
+  printSlotForRow,
+  printableIdCardRows,
   reorderIdCardRows,
   resetShowOnIdCardDefaults,
   rowsFromParentFormForIdCard,
   setShowOnIdCard,
   sortIdCardRows,
+  stampIdCardOrders,
   toggleableIdCardRows,
 } from './id-card-fields.util';
 
@@ -289,5 +293,59 @@ describe('id-card-fields.util', () => {
     const preview = composeMockIdCardLines(rows);
     expect(preview.filter((l) => l.key === 'dateOfBirth').length).toBe(1);
     expect(preview.some((l) => l.key === 'dob')).toBe(false);
+  });
+
+  it('counts at most one class key and ignores sectionLetter toward the line cap', () => {
+    let rows = mergeIdCardFieldRows([
+      { formKey: STUDENT_MASTER_FORM_KEY, form: studentForm },
+      { formKey: ADMISSION_FORM_KEY, form: admissionForm },
+    ]);
+    for (const key of [
+      'admissionNo',
+      'rollNo',
+      'classApplied',
+      'classGrade',
+      'sectionLetter',
+      'mobile',
+      'gender',
+      'schoolStudentId',
+      'dateOfBirth',
+      'bloodGroup',
+      'guardianFullName',
+    ]) {
+      if (!rows.some((r) => r.key === key)) {
+        rows = [
+          ...rows,
+          {
+            key,
+            label: key,
+            type: 'TEXTBOX',
+            sectionTitle: 'Extra',
+            formKeys: [STUDENT_MASTER_FORM_KEY],
+            enabled: true,
+            showOnIdCard: true,
+            idCardOrder: null,
+            chrome: false,
+          },
+        ];
+      } else {
+        rows = setShowOnIdCard(rows, key, true);
+      }
+    }
+    rows = stampIdCardOrders(rows);
+    expect(hasAnyIdCardOrder(rows)).toBe(true);
+    const printable = printableIdCardRows(rows);
+    expect(printable.filter((r) => r.key === 'sectionLetter').length).toBe(0);
+    expect(printable.filter((r) => ['classApplied', 'classGrade', 'classSection'].includes(r.key)).length).toBe(1);
+    expect(printSlotForRow(rows, 'bloodGroup')).toBeTruthy();
+    expect(isBeyondPrintCap(rows, 'bloodGroup')).toBe(false);
+    // Drag Blood Group first — mock + stamp keep it printable under the cap.
+    const enabled = toggleableIdCardRows(rows);
+    const from = enabled.findIndex((r) => r.key === 'bloodGroup');
+    rows = reorderIdCardRows(rows, from, 0);
+    expect(printSlotForRow(rows, 'bloodGroup')).toBe(1);
+    const preview = composeMockIdCardLines(rows);
+    expect(preview[0]?.key).toBe('bloodGroup');
+    expect(preview.filter((l) => ['classApplied', 'classGrade'].includes(l.key)).length).toBe(1);
   });
 });

@@ -215,6 +215,50 @@ function isSkippedLineKey(key: string): boolean {
   );
 }
 
+/**
+ * Keys that never become their own CR80 line (folded into Class chrome or skipped).
+ * Counting these in the "selected / first 8" warning overstates the cap and hides Blood Group.
+ */
+export function isNonPrintingIdCardLineKey(key: string): boolean {
+  return key === 'section' || key === 'sectionLetter';
+}
+
+/** Rows that can occupy a printable ID-card line slot (at most one class key). */
+export function printableIdCardRows(rows: IdCardFieldRow[]): IdCardFieldRow[] {
+  const selected = toggleableIdCardRows(rows).filter(
+    (r) => r.showOnIdCard && !r.chrome && !isNonPrintingIdCardLineKey(r.key),
+  );
+  let classSeen = false;
+  const out: IdCardFieldRow[] = [];
+  for (const row of selected) {
+    if (isClassKey(row.key)) {
+      if (classSeen) {
+        continue;
+      }
+      classSeen = true;
+    }
+    out.push(row);
+  }
+  return out;
+}
+
+/**
+ * Persist panel list order as idCardOrder so issue/PDF uses the same sequence the admin sees
+ * (drag / ↑↓). Call on Save even when the user never dragged.
+ */
+export function stampIdCardOrders(rows: IdCardFieldRow[]): IdCardFieldRow[] {
+  const enabled = toggleableIdCardRows(rows);
+  const orderByKey = new Map(enabled.map((r, i) => [r.key, i] as const));
+  return sortIdCardRows(
+    rows.map((r) => {
+      if (!orderByKey.has(r.key)) {
+        return { ...r, idCardOrder: null };
+      }
+      return { ...r, idCardOrder: orderByKey.get(r.key)! };
+    }),
+  );
+}
+
 /** Flatten one form into candidate field rows (enabled / disabled kept). */
 export function rowsFromForm(
   form: DynamicFormDefinition | null | undefined,
@@ -323,11 +367,28 @@ export function disabledIdCardRows(rows: IdCardFieldRow[]): IdCardFieldRow[] {
 }
 
 export function enabledOnCardCount(rows: IdCardFieldRow[]): number {
-  return toggleableIdCardRows(rows).filter((r) => r.showOnIdCard && !r.chrome).length;
+  return printableIdCardRows(rows).length;
 }
 
 export function overLineCap(rows: IdCardFieldRow[], cap = MAX_ID_CARD_LINES): boolean {
   return enabledOnCardCount(rows) > cap;
+}
+
+/** 1-based print slot among printable selected lines, or null if off / chrome / beyond cap. */
+export function printSlotForRow(rows: IdCardFieldRow[], key: string, cap = MAX_ID_CARD_LINES): number | null {
+  const selected = printableIdCardRows(rows);
+  const idx = selected.findIndex((r) => r.key === key);
+  if (idx < 0 || idx >= cap) {
+    return null;
+  }
+  return idx + 1;
+}
+
+/** True when the field is on the card but past MAX_ID_CARD_LINES in panel order. */
+export function isBeyondPrintCap(rows: IdCardFieldRow[], key: string, cap = MAX_ID_CARD_LINES): boolean {
+  const selected = printableIdCardRows(rows);
+  const idx = selected.findIndex((r) => r.key === key);
+  return idx >= cap;
 }
 
 export function setShowOnIdCard(rows: IdCardFieldRow[], key: string, on: boolean): IdCardFieldRow[] {
@@ -469,12 +530,26 @@ export function composeMockIdCardLines(
 
   if (ordered) {
     const lines: IdCardMockLine[] = [];
+    let classLineEmitted = false;
     for (const field of shown) {
       if (field.chrome) continue;
       if (field.key === 'section' || field.key === 'sectionLetter') continue;
+      if (isClassKey(field.key)) {
+        if (classLineEmitted) continue;
+        const before = lines.length;
+        pushIfPresent(lines, {
+          key: field.key,
+          label: field.label || 'Class',
+          value: mockValue(field.key, sample),
+        });
+        if (lines.length > before) {
+          classLineEmitted = true;
+        }
+        continue;
+      }
       pushIfPresent(lines, {
         key: field.key,
-        label: isClassKey(field.key) ? field.label || 'Class' : field.label || field.key,
+        label: field.label || field.key,
         value: mockValue(field.key, sample),
       });
     }

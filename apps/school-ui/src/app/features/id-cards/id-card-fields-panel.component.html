@@ -101,7 +101,8 @@
           @if (overCap) {
             <p class="icf-cap-warn" role="status">
               More than {{ maxLines }} line fields are on — issue / preview keep the first
-              {{ maxLines }} in order (MAX_ID_CARD_LINES).
+              {{ maxLines }} in panel order (MAX_ID_CARD_LINES). Drag priority fields (e.g. Blood
+              Group) upward, then Save — blank student values are still omitted on real cards.
             </p>
           }
           @if (!canEdit) {
@@ -143,6 +144,8 @@
                 }
                 @if (printSlot(row); as slot) {
                   · prints {{ slot }}/{{ maxLines }}
+                } @else if (beyondCap(row)) {
+                  · beyond cap — drag up to print
                 }
                 @if (row.chrome) {
                   · card chrome
@@ -237,6 +240,8 @@
           } @else {
             Client mock fallback — server preview unavailable
           }
+          · Sample student ({{ previewName }}) always fills Blood Group etc.; issued/view/download
+          PDFs omit a line when that student has no value.
         </p>
         <div class="cr80" aria-hidden="true">
           <div class="cr80-chrome">

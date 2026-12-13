@@ -1007,17 +1007,25 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
     };
 
     if (useCustomOrder) {
+      let classLineEmitted = false;
       for (const field of shown) {
         if (this.skipIdCardLineChromeOnly(field)) {
           continue;
         }
         if (this.isClassIdCardKey(field.key)) {
+          if (classLineEmitted) {
+            continue;
+          }
           const klass = this.classDisplay(student);
+          const before = lines.length;
           pushPresent({
             key: field.key,
             label: this.fieldLabel(field, this.terminology.term('class')),
             value: klass.classSection,
           });
+          if (lines.length > before) {
+            classLineEmitted = true;
+          }
           continue;
         }
         pushPresent({
