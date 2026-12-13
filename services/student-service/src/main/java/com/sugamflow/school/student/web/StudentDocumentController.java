@@ -39,6 +39,12 @@ public class StudentDocumentController {
     return ApiResponse.ok(service.dashboard());
   }
 
+  /** SPA-401 ID Card Management workspace stats (student census + ID_CARD spine). */
+  @GetMapping("/documents/id-card-dashboard")
+  public ApiResponse<Map<String, Object>> idCardDashboard() {
+    return ApiResponse.ok(service.idCardDashboard());
+  }
+
   /** CM-2 school-wide All Certificates register. */
   @GetMapping("/documents")
   public ApiResponse<PageResult<Map<String, Object>>> register(

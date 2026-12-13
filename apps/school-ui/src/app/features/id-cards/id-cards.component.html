@@ -1,29 +1,19 @@
-<sf-students-workspace>
 <section class="page id-cards-page" (click)="closeAudienceMenus()">
   <sf-page-header
-    title="ID Cards"
-    subtitle="Identity designs on the shared Report & Certificate Designer. Issue and download reuse the certificate register — no second PDF stack."
+    title="ID Card Management"
+    subtitle="Issue, reissue, and configure student identity cards on the shared certificate spine. Session: {{ sessionLabel }}."
     [breadcrumbs]="breadcrumbs"
   >
-    <button type="button" class="btn primary" (click)="openAdd()" [disabled]="busy()" title="Add design">
-      +
-    </button>
-    <a
-      class="btn secondary"
-      routerLink="/admin/certificates"
-      [queryParams]="{ type: 'ID_CARD' }"
-    >
-      All issued
-    </a>
     @if (canManageCertificates) {
-      <a
-        class="btn secondary"
-        routerLink="/admin/certificates"
-        [queryParams]="{ type: 'ID_CARD' }"
-        fragment="bulk"
-      >
-        Bulk issue
-      </a>
+      <button type="button" class="btn primary" (click)="openIssue('issue')" [disabled]="busy()">
+        Issue New
+      </button>
+      <button type="button" class="btn secondary" (click)="openIssue('reissue')" [disabled]="busy()">
+        Reissue
+      </button>
+      <button type="button" class="btn secondary" (click)="openBulkIssue()" [disabled]="busy()">
+        Bulk Issue
+      </button>
     }
     <button
       type="button"
@@ -32,11 +22,55 @@
       [attr.aria-expanded]="showFieldsPanel"
       title="Configure which student fields print on ID cards"
     >
-      Configure fields
+      Configure Fields
+    </button>
+    <a
+      class="btn secondary"
+      routerLink="/admin/certificates"
+      [queryParams]="{ type: 'ID_CARD' }"
+    >
+      View All Issued
+    </a>
+    <button type="button" class="btn secondary" (click)="openAdd()" [disabled]="busy()" title="Add design">
+      + Design
     </button>
   </sf-page-header>
 
   <p class="panel refresh-banner" role="note">{{ refreshBanner }}</p>
+
+  @if (canManageCertificates) {
+    <div class="card-grid" aria-label="ID card stats">
+      @if (dashLoading()) {
+        <p class="muted panel">Loading stats…</p>
+      } @else if (dashError()) {
+        <div class="panel" role="alert">
+          <p class="error">{{ dashError() }}</p>
+          <button type="button" class="btn secondary" (click)="reloadDashboard()">Retry</button>
+        </div>
+      } @else if (dash(); as d) {
+        <button type="button" class="stat-card panel" (click)="scrollToIssued('STUDENT')">
+          <span class="stat-label">Total Students</span>
+          <span class="stat-value">{{ d.totalStudents }}</span>
+          <span class="muted">Active in directory</span>
+        </button>
+        <button type="button" class="stat-card panel" (click)="scrollToIssued()">
+          <span class="stat-label">Cards Issued</span>
+          <span class="stat-value">{{ d.cardsIssued }}</span>
+          <span class="muted">Active ID_CARD rows</span>
+        </button>
+        <button type="button" class="stat-card panel" (click)="openIssue('issue')">
+          <span class="stat-label">Pending Issuance</span>
+          <span class="stat-value">{{ d.pendingIssuance }}</span>
+          <span class="muted">Active students without a card</span>
+        </button>
+        <button type="button" class="stat-card panel" (click)="openIssue('reissue')">
+          <span class="stat-label">Reissue Required</span>
+          <span class="stat-value">{{ d.reissueRequired }}</span>
+          <span class="muted">Profile updated after last card</span>
+        </button>
+      }
+    </div>
+  }
 
   @if (showFieldsPanel) {
     <sf-id-card-fields-panel
@@ -115,7 +149,7 @@
     @if (loading()) {
       <p class="muted">Loading ID card designs…</p>
     } @else if (!rows.length) {
-      <p class="muted">No Identity designs yet. Use + to clone the CR80 ID card template.</p>
+      <p class="muted">No Identity designs yet. Use + Design to clone the CR80 ID card template.</p>
     } @else {
       <div class="table-wrap">
         <table class="data id-cards-table">
@@ -178,14 +212,20 @@
                           Open register
                         </a>
                         @if (canManageCertificates) {
-                          <a
+                          <button
+                            type="button"
                             role="menuitem"
-                            routerLink="/admin/reports"
-                            [queryParams]="designerQuery(row)"
-                            (click)="closeAudienceMenus()"
+                            (click)="issueTemplateKey = row.templateKey || row.typeKey; openIssue('issue'); closeAudienceMenus()"
                           >
-                            Bulk issue in designer
-                          </a>
+                            Issue new
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            (click)="issueTemplateKey = row.templateKey || row.typeKey; openBulkIssue(); closeAudienceMenus()"
+                          >
+                            Bulk issue
+                          </button>
                         }
                       </div>
                     }
@@ -309,8 +349,8 @@
       <div>
         <h3>Issued ID cards</h3>
         <p class="muted">
-          School-wide <code>ID_CARD</code> register (CM-2 / IC-5). Filter by student or staff subject.
-          Download needs MANAGE_CERTIFICATES.
+          School-wide <code>ID_CARD</code> register. Filter by subject, class/section text, or search.
+          Download and reissue need MANAGE_CERTIFICATES.
         </p>
         <div class="subject-tabs" role="tablist">
           <button
@@ -352,6 +392,17 @@
       <p class="error" role="alert">{{ issuedError() }}</p>
     }
 
+    <div class="issued-filters">
+      <label>
+        <span class="field-title">Class / section</span>
+        <input
+          [(ngModel)]="issuedClassSection"
+          (change)="onIssuedSearch()"
+          placeholder="e.g. Grade 3 / A"
+        />
+      </label>
+    </div>
+
     <sf-list-toolbar
       searchPlaceholder="Search name, admission, reference…"
       [q]="issuedQ"
@@ -363,7 +414,7 @@
       (pageSizeChange)="onIssuedPageSize($event)"
       [showSort]="false"
       [live]="true"
-      [clearEnabled]="!!issuedQ || issuedStatus !== 'ISSUED'"
+      [clearEnabled]="!!issuedQ || !!issuedClassSection || issuedStatus !== 'ISSUED'"
       (search)="onIssuedSearch()"
       (clear)="onIssuedClear()"
     />
@@ -372,8 +423,7 @@
       <p class="muted">Loading issued ID cards…</p>
     } @else if (!issuedRows.length) {
       <p class="muted">
-        No issued ID cards yet. Issue from a student profile, All Certificates bulk issue, or the
-        designer.
+        No issued ID cards yet. Use Issue New or Bulk Issue above.
       </p>
     } @else {
       <div class="table-wrap">
@@ -417,6 +467,15 @@
                     >
                       Download
                     </button>
+                    <button
+                      type="button"
+                      class="tiny"
+                      (click)="startReissue(doc)"
+                      [disabled]="busy()"
+                      title="Reissue (revokes previous)"
+                    >
+                      Reissue
+                    </button>
                   }
                   @if (verifyHref(doc)) {
                     <a class="tiny" [href]="verifyHref(doc)" target="_blank" rel="noopener">Verify</a>
@@ -438,5 +497,205 @@
       />
     }
   </div>
+
+  @if (issueOpen) {
+    <div class="bulk-backdrop" (click)="closeIssue()">
+      <div
+        class="bulk-dialog panel"
+        role="dialog"
+        aria-modal="true"
+        [attr.aria-label]="issueMode === 'reissue' ? 'Reissue ID card' : 'Issue ID card'"
+        (click)="$event.stopPropagation()"
+      >
+        <h3>{{ issueMode === 'reissue' ? 'Reissue ID card' : 'Issue new ID card' }}</h3>
+        <p class="muted">
+          Session {{ sessionLabel }}. Search by name/admission and optionally class/section.
+          @if (issueMode === 'reissue') {
+            Confirming revokes the previous active card.
+          }
+        </p>
+        <div class="bulk-filters">
+          <label>
+            <span class="field-title">Search</span>
+            <input
+              name="issueQ"
+              [(ngModel)]="issueQ"
+              placeholder="Name or admission…"
+              (keydown.enter)="searchIssueStudents()"
+            />
+          </label>
+          <label>
+            <span class="field-title">Class</span>
+            <select
+              name="issueClass"
+              [(ngModel)]="issueClassId"
+              (ngModelChange)="onIssueClassChange()"
+            >
+              <option value="">Any class</option>
+              @for (klass of bulkClasses; track klass.id) {
+                <option [value]="klass.id">{{ klass.name }}</option>
+              }
+            </select>
+          </label>
+          <label>
+            <span class="field-title">Section</span>
+            <select name="issueSection" [(ngModel)]="issueSectionId">
+              <option value="">Any section</option>
+              @for (section of issueSectionChoices; track section.id) {
+                <option [value]="section.id">{{ section.name }}</option>
+              }
+            </select>
+          </label>
+        </div>
+        <div class="bulk-actions">
+          <button type="button" class="btn secondary" (click)="searchIssueStudents()" [disabled]="issueLoading">
+            Search
+          </button>
+        </div>
+        @if (issueSelected) {
+          <p>
+            Selected:
+            <strong>{{ issueSelected.fullName || issueSelected.name || 'Student' }}</strong>
+            · {{ issueSelected.admissionNo || '—' }}
+            · {{ issueSelected.classSection || '—' }}
+          </p>
+        }
+        <div class="bulk-list">
+          @if (issueLoading) {
+            <p class="muted">Searching…</p>
+          } @else {
+            @for (hit of issueHits; track hit.id) {
+              <label class="bulk-row">
+                <input
+                  type="radio"
+                  name="issueStudent"
+                  [checked]="issueSelected?.id === hit.id"
+                  (change)="selectIssueStudent(hit)"
+                />
+                <span>
+                  {{ hit.fullName || hit.name || 'Student' }}
+                  · {{ hit.admissionNo || '—' }}
+                  · {{ hit.classSection || '—' }}
+                </span>
+              </label>
+            }
+          }
+        </div>
+        @if (issueNote) {
+          <p class="muted">{{ issueNote }}</p>
+        }
+        <div class="bulk-actions">
+          <button type="button" class="btn secondary" (click)="closeIssue()" [disabled]="busy()">
+            Cancel
+          </button>
+          <button
+            type="button"
+            class="btn primary"
+            (click)="confirmIssue()"
+            [disabled]="busy() || !issueSelected"
+          >
+            {{ issueMode === 'reissue' ? 'Confirm reissue' : 'Issue card' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
+  @if (bulkOpen) {
+    <div class="bulk-backdrop" (click)="closeBulkIssue()">
+      <div
+        class="bulk-dialog panel"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Bulk issue ID cards"
+        (click)="$event.stopPropagation()"
+      >
+        <h3>Bulk issue ID cards</h3>
+        <p class="muted">
+          Pick a class/section (max {{ 80 }} per batch). Prior active cards are revoked on reissue.
+        </p>
+        <div class="bulk-filters">
+          <label>
+            <span class="field-title">Class</span>
+            <select
+              name="bulkClass"
+              [(ngModel)]="bulkClassId"
+              (ngModelChange)="onBulkClassChange()"
+            >
+              <option value="">Select class</option>
+              @for (klass of bulkClasses; track klass.id) {
+                <option [value]="klass.id">{{ klass.name }}</option>
+              }
+            </select>
+          </label>
+          <label>
+            <span class="field-title">Section</span>
+            <select name="bulkSection" [(ngModel)]="bulkSectionId">
+              <option value="">All sections</option>
+              @for (section of bulkSectionChoices; track section.id) {
+                <option [value]="section.id">{{ section.name }}</option>
+              }
+            </select>
+          </label>
+        </div>
+        <p>Selected: {{ bulkSelectedCount }}</p>
+        <div class="bulk-actions">
+          <button type="button" class="btn secondary" (click)="loadBulkStudents()" [disabled]="bulkLoading">
+            Load students
+          </button>
+          <button type="button" class="tiny" (click)="setBulkSelectAll(true)" [disabled]="!bulkStudents.length">
+            Select all
+          </button>
+          <button type="button" class="tiny" (click)="setBulkSelectAll(false)" [disabled]="!bulkStudents.length">
+            Clear
+          </button>
+        </div>
+        <div class="bulk-list">
+          @if (bulkLoading) {
+            <p class="muted">Loading…</p>
+          } @else {
+            @for (student of bulkStudents; track student.id) {
+              <label class="bulk-row">
+                <input
+                  type="checkbox"
+                  [name]="'bulk-' + student.id"
+                  [(ngModel)]="student.selected"
+                />
+                <span>
+                  {{ student.name }} · {{ student.admissionNo || '—' }} ·
+                  {{ student.classSection || '—' }}
+                </span>
+              </label>
+            }
+          }
+        </div>
+        @if (bulkNote) {
+          <p class="muted">{{ bulkNote }}</p>
+        }
+        @if (bulkFailures.length) {
+          <div class="bulk-failures" role="status">
+            @for (row of bulkFailures; track row.studentId || row.admissionNo || $index) {
+              <p class="error">
+                {{ row.studentName || row.admissionNo || row.studentId }} —
+                {{ row.message || row.code || 'failed' }}
+              </p>
+            }
+          </div>
+        }
+        <div class="bulk-actions">
+          <button type="button" class="btn secondary" (click)="closeBulkIssue()" [disabled]="busy()">
+            Cancel
+          </button>
+          <button
+            type="button"
+            class="btn primary"
+            (click)="confirmBulkIssue()"
+            [disabled]="busy() || bulkLoading || !bulkSelectedCount"
+          >
+            Issue &amp; register ({{ bulkSelectedCount }})
+          </button>
+        </div>
+      </div>
+    </div>
+  }
 </section>
-</sf-students-workspace>

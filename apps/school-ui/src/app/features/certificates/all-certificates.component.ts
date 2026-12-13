@@ -179,8 +179,16 @@ export class AllCertificatesComponent implements OnInit {
       if (this.typeOptions.some((opt) => opt.value === upper)) {
         this.type = upper;
       }
+      if (upper === 'ID_CARD') {
+        this.bulkType = 'ID_CARD';
+      }
     }
     this.reload();
+    // SPA-401: `/admin/certificates?type=ID_CARD#bulk` opens the bulk modal.
+    const fragment = this.route.snapshot.fragment;
+    if (fragment === 'bulk' && this.canBulkIssue) {
+      void this.openBulkIssue();
+    }
   }
 
   get canBulkIssue(): boolean {

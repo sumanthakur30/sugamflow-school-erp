@@ -35,8 +35,8 @@ describe('15-group navigation', () => {
       'Staff',
       'Messages',
       'WhatsApp',
-      'Reports',
-      'Settings',
+      'Reports & Analytics',
+      'Configuration/Settings',
       'Board export',
       'Add student',
       'Staff attendance',
@@ -52,14 +52,15 @@ describe('15-group navigation', () => {
       'Promotion',
       'Notices',
       'Report designer',
-      'Dashboard',
+      'Certificate Management',
       'All Certificates',
       'Certificate Types',
       'Designer',
       'Offline attendance',
       'Student privacy',
       'Board Compliance',
-      'ID Cards',
+      'ID Card Management',
+      'User & Role Management',
       'Admit Cards',
       'Transfer Certificate',
       'Campuses',
@@ -69,6 +70,35 @@ describe('15-group navigation', () => {
     ]) {
       expect(shown).toContain(label);
     }
+  });
+
+  it('places Admin umbrella desks without duplicating hrefs (SPA-401)', () => {
+    const sections = buildNavSections('small', catalog, catalog, all);
+    const admin = sections.find((s) => s.id === 'admin');
+    expect(admin?.label).toBe('Admin');
+    const adminLabels = admin?.items.map((item) => item.label) ?? [];
+    expect(adminLabels.slice(0, 5)).toEqual([
+      'Reports & Analytics',
+      'ID Card Management',
+      'Certificate Management',
+      'User & Role Management',
+      'Configuration/Settings',
+    ]);
+    expect(sections.some((s) => s.id === 'settings')).toBeFalse();
+    expect(sections.find((s) => s.id === 'students')?.items.map((i) => i.path)).not.toContain(
+      '/admin/id-cards',
+    );
+    expect(sections.find((s) => s.id === 'hr')?.items.map((i) => i.path)).not.toContain(
+      '/admin/staff-access',
+    );
+    expect(sections.find((s) => s.id === 'certificates')?.items.map((i) => i.path)).not.toContain(
+      '/admin/certificates/dashboard',
+    );
+    expect(sections.find((s) => s.id === 'reports')?.items.map((i) => i.path)).not.toContain(
+      '/admin/reports-hub',
+    );
+    const hrefs = sections.flatMap((section) => section.items.map((item) => navHref(item)));
+    expect(new Set(hrefs).size).toBe(hrefs.length);
   });
 
   it('places report cards and result approvals under Examinations (FP-3)', () => {
@@ -147,22 +177,22 @@ describe('15-group navigation', () => {
     expect(complianceRows.map((item) => item.label)).toEqual(['Board Compliance']);
   });
 
-  it('places certificate screens under the Certificates group', () => {
+  it('places certificate register screens under the Certificates group', () => {
     const sections = buildNavSections('small', catalog, catalog, all);
     const certs = sections.find((s) => s.id === 'certificates');
     const certLabels = certs?.items.map((item) => item.label) ?? [];
-    expect(certLabels).toContain('Dashboard');
+    expect(certLabels).not.toContain('Dashboard');
     expect(certLabels).toContain('All Certificates');
     expect(certLabels).toContain('Certificate Types');
     expect(certLabels).toContain('Designer');
   });
 
-  it('lists the builder tools under Settings instead of hiding them', () => {
-    const settings = buildNavSections('small', catalog, catalog, all).find((s) => s.id === 'settings');
-    const settingLabels = settings?.items.map((item) => item.label) ?? [];
-    expect(settingLabels).toContain('Form Builder');
-    expect(settingLabels).toContain('Workflows');
-    expect(settingLabels).toContain('Menu Builder');
+  it('lists the builder tools under Admin instead of hiding them', () => {
+    const admin = buildNavSections('small', catalog, catalog, all).find((s) => s.id === 'admin');
+    const adminLabels = admin?.items.map((item) => item.label) ?? [];
+    expect(adminLabels).toContain('Form Builder');
+    expect(adminLabels).toContain('Workflows');
+    expect(adminLabels).toContain('Menu Builder');
   });
 
   it('respects role, feature and permission filtering done by keep()', () => {
@@ -207,7 +237,8 @@ describe('active navigation lookup', () => {
   const sections = buildNavSections('small', catalog, catalog, all);
 
   it('matches query-param links and nested paths', () => {
-    expect(findActiveNav(sections, '/admin/id-cards')?.item.label).toBe('ID Cards');
+    expect(findActiveNav(sections, '/admin/id-cards')?.item.label).toBe('ID Card Management');
+    expect(findActiveNav(sections, '/admin/id-cards')?.section.id).toBe('admin');
     expect(findActiveNav(sections, '/admin/reports')?.item.label).toBe('Report designer');
     expect(findActiveNav(sections, '/admin/staff-directory/add')?.item.label).toBe('Add Staff');
     expect(findActiveNav(sections, '/admin/students/abc/360')?.section.id).toBe('students');
@@ -215,6 +246,7 @@ describe('active navigation lookup', () => {
       'Finance Workspace',
     );
     expect(findActiveNav(sections, '/admin/compliance/readiness')?.item.label).toBe('Board Compliance');
+    expect(findActiveNav(sections, '/admin/staff-access')?.section.id).toBe('admin');
     expect(findActiveNav(sections, '/admin/unknown')).toBe(null);
   });
 });

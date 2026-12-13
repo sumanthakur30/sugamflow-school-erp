@@ -229,6 +229,10 @@ public class StudentDocumentService {
     if (!expiresAt.isBlank()) {
       issueBody.put("expiresAt", expiresAt);
     }
+    String revokeReason = stringOr(raw.get("revokeReason"), "");
+    if (!revokeReason.isBlank()) {
+      issueBody.put("revokeReason", revokeReason);
+    }
     // IC-4: optional test/ops overrides for fee clearance (never auto-charges).
     if (raw.get("clearanceOverrides") instanceof Map<?, ?>) {
       issueBody.put("clearanceOverrides", raw.get("clearanceOverrides"));
@@ -294,6 +298,13 @@ public class StudentDocumentService {
     // days). Bulk issue calls issue() per student, so the same gate covers CM-7. Never auto-charges.
     if (TYPE_ID_CARD.equals(type)) {
       IdCardIssueGuard.requireAllowed(scope, engines, student, body);
+      // SPA-401: re-issue revokes previous active ID cards so only one ISSUED card remains.
+      revokeActiveStudentIdCards(
+          scope.organizationId(),
+          studentId,
+          body != null && body.get("revokeReason") != null
+              ? String.valueOf(body.get("revokeReason"))
+              : "Superseded by reissue");
     }
     String templateKey = templateFor(type, body.get("templateKey"));
     String token = UUID.randomUUID().toString().replace("-", "");
@@ -586,6 +597,52 @@ public class StudentDocumentService {
     out.put("issuedByType", issuedByType);
     out.put("expiring", expiring);
     return out;
+  }
+
+  /**
+   * SPA-401 ID Card Management dashboard. Counts come from student_record + student_document —
+   * never hardcoded. Requires MANAGE_CERTIFICATES (or campus admin via SchoolPermissions).
+   */
+  @Transactional(readOnly = true)
+  public Map<String, Object> idCardDashboard() {
+    TenantScope scope = TenantContext.require();
+    requireManageCertificates(scope);
+    String org = scope.organizationId();
+    long totalStudents = students.countByOrganizationIdAndStatusAndDeletedAtIsNull(org, "ACTIVE");
+    long cardsIssued =
+        documents.countByOrganizationIdAndDocumentTypeAndStatus(org, TYPE_ID_CARD, "ISSUED");
+    long pendingIssuance = documents.countStudentsPendingIdCard(org);
+    long reissueRequired = documents.countStudentsReissueRequired(org);
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("totalStudents", totalStudents);
+    out.put("cardsIssued", cardsIssued);
+    out.put("pendingIssuance", pendingIssuance);
+    out.put("reissueRequired", reissueRequired);
+    out.put("academicSessionId", scope.academicSessionId());
+    return out;
+  }
+
+  /** Revoke all active student ID cards for a subject before issuing a replacement. */
+  void revokeActiveStudentIdCards(String organizationId, UUID studentId, String reason) {
+    List<StudentDocumentEntity> active =
+        documents.findByOrganizationIdAndStudentIdAndDocumentTypeAndStatusOrderByIssuedAtDesc(
+            organizationId, studentId, TYPE_ID_CARD, "ISSUED");
+    Instant now = Instant.now();
+    String revokeReason =
+        reason == null || reason.isBlank() ? "Superseded by reissue" : reason.trim();
+    for (StudentDocumentEntity entity : active) {
+      String subjectType =
+          entity.getSubjectType() == null || entity.getSubjectType().isBlank()
+              ? "STUDENT"
+              : entity.getSubjectType();
+      if (!"STUDENT".equalsIgnoreCase(subjectType)) {
+        continue;
+      }
+      entity.setStatus("REVOKED");
+      entity.setRevokedAt(now);
+      entity.setRevokeReason(revokeReason);
+      documents.save(entity);
+    }
   }
 
   @Transactional

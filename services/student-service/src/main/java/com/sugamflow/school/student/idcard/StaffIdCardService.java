@@ -174,6 +174,13 @@ public class StaffIdCardService {
     if ("DELETED".equalsIgnoreCase(status)) {
       throw new StudentException("VALIDATION", "Cannot issue ID card for deleted staff");
     }
+    // SPA-401: re-issue revokes previous active staff ID cards (one active card per subject).
+    revokeActiveStaffIdCards(
+        scope.organizationId(),
+        staffId,
+        body.get("revokeReason") != null
+            ? String.valueOf(body.get("revokeReason"))
+            : "Superseded by reissue");
 
     String templateKey = stringOr(body.get("templateKey"), DEFAULT_TEMPLATE);
     if (templateKey.isBlank()) {
@@ -310,6 +317,26 @@ public class StaffIdCardService {
     }
     entity.setMeta(meta);
     return toStaffDto(documents.save(entity));
+  }
+
+  void revokeActiveStaffIdCards(String organizationId, UUID staffId, String reason) {
+    List<StudentDocumentEntity> active =
+        documents
+            .findByOrganizationIdAndSubjectTypeAndSubjectIdAndDocumentTypeAndStatusOrderByIssuedAtDesc(
+                organizationId,
+                SUBJECT_STAFF,
+                staffId,
+                StudentDocumentService.TYPE_ID_CARD,
+                "ISSUED");
+    Instant now = Instant.now();
+    String revokeReason =
+        reason == null || reason.isBlank() ? "Superseded by reissue" : reason.trim();
+    for (StudentDocumentEntity entity : active) {
+      entity.setStatus("REVOKED");
+      entity.setRevokedAt(now);
+      entity.setRevokeReason(revokeReason);
+      documents.save(entity);
+    }
   }
 
   /**
