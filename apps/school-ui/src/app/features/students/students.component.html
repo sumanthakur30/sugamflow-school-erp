@@ -286,6 +286,18 @@
                               <option [value]="g">{{ g }}</option>
                             }
                           </select>
+                        } @else if (field.key === 'bloodGroup') {
+                          <select
+                            [(ngModel)]="editAnswers[field.key]"
+                            [attr.name]="'edit-' + field.key"
+                            [disabled]="savingProfile"
+                            data-testid="student-edit-blood-group"
+                          >
+                            <option value="">Not specified</option>
+                            @for (bg of bloodGroupOptions; track bg) {
+                              <option [value]="bg">{{ bg }}</option>
+                            }
+                          </select>
                         } @else if (field.type === 'CHECKBOX') {
                           <input
                             type="checkbox"
