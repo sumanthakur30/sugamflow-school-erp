@@ -31,13 +31,16 @@ import {
   disabledIdCardRows,
   enabledOnCardCount,
   hasAnyIdCardOrder,
+  isBeyondPrintCap,
   mergeIdCardFieldRows,
   mockCardName,
   moveIdCardRow,
   overLineCap,
+  printSlotForRow,
   reorderIdCardRows,
   resetShowOnIdCardDefaults,
   setShowOnIdCard,
+  stampIdCardOrders,
   toggleableIdCardRows,
 } from './id-card-fields.util';
 import { fetchIdCardPreviewLines } from './id-card-preview.api';
@@ -150,17 +153,20 @@ export class IdCardFieldsPanelComponent implements OnInit, OnChanges, OnDestroy 
     return hasAnyIdCardOrder(this.rows);
   }
 
-  /** 1-based print slot among selected non-chrome lines, or null if off / chrome / beyond cap. */
+  /** 1-based print slot among printable selected lines, or null if off / chrome / beyond cap. */
   printSlot(row: IdCardFieldRow): number | null {
     if (!row?.showOnIdCard || row.chrome) {
       return null;
     }
-    const selected = toggleableIdCardRows(this.rows).filter((r) => r.showOnIdCard && !r.chrome);
-    const idx = selected.findIndex((r) => r.key === row.key);
-    if (idx < 0 || idx >= this.maxLines) {
-      return null;
+    return printSlotForRow(this.rows, row.key, this.maxLines);
+  }
+
+  /** Selected but past MAX_ID_CARD_LINES — drag up (then Save) so issue/PDF includes it. */
+  beyondCap(row: IdCardFieldRow): boolean {
+    if (!row?.showOnIdCard || row.chrome) {
+      return false;
     }
-    return idx + 1;
+    return isBeyondPrintCap(this.rows, row.key, this.maxLines);
   }
 
   get studentBuilderHref(): string {
@@ -368,6 +374,9 @@ export class IdCardFieldsPanelComponent implements OnInit, OnChanges, OnDestroy 
       return;
     }
     this.persistActiveRows();
+    // Panel list order → idCardOrder so issue/PDF match drag / ↑↓ (D4), even without a prior drag.
+    this.rows = stampIdCardOrders(this.rows);
+    this.persistActiveRows();
     this.saving.set(true);
     this.error.set('');
     this.info.set('');
@@ -387,6 +396,7 @@ export class IdCardFieldsPanelComponent implements OnInit, OnChanges, OnDestroy 
           this.info.set(
             'Published showOnIdCard + idCardOrder on employee_master. Staff ID issue uses the same flags.',
           );
+          this.refreshServerPreview();
         },
         error: (err) => {
           this.saving.set(false);
@@ -422,9 +432,10 @@ export class IdCardFieldsPanelComponent implements OnInit, OnChanges, OnDestroy 
           this.saving.set(false);
           this.info.set(
             this.includeParentForm
-              ? 'Published student/admission/parent ID card fields and idCardIncludeParentForm=on.'
-              : 'Published student/admission ID card fields; parent form excluded (idCardIncludeParentForm=off).',
+              ? 'Published student/admission/parent ID card fields + idCardOrder (issue/PDF uses this order).'
+              : 'Published student/admission showOnIdCard + idCardOrder — issue/PDF uses this panel order.',
           );
+          this.refreshServerPreview();
         },
         error: (err) => {
           this.saving.set(false);

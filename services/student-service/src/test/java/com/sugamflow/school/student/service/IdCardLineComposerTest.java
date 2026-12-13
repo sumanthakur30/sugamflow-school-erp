@@ -32,6 +32,80 @@ class IdCardLineComposerTest {
   }
 
   @Test
+  void customOrderEmitsOnlyOneClassLine() {
+    Map<String, IdCardLineComposer.Field> fields = new LinkedHashMap<>();
+    IdCardLineComposer.absorb(
+        fields,
+        form(
+            field("classApplied", "Class", true, 0),
+            field("classGrade", "Grade", true, 1),
+            field("bloodGroup", "Blood Group", true, 2),
+            field("mobile", "Mobile", true, 3)));
+    Map<String, Object> answers = new LinkedHashMap<>();
+    answers.put("classGrade", "Grade 7");
+    answers.put("sectionLetter", "B");
+    answers.put("bloodGroup", "A+");
+    answers.put("mobile", "9800001011");
+    IdCardLineComposer.ComposeResult result =
+        IdCardLineComposer.compose(fields.values(), answers, Map.of());
+    assertFalse(result.usedFallback());
+    assertEquals(
+        List.of("classApplied", "bloodGroup", "mobile"),
+        result.lines().stream().map(l -> String.valueOf(l.get("key"))).toList());
+    assertEquals("A+", result.lines().get(1).get("value"));
+  }
+
+  @Test
+  void bloodGroupPrintsWhenPrioritizedWithinCap() {
+    Map<String, IdCardLineComposer.Field> fields = new LinkedHashMap<>();
+    IdCardLineComposer.absorb(
+        fields,
+        form(
+            field("admissionNo", "Admission No", true, 0),
+            field("rollNo", "Roll", true, 1),
+            field("classApplied", "Class", true, 2),
+            field("mobile", "Mobile", true, 3),
+            field("classGrade", "Grade", true, 4),
+            field("sectionLetter", "Section", true, 5),
+            field("schoolStudentId", "School ID", true, 6),
+            field("gender", "Gender", true, 7),
+            field("dateOfBirth", "DOB", true, 8),
+            field("bloodGroup", "Blood Group", true, 9),
+            field("guardianFullName", "Guardian", true, 10)));
+    // Put Blood Group first so it survives MAX_ID_CARD_LINES among many filled fields.
+    IdCardLineComposer.applyOverrides(
+        fields,
+        List.of(
+            Map.of("key", "bloodGroup", "showOnIdCard", true, "idCardOrder", 0),
+            Map.of("key", "classApplied", "showOnIdCard", true, "idCardOrder", 1),
+            Map.of("key", "rollNo", "showOnIdCard", true, "idCardOrder", 2),
+            Map.of("key", "mobile", "showOnIdCard", true, "idCardOrder", 3),
+            Map.of("key", "gender", "showOnIdCard", true, "idCardOrder", 4),
+            Map.of("key", "guardianFullName", "showOnIdCard", true, "idCardOrder", 5),
+            Map.of("key", "admissionNo", "showOnIdCard", true, "idCardOrder", 6),
+            Map.of("key", "schoolStudentId", "showOnIdCard", true, "idCardOrder", 7),
+            Map.of("key", "dateOfBirth", "showOnIdCard", true, "idCardOrder", 8),
+            Map.of("key", "classGrade", "showOnIdCard", true, "idCardOrder", 9),
+            Map.of("key", "sectionLetter", "showOnIdCard", true, "idCardOrder", 10)));
+    Map<String, Object> answers = new LinkedHashMap<>();
+    answers.put("bloodGroup", "B+");
+    answers.put("classGrade", "Grade 9");
+    answers.put("sectionLetter", "A");
+    answers.put("rollNo", "101");
+    answers.put("mobile", "9711675041");
+    answers.put("gender", "Male");
+    answers.put("guardianFullName", "Suman Thakur");
+    answers.put("admissionNo", "ADM-1");
+    answers.put("schoolStudentId", "SF-1");
+    answers.put("dateOfBirth", "2009-03-10");
+    IdCardLineComposer.ComposeResult result =
+        IdCardLineComposer.compose(fields.values(), answers, Map.of("admissionNo", "ADM-1"));
+    assertEquals("bloodGroup", result.lines().get(0).get("key"));
+    assertEquals("B+", result.lines().get(0).get("value"));
+    assertTrue(result.lines().size() <= IdCardLineOrder.MAX_ID_CARD_LINES);
+  }
+
+  @Test
   void applyOverridesDriveLivePanelDraft() {
     Map<String, IdCardLineComposer.Field> fields = new LinkedHashMap<>();
     IdCardLineComposer.absorb(fields, form(field("admissionNo", "Admission No", true, null)));

@@ -274,15 +274,24 @@ public final class IdCardLineComposer {
     List<Map<String, Object>> lines = new ArrayList<>();
 
     if (useCustomOrder) {
+      boolean classLineEmitted = false;
       for (Field field : ordered) {
         if (!field.on || IdCardLineOrder.isChromeOrSkippedLine(field.key, field.type)) {
           continue;
         }
         if (IdCardLineOrder.isClassKey(field.key)) {
+          // One Class line only — classApplied / classGrade / classSection must not stack.
+          if (classLineEmitted) {
+            continue;
+          }
           String[] gradeSection =
               gradeAndSection(safeAnswers, stringOr(safeValues.get("classSection"), ""));
+          int before = lines.size();
           addLineIfPresent(
               lines, field.key, field.label, classLine(gradeSection[0], gradeSection[1]));
+          if (lines.size() > before) {
+            classLineEmitted = true;
+          }
           continue;
         }
         addLineIfPresent(
