@@ -1,7 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject } from '@angular/core';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import {
   AiScanJob,
   CampaignArtifact,
@@ -13,7 +12,7 @@ import { ComplianceSubnavComponent } from './compliance-subnav.component';
 @Component({
   selector: 'sf-compliance-campaigns',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, RouterLink, ComplianceSubnavComponent],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, ComplianceSubnavComponent],
   styleUrls: ['../../shared/admin-page.scss'],
   template: `
     <section class="page">

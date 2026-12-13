@@ -1,14 +1,13 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import { ComplianceApiService, DisclosurePackage } from './compliance-api.service';
 import { ComplianceSubnavComponent } from './compliance-subnav.component';
 
 @Component({
   selector: 'sf-compliance-disclosure',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, RouterLink, ComplianceSubnavComponent],
+  imports: [CommonModule, ReactiveFormsModule, ComplianceSubnavComponent],
   styleUrls: ['../../shared/admin-page.scss'],
   template: `
     <section class="page">

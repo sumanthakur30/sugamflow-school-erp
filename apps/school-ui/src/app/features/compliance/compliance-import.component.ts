@@ -1,7 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import {
   ComplianceApiService,
   ImportBootstrap,
@@ -12,7 +11,7 @@ import { ComplianceSubnavComponent } from './compliance-subnav.component';
 @Component({
   selector: 'sf-compliance-import',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, ComplianceSubnavComponent],
+  imports: [CommonModule, FormsModule, ComplianceSubnavComponent],
   styleUrls: ['../../shared/admin-page.scss'],
   template: `
     <section class="page">

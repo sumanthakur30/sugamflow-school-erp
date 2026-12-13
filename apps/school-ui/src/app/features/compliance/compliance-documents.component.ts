@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject } from '@angular/core';
 import { DialogService } from '../../shared/ui/dialog.service';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 import {
   ComplianceApiService,
   ComplianceDocument,
@@ -17,7 +17,7 @@ import { ComplianceSubnavComponent } from './compliance-subnav.component';
 @Component({
   selector: 'sf-compliance-documents',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, RouterLink, ComplianceSubnavComponent],
+  imports: [CommonModule, ReactiveFormsModule, ComplianceSubnavComponent],
   styleUrls: ['../../shared/admin-page.scss'],
   template: `
     <section class="page">
