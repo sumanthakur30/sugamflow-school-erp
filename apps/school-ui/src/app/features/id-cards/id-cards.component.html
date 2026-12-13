@@ -47,27 +47,29 @@
           <p class="error">{{ dashError() }}</p>
           <button type="button" class="btn secondary" (click)="reloadDashboard()">Retry</button>
         </div>
-      } @else if (dash(); as d) {
-        <button type="button" class="stat-card panel" (click)="scrollToIssued('STUDENT')">
-          <span class="stat-label">Total Students</span>
-          <span class="stat-value">{{ d.totalStudents }}</span>
-          <span class="muted">Active in directory</span>
-        </button>
-        <button type="button" class="stat-card panel" (click)="scrollToIssued()">
-          <span class="stat-label">Cards Issued</span>
-          <span class="stat-value">{{ d.cardsIssued }}</span>
-          <span class="muted">Active ID_CARD rows</span>
-        </button>
-        <button type="button" class="stat-card panel" (click)="openIssue('issue')">
-          <span class="stat-label">Pending Issuance</span>
-          <span class="stat-value">{{ d.pendingIssuance }}</span>
-          <span class="muted">Active students without a card</span>
-        </button>
-        <button type="button" class="stat-card panel" (click)="openIssue('reissue')">
-          <span class="stat-label">Reissue Required</span>
-          <span class="stat-value">{{ d.reissueRequired }}</span>
-          <span class="muted">Profile updated after last card</span>
-        </button>
+      } @else if (dash()) {
+        @if (dash(); as d) {
+          <button type="button" class="stat-card panel" (click)="scrollToIssued('STUDENT')">
+            <span class="stat-label">Total Students</span>
+            <span class="stat-value">{{ d.totalStudents }}</span>
+            <span class="muted">Active in directory</span>
+          </button>
+          <button type="button" class="stat-card panel" (click)="scrollToIssued()">
+            <span class="stat-label">Cards Issued</span>
+            <span class="stat-value">{{ d.cardsIssued }}</span>
+            <span class="muted">Active ID_CARD rows</span>
+          </button>
+          <button type="button" class="stat-card panel" (click)="openIssue('issue')">
+            <span class="stat-label">Pending Issuance</span>
+            <span class="stat-value">{{ d.pendingIssuance }}</span>
+            <span class="muted">Active students without a card</span>
+          </button>
+          <button type="button" class="stat-card panel" (click)="openIssue('reissue')">
+            <span class="stat-label">Reissue Required</span>
+            <span class="stat-value">{{ d.reissueRequired }}</span>
+            <span class="muted">Profile updated after last card</span>
+          </button>
+        }
       }
     </div>
   }
