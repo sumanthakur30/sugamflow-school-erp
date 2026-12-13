@@ -52,6 +52,13 @@ class AdmissionFormFlagsTest {
     assertEquals(true, father.get("enabled"));
     assertEquals(true, father.get("showInListing"));
 
+    Map<String, Object> blood = fieldByKey(payload, "bloodGroup");
+    assertEquals("DROPDOWN", blood.get("type"));
+    assertEquals(true, blood.get("enabled"));
+    assertEquals(false, blood.get("showInListing"));
+    assertEquals(
+        List.of("A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"), blood.get("options"));
+
     // AM-7 document checklist seed
     Map<String, Object> birth = fieldByKey(payload, "birthCertificate");
     assertEquals("ATTACHMENT", birth.get("type"));
@@ -136,6 +143,10 @@ class AdmissionFormFlagsTest {
     assertEquals(true, fullName.get("showOnPrint"));
     assertTrue(fieldByKey(existing.getPayload(), "fatherName").containsKey("enabled"));
     assertTrue(fieldByKey(existing.getPayload(), "admissionNo").containsKey("enabled"));
+    Map<String, Object> blood = fieldByKey(existing.getPayload(), "bloodGroup");
+    assertEquals("DROPDOWN", blood.get("type"));
+    assertEquals(
+        List.of("A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"), blood.get("options"));
     // AM-5: missing listColumns derived from showInListing after flag backfill.
     Object listColumns = existing.getPayload().get("listColumns");
     assertTrue(listColumns instanceof List<?> cols && !cols.isEmpty());

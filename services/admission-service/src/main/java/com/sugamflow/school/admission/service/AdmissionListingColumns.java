@@ -35,6 +35,7 @@ public final class AdmissionListingColumns {
       Map.entry("sectionLetter", "Section"),
       Map.entry("mobile", "Mobile"),
       Map.entry("email", "Email"),
+      Map.entry("bloodGroup", "Blood Group"),
       Map.entry("status", "Status"),
       Map.entry("createdAt", "Applied On"));
 

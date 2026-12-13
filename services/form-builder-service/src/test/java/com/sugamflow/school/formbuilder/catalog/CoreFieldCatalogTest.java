@@ -30,6 +30,7 @@ class CoreFieldCatalogTest {
     assertTrue(keys.contains("fullName"));
     assertTrue(keys.contains("fatherName"));
     assertTrue(keys.contains("admissionNo"));
+    assertTrue(keys.contains("bloodGroup"));
     assertTrue(keys.contains("documentsComplete"));
     assertTrue(keys.contains("studentPhoto"));
     assertTrue(keys.contains("birthCertificate"));
@@ -44,6 +45,12 @@ class CoreFieldCatalogTest {
     assertEquals(true, fullName.get("defaultEnabled"));
     assertEquals(true, fullName.get("showInListing"));
     assertEquals("Applicant", fullName.get("group"));
+
+    Map<String, Object> bloodGroup = CoreFieldCatalog.find("bloodGroup").orElseThrow();
+    assertEquals("DROPDOWN", bloodGroup.get("type"));
+    assertEquals("Applicant", bloodGroup.get("group"));
+    assertEquals(true, bloodGroup.get("defaultEnabled"));
+    assertEquals(false, bloodGroup.get("showInListing"));
 
     Map<String, Object> email = CoreFieldCatalog.find("email").orElseThrow();
     assertEquals(false, email.get("showInListing"));

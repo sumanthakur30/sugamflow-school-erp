@@ -125,20 +125,35 @@ public class FormDefinitionService {
     }
   }
 
-  /** Phase 5 — ensure platform admission form has fields used by admission rules. */
+  /** Standard ABO blood groups (empty / unset = not specified). */
+  static final List<String> BLOOD_GROUP_OPTIONS =
+      List.of("A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-");
+
+  /**
+   * Phase 5 — ensure admission forms have fields used by admission rules. Platform forms may
+   * rebuild from the seed when critical keys are missing; org copies stay additive-only.
+   */
   private void ensureAdmissionFormEnriched() {
-    repo.findByOrganizationIdIsNullAndFormKey("admission_form").ifPresent(e -> {
+    for (FormDefinitionEntity e : repo.findAll()) {
+      if (!"admission_form".equals(e.getFormKey())) {
+        continue;
+      }
       Map<String, Object> payload = e.getPayload();
+      if (payload == null) {
+        continue;
+      }
       String raw = String.valueOf(payload);
+      boolean platform = e.getOrganizationId() == null;
       boolean needsRebuild =
-          !raw.contains("age")
-              || !raw.contains("documentsComplete")
-              || !raw.contains("guardianFullName");
+          platform
+              && (!raw.contains("age")
+                  || !raw.contains("documentsComplete")
+                  || !raw.contains("guardianFullName"));
       if (needsRebuild) {
         e.setPayload(admissionForm());
         e.setUpdatedAt(Instant.now());
         repo.save(e);
-        return;
+        continue;
       }
       boolean changed = upgradeFieldType(payload, "classApplied", "DROPDOWN");
       changed |=
@@ -159,10 +174,12 @@ public class FormDefinitionService {
               "Applicant",
               List.of(
                   field("dateOfBirth", "Date of Birth", "DATE", true, true, false),
+                  choice("bloodGroup", "Blood Group", BLOOD_GROUP_OPTIONS),
                   field("classGrade", "Grade", "TEXTBOX", true, true, false),
                   field("sectionLetter", "Section", "TEXTBOX", true, true, false),
                   field("rollNo", "Roll Number", "TEXTBOX", false, true, true),
                   field("admissionNo", "Admission No", "TEXTBOX", false, true, true)));
+      changed |= ensureChoiceOptions(payload, "bloodGroup", BLOOD_GROUP_OPTIONS);
       changed |=
           ensureSectionFields(
               payload,
@@ -180,7 +197,7 @@ public class FormDefinitionService {
         e.setUpdatedAt(Instant.now());
         repo.save(e);
       }
-    });
+    }
   }
 
   private List<Map<String, Object>> admissionDocumentFields() {
@@ -615,6 +632,7 @@ public class FormDefinitionService {
                     field("fullName", "Full Name", "TEXTBOX", true),
                     field("dateOfBirth", "Date of Birth", "DATE", true),
                     field("age", "Age (years)", "NUMBER", true),
+                    choice("bloodGroup", "Blood Group", BLOOD_GROUP_OPTIONS),
                     field("mobile", "Mobile", "PHONE", true),
                     field("email", "Email", "EMAIL", false),
                     field("classApplied", "Class Applied", "DROPDOWN", true),
@@ -965,13 +983,80 @@ public class FormDefinitionService {
     return List.of(
         choice("gender", "Gender", List.of("Male", "Female", "Other")),
         field("dateOfBirth", "Date of Birth", "DATE", false),
-        choice("bloodGroup", "Blood Group", List.of("A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-")),
+        choice("bloodGroup", "Blood Group", BLOOD_GROUP_OPTIONS),
         field("admissionDate", "Admission Date", "DATE", false),
         field("nationality", "Nationality", "TEXTBOX", false),
         field("religion", "Religion", "TEXTBOX", false),
         field("category", "Category", "TEXTBOX", false),
         field("previousSchool", "Previous School", "TEXTBOX", false),
         field("previousClass", "Previous Class", "TEXTBOX", false));
+  }
+
+  /**
+   * Ensures a choice field is DROPDOWN with the full option set (additive; never removes custom
+   * extra options a school may have added).
+   */
+  @SuppressWarnings("unchecked")
+  private boolean ensureChoiceOptions(
+      Map<String, Object> form, String fieldKey, List<String> requiredOptions) {
+    Object sectionsObj = form.get("sections");
+    if (!(sectionsObj instanceof List<?> sections)) {
+      return false;
+    }
+    boolean changed = false;
+    for (Object sectionObj : sections) {
+      if (!(sectionObj instanceof Map<?, ?>)) {
+        continue;
+      }
+      Map<String, Object> section = (Map<String, Object>) sectionObj;
+      Object fieldsObj = section.get("fields");
+      if (!(fieldsObj instanceof List<?> fields)) {
+        continue;
+      }
+      for (Object fieldObj : fields) {
+        if (!(fieldObj instanceof Map<?, ?>)) {
+          continue;
+        }
+        Map<String, Object> field = (Map<String, Object>) fieldObj;
+        if (!fieldKey.equals(String.valueOf(field.get("key")))) {
+          continue;
+        }
+        boolean fieldChanged = false;
+        if (!"DROPDOWN".equalsIgnoreCase(String.valueOf(field.get("type")))) {
+          field.put("type", "DROPDOWN");
+          fieldChanged = true;
+        }
+        List<String> next = new ArrayList<>();
+        Object optionsObj = field.get("options");
+        if (optionsObj == null) {
+          optionsObj = field.get("choices");
+        }
+        if (optionsObj instanceof List<?> existing) {
+          for (Object o : existing) {
+            if (o == null) {
+              continue;
+            }
+            String value = String.valueOf(o).trim();
+            if (!value.isEmpty() && !next.contains(value)) {
+              next.add(value);
+            }
+          }
+        } else {
+          fieldChanged = true;
+        }
+        for (String required : requiredOptions) {
+          if (!next.contains(required)) {
+            next.add(required);
+            fieldChanged = true;
+          }
+        }
+        if (fieldChanged) {
+          field.put("options", next);
+          changed = true;
+        }
+      }
+    }
+    return changed;
   }
 
   private List<Map<String, Object>> studentParentFields() {
