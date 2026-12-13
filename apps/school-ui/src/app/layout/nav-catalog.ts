@@ -320,9 +320,17 @@ export const SIDE_NAV: NavGroup[] = [
         },
         {
           path: '/admin/id-cards',
-          label: 'ID Cards',
+          label: 'ID Card Management',
           feature: 'FEATURE_REPORT_BUILDER',
-          roles: ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN', 'PRINCIPAL'],
+          roles: [
+            'SHOP_OWNER',
+            'SUPER_ADMIN',
+            'ADMIN',
+            'PRINCIPAL',
+            'OWNER',
+            'SCHOOL_OWNER',
+            'SCHOOL_ADMIN',
+          ],
         },
         {
           path: '/admin/reports',

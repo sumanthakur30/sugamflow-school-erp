@@ -7,6 +7,107 @@
     line-height: 1.45;
   }
 
+  .card-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.85rem;
+    margin-bottom: 1rem;
+  }
+
+  .stat-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    text-align: left;
+    cursor: pointer;
+    color: inherit;
+    width: 100%;
+  }
+
+  button.stat-card:hover {
+    border-color: color-mix(in srgb, var(--sf-primary, #1f5c45) 40%, transparent);
+  }
+
+  .stat-label {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: color-mix(in srgb, var(--sf-text) 65%, #64748b);
+  }
+
+  .stat-value {
+    font-size: 1.85rem;
+    font-weight: 700;
+    line-height: 1.1;
+  }
+
+  .issued-filters {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+    gap: 0.75rem 1rem;
+    margin-bottom: 0.65rem;
+  }
+
+  .bulk-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    background: color-mix(in srgb, #0f1c16 45%, transparent);
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 2rem 1rem;
+    overflow: auto;
+  }
+
+  .bulk-dialog {
+    width: min(42rem, 100%);
+    margin-top: 1.5rem;
+  }
+
+  .bulk-filters {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    gap: 0.75rem 1rem;
+    margin: 0.75rem 0;
+  }
+
+  .bulk-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 0.65rem 0;
+  }
+
+  .bulk-list {
+    max-height: 16rem;
+    overflow: auto;
+    border: 1px solid color-mix(in srgb, var(--sf-border, #dce4df) 80%, transparent);
+    border-radius: var(--sf-radius, 6px);
+    padding: 0.5rem 0.65rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .bulk-row {
+    display: flex;
+    gap: 0.5rem;
+    align-items: flex-start;
+    font-size: 0.9rem;
+  }
+
+  .bulk-failures {
+    margin: 0.5rem 0;
+    padding: 0.55rem 0.65rem;
+    border-radius: var(--sf-radius, 6px);
+    background: color-mix(in srgb, #9b1c1c 10%, #fff);
+    color: #7a1515;
+    font-size: 0.86rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
   .add-panel h3,
   .issued-head h3 {
     margin-top: 0;
@@ -215,11 +316,21 @@
 
 @media (max-width: 900px) {
   .id-cards-page {
+    .card-grid {
+      grid-template-columns: 1fr 1fr;
+    }
+
     .id-cards-table th:nth-child(6),
     .id-cards-table td:nth-child(6),
     .id-cards-table th:nth-child(7),
     .id-cards-table td:nth-child(7) {
       display: none;
     }
+  }
+}
+
+@media (max-width: 560px) {
+  .id-cards-page .card-grid {
+    grid-template-columns: 1fr;
   }
 }

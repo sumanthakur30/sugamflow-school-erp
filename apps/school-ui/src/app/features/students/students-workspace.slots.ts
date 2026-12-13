@@ -107,7 +107,7 @@ export function buildStudentsWorkspaceSlots(
   // Reports slot only deep-links real report desks (D8a).
   push(reports, reportBuilder && reportAdmin, {
     id: 'id-cards',
-    label: 'ID Cards',
+    label: 'ID Card Management',
     path: '/admin/id-cards',
   });
   push(reports, reportBuilder && reportAdmin, {

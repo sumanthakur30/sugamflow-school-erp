@@ -846,7 +846,7 @@ export const routes: Routes = [
       {
         path: 'admin/id-cards',
         canActivate: [featureGuard],
-        data: { feature: 'FEATURE_REPORT_BUILDER', roles: CAMPUS_ADMIN_ROLES },
+        data: { feature: 'FEATURE_REPORT_BUILDER', roles: CONFIG_ADMIN_ROLES },
         loadComponent: () =>
           import('./features/id-cards/id-cards.component').then((m) => m.IdCardsComponent),
       },

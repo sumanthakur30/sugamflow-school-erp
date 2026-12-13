@@ -17,6 +17,8 @@ export type NavSectionId =
   | 'inventory'
   | 'certificates'
   | 'reports'
+  | 'admin'
+  /** @deprecated Prefer {@link NavSectionId} `admin` — kept for Menu Builder / saved menus. */
   | 'settings';
 
 export interface NavSection {
@@ -43,7 +45,8 @@ const SECTIONS: Array<{ id: NavSectionId; label: string; icon: string }> = [
   { id: 'inventory', label: 'Inventory & Assets', icon: 'inventory' },
   { id: 'certificates', label: 'Certificates', icon: 'reports' },
   { id: 'reports', label: 'Reports & Analytics', icon: 'reports' },
-  { id: 'settings', label: 'Settings', icon: 'settings' },
+  // SPA-401: visible Admin umbrella (not Settings-only). Primary desks first via SLOTS order.
+  { id: 'admin', label: 'Admin', icon: 'settings' },
 ];
 
 type Label = string | ((preset: InstitutionPreset) => string);
@@ -70,7 +73,6 @@ const SLOTS: Array<[href: string, section: NavSectionId, label?: Label]> = [
   ['/admin/students/wellness', 'students', 'Health & discipline'],
   ['/admin/lifecycle', 'students', 'Promotion'],
   ['/admin/gate-pass', 'students', 'Gate pass'],
-  ['/admin/id-cards', 'students', 'ID Cards'],
   ['/admin/reports?template=transfer_certificate', 'students', 'Transfer Certificate'],
   ['/admin/privacy', 'students', 'Student privacy'],
   ['/admin/import', 'students', 'Import Workbench'],
@@ -113,7 +115,6 @@ const SLOTS: Array<[href: string, section: NavSectionId, label?: Label]> = [
   ['/admin/staff-directory', 'hr', (p) => (p === 'college' ? 'Faculty' : 'Staff')],
   ['/admin/staff-directory/add', 'hr', 'Add Staff'],
   ['/admin/staff-directory/invite', 'hr', 'Invite login'],
-  ['/admin/staff-access', 'hr', 'Staff access'],
   ['/admin/payroll', 'hr', 'Payroll'],
   ['/admin/app-users', 'hr', 'App users'],
 
@@ -132,29 +133,32 @@ const SLOTS: Array<[href: string, section: NavSectionId, label?: Label]> = [
   ['/admin/addons', 'inventory', 'Add-ons'],
   ['/admin/ops', 'inventory', 'Ops Depth'],
 
-  ['/admin/certificates/dashboard', 'certificates', 'Dashboard'],
   ['/admin/certificates', 'certificates', 'All Certificates'],
   ['/admin/certificate-types', 'certificates', 'Certificate Types'],
   ['/admin/reports?from=certificates', 'certificates', 'Designer'],
 
-  ['/admin/reports-hub', 'reports', 'Reports'],
   ['/admin/reports', 'reports', 'Report designer'],
   ['/admin/udise-export', 'reports', 'Board export'],
   // Single Reports entry; child screens use in-page subnav (D5).
   ['/admin/compliance', 'reports', 'Board Compliance'],
 
-  ['/admin/settings', 'settings', 'Settings'],
-  ['/admin/branches', 'settings', 'Campuses'],
-  ['/admin/subscription', 'settings', 'Subscription'],
-  ['/admin/modules', 'settings', 'Module Settings (Advanced)'],
-  ['/admin/design-studio', 'settings', 'Design Studio'],
-  ['/admin/localization', 'settings', 'Localization'],
-  ['/admin/forms', 'settings', 'Form Builder'],
-  ['/admin/workflows', 'settings', 'Workflows'],
-  ['/admin/rules', 'settings', 'Automation Rules'],
-  ['/admin/menus', 'settings', 'Menu Builder'],
-  ['/admin/ai', 'settings', 'AI Config'],
-  ['/admin/audit', 'settings', 'Config Audit'],
+  // SPA-401 Admin umbrella — primary desks first (order = sidebar order).
+  ['/admin/reports-hub', 'admin', 'Reports & Analytics'],
+  ['/admin/id-cards', 'admin', 'ID Card Management'],
+  ['/admin/certificates/dashboard', 'admin', 'Certificate Management'],
+  ['/admin/staff-access', 'admin', 'User & Role Management'],
+  ['/admin/settings', 'admin', 'Configuration/Settings'],
+  ['/admin/branches', 'admin', 'Campuses'],
+  ['/admin/subscription', 'admin', 'Subscription'],
+  ['/admin/modules', 'admin', 'Module Settings (Advanced)'],
+  ['/admin/design-studio', 'admin', 'Design Studio'],
+  ['/admin/localization', 'admin', 'Localization'],
+  ['/admin/forms', 'admin', 'Form Builder'],
+  ['/admin/workflows', 'admin', 'Workflows'],
+  ['/admin/rules', 'admin', 'Automation Rules'],
+  ['/admin/menus', 'admin', 'Menu Builder'],
+  ['/admin/ai', 'admin', 'AI Config'],
+  ['/admin/audit', 'admin', 'Config Audit'],
 ];
 
 const SLOT_BY_HREF = new Map(SLOTS.map(([href, section, label], index) => [href, { section, label, index }]));
@@ -170,8 +174,8 @@ const FALLBACK_SECTION: Record<string, NavSectionId> = {
   home: 'dashboard',
   reports: 'reports',
   certificates: 'certificates',
-  admin: 'settings',
-  design: 'settings',
+  admin: 'admin',
+  design: 'admin',
   compliance: 'reports',
   support: 'comms',
 };
@@ -212,7 +216,9 @@ export function buildNavSections(
       const customLabel = catalogLabels.has(href) && catalogLabels.get(href) !== item.label ? item.label : '';
       const defaultLabel = slot?.label ? (typeof slot.label === 'function' ? slot.label(preset) : slot.label) : '';
       const label = customLabel || defaultLabel || item.label;
-      const section = slot?.section ?? FALLBACK_SECTION[group.id] ?? 'settings';
+      const rawSection = slot?.section ?? FALLBACK_SECTION[group.id] ?? 'admin';
+      // Saved menus may still use legacy `settings` section id — fold into Admin.
+      const section: NavSectionId = rawSection === 'settings' ? 'admin' : rawSection;
       add(section, { ...item, label }, slot?.index ?? extraOrder++);
     }
   }
