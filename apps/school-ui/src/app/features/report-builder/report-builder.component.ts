@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { Component, HostListener, OnDestroy, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subscription, catchError, firstValueFrom, forkJoin, of, timeout } from 'rxjs';
@@ -10,6 +10,12 @@ import { TerminologyService } from '../../core/terminology.service';
 import { TermPipe } from '../../shared/terminology/term.pipe';
 import { PdfPreviewService } from '../../shared/ui/pdf-preview.service';
 import { fetchIdCardPreviewLines } from '../id-cards/id-card-preview.api';
+import { SettingsContextBarComponent } from '../../shared/settings';
+import { SfPageHeaderComponent } from '../../shared/ui';
+import { DialogService } from '../../shared/ui/dialog.service';
+import { SettingsContextService } from '../settings-centre/settings-context.service';
+import { HasUnsavedChanges, blockUnloadWhenDirty } from '../settings-centre/settings-dirty.guard';
+import { screenScopeHint } from '../settings-centre/settings-screen';
 
 export interface ReportElement {
   id: string;
@@ -148,12 +154,22 @@ interface BulkStudent {
 @Component({
   selector: 'sf-report-builder',
   standalone: true,
-  imports: [CommonModule, FormsModule, TermPipe],
+  imports: [CommonModule, FormsModule, TermPipe, SfPageHeaderComponent, SettingsContextBarComponent],
   templateUrl: './report-builder.component.html',
   styleUrls: ['../../shared/admin-page.scss', './report-builder.component.scss'],
 })
-export class ReportBuilderComponent implements OnInit, OnDestroy {
+export class ReportBuilderComponent implements OnInit, OnDestroy, HasUnsavedChanges {
   private readonly api = inject(ApiService);
+  private readonly dialog = inject(DialogService);
+  protected readonly ctx = inject(SettingsContextService);
+
+  readonly breadcrumbs = [
+    { label: 'Home', link: '/admin/dashboard' },
+    { label: 'Settings', link: '/admin/settings' },
+    { label: 'Document designer' },
+  ];
+  bootstrapFailed = false;
+  private draftBaseline = '';
   private readonly terminology = inject(TerminologyService);
   private readonly tenantContext = inject(TenantContextService);
   private readonly modules = inject(ModuleBootstrapService);
@@ -239,7 +255,41 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
   private searchPage = 0;
   private confirmedQuery = '';
 
+  unsavedTemplate(): boolean {
+    return !!this.draft && JSON.stringify(this.draft) !== this.draftBaseline;
+  }
+
+  hasUnsavedChanges(): boolean {
+    return this.unsavedTemplate();
+  }
+
+  @HostListener('window:beforeunload', ['$event'])
+  onBeforeUnload(event: BeforeUnloadEvent): void {
+    blockUnloadWhenDirty(this.hasUnsavedChanges(), event);
+  }
+
+  scopeHint(): string {
+    return screenScopeHint('document-designer', this.ctx.campusLabel(), this.ctx.sessionLabel());
+  }
+
+  async chooseTemplate(key: string): Promise<void> {
+    if (key === this.selectedKey) {
+      return;
+    }
+    if (this.unsavedTemplate()) {
+      const ok = await this.dialog.confirm(
+        `You have unsaved changes to ${this.selectedKey}. Discard them and open ${key}?`,
+        { title: 'Unsaved changes', confirmLabel: 'Discard', cancelLabel: 'Keep editing', tone: 'danger' },
+      );
+      if (!ok) {
+        return;
+      }
+    }
+    this.selectTemplate(key);
+  }
+
   ngOnInit(): void {
+    this.ctx.loadCampusName();
     this.campusReadySub = this.tenantContext.whenCampusReady().subscribe(() => this.bootstrap());
     this.templateQuerySub = this.route.queryParamMap.subscribe((params) => {
       const requested = params.get('template');
@@ -247,7 +297,7 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
         return;
       }
       if (this.templates.some((template) => template.templateKey === requested)) {
-        this.selectTemplate(requested);
+        void this.chooseTemplate(requested);
       }
     });
   }
@@ -265,6 +315,7 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
   bootstrap(): void {
     this.loading = true;
     this.error = '';
+    this.bootstrapFailed = false;
     const path = '/api/reports/bootstrap';
     const apply = (boot: any) => {
       this.featureEnabled = !!boot.featureEnabled;
@@ -294,6 +345,7 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
       next: apply,
       error: (err) => {
         this.loading = false;
+        this.bootstrapFailed = true;
         this.error = ModuleBootstrapService.errorMessage(err, 'Report bootstrap failed');
         if (ModuleBootstrapService.isFeatureDisabled(err)) {
           this.featureEnabled = false;
@@ -313,6 +365,7 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
     this.api.get<ReportTemplate>(`/api/reports/templates/${key}`).subscribe({
       next: (t) => {
         this.draft = this.cloneTemplate(t);
+        this.draftBaseline = JSON.stringify(this.draft);
       },
       error: (err) => (this.error = err?.error?.message ?? 'Failed to load template'),
     });
@@ -495,6 +548,7 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
       next: (saved) => {
         this.busy = false;
         this.draft = this.cloneTemplate(saved);
+        this.draftBaseline = JSON.stringify(this.draft);
         this.status = `Saved ${this.selectedKey}`;
         this.templates = this.templates.map((t) =>
           t.templateKey === this.selectedKey ? { ...t, name: saved.name } : t,
