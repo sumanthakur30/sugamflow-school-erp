@@ -1,15 +1,16 @@
 <section class="page">
-  <div class="page-head">
-    <h2>School setup</h2>
-    <p>
-      The school name and admission numbers are stored for this school. Class fees are on the standard fee structure.
-      <a routerLink="/admin/settings">Back to settings</a>
-    </p>
-  </div>
+  <sf-page-header
+    title="School setup"
+    subtitle="The school name and admission numbers are stored for this school. Class fees are on the standard fee structure."
+    [breadcrumbs]="breadcrumbs"
+  />
 
-  @if (error) {
-    <p class="error panel" role="alert">{{ error }}</p>
-  }
+  <sf-settings-context-bar
+    [organisation]="ctx.organisationName()"
+    [campus]="ctx.campusLabel()"
+    [session]="ctx.sessionLabel()"
+    [hint]="scopeHint()"
+  />
 
   <div class="panel">
     <h3>School</h3>
@@ -18,13 +19,12 @@
       School name
       <input [(ngModel)]="schoolName" name="schoolName" />
     </label>
-    <p>
-      <button type="button" (click)="saveSchoolName()" [disabled]="busy">Save school name</button>
+    <p class="muted">
+      This is the same school name Design Studio shows under branding.
+      <a routerLink="/admin/design-studio">Open Design Studio</a>
+      ·
       <a routerLink="/admin/academic">Add classes</a>
     </p>
-    @if (nameStatus) {
-      <p role="status">{{ nameStatus }}</p>
-    }
   </div>
 
   <div class="panel">
@@ -56,10 +56,6 @@
       <input [(ngModel)]="includeBranch" name="includeBranch" type="checkbox" />
       Include the campus code
     </label>
-    <button type="button" (click)="saveAdmissionFormat()" [disabled]="busy">Save admission format</button>
-    @if (admissionStatus) {
-      <p class="status">{{ admissionStatus }}</p>
-    }
   </div>
 
   <div class="panel">
@@ -67,4 +63,14 @@
     <p class="muted">Admission, tuition, and the other fees for each class are entered together.</p>
     <p><a routerLink="/admin/settings/fees">Open standard fee structure</a></p>
   </div>
+
+  <sf-settings-save-bar
+    [unsavedCount]="unsavedCount()"
+    [saving]="busy()"
+    [saveError]="error()"
+    [saveMessage]="unsavedCount() ? '' : message()"
+    [showReset]="false"
+    (save)="save()"
+    (cancel)="discard()"
+  />
 </section>
