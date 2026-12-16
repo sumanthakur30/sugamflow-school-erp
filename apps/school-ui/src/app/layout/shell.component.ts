@@ -15,6 +15,8 @@ import { ModuleRuntimeHealthService } from '../core/module-runtime-health.servic
 import { BranchSwitcherComponent } from '../features/branches/branch-switcher.component';
 import { ApiService } from '../core/api.service';
 import { applySavedMenu, SavedMenuNode } from './menu-drive';
+import { consolidateSettingsNav, SETTINGS_NAV_STORAGE_KEY, useConsolidatedSettingsNav } from './settings-nav-consolidation';
+import { environment } from '../environments/environment';
 import { NavGroup, NavItem, SIDE_NAV, TOP_NAV, navHref } from './nav-catalog';
 import { NavSection, buildNavSections, findActiveNav } from './nav-groups';
 import { applyHybridSidebar } from './hybrid-sidebar';
@@ -355,6 +357,14 @@ export class ShellComponent implements OnInit {
     }
   }
 
+  private readSettingsNavOverride(): string | null {
+    try {
+      return localStorage.getItem(SETTINGS_NAV_STORAGE_KEY);
+    } catch {
+      return null;
+    }
+  }
+
   refreshNav(): void {
     const role = roleKey(this.auth.getRole());
     const teacherPortal = role === 'TEACHER';
@@ -383,7 +393,18 @@ export class ShellComponent implements OnInit {
       return true;
     };
 
-    const groups = [...applySavedMenu(TOP_NAV, this.savedMenus, keep), ...applySavedMenu(SIDE_NAV, this.savedMenus, keep)];
+    const saved = [...applySavedMenu(TOP_NAV, this.savedMenus, keep), ...applySavedMenu(SIDE_NAV, this.savedMenus, keep)];
+    const groups = consolidateSettingsNav(saved, {
+      enabled: useConsolidatedSettingsNav(environment.settingsCentreSidebar, this.readSettingsNavOverride()),
+      saved: this.savedMenus,
+      ctx: {
+        role: this.auth.getRole(),
+        tokenPermissions: this.auth.getPermissions(),
+        hasAnyPermission: (codes) => this.auth.hasAnyPermission(codes ? [...codes] : null),
+        flags: this.entitlements.current()?.loadState === 'ready' ? (this.entitlements.current()?.featureFlags ?? null) : null,
+        isUnhealthyRoute: (route) => this.runtimeHealth.isNavPathUnhealthy(route),
+      },
+    });
     // D3c hybrid: opted-in modules keep primary List/Home child; siblings live in-page.
     this.sections.set(
       applyHybridSidebar(buildNavSections(this.presets.current(), groups, this.catalog, keep)),
