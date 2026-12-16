@@ -78,6 +78,7 @@ export async function runScreenSuite(cfg) {
   check(await save.isDisabled(), 'Save is disabled until something changes');
   check((await page.locator('sf-settings-context-bar').innerText()).includes(cfg.contextText ?? 'Main Campus'), 'context bar is shown with the right scope');
   await cfg.edit(page);
+  await page.waitForTimeout(300);
   const text = await bar.innerText();
   check(text.includes(`${cfg.expectCount} unsaved change`), `save bar counts ${cfg.expectCount} unsaved change(s)`);
   await shot(page, `s6-${slug}-unsaved-desktop.png`);
