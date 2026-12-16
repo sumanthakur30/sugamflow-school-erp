@@ -1,14 +1,24 @@
 <section class="page report-designer-page">
-  <div class="page-head">
-    <h2>Report &amp; Certificate Designer</h2>
-    <p>
-      Drag blocks onto the canvas, position them, bind fields, then save and preview PDF —
-      template-driven (FEATURE_REPORT_BUILDER).
-    </p>
-  </div>
+  <sf-page-header
+    title="Report & Certificate Designer"
+    subtitle="Drag blocks onto the canvas, position them, bind fields, then save and preview PDF. Template-driven (FEATURE_REPORT_BUILDER)."
+    [breadcrumbs]="breadcrumbs"
+  />
+
+  <sf-settings-context-bar
+    [organisation]="ctx.organisationName()"
+    [campus]="ctx.campusLabel()"
+    [session]="ctx.sessionLabel()"
+    [hint]="scopeHint()"
+  />
 
   @if (error) {
-    <p class="error panel" role="alert">{{ error }}</p>
+    <p class="error panel" role="alert">
+      {{ error }}
+      @if (bootstrapFailed) {
+        <button type="button" class="btn" (click)="bootstrap()">Try again</button>
+      }
+    </p>
   }
 
   @if (loading) {
@@ -30,7 +40,7 @@
                 type="button"
                 class="template-btn"
                 [class.active]="t.templateKey === selectedKey"
-                (click)="selectTemplate(t.templateKey)"
+                (click)="chooseTemplate(t.templateKey)"
               >
                 <span class="t-name">{{ t.name || t.templateKey }}</span>
                 <span class="muted">{{ t.templateKey }}</span>
@@ -74,6 +84,9 @@
             />
           </label>
           <button type="button" (click)="save()" [disabled]="busy || !draft">Save</button>
+          @if (unsavedTemplate()) {
+            <span class="unsaved-flag" role="status">Unsaved changes</span>
+          }
           <button type="button" class="secondary" (click)="previewPdf()" [disabled]="busy || !draft">
             Preview PDF
           </button>
