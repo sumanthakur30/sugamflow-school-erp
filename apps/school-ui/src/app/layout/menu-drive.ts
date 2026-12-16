@@ -58,6 +58,14 @@ export function applySavedMenu(
       .map((group) => ({ ...group, items: group.items.filter(keep) }))
       .filter((group) => group.items.length > 0);
   }
+  const savedRoutes = new Set<string>();
+  const collectRoutes = (nodes: SavedMenuNode[]) => {
+    for (const node of nodes) {
+      if (node.route) savedRoutes.add(node.route);
+      collectRoutes(node.children || []);
+    }
+  };
+  collectRoutes(saved || []);
   const ordered = [...(saved || [])].sort((a, b) => (a.order || 0) - (b.order || 0));
   const seen = new Set<string>();
   const out: NavGroup[] = [];
@@ -88,6 +96,11 @@ export function applySavedMenu(
         feature: child.requiredFeatureFlags?.[0] || base.feature,
       };
       if (keep(item)) {
+        items.push(item);
+      }
+    }
+    for (const item of catalog.items) {
+      if (item.appendWhenUnsaved && !savedRoutes.has(navHref(item)) && keep(item)) {
         items.push(item);
       }
     }

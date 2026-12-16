@@ -2,6 +2,7 @@ import { buildNavSections, findActiveNav } from './nav-groups';
 import { NavGroup, NavItem, SIDE_NAV, TOP_NAV, navHref } from './nav-catalog';
 import { applySavedMenu, catalogAsMenu } from './menu-drive';
 import { roleKey, roleLabel } from '../core/role-label';
+import { applyHybridSidebar } from './hybrid-sidebar';
 
 const catalog: NavGroup[] = [...TOP_NAV, ...SIDE_NAV];
 const all = () => true;
@@ -230,6 +231,60 @@ describe('15-group navigation', () => {
       (s) => s.id === 'comms',
     );
     expect(comms?.items.map((item) => item.label)).toContain('Messages');
+  });
+});
+
+describe('Website CMS and Mandatory Disclosure links', () => {
+  const owner = (item: NavItem) =>
+    (!item.roles?.length || item.roles.map(roleKey).includes('SHOP_OWNER')) && item.feature !== 'FEATURE_OFF';
+  const adminHrefs = (sections: ReturnType<typeof buildNavSections>) =>
+    (sections.find((s) => s.id === 'admin')?.items ?? []).map((item) => navHref(item));
+
+  it('lists both under Admin after the hybrid sidebar collapse', () => {
+    const groups = applySavedMenu(catalog, [], owner);
+    const sections = applyHybridSidebar(buildNavSections('small', groups, catalog, owner));
+    const admin = sections.find((s) => s.id === 'admin')!;
+    expect(admin.items.map((i) => i.label)).toContain('Website CMS');
+    expect(admin.items.map((i) => i.label)).toContain('Mandatory Disclosure');
+    expect(adminHrefs(sections)).toContain('/admin/website-cms');
+    expect(adminHrefs(sections)).toContain('/admin/website-cms?tab=disclosure');
+    expect(sections.find((s) => s.id === 'comms')?.items.map((i) => i.path)).not.toContain(
+      '/admin/website-cms',
+    );
+  });
+
+  it('hides both without FEATURE_WEBSITE_CMS or an owner/admin role', () => {
+    const noFlag = (item: NavItem) => item.feature !== 'FEATURE_WEBSITE_CMS';
+    expect(adminHrefs(buildNavSections('small', applySavedMenu(catalog, [], noFlag), catalog, noFlag))).not.toContain(
+      '/admin/website-cms',
+    );
+    const principal = (item: NavItem) => !item.roles?.length || item.roles.map(roleKey).includes('PRINCIPAL');
+    const sections = buildNavSections('small', applySavedMenu(catalog, [], principal), catalog, principal);
+    expect(adminHrefs(sections)).not.toContain('/admin/website-cms?tab=disclosure');
+  });
+
+  it('keeps Website CMS and adds Mandatory Disclosure to a menu saved before the link existed', () => {
+    const saved = catalogAsMenu(catalog);
+    const design = saved.find((node) => node.id === 'design')!;
+    design.children = design.children.filter((child) => child.route !== '/admin/website-cms?tab=disclosure');
+    const sections = applyHybridSidebar(buildNavSections('small', applySavedMenu(catalog, saved, owner), catalog, owner));
+    expect(adminHrefs(sections)).toContain('/admin/website-cms');
+    expect(adminHrefs(sections)).toContain('/admin/website-cms?tab=disclosure');
+  });
+
+  it('does not bring back a link the school switched off in Menu Builder', () => {
+    const saved = catalogAsMenu(catalog);
+    const design = saved.find((node) => node.id === 'design')!;
+    design.children.find((child) => child.route === '/admin/website-cms?tab=disclosure')!.visible = false;
+    const sections = buildNavSections('small', applySavedMenu(catalog, saved, owner), catalog, owner);
+    expect(adminHrefs(sections)).toContain('/admin/website-cms');
+    expect(adminHrefs(sections)).not.toContain('/admin/website-cms?tab=disclosure');
+  });
+
+  it('highlights the matching link for the Disclosure deep link', () => {
+    const sections = buildNavSections('small', catalog, catalog, all);
+    expect(findActiveNav(sections, '/admin/website-cms?tab=disclosure')?.item.label).toBe('Mandatory Disclosure');
+    expect(findActiveNav(sections, '/admin/website-cms')?.item.label).toBe('Website CMS');
   });
 });
 

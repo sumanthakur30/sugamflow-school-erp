@@ -8,6 +8,11 @@ export interface NavItem {
   permissions?: string[];
   /** Default `all` = roles AND permissions. `any` = roles OR permissions (CSM-3). */
   access?: 'all' | 'any';
+  /**
+   * Shown in a school's saved Menu Builder tree even when that tree was saved before this
+   * item existed (a route the school never saw is not the same as one it hid).
+   */
+  appendWhenUnsaved?: boolean;
 }
 
 /** Path plus query string. Saved menus store routes in this form. */
@@ -434,6 +439,15 @@ export const SIDE_NAV: NavGroup[] = [
           label: 'Website CMS',
           feature: 'FEATURE_WEBSITE_CMS',
           roles: ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN'],
+          appendWhenUnsaved: true,
+        },
+        {
+          path: '/admin/website-cms',
+          queryParams: { tab: 'disclosure' },
+          label: 'Mandatory Disclosure',
+          feature: 'FEATURE_WEBSITE_CMS',
+          roles: ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN'],
+          appendWhenUnsaved: true,
         },
       ],
     },

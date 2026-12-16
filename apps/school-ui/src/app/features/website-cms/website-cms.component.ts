@@ -1,4 +1,6 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute } from '@angular/router';
 import { DialogService } from '../../shared/ui/dialog.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -148,6 +150,9 @@ export class WebsiteCmsComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly dialog = inject(DialogService);
   readonly domainPager = new ClientPager();
+  private readonly route = inject(ActivatedRoute);
+  private readonly destroyRef = inject(DestroyRef);
+
   tab: Tab = 'dashboard';
   pages: PageRow[] = [];
   sections: HomepageSection[] = [];
@@ -297,6 +302,11 @@ export class WebsiteCmsComponent implements OnInit {
   applySiteId = '';
 
   ngOnInit(): void {
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+      const requested = params.get('tab');
+      const module = this.navModules.find((m) => m.id === requested && m.ready);
+      if (module) this.setTab(module.id);
+    });
     this.reload();
     this.loadWebsiteBootstrap();
     this.loadMediaUsage();

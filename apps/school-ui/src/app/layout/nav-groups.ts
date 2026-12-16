@@ -121,7 +121,6 @@ const SLOTS: Array<[href: string, section: NavSectionId, label?: Label]> = [
   ['/admin/comms', 'comms', 'Messages'],
   ['/admin/whatsapp', 'comms', 'WhatsApp'],
   ['/admin/notifications', 'comms', 'Notices'],
-  ['/admin/website-cms', 'comms', 'Website CMS'],
   ['/admin/support/new', 'comms', 'Report issue'],
   ['/admin/support/tickets', 'comms', 'My tickets'],
 
@@ -152,6 +151,8 @@ const SLOTS: Array<[href: string, section: NavSectionId, label?: Label]> = [
   ['/admin/subscription', 'admin', 'Subscription'],
   ['/admin/modules', 'admin', 'Module Settings (Advanced)'],
   ['/admin/design-studio', 'admin', 'Design Studio'],
+  ['/admin/website-cms', 'admin', 'Website CMS'],
+  ['/admin/website-cms?tab=disclosure', 'admin', 'Mandatory Disclosure'],
   ['/admin/localization', 'admin', 'Localization'],
   ['/admin/forms', 'admin', 'Form Builder'],
   ['/admin/workflows', 'admin', 'Workflows'],
