@@ -1,5 +1,14 @@
 package com.sugamflow.school.compliance.web;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.ConstraintViolationException;
+import jakarta.validation.Validator;
+import java.util.HashSet;
+import java.util.Set;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -28,11 +37,18 @@ import jakarta.validation.Valid;
 public class ComplianceController {
   private final ComplianceService complianceService;
   private final ValidationEngineService validationEngineService;
+  private final ObjectMapper objectMapper;
+  private final Validator validator;
 
   public ComplianceController(
-      ComplianceService complianceService, ValidationEngineService validationEngineService) {
+      ComplianceService complianceService,
+      ValidationEngineService validationEngineService,
+      ObjectMapper objectMapper,
+      Validator validator) {
     this.complianceService = complianceService;
     this.validationEngineService = validationEngineService;
+    this.objectMapper = objectMapper;
+    this.validator = validator;
   }
 
   @GetMapping("/dashboard")
@@ -46,9 +62,25 @@ public class ComplianceController {
   }
 
   @PutMapping("/profile")
-  public ApiResponse<ComplianceProfileResponse> upsertProfile(
-      @Valid @RequestBody ComplianceProfileRequest request) {
-    return ApiResponse.ok(complianceService.upsertProfile(request));
+  public ApiResponse<ComplianceProfileResponse> upsertProfile(@RequestBody JsonNode body) {
+    if (body == null || !body.isObject()) {
+      throw new ComplianceException(
+          "INVALID_BODY", "Profile body must be a JSON object.", HttpStatus.BAD_REQUEST);
+    }
+    ComplianceProfileRequest request;
+    try {
+      request = objectMapper.treeToValue(body, ComplianceProfileRequest.class);
+    } catch (JsonProcessingException ex) {
+      throw new ComplianceException(
+          "INVALID_BODY", "Profile body could not be read: " + ex.getOriginalMessage(), HttpStatus.BAD_REQUEST);
+    }
+    Set<ConstraintViolation<ComplianceProfileRequest>> violations = validator.validate(request);
+    if (!violations.isEmpty()) {
+      throw new ConstraintViolationException(violations);
+    }
+    Set<String> sentFields = new HashSet<>();
+    body.fieldNames().forEachRemaining(sentFields::add);
+    return ApiResponse.ok(complianceService.upsertProfile(request, sentFields));
   }
 
   @GetMapping("/readiness")

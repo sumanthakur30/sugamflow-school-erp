@@ -168,8 +168,21 @@ public class ComplianceService {
     return ComplianceProfileResponse.from(profile, profileCompleteness(profile.getId() == null ? null : profile));
   }
 
+  /** Full replace: every field of the request is applied, absent ones become empty. */
   @Transactional
   public ComplianceProfileResponse upsertProfile(ComplianceProfileRequest request) {
+    return upsertProfile(request, null);
+  }
+
+  /**
+   * Compliance profile and School profile edit the same row, each with its own subset of fields.
+   * Only fields named in {@code sentFields} are changed; a field that was not sent keeps its stored
+   * value. A field that was sent as null or blank is still cleared. {@code null} means every field
+   * was sent.
+   */
+  @Transactional
+  public ComplianceProfileResponse upsertProfile(
+      ComplianceProfileRequest request, Set<String> sentFields) {
     TenantScope scope = TenantContext.require();
     SchoolComplianceProfileEntity profile =
         profileRepository
@@ -180,7 +193,7 @@ public class ComplianceService {
                   created.setOrganizationId(scope.organizationId());
                   return created;
                 });
-    apply(profile, request);
+    apply(profile, request, sentFields);
     profile = profileRepository.save(profile);
     return ComplianceProfileResponse.from(profile, profileCompleteness(profile));
   }
@@ -194,42 +207,70 @@ public class ComplianceService {
     }
   }
 
-  private void apply(SchoolComplianceProfileEntity profile, ComplianceProfileRequest request) {
+  private void apply(
+      SchoolComplianceProfileEntity profile,
+      ComplianceProfileRequest request,
+      Set<String> sentFields) {
     boardPackService.applyBoardPack(profile, request.boardCode(), request.activePackKey());
-    profile.setSchoolName(trimToNull(request.schoolName()));
-    profile.setAffiliationNumber(trimToNull(request.affiliationNumber()));
-    profile.setSchoolCode(trimToNull(request.schoolCode()));
-    profile.setUdisePlus(trimToNull(request.udisePlus()));
-    profile.setDiseCode(trimToNull(request.diseCode()));
-    profile.setAddressLine(trimToNull(request.addressLine()));
-    profile.setCity(trimToNull(request.city()));
-    profile.setStateCode(trimToNull(request.stateCode()));
-    profile.setPincode(trimToNull(request.pincode()));
-    profile.setPrincipalName(trimToNull(request.principalName()));
-    profile.setPrincipalMobile(trimToNull(request.principalMobile()));
-    profile.setPrincipalEmail(trimToNull(request.principalEmail()));
-    profile.setSchoolPhone(trimToNull(request.schoolPhone()));
-    profile.setSchoolEmail(trimToNull(request.schoolEmail()));
-    profile.setBankAccountName(trimToNull(request.bankAccountName()));
-    profile.setBankAccountNumber(trimToNull(request.bankAccountNumber()));
-    profile.setBankIfsc(trimToNull(request.bankIfsc()));
-    profile.setTrustSocietyName(trimToNull(request.trustSocietyName()));
-    profile.setRecognitionDetails(trimToNull(request.recognitionDetails()));
-    profile.setInfrastructureNotes(trimToNull(request.infrastructureNotes()));
-    profile.setSchoolTagline(trimToNull(request.schoolTagline()));
-    profile.setHeaderTagline(trimToNull(request.headerTagline()));
-    profile.setShortSmsName(trimToNull(request.shortSmsName()));
-    profile.setWhatsappNumber(trimToNull(request.whatsappNumber()));
-    profile.setWebsiteUrl(trimToNull(request.websiteUrl()));
-    List<Integer> months = normalizeSchoolMonths(request.schoolMonths());
-    profile.setSchoolMonths(months);
-    int startMonth =
-        request.sessionStartMonth() != null
-            ? clampMonth(request.sessionStartMonth())
-            : (months.isEmpty() ? 4 : months.get(0));
-    profile.setSessionStartMonth(startMonth);
-    profile.setSessionStartDate(request.sessionStartDate());
-    profile.setSessionEndDate(request.sessionEndDate());
+    if (sent(sentFields, "schoolName")) profile.setSchoolName(trimToNull(request.schoolName()));
+    if (sent(sentFields, "affiliationNumber"))
+      profile.setAffiliationNumber(trimToNull(request.affiliationNumber()));
+    if (sent(sentFields, "schoolCode")) profile.setSchoolCode(trimToNull(request.schoolCode()));
+    if (sent(sentFields, "udisePlus")) profile.setUdisePlus(trimToNull(request.udisePlus()));
+    if (sent(sentFields, "diseCode")) profile.setDiseCode(trimToNull(request.diseCode()));
+    if (sent(sentFields, "addressLine")) profile.setAddressLine(trimToNull(request.addressLine()));
+    if (sent(sentFields, "city")) profile.setCity(trimToNull(request.city()));
+    if (sent(sentFields, "stateCode")) profile.setStateCode(trimToNull(request.stateCode()));
+    if (sent(sentFields, "pincode")) profile.setPincode(trimToNull(request.pincode()));
+    if (sent(sentFields, "principalName"))
+      profile.setPrincipalName(trimToNull(request.principalName()));
+    if (sent(sentFields, "principalMobile"))
+      profile.setPrincipalMobile(trimToNull(request.principalMobile()));
+    if (sent(sentFields, "principalEmail"))
+      profile.setPrincipalEmail(trimToNull(request.principalEmail()));
+    if (sent(sentFields, "schoolPhone")) profile.setSchoolPhone(trimToNull(request.schoolPhone()));
+    if (sent(sentFields, "schoolEmail")) profile.setSchoolEmail(trimToNull(request.schoolEmail()));
+    if (sent(sentFields, "bankAccountName"))
+      profile.setBankAccountName(trimToNull(request.bankAccountName()));
+    if (sent(sentFields, "bankAccountNumber"))
+      profile.setBankAccountNumber(trimToNull(request.bankAccountNumber()));
+    if (sent(sentFields, "bankIfsc")) profile.setBankIfsc(trimToNull(request.bankIfsc()));
+    if (sent(sentFields, "trustSocietyName"))
+      profile.setTrustSocietyName(trimToNull(request.trustSocietyName()));
+    if (sent(sentFields, "recognitionDetails"))
+      profile.setRecognitionDetails(trimToNull(request.recognitionDetails()));
+    if (sent(sentFields, "infrastructureNotes"))
+      profile.setInfrastructureNotes(trimToNull(request.infrastructureNotes()));
+    if (sent(sentFields, "schoolTagline"))
+      profile.setSchoolTagline(trimToNull(request.schoolTagline()));
+    if (sent(sentFields, "headerTagline"))
+      profile.setHeaderTagline(trimToNull(request.headerTagline()));
+    if (sent(sentFields, "shortSmsName"))
+      profile.setShortSmsName(trimToNull(request.shortSmsName()));
+    if (sent(sentFields, "whatsappNumber"))
+      profile.setWhatsappNumber(trimToNull(request.whatsappNumber()));
+    if (sent(sentFields, "websiteUrl")) profile.setWebsiteUrl(trimToNull(request.websiteUrl()));
+
+    boolean monthsSent = sent(sentFields, "schoolMonths");
+    boolean startMonthSent = sent(sentFields, "sessionStartMonth");
+    List<Integer> months =
+        monthsSent ? normalizeSchoolMonths(request.schoolMonths()) : profile.getSchoolMonths();
+    if (monthsSent) {
+      profile.setSchoolMonths(months);
+    }
+    if (startMonthSent || monthsSent) {
+      int startMonth =
+          request.sessionStartMonth() != null
+              ? clampMonth(request.sessionStartMonth())
+              : (months == null || months.isEmpty() ? 4 : months.get(0));
+      profile.setSessionStartMonth(startMonth);
+    }
+    if (sent(sentFields, "sessionStartDate")) profile.setSessionStartDate(request.sessionStartDate());
+    if (sent(sentFields, "sessionEndDate")) profile.setSessionEndDate(request.sessionEndDate());
+  }
+
+  private static boolean sent(Set<String> sentFields, String field) {
+    return sentFields == null || sentFields.contains(field);
   }
 
   private SchoolComplianceProfileEntity emptyProfile(String organizationId) {
