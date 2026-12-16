@@ -1,8 +1,18 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, HostListener, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api.service';
+import {
+  SettingsContextBarComponent,
+  SettingsErrorStateComponent,
+  SettingsLoadingStateComponent,
+} from '../../shared/settings';
+import { SfPageHeaderComponent } from '../../shared/ui';
+import { DialogService } from '../../shared/ui/dialog.service';
+import { SettingsContextService } from '../settings-centre/settings-context.service';
+import { HasUnsavedChanges, blockUnloadWhenDirty } from '../settings-centre/settings-dirty.guard';
+import { screenScopeHint } from '../settings-centre/settings-screen';
 import {
   FormLayoutMode,
   FormVersionSummary,
@@ -10,7 +20,9 @@ import {
   PAYMENT_GATEWAYS,
   canArchive,
   canPublish,
+  draftChanged,
   draftSaveBody,
+  draftSnapshot,
   isDraftVersion,
   normalizeLayoutMode,
   normalizePublicConfig,
@@ -21,20 +33,39 @@ import {
 @Component({
   selector: 'sf-form-builder',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [
+    CommonModule,
+    FormsModule,
+    RouterLink,
+    SfPageHeaderComponent,
+    SettingsContextBarComponent,
+    SettingsErrorStateComponent,
+    SettingsLoadingStateComponent,
+  ],
   templateUrl: './form-builder.component.html',
   styleUrls: ['../../shared/admin-page.scss'],
 })
-export class FormBuilderComponent implements OnInit {
+export class FormBuilderComponent implements OnInit, HasUnsavedChanges {
   private readonly api = inject(ApiService);
   private readonly route = inject(ActivatedRoute);
+  private readonly dialog = inject(DialogService);
+  protected readonly ctx = inject(SettingsContextService);
+
+  readonly breadcrumbs = [
+    { label: 'Home', link: '/admin/dashboard' },
+    { label: 'Settings', link: '/admin/settings' },
+    { label: 'Form Builder' },
+  ];
 
   forms: any[] = [];
   fieldTypes: string[] = [];
   versions: FormVersionSummary[] = [];
   selectedKey = '';
   selectedVersion: number | null = null;
-  draft: any = null;
+  private currentDraft: any = null;
+  private draftBaseline = '';
+  loading = true;
+  loadError = '';
   isNew = false;
   busy = false;
   status = '';
@@ -46,7 +77,66 @@ export class FormBuilderComponent implements OnInit {
   /** Deep-link from Admission Form Settings (`?form=admission_form`). */
   private pendingFormKey = '';
 
+  /** Setting a draft (loaded, created or saved) also records what "no unsaved changes" looks like. */
+  get draft(): any {
+    return this.currentDraft;
+  }
+  set draft(value: any) {
+    this.currentDraft = value;
+    this.draftBaseline = draftSnapshot(value);
+  }
+
+  hasUnsavedChanges(): boolean {
+    return draftChanged(this.currentDraft, this.draftBaseline);
+  }
+
+  @HostListener('window:beforeunload', ['$event'])
+  onBeforeUnload(event: BeforeUnloadEvent): void {
+    blockUnloadWhenDirty(this.hasUnsavedChanges(), event);
+  }
+
+  scopeHint(): string {
+    return screenScopeHint('form-builder', this.ctx.campusLabel(), this.ctx.sessionLabel());
+  }
+
+  private async confirmDiscard(): Promise<boolean> {
+    if (!this.hasUnsavedChanges()) {
+      return true;
+    }
+    return this.dialog.confirm('You have unsaved changes to this form. Discard them?', {
+      title: 'Unsaved changes',
+      confirmLabel: 'Discard',
+      cancelLabel: 'Keep editing',
+      tone: 'danger',
+    });
+  }
+
+  async chooseForm(formKey: string): Promise<void> {
+    if (await this.confirmDiscard()) {
+      this.select(formKey);
+    }
+  }
+
+  async chooseNew(): Promise<void> {
+    if (await this.confirmDiscard()) {
+      this.startNew();
+    }
+  }
+
+  async chooseVersion(version: number): Promise<void> {
+    if (await this.confirmDiscard()) {
+      this.openVersion(version);
+    }
+  }
+
+  async chooseCreateDraft(): Promise<void> {
+    if (await this.confirmDiscard()) {
+      this.createDraft();
+    }
+  }
+
   ngOnInit(): void {
+    this.ctx.loadCampusName();
     const q = this.route.snapshot.queryParamMap.get('form');
     if (q?.trim()) {
       this.pendingFormKey = q.trim();
@@ -85,8 +175,10 @@ export class FormBuilderComponent implements OnInit {
   isDraftVersion = isDraftVersion;
 
   reload(): void {
+    this.loadError = '';
     this.api.get<any[]>('/api/forms').subscribe({
       next: (f) => {
+        this.loading = false;
         this.forms = f ?? [];
         const wanted = this.pendingFormKey || this.selectedKey;
         if (wanted && this.forms.some((x) => x.formKey === wanted)) {
@@ -103,7 +195,10 @@ export class FormBuilderComponent implements OnInit {
           }
         }
       },
-      error: (err) => (this.error = err?.error?.message ?? 'Failed to load forms'),
+      error: (err) => {
+        this.loading = false;
+        this.loadError = err?.error?.message ?? 'Could not load the forms.';
+      },
     });
   }
 

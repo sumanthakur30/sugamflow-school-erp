@@ -1,4 +1,6 @@
 import {
+  draftChanged,
+  draftSnapshot,
   DEFAULT_PUBLIC_CONFIG,
   LAYOUT_MODES,
   PAYMENT_GATEWAYS,
@@ -107,5 +109,23 @@ describe('form-version.util', () => {
       paymentAmount: 500,
       paymentLabel: 'Registration fee',
     });
+  });
+});
+
+describe('draft change detection', () => {
+  it('a draft equal to its snapshot is unchanged', () => {
+    const draft = { title: 'A', sections: [{ id: 'main', fields: [{ key: 'k' }] }] };
+    expect(draftChanged(draft, draftSnapshot(draft))).toBe(false);
+  });
+
+  it('editing a nested field marks the draft changed', () => {
+    const draft = { title: 'A', sections: [{ id: 'main', fields: [{ key: 'k', label: 'L' }] }] };
+    const snap = draftSnapshot(draft);
+    draft.sections[0].fields[0].label = 'M';
+    expect(draftChanged(draft, snap)).toBe(true);
+  });
+
+  it('no draft is never a change', () => {
+    expect(draftChanged(null, '')).toBe(false);
   });
 });
