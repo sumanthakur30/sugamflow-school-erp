@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnInit, inject } from '@angular/core';
+import { Component, DestroyRef, HostListener, OnInit, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { DialogService } from '../../shared/ui/dialog.service';
@@ -8,6 +8,11 @@ import { HttpClient } from '@angular/common/http';
 import { environment } from '../../environments/environment';
 import { ClientPager, SfTablePagerComponent } from '../../shared/ui';
 import { CommsWorkspaceComponent } from '../comms/comms-workspace.component';
+import { SettingsContextBarComponent } from '../../shared/settings';
+import { SettingsContextService } from '../settings-centre/settings-context.service';
+import { HasUnsavedChanges, blockUnloadWhenDirty } from '../settings-centre/settings-dirty.guard';
+import { screenScopeHint } from '../settings-centre/settings-screen';
+import { WEBSITE_DOC_LABELS, WebsiteBaselines, WebsiteDoc, dirtyWebsiteDocs, websiteSnapshot } from './website-dirty';
 
 interface PageRow {
   id: string;
@@ -142,12 +147,13 @@ type Tab = ModuleId;
 @Component({
   selector: 'sf-website-cms',
   standalone: true,
-  imports: [CommonModule, FormsModule, SfTablePagerComponent, CommsWorkspaceComponent],
+  imports: [CommonModule, FormsModule, SfTablePagerComponent, CommsWorkspaceComponent, SettingsContextBarComponent],
   templateUrl: './website-cms.component.html',
   styleUrl: './website-cms.component.scss',
 })
-export class WebsiteCmsComponent implements OnInit {
+export class WebsiteCmsComponent implements OnInit, HasUnsavedChanges {
   private readonly http = inject(HttpClient);
+  protected readonly ctx = inject(SettingsContextService);
   private readonly dialog = inject(DialogService);
   readonly domainPager = new ClientPager();
   private readonly route = inject(ActivatedRoute);
@@ -261,6 +267,8 @@ export class WebsiteCmsComponent implements OnInit {
   loading = false;
   saving = false;
   error = '';
+  bootstrapError = '';
+  private baselines: WebsiteBaselines = { page: websiteSnapshot(this.emptyDraft()) };
   editing: PageRow | null = null;
   draft: {
     slug: string;
@@ -301,7 +309,36 @@ export class WebsiteCmsComponent implements OnInit {
   selectedTemplate = '';
   applySiteId = '';
 
+  private currentDocs(): Record<WebsiteDoc, unknown> {
+    return { homepage: this.sections, seo: this.seo, theme: this.theme, page: this.draft };
+  }
+
+  private markSaved(...docs: WebsiteDoc[]): void {
+    const now = this.currentDocs();
+    for (const doc of docs) {
+      this.baselines[doc] = websiteSnapshot(now[doc]);
+    }
+  }
+
+  unsavedDocs(): string[] {
+    return dirtyWebsiteDocs(this.baselines, this.currentDocs()).map((d) => WEBSITE_DOC_LABELS[d]);
+  }
+
+  hasUnsavedChanges(): boolean {
+    return this.unsavedDocs().length > 0;
+  }
+
+  @HostListener('window:beforeunload', ['$event'])
+  onBeforeUnload(event: BeforeUnloadEvent): void {
+    blockUnloadWhenDirty(this.hasUnsavedChanges(), event);
+  }
+
+  scopeHint(): string {
+    return screenScopeHint('website-cms', this.ctx.campusLabel(), this.ctx.sessionLabel());
+  }
+
   ngOnInit(): void {
+    this.ctx.loadCampusName();
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
       const requested = params.get('tab');
       const module = this.navModules.find((m) => m.id === requested && m.ready);
@@ -351,17 +388,25 @@ export class WebsiteCmsComponent implements OnInit {
       this.loadMediaUsage();
     }
     if (tab === 'builder' || tab === 'theme' || tab === 'settings') {
-      this.loadWebsiteBootstrap();
+      this.refreshBootstrapUnlessEdited();
     }
     if (tab === 'campuses') this.loadCampuses();
     if (tab === 'alumni') this.loadAlumni();
     if (tab === 'news') this.loadNews();
     if (tab === 'gallery') this.loadGallery();
-    if (tab === 'navigation') this.loadWebsiteBootstrap();
+    if (tab === 'navigation') this.refreshBootstrapUnlessEdited();
     if (tab === 'events') this.loadEvents();
     if (tab === 'downloads' || tab === 'disclosure') this.loadDocuments();
     if (tab === 'marketplace') this.loadTemplates();
     if (tab === 'pages') this.reload();
+  }
+
+  /** Opening a tab reloads the site settings; that would overwrite homepage, SEO or theme edits not yet saved. */
+  private refreshBootstrapUnlessEdited(): void {
+    const edited = dirtyWebsiteDocs(this.baselines, this.currentDocs()).some((d) => d !== 'page');
+    if (!edited) {
+      this.loadWebsiteBootstrap();
+    }
   }
 
   loadMedia(): void {
@@ -558,6 +603,7 @@ export class WebsiteCmsComponent implements OnInit {
   }
 
   loadWebsiteBootstrap(): void {
+    this.bootstrapError = '';
     this.http
       .get<ApiResponse<Record<string, unknown>>>(
         `${environment.apiBaseUrl}/api/website/admin/bootstrap`
@@ -636,8 +682,11 @@ export class WebsiteCmsComponent implements OnInit {
           if (!this.applySiteId && this.campuses.length) {
             this.applySiteId = this.campuses[0].id;
           }
+          this.markSaved('homepage', 'seo', 'theme');
         },
-        error: () => undefined,
+        error: (err) => {
+          this.bootstrapError = err?.error?.message || 'Could not load the website settings.';
+        },
       });
   }
 
@@ -985,6 +1034,7 @@ export class WebsiteCmsComponent implements OnInit {
   startCreate(): void {
     this.editing = null;
     this.draft = this.emptyDraft();
+    this.markSaved('page');
     this.tab = 'pages';
   }
 
@@ -998,6 +1048,7 @@ export class WebsiteCmsComponent implements OnInit {
       seoTitle: page.seoTitle || '',
       seoDescription: page.seoDescription || '',
     };
+    this.markSaved('page');
     this.tab = 'pages';
   }
 
@@ -1024,6 +1075,7 @@ export class WebsiteCmsComponent implements OnInit {
         this.saving = false;
         this.editing = null;
         this.draft = this.emptyDraft();
+        this.markSaved('page');
         this.mediaNotice = 'Page saved.';
         this.reload();
       },
@@ -1133,6 +1185,7 @@ export class WebsiteCmsComponent implements OnInit {
               ...(s.content || {}),
             },
           }));
+          this.markSaved('homepage');
           this.mediaNotice = 'Homepage saved. Refresh the public site preview to see it.';
         },
         error: (err) => {
@@ -1153,6 +1206,7 @@ export class WebsiteCmsComponent implements OnInit {
       .subscribe({
         next: () => {
           this.saving = false;
+          this.markSaved('seo');
           this.mediaNotice = 'SEO saved.';
         },
         error: (err) => {
@@ -1219,6 +1273,7 @@ export class WebsiteCmsComponent implements OnInit {
       .subscribe({
         next: () => {
           this.saving = false;
+          this.markSaved('theme');
           this.mediaNotice = 'Theme saved. Refresh the public preview.';
         },
         error: (err) => {
