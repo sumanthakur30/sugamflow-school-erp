@@ -5,7 +5,7 @@
       <h2>Notification Engine</h2>
       <p>Choose which channels fire for each school event. Changes apply to this school only.</p>
     </div>
-    <button type="button" class="secondary" (click)="reload()" [disabled]="loading || saving">
+    <button type="button" class="secondary" (click)="refresh()" [disabled]="loading || saving">
       {{ loading ? 'Loading…' : 'Reload' }}
     </button>
   </header>
@@ -16,12 +16,13 @@
       <button type="button" class="secondary" (click)="reload()">Try again</button>
     </div>
   }
-  @if (status) {
-    <div class="notice success-notice" role="status">
-      <span>{{ status }}</span>
-      <button type="button" class="notice-close" aria-label="Dismiss" (click)="status = ''">×</button>
-    </div>
-  }
+
+  <sf-settings-context-bar
+    [organisation]="ctx.organisationName()"
+    [campus]="ctx.campusLabel()"
+    [session]="ctx.sessionLabel()"
+    [hint]="scopeHint()"
+  />
 
   @if (loading) {
     <div class="panel loading-state" role="status">
@@ -41,7 +42,7 @@
                 class="event-item"
                 [class.active]="selectedEvent === row.event"
                 [class.disabled-event]="!row.enabled"
-                (click)="selectEvent(row.event)"
+                (click)="chooseEvent(row.event)"
               >
                 <span class="event-name">{{ row.event }}</span>
                 <span class="event-meta">
@@ -89,14 +90,15 @@
             In-app stays on whenever the event is enabled. SMS / WhatsApp / Email need provider credentials on the platform.
           </p>
 
-          <div class="actions">
-            <button type="button" (click)="save()" [disabled]="saving || !dirty">
-              {{ saving ? 'Saving…' : 'Save mapping' }}
-            </button>
-            <button type="button" class="secondary" (click)="resetDraft()" [disabled]="saving || !dirty">
-              Reset
-            </button>
-          </div>
+          <sf-settings-save-bar
+            [unsavedCount]="unsavedCount"
+            [saving]="saving"
+            [saveError]="saveError"
+            [saveMessage]="dirty ? '' : status"
+            [showReset]="false"
+            (save)="save()"
+            (cancel)="resetDraft()"
+          />
         }
       </section>
     </div>
