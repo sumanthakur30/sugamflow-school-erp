@@ -1,6 +1,8 @@
 package com.sugamflow.school.compliance.web;
 
 import com.sugamflow.school.common.api.ApiResponse;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.ConstraintViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -25,6 +27,23 @@ public class ComplianceExceptionHandler {
             .orElse("Validation failed");
     return ResponseEntity.status(HttpStatus.BAD_REQUEST)
         .body(new ApiResponse<>(false, null, message));
+  }
+
+  @ExceptionHandler(ConstraintViolationException.class)
+  public ResponseEntity<ApiResponse<Void>> handleConstraintViolation(
+      ConstraintViolationException ex) {
+    String message =
+        ex.getConstraintViolations().stream()
+            .map(ComplianceExceptionHandler::describe)
+            .sorted()
+            .findFirst()
+            .orElse("Validation failed");
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+        .body(new ApiResponse<>(false, null, message));
+  }
+
+  private static String describe(ConstraintViolation<?> violation) {
+    return violation.getPropertyPath() + ": " + violation.getMessage();
   }
 
   @ExceptionHandler(IllegalStateException.class)
