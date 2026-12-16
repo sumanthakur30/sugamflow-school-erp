@@ -600,6 +600,7 @@ export const routes: Routes = [
       {
         path: 'admin/staff-access',
         canActivate: [featureGuard],
+        canDeactivate: [settingsDirtyGuard],
         data: {
           feature: 'FEATURE_STAFF_MASTER',
           roles: CAMPUS_ADMIN_ROLES,

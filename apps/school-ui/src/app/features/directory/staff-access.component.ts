@@ -1,10 +1,18 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, HostListener, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { AccountInviteService, RoleTemplate } from '../../core/account-invite.service';
 import { environment } from '../../environments/environment';
+import { SettingsContextBarComponent, SettingsSaveBarComponent } from '../../shared/settings';
+import { SfPageHeaderComponent } from '../../shared/ui';
+import { DialogService } from '../../shared/ui/dialog.service';
+import { SettingsContextService } from '../settings-centre/settings-context.service';
+import { HasUnsavedChanges, blockUnloadWhenDirty } from '../settings-centre/settings-dirty.guard';
+import { SaveResult, listDifferenceCount, screenScopeHint, summariseSaveResults } from '../settings-centre/settings-screen';
 import { HrWorkspaceComponent } from './hr-workspace.component';
+import { Observable, concat, of } from 'rxjs';
+import { catchError, map, toArray } from 'rxjs/operators';
 
 type StaffAccount = {
   id: number;
@@ -48,12 +56,27 @@ const SCHOOL_PERMISSION_OPTIONS: { code: string; label: string; hint: string }[]
 @Component({
   selector: 'sf-staff-access',
   standalone: true,
-  imports: [CommonModule, FormsModule, HrWorkspaceComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    HrWorkspaceComponent,
+    SfPageHeaderComponent,
+    SettingsContextBarComponent,
+    SettingsSaveBarComponent,
+  ],
   templateUrl: './staff-access.component.html',
   styleUrls: ['./staff-access.component.scss', '../../shared/admin-page.scss'],
 })
-export class StaffAccessComponent implements OnInit {
+export class StaffAccessComponent implements OnInit, HasUnsavedChanges {
   private readonly http = inject(HttpClient);
+  private readonly dialog = inject(DialogService);
+  protected readonly ctx = inject(SettingsContextService);
+
+  readonly breadcrumbs = [
+    { label: 'Home', link: '/admin/dashboard' },
+    { label: 'Settings', link: '/admin/settings' },
+    { label: 'Staff access' },
+  ];
   private readonly invites = inject(AccountInviteService);
   private readonly accountsBase = `${environment.apiBaseUrl}/api/v1/accounts`;
 
@@ -74,12 +97,72 @@ export class StaffAccessComponent implements OnInit {
 
   teacherDefaults: string[] = [];
   teacherDefaultsEnabled = true;
-  teacherDefaultsStatus = '';
-  teacherDefaultsSaving = false;
+  saveError = '';
+  private storedTeacherDefaults: string[] = [];
+  private storedTeacherEnabled = true;
 
   ngOnInit(): void {
+    this.ctx.loadCampusName();
     this.reload();
     this.loadTeacherDefaults();
+  }
+
+  /** Switches flipped in the teacher defaults, plus permissions added or removed for the open account. */
+  get unsavedCount(): number {
+    const teacher =
+      (this.teacherDefaultsEnabled !== this.storedTeacherEnabled ? 1 : 0) +
+      listDifferenceCount(this.storedTeacherDefaults, this.teacherDefaults);
+    const account = this.selected ? listDifferenceCount(this.selected.permissions || [], this.draftPermissions) : 0;
+    return teacher + account;
+  }
+
+  hasUnsavedChanges(): boolean {
+    return this.unsavedCount > 0;
+  }
+
+  @HostListener('window:beforeunload', ['$event'])
+  onBeforeUnload(event: BeforeUnloadEvent): void {
+    blockUnloadWhenDirty(this.hasUnsavedChanges(), event);
+  }
+
+  scopeHint(): string {
+    return screenScopeHint('staff-access', this.ctx.campusLabel(), this.ctx.sessionLabel());
+  }
+
+  private async confirmDiscard(what: string): Promise<boolean> {
+    if (!this.hasUnsavedChanges()) {
+      return true;
+    }
+    return this.dialog.confirm(`You have unsaved changes. ${what}`, {
+      title: 'Unsaved changes',
+      confirmLabel: 'Discard',
+      cancelLabel: 'Keep editing',
+      tone: 'danger',
+    });
+  }
+
+  async refresh(): Promise<void> {
+    if (await this.confirmDiscard('Reloading discards them.')) {
+      this.reload();
+      this.loadTeacherDefaults();
+    }
+  }
+
+  async chooseAccount(id: number): Promise<void> {
+    if (id === this.selectedId) {
+      return;
+    }
+    if (await this.confirmDiscard('Opening another login discards them.')) {
+      this.selectAccount(id);
+    }
+  }
+
+  discard(): void {
+    this.teacherDefaultsEnabled = this.storedTeacherEnabled;
+    this.teacherDefaults = [...this.storedTeacherDefaults];
+    this.resetDraft();
+    this.saveError = '';
+    this.status = '';
   }
 
   private staffModuleDoc: Record<string, unknown> = {};
@@ -95,11 +178,18 @@ export class StaffAccessComponent implements OnInit {
         this.teacherDefaults = Array.isArray(list) && list.length
           ? list.map((p: string) => String(p).toUpperCase())
           : ['MANAGE_CUSTOMERS', 'MANAGE_ORDERS'];
+        this.rememberTeacherDefaults();
       },
       error: () => {
         this.teacherDefaults = ['MANAGE_CUSTOMERS', 'MANAGE_ORDERS'];
+        this.rememberTeacherDefaults();
       },
     });
+  }
+
+  private rememberTeacherDefaults(): void {
+    this.storedTeacherEnabled = this.teacherDefaultsEnabled;
+    this.storedTeacherDefaults = [...this.teacherDefaults];
   }
 
   toggleTeacherDefault(code: string): void {
@@ -115,9 +205,7 @@ export class StaffAccessComponent implements OnInit {
     return this.teacherDefaults.some((p) => p === code.toUpperCase());
   }
 
-  saveTeacherDefaults(): void {
-    this.teacherDefaultsSaving = true;
-    this.teacherDefaultsStatus = '';
+  private saveTeacherDefaults(): Observable<SaveResult> {
     const prev =
       this.staffModuleDoc['settings'] && typeof this.staffModuleDoc['settings'] === 'object'
         ? { ...(this.staffModuleDoc['settings'] as Record<string, unknown>) }
@@ -130,24 +218,22 @@ export class StaffAccessComponent implements OnInit {
       teacherCanEnterMarks: true,
       directoryEnabled: prev['directoryEnabled'] !== false,
     };
-    this.http
+    return this.http
       .put(`${environment.apiBaseUrl}/api/config/modules/staff`, {
         ...this.staffModuleDoc,
         moduleKey: 'staff',
         settings,
       })
-      .subscribe({
-        next: (res) => {
+      .pipe(
+        map((res): SaveResult => {
           this.staffModuleDoc = (res as any)?.data ?? res ?? this.staffModuleDoc;
-          this.teacherDefaultsSaving = false;
-          this.teacherDefaultsStatus =
-            'Default teacher permissions saved. New TEACHER invites can use Apply defaults.';
-        },
-        error: (err) => {
-          this.teacherDefaultsSaving = false;
-          this.error = err?.error?.message || 'Could not save teacher defaults.';
-        },
-      });
+          this.rememberTeacherDefaults();
+          return { ok: true, message: 'Default teacher permissions saved. New TEACHER invites can use Apply defaults.' };
+        }),
+        catchError((err) =>
+          of<SaveResult>({ ok: false, message: err?.error?.message || 'Could not save teacher defaults.' }),
+        ),
+      );
   }
 
   applyDefaultsToSelected(): void {
@@ -249,36 +335,60 @@ export class StaffAccessComponent implements OnInit {
     }
   }
 
+  /** Saves each part that has edits (teacher defaults first, then the open login), with the same requests as before. */
   save(): void {
-    if (!this.selected || this.saving || !this.dirty) {
+    if (this.saving || !this.hasUnsavedChanges()) {
       return;
     }
+    const teacherChanged =
+      this.teacherDefaultsEnabled !== this.storedTeacherEnabled ||
+      listDifferenceCount(this.storedTeacherDefaults, this.teacherDefaults) > 0;
     this.saving = true;
-    this.error = '';
+    this.saveError = '';
     this.status = '';
-    this.http
-      .put<StaffPermissions>(`${this.accountsBase}/${this.selected.userId}/permissions`, {
+    const steps: Observable<SaveResult>[] = [];
+    if (teacherChanged) {
+      steps.push(this.saveTeacherDefaults());
+    }
+    if (this.selected && this.dirty) {
+      steps.push(this.savePermissions());
+    }
+    concat(...steps)
+      .pipe(toArray())
+      .subscribe((results) => {
+        this.saving = false;
+        const summary = summariseSaveResults(results);
+        this.saveError = summary.error;
+        this.status = summary.error ? '' : summary.message;
+      });
+  }
+
+  private savePermissions(): Observable<SaveResult> {
+    const target = this.selected!;
+    return this.http
+      .put<StaffPermissions>(`${this.accountsBase}/${target.userId}/permissions`, {
         permissions: this.draftPermissions,
       })
-      .subscribe({
-        next: (perms) => {
+      .pipe(
+        map((perms): SaveResult => {
           this.selected = perms;
           this.draftPermissions = [...(perms.permissions || [])];
-          this.status =
-            `Saved permissions for ${perms.name || perms.username}. ` +
-            `They must sign out and sign in again for menu limits to apply.`;
-          this.saving = false;
           // Best-effort sync into auth JWT store
           this.http.post(`${this.accountsBase}/${perms.userId}/permissions/sync-auth`, {}).subscribe({
             next: () => undefined,
             error: () => undefined,
           });
-        },
-        error: (err) => {
-          this.error = err?.error?.message || err?.message || 'Save failed.';
-          this.saving = false;
-        },
-      });
+          return {
+            ok: true,
+            message:
+              `Saved permissions for ${perms.name || perms.username}. ` +
+              `They must sign out and sign in again for menu limits to apply.`,
+          };
+        }),
+        catchError((err) =>
+          of<SaveResult>({ ok: false, message: err?.error?.message || err?.message || 'Save failed.' }),
+        ),
+      );
   }
 
   resetDraft(): void {
