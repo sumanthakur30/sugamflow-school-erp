@@ -61,6 +61,8 @@ export function listDifferenceCount(stored: string[], current: string[]): number
   for (const x of a) if (!b.has(x)) n++;
   for (const x of b) if (!a.has(x)) n++;
   return n;
+}
+
 /** Dotted paths of every leaf value that differs, for nested documents such as a theme. */
 export function changedPaths(stored: unknown, current: unknown, prefix = ''): string[] {
   const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);

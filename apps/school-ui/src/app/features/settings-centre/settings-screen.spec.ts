@@ -49,6 +49,9 @@ describe('list difference count', () => {
   it('counts additions and removals, ignoring case and order', () => {
     expect(listDifferenceCount(['MANAGE_STAFF', 'b'], ['B', 'manage_staff'])).toBe(0);
     expect(listDifferenceCount(['a', 'b'], ['b', 'c', 'd'])).toBe(3);
+  });
+});
+
 describe('changed paths', () => {
   const stored = { colors: { primary: '#111', accent: '#222' }, branding: { schoolName: 'A' }, tags: ['x'] };
 
