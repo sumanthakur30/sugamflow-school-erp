@@ -38,6 +38,7 @@ import { SettingFieldDef } from './settings-form.util';
 import { NOT_IN_USE_LABEL, isNotYetInUse, notInUseExplanation } from './field-status';
 import { FormsAreaPanelComponent } from './forms-area-panel.component';
 import { HasUnsavedChanges, blockUnloadWhenDirty } from './settings-dirty.guard';
+import { OriginView, ScopeTierName, TierOption, hasRow, originView, tierLabel, tierOptions } from './scope-tier';
 import { categoryUrl } from './settings-categories';
 import { SettingsSelectOption } from '../../shared/settings';
 
@@ -80,6 +81,10 @@ import { SettingsSelectOption } from '../../shared/settings';
 })
 export class SettingsCentreShellComponent extends SettingsCentreComponent implements OnInit, HasUnsavedChanges {
   protected readonly labels = inject(SettingsContextService);
+  protected override readonly tierAware: boolean = true;
+
+  /** The three save levels, with the ones this campus and session cannot use switched off. */
+  readonly tierChoices = computed<TierOption[]>(() => tierOptions(Object.values(this.tierRows())[0]));
 
   readonly unsavedCount = computed(() =>
     countUnsaved(
@@ -115,6 +120,22 @@ export class SettingsCentreShellComponent extends SettingsCentreComponent implem
   readonly availabilityOpen = computed(() =>
     this.modules().some((m) => !this.moduleEnabled(m.moduleKey) || this.availabilityChanged(m) > 0),
   );
+
+  setWriteTier(tier: ScopeTierName): void {
+    this.writeTier.set(tier);
+  }
+
+  originOf(m: { moduleKey: string }): OriginView {
+    return originView(this.docs()[m.moduleKey]?.resolvedFrom, this.tierRows()[m.moduleKey]);
+  }
+
+  canRemoveOverride(m: { moduleKey: string }): boolean {
+    return this.canEdit() && hasRow(this.tierRows()[m.moduleKey], this.writeTier());
+  }
+
+  removeLabel(): string {
+    return `Remove values for ${tierLabel(this.writeTier()).toLowerCase()}`;
+  }
 
   hasUnsavedChanges(): boolean {
     return this.dirty();

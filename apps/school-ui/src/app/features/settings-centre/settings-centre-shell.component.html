@@ -61,6 +61,28 @@
         [sentence]="scopeSentence()"
       />
 
+      @if (tiersEnabled() && modules().length && canEdit()) {
+        <fieldset class="ss-tier">
+          <legend>Save changes for</legend>
+          @for (o of tierChoices(); track o.tier) {
+            <label class="ss-tier-option" [class.disabled]="o.disabled">
+              <input
+                type="radio"
+                name="write-tier"
+                [value]="o.tier"
+                [checked]="writeTier() === o.tier"
+                [disabled]="o.disabled"
+                (change)="setWriteTier(o.tier)"
+              />
+              <span>
+                <span class="ss-tier-label">{{ o.label }}</span>
+                <span class="ss-tier-hint">{{ o.hint }}</span>
+              </span>
+            </label>
+          }
+        </fieldset>
+      }
+
       <div class="sc-meta">
         @if (centre()) {
           <sf-badge [tone]="statusTone()">{{ statusLabel() }}</sf-badge>
@@ -116,6 +138,17 @@
           <div class="ss-module">
             @if (modules().length > 1) {
               <h2 class="ss-module-title">{{ moduleLabel(m.moduleKey) }}</h2>
+            }
+
+            @if (tiersEnabled()) {
+              <div class="ss-origin" role="note">
+                <sf-badge [tone]="originOf(m).tone">{{ originOf(m).text }}</sf-badge>
+                @if (canRemoveOverride(m)) {
+                  <button type="button" class="ss-link" [disabled]="saving()" (click)="removeOverride(m)">
+                    {{ removeLabel() }}
+                  </button>
+                }
+              </div>
             }
 
             @if (m.moduleKey === 'printing') {
