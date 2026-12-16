@@ -873,6 +873,7 @@ export const routes: Routes = [
       {
         path: 'admin/localization',
         canActivate: [featureGuard],
+        canDeactivate: [settingsDirtyGuard],
         data: { roles: PLATFORM_ADMIN_ROLES },
         loadComponent: () =>
           import('./features/localization/localization.component').then(
