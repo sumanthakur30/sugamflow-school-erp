@@ -1,7 +1,13 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, HostListener, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
+import { SettingsContextBarComponent } from '../../shared/settings';
+import { SfPageHeaderComponent } from '../../shared/ui';
+import { DialogService } from '../../shared/ui/dialog.service';
+import { SettingsContextService } from '../settings-centre/settings-context.service';
+import { HasUnsavedChanges, blockUnloadWhenDirty } from '../settings-centre/settings-dirty.guard';
+import { screenScopeHint } from '../settings-centre/settings-screen';
 import { StudentsWorkspaceComponent } from '../students/students-workspace.component';
 
 interface Notice {
@@ -35,16 +41,22 @@ interface PrivacyRequest {
 @Component({
   selector: 'app-school-privacy',
   standalone: true,
-  imports: [CommonModule, FormsModule, StudentsWorkspaceComponent],
+  imports: [CommonModule, FormsModule, StudentsWorkspaceComponent, SfPageHeaderComponent, SettingsContextBarComponent],
   template: `
     <sf-students-workspace>
     <div class="page">
-      <header class="page-head toolbar">
-        <div>
-          <h2>Student privacy</h2>
-          <p>Record access, correction, and erasure requests for student and parent information.</p>
-        </div>
-      </header>
+      <sf-page-header
+        title="Student privacy"
+        subtitle="Record access, correction, and erasure requests for student and parent information."
+        [breadcrumbs]="breadcrumbs"
+      />
+
+      <sf-settings-context-bar
+        [organisation]="ctx.organisationName()"
+        [campus]="ctx.campusLabel()"
+        [session]="ctx.sessionLabel()"
+        [hint]="scopeHint()"
+      />
 
       @if (error) {
         <p class="error panel" role="alert">{{ error }}</p>
@@ -70,7 +82,7 @@ interface PrivacyRequest {
             <p>{{ purpose.description }}</p>
             @if (purpose.withdrawable) {
               <button type="button" (click)="setConsent(purpose.purposeCode, 'GRANT')">Allow updates</button>
-              <button type="button" class="icon-btn secondary" (click)="setConsent(purpose.purposeCode, 'WITHDRAW')">
+              <button type="button" class="icon-btn secondary" (click)="withdraw(purpose)">
                 Withdraw updates
               </button>
             }
@@ -145,8 +157,16 @@ interface PrivacyRequest {
     </sf-students-workspace>
   `,
 })
-export class SchoolPrivacyComponent implements OnInit {
+export class SchoolPrivacyComponent implements OnInit, HasUnsavedChanges {
   private readonly api = inject(ApiService);
+  private readonly dialog = inject(DialogService);
+  protected readonly ctx = inject(SettingsContextService);
+
+  readonly breadcrumbs = [
+    { label: 'Home', link: '/admin/dashboard' },
+    { label: 'Settings', link: '/admin/settings' },
+    { label: 'Student privacy' },
+  ];
 
   notice: Notice | null = null;
   purposes: Purpose[] = [];
@@ -162,7 +182,32 @@ export class SchoolPrivacyComponent implements OnInit {
   };
 
   ngOnInit(): void {
+    this.ctx.loadCampusName();
     this.reload();
+  }
+
+  /** The request form is the only typed-but-unsent state on this screen. */
+  hasUnsavedChanges(): boolean {
+    return !!(this.draft.subjectLabel.trim() || this.draft.detail.trim());
+  }
+
+  @HostListener('window:beforeunload', ['$event'])
+  onBeforeUnload(event: BeforeUnloadEvent): void {
+    blockUnloadWhenDirty(this.hasUnsavedChanges(), event);
+  }
+
+  scopeHint(): string {
+    return screenScopeHint('privacy', this.ctx.campusLabel(), this.ctx.sessionLabel());
+  }
+
+  async withdraw(purpose: Purpose): Promise<void> {
+    const ok = await this.dialog.confirm(
+      `Withdraw optional updates for ${purpose.purposeCode}? You can allow them again later.`,
+      { title: 'Withdraw updates', confirmLabel: 'Withdraw', cancelLabel: 'Cancel', tone: 'danger' },
+    );
+    if (ok) {
+      this.setConsent(purpose.purposeCode, 'WITHDRAW');
+    }
   }
 
   reload(): void {

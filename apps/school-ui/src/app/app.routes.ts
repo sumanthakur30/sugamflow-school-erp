@@ -304,6 +304,7 @@ export const routes: Routes = [
       {
         path: 'admin/privacy',
         canActivate: [featureGuard],
+        canDeactivate: [settingsDirtyGuard],
         data: {
           feature: 'FEATURE_STUDENT_MASTER',
           roles: ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN', 'PRINCIPAL', 'OWNER'],
