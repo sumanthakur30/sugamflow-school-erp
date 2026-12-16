@@ -6,6 +6,7 @@ import { UnknownRouteComponent } from './core/unknown-route.component';
 import { unknownRouteGuard } from './core/unknown-route.guard';
 import { LEGACY_REDIRECTS, financeWorkspaceRedirect } from './core/legacy-redirects';
 import { LoginComponent } from './features/login/login.component';
+import { settingsDirtyGuard } from './features/settings-centre/settings-dirty.guard';
 import {
   CAMPUS_ADMIN_ROLES,
   CONFIG_ADMIN_ROLES,
@@ -740,6 +741,7 @@ export const routes: Routes = [
       {
         path: 'admin/settings/:category',
         canActivate: [featureGuard],
+        canDeactivate: [settingsDirtyGuard],
         data: { roles: SETTINGS_VIEW_ROLES },
         loadComponent: () =>
           import('./features/settings-centre/settings-category-host.component').then(

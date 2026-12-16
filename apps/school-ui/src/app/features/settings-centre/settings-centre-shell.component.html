@@ -118,49 +118,6 @@
               <h2 class="ss-module-title">{{ moduleLabel(m.moduleKey) }}</h2>
             }
 
-            <sf-settings-section
-              title="Module availability"
-              description="Switch this module on or off, and choose what happens while it is off."
-              [changedCount]="availabilityChanged(m)"
-            >
-              <sf-settings-field label="Module enabled" [forId]="'enabled-' + m.moduleKey" [changed]="enabledChanged(m)">
-                <label class="sc-check">
-                  <input
-                    type="checkbox"
-                    [id]="'enabled-' + m.moduleKey"
-                    [checked]="moduleEnabled(m.moduleKey)"
-                    [disabled]="!canEdit()"
-                    (change)="setModuleEnabled(m.moduleKey, $any($event.target).checked)"
-                  />
-                  <span>{{ moduleEnabled(m.moduleKey) ? 'On' : 'Off' }}</span>
-                </label>
-              </sf-settings-field>
-              @if (!moduleEnabled(m.moduleKey)) {
-                <sf-settings-field
-                  label="When disabled"
-                  [forId]="'disable-' + m.moduleKey"
-                  [changed]="disableModeChanged(m)"
-                  [description]="dependencyWarnings(m.moduleKey).length ? 'Also used by: ' + dependencyWarnings(m.moduleKey).join(', ') + '. Confirm before disabling.' : ''"
-                >
-                  <select
-                    [id]="'disable-' + m.moduleKey"
-                    [disabled]="!canEdit()"
-                    (change)="setDisableMode(m.moduleKey, $any($event.target).value)"
-                  >
-                    <option value="HIDE_NAV_READ_HISTORY" [selected]="disableMode(m.moduleKey) === 'HIDE_NAV_READ_HISTORY'">
-                      Hide from nav, keep history readable
-                    </option>
-                    <option value="READ_ONLY" [selected]="disableMode(m.moduleKey) === 'READ_ONLY'">
-                      Read-only (archived session)
-                    </option>
-                    <option value="HARD_BLOCK" [selected]="disableMode(m.moduleKey) === 'HARD_BLOCK'">
-                      Hard block
-                    </option>
-                  </select>
-                </sf-settings-field>
-              }
-            </sf-settings-section>
-
             @if (m.moduleKey === 'printing') {
               <sf-document-visibility-panel
                 [values]="edited()['printing'] || {}"
@@ -174,94 +131,111 @@
                 @for (f of g.fields; track f.key) {
                   <sf-settings-field
                     [label]="f.label"
-                    [forId]="f.type === 'LIST' && f.options?.length ? '' : m.moduleKey + '-' + f.key"
+                    [forId]="groupControl(m.moduleKey, f) ? '' : fieldId(m.moduleKey, f)"
                     [description]="f.description ?? ''"
                     [defaultHint]="hint(m.moduleKey, f)"
                     [error]="errorFor(m.moduleKey, f)"
                     [changed]="isChanged(m, f)"
+                    [statusLabel]="notInUseLabel(m.moduleKey, f)"
+                    [statusHelp]="notInUseHelp(m.moduleKey, f)"
+                    [technicalKey]="m.moduleKey + '.' + f.key"
                   >
-                    @switch (f.type) {
-                      @case ('BOOLEAN') {
-                        <label class="sc-check">
-                          <input
-                            type="checkbox"
-                            [id]="m.moduleKey + '-' + f.key"
-                            [checked]="value(m.moduleKey, f) === true"
-                            [disabled]="!canEdit()"
-                            (change)="setValue(m.moduleKey, f, $any($event.target).checked)"
-                          />
-                          <span>{{ value(m.moduleKey, f) === true ? 'On' : 'Off' }}</span>
-                        </label>
-                      }
-                      @case ('NUMBER') {
-                        @if (f.options?.length) {
-                          <select
-                            [id]="m.moduleKey + '-' + f.key"
-                            [disabled]="!canEdit()"
-                            (change)="onNumberChoice(m.moduleKey, f, $any($event.target).value)"
-                          >
-                            @for (o of f.options; track o) {
-                              <option [value]="o" [selected]="+value(m.moduleKey, f)! === +o">{{ o }}</option>
-                            }
-                          </select>
-                        } @else {
-                          <input
-                            type="number"
-                            [id]="m.moduleKey + '-' + f.key"
-                            [attr.min]="f.min ?? null"
-                            [attr.max]="f.max ?? null"
-                            [step]="numberStep(f)"
-                            [value]="value(m.moduleKey, f) ?? ''"
-                            [disabled]="!canEdit()"
-                            (input)="onNumber(m.moduleKey, f, $any($event.target).value)"
-                          />
-                        }
-                      }
-                      @case ('CHOICE') {
-                        <select
-                          [id]="m.moduleKey + '-' + f.key"
+                    @switch (kind(m.moduleKey, f)) {
+                      @case ('toggle') {
+                        <sf-settings-toggle
+                          [inputId]="fieldId(m.moduleKey, f)"
+                          [checked]="value(m.moduleKey, f) === true"
                           [disabled]="!canEdit()"
-                          (change)="setValue(m.moduleKey, f, $any($event.target).value)"
-                        >
-                          @for (o of f.options ?? []; track o) {
-                            <option [value]="o" [selected]="value(m.moduleKey, f) === o">{{ o }}</option>
-                          }
-                        </select>
+                          (changed)="setValue(m.moduleKey, f, $event)"
+                        />
                       }
-                      @case ('LIST') {
-                        @if (f.options?.length) {
-                          <div class="sc-options">
-                            @for (o of listOptions(m.moduleKey, f); track o) {
-                              <label class="sc-check">
-                                <input
-                                  type="checkbox"
-                                  [checked]="listHas(m.moduleKey, f, o)"
-                                  [disabled]="!canEdit()"
-                                  (change)="toggleListOption(m.moduleKey, f, o, $any($event.target).checked)"
-                                />
-                                <span>{{ o }}</span>
-                              </label>
-                            }
-                          </div>
-                        } @else {
-                          <input
-                            type="text"
-                            [id]="m.moduleKey + '-' + f.key"
-                            placeholder="Comma separated"
-                            [value]="listText(m.moduleKey, f)"
-                            [disabled]="!canEdit()"
-                            (change)="onListText(m.moduleKey, f, $any($event.target).value)"
-                          />
-                        }
+                      @case ('number') {
+                        <sf-settings-input
+                          kind="number"
+                          [inputId]="fieldId(m.moduleKey, f)"
+                          [min]="f.min"
+                          [max]="f.max"
+                          [step]="numberStep(f)"
+                          [value]="$any(value(m.moduleKey, f))"
+                          [invalid]="!!errorFor(m.moduleKey, f)"
+                          [disabled]="!canEdit()"
+                          (valueChange)="onNumber(m.moduleKey, f, $event)"
+                        />
+                      }
+                      @case ('number-select') {
+                        <sf-settings-select
+                          [inputId]="fieldId(m.moduleKey, f)"
+                          [options]="f.options ?? []"
+                          [value]="value(m.moduleKey, f)"
+                          [disabled]="!canEdit()"
+                          (valueChange)="onNumberChoice(m.moduleKey, f, $event)"
+                        />
+                      }
+                      @case ('select') {
+                        <sf-settings-select
+                          [inputId]="fieldId(m.moduleKey, f)"
+                          [options]="f.options ?? []"
+                          [value]="value(m.moduleKey, f)"
+                          [disabled]="!canEdit()"
+                          (valueChange)="setValue(m.moduleKey, f, $event)"
+                        />
+                      }
+                      @case ('segmented') {
+                        <sf-settings-select
+                          variant="segmented"
+                          [inputId]="fieldId(m.moduleKey, f)"
+                          [options]="f.options ?? []"
+                          [value]="value(m.moduleKey, f)"
+                          [disabled]="!canEdit()"
+                          (valueChange)="setValue(m.moduleKey, f, $event)"
+                        />
+                      }
+                      @case ('multi-select') {
+                        <sf-settings-list-input
+                          [inputId]="fieldId(m.moduleKey, f)"
+                          [options]="listChoices(m.moduleKey, f)"
+                          [value]="value(m.moduleKey, f)"
+                          [disabled]="!canEdit()"
+                          (valueChange)="setValue(m.moduleKey, f, $event)"
+                        />
+                      }
+                      @case ('tags') {
+                        <sf-settings-list-input
+                          [inputId]="fieldId(m.moduleKey, f)"
+                          [value]="value(m.moduleKey, f)"
+                          [disabled]="!canEdit()"
+                          (valueChange)="setValue(m.moduleKey, f, $event)"
+                        />
+                      }
+                      @case ('time') {
+                        <sf-settings-input
+                          kind="time"
+                          [inputId]="fieldId(m.moduleKey, f)"
+                          [value]="$any(value(m.moduleKey, f))"
+                          [invalid]="!!errorFor(m.moduleKey, f)"
+                          [disabled]="!canEdit()"
+                          (valueChange)="setValue(m.moduleKey, f, $event)"
+                        />
+                      }
+                      @case ('textarea') {
+                        <sf-settings-input
+                          kind="textarea"
+                          [inputId]="fieldId(m.moduleKey, f)"
+                          [maxLength]="f.maxLength"
+                          [value]="$any(value(m.moduleKey, f))"
+                          [invalid]="!!errorFor(m.moduleKey, f)"
+                          [disabled]="!canEdit()"
+                          (valueChange)="setValue(m.moduleKey, f, $event)"
+                        />
                       }
                       @default {
-                        <input
-                          type="text"
-                          [id]="m.moduleKey + '-' + f.key"
-                          [attr.maxlength]="f.maxLength ?? null"
-                          [value]="value(m.moduleKey, f) ?? ''"
+                        <sf-settings-input
+                          [inputId]="fieldId(m.moduleKey, f)"
+                          [maxLength]="f.maxLength"
+                          [value]="$any(value(m.moduleKey, f))"
+                          [invalid]="!!errorFor(m.moduleKey, f)"
                           [disabled]="!canEdit()"
-                          (input)="setValue(m.moduleKey, f, $any($event.target).value)"
+                          (valueChange)="setValue(m.moduleKey, f, $event)"
                         />
                       }
                     }
@@ -276,6 +250,45 @@
               </p>
             }
           </div>
+        }
+        @if (modules().length) {
+          <sf-settings-disclosure
+            title="Advanced: module availability"
+            description="Switch this module on or off, and choose what happens while it is off."
+            [forceOpen]="availabilityOpen()"
+          >
+            @for (m of modules(); track m.moduleKey) {
+              <div class="ss-module">
+                @if (modules().length > 1) {
+                  <h2 class="ss-module-title">{{ moduleLabel(m.moduleKey) }}</h2>
+                }
+                <sf-settings-field label="Module enabled" [forId]="'enabled-' + m.moduleKey" [changed]="enabledChanged(m)">
+                  <sf-settings-toggle
+                    [inputId]="'enabled-' + m.moduleKey"
+                    [checked]="moduleEnabled(m.moduleKey)"
+                    [disabled]="!canEdit()"
+                    (changed)="setModuleEnabled(m.moduleKey, $event)"
+                  />
+                </sf-settings-field>
+                @if (!moduleEnabled(m.moduleKey)) {
+                  <sf-settings-field
+                    label="When disabled"
+                    [forId]="'disable-' + m.moduleKey"
+                    [changed]="disableModeChanged(m)"
+                    [description]="dependencyWarnings(m.moduleKey).length ? 'Also used by: ' + dependencyWarnings(m.moduleKey).join(', ') + '. Confirm before disabling.' : ''"
+                  >
+                    <sf-settings-select
+                      [inputId]="'disable-' + m.moduleKey"
+                      [options]="disableModes"
+                      [value]="disableMode(m.moduleKey)"
+                      [disabled]="!canEdit()"
+                      (valueChange)="setDisableMode(m.moduleKey, $event)"
+                    />
+                  </sf-settings-field>
+                }
+              </div>
+            }
+          </sf-settings-disclosure>
         }
       }
 

@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject } from '@angular/core';
+import { Component, HostListener, OnInit, computed, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { SfCrumb } from '../../shared/ui/layout-primitives.component';
@@ -6,15 +6,22 @@ import { SfBadgeComponent } from '../../shared/ui/layout-primitives.component';
 import { SfDrawerComponent } from '../../shared/ui/panel-primitives.component';
 import { SfIconComponent } from '../../shared/ui/icon.component';
 import {
+  SettingsDisclosureComponent,
   SettingsEmptyStateComponent,
   SettingsErrorStateComponent,
   SettingsFieldComponent,
+  SettingsInputComponent,
+  SettingsListInputComponent,
   SettingsLoadingStateComponent,
   SettingsPageHeaderComponent,
   SettingsSaveBarComponent,
   SettingsScopeSelectorComponent,
   SettingsSectionComponent,
+  SettingsSelectComponent,
+  SettingsToggleComponent,
+  controlKind,
   defaultHint,
+  optionsWithStored,
 } from '../../shared/settings';
 import { AutoNumberingPanelComponent } from './auto-numbering-panel.component';
 import { GradingBandsPanelComponent } from './grading-bands-panel.component';
@@ -28,6 +35,10 @@ import { categoryScopeSentence } from './settings-category-scope';
 import { countChangedFields, countUnsaved } from './settings-dirty';
 import { areaForCategory, areaUrl } from './settings-registry';
 import { SettingFieldDef } from './settings-form.util';
+import { NOT_IN_USE_LABEL, isNotYetInUse, notInUseExplanation } from './field-status';
+import { HasUnsavedChanges, blockUnloadWhenDirty } from './settings-dirty.guard';
+import { categoryUrl } from './settings-categories';
+import { SettingsSelectOption } from '../../shared/settings';
 
 /**
  * Standard page shell for a Centre category. It extends the classic component, so loading, editing,
@@ -50,6 +61,11 @@ import { SettingFieldDef } from './settings-form.util';
     SettingsLoadingStateComponent,
     SettingsErrorStateComponent,
     SettingsEmptyStateComponent,
+    SettingsToggleComponent,
+    SettingsInputComponent,
+    SettingsSelectComponent,
+    SettingsListInputComponent,
+    SettingsDisclosureComponent,
     AutoNumberingPanelComponent,
     GradingBandsPanelComponent,
     DocumentVisibilityPanelComponent,
@@ -60,7 +76,7 @@ import { SettingFieldDef } from './settings-form.util';
   templateUrl: './settings-centre-shell.component.html',
   styleUrls: ['./settings-centre.component.scss', './settings-centre-shell.component.scss'],
 })
-export class SettingsCentreShellComponent extends SettingsCentreComponent implements OnInit {
+export class SettingsCentreShellComponent extends SettingsCentreComponent implements OnInit, HasUnsavedChanges {
   protected readonly labels = inject(SettingsContextService);
 
   readonly unsavedCount = computed(() =>
@@ -87,6 +103,40 @@ export class SettingsCentreShellComponent extends SettingsCentreComponent implem
     return cat ? categoryScopeSentence(cat.key, cat.scope, cat.overview?.scopeLabel ?? 'Applies to') : '';
   });
 
+  readonly disableModes: SettingsSelectOption[] = [
+    { value: 'HIDE_NAV_READ_HISTORY', label: 'Hide from nav, keep history readable' },
+    { value: 'READ_ONLY', label: 'Read-only (archived session)' },
+    { value: 'HARD_BLOCK', label: 'Hard block' },
+  ];
+
+  /** Stays open while a module is switched off or its availability has an unsaved change. */
+  readonly availabilityOpen = computed(() =>
+    this.modules().some((m) => !this.moduleEnabled(m.moduleKey) || this.availabilityChanged(m) > 0),
+  );
+
+  hasUnsavedChanges(): boolean {
+    return this.dirty();
+  }
+
+  @HostListener('window:beforeunload', ['$event'])
+  onBeforeUnload(event: BeforeUnloadEvent): void {
+    blockUnloadWhenDirty(this.dirty(), event);
+  }
+
+  /** Leaving is confirmed by the route guard, so these do not ask a second time. */
+  override async goTo(key: string): Promise<void> {
+    if (key === this.selectedKey()) {
+      return;
+    }
+    this.query.set('');
+    void this.router.navigateByUrl(this.keepLayoutQuery(categoryUrl(key)));
+  }
+
+  override async openHit(hit: { route: string }): Promise<void> {
+    this.query.set('');
+    void this.router.navigateByUrl(this.keepLayoutQuery(hit.route));
+  }
+
   override ngOnInit(): void {
     super.ngOnInit();
     this.labels.loadCampusName();
@@ -98,6 +148,32 @@ export class SettingsCentreShellComponent extends SettingsCentreComponent implem
 
   hint(moduleKey: string, field: SettingFieldDef): string {
     return defaultHint(field.defaultValue, this.value(moduleKey, field));
+  }
+
+  fieldId(moduleKey: string, field: SettingFieldDef): string {
+    return `${moduleKey}-${field.key}`;
+  }
+
+  kind(moduleKey: string, field: SettingFieldDef) {
+    return controlKind(field, this.value(moduleKey, field));
+  }
+
+  /** Controls made of several inputs are labelled as a group rather than by one `for` id. */
+  groupControl(moduleKey: string, field: SettingFieldDef): boolean {
+    const k = this.kind(moduleKey, field);
+    return k === 'multi-select' || k === 'segmented';
+  }
+
+  listChoices(moduleKey: string, field: SettingFieldDef): string[] {
+    return optionsWithStored(field.options, this.value(moduleKey, field));
+  }
+
+  notInUseLabel(moduleKey: string, field: SettingFieldDef): string {
+    return isNotYetInUse(moduleKey, field.key) ? NOT_IN_USE_LABEL : '';
+  }
+
+  notInUseHelp(moduleKey: string, field: SettingFieldDef): string {
+    return notInUseExplanation(moduleKey, field.key);
   }
 
   enabledChanged(m: { moduleKey: string }): boolean {
