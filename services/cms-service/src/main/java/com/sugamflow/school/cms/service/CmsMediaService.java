@@ -7,6 +7,7 @@ import com.sugamflow.school.cms.persistence.repo.CmsPageRepository;
 import com.sugamflow.school.cms.storage.MediaObjectStore;
 import com.sugamflow.school.cms.web.dto.MediaAssetResponse;
 import com.sugamflow.school.cms.web.dto.MediaRegisterRequest;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -126,6 +127,56 @@ public class CmsMediaService {
     MediaAssetResponse saved = toResponse(mediaRepository.save(asset));
     entitlementsClient.incrementUsage(organizationId, LIMIT_STORAGE, 1, "cms-media-upload");
     return saved;
+  }
+
+  /** Stores a validated file, reusing the same id and public URL when {@code existingId} is set. */
+  @Transactional
+  public MediaAssetResponse savePrepared(
+      String organizationId, UUID existingId, UploadRules.Prepared prepared) {
+    if (existingId == null) {
+      assertStorageAllowed(organizationId, prepared.bytes().length);
+      UUID id = UUID.randomUUID();
+      MediaObjectStore.StoredObject stored =
+          objectStore.store(
+              organizationId,
+              id,
+              prepared.fileName(),
+              prepared.contentType(),
+              new ByteArrayInputStream(prepared.bytes()),
+              prepared.bytes().length);
+      CmsMediaAsset asset = new CmsMediaAsset();
+      asset.setId(id);
+      asset.setOrganizationId(organizationId);
+      asset.setFileName(prepared.fileName());
+      asset.setContentType(prepared.contentType());
+      asset.setUrl(stored.publicUrl());
+      asset.setByteSize((long) prepared.bytes().length);
+      asset.setCreatedAt(Instant.now());
+      MediaAssetResponse saved = toResponse(mediaRepository.save(asset));
+      entitlementsClient.incrementUsage(organizationId, LIMIT_STORAGE, 1, "cms-media-upload");
+      return saved;
+    }
+    CmsMediaAsset asset =
+        mediaRepository
+            .findByIdAndOrganizationId(existingId, organizationId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Media not found"));
+    long delta = prepared.bytes().length - (asset.getByteSize() == null ? 0L : asset.getByteSize());
+    if (delta > 0) {
+      assertStorageAllowed(organizationId, delta);
+    }
+    MediaObjectStore.StoredObject stored =
+        objectStore.replace(
+            organizationId,
+            existingId,
+            prepared.fileName(),
+            prepared.contentType(),
+            new ByteArrayInputStream(prepared.bytes()),
+            prepared.bytes().length);
+    asset.setFileName(prepared.fileName());
+    asset.setContentType(prepared.contentType());
+    asset.setUrl(stored.publicUrl());
+    asset.setByteSize((long) prepared.bytes().length);
+    return toResponse(mediaRepository.save(asset));
   }
 
   public Resource loadFile(String organizationId, UUID id) {
