@@ -1,17 +1,25 @@
 <section class="page">
-  <div class="page-head">
-    <h2>Menu Builder</h2>
-    <p>Hide, rename, and reorder the live school menu. Saving changes the shell for this campus.</p>
-  </div>
+  <sf-page-header
+    title="Menu Builder"
+    subtitle="Hide, rename, and reorder the live school menu. Saving changes the menu for the whole school."
+    [breadcrumbs]="breadcrumbs"
+  />
 
-  @if (error) {
-    <p class="error panel" role="alert">{{ error }}</p>
-  }
+  <sf-settings-context-bar
+    [organisation]="ctx.organisationName()"
+    [campus]="ctx.campusLabel()"
+    [session]="ctx.sessionLabel()"
+    [hint]="scopeHint()"
+  />
+
+  @if (loading) {
+    <sf-settings-loading-state />
+  } @else if (loadError) {
+    <sf-settings-error-state [message]="loadError" />
+    <p><button type="button" class="btn" (click)="reload()">Try again</button></p>
+  } @else {
   @if (usingLiveCatalog) {
     <p class="status panel">Showing the live school menu. Save to apply labels, order, and visibility.</p>
-  }
-  @if (status) {
-    <p class="status panel">{{ status }}</p>
   }
 
   <div class="editor-layout">
@@ -106,11 +114,19 @@
         </label>
         <div class="actions">
           <button type="button" class="secondary danger" (click)="removeSelected()">Remove node</button>
-          <button type="button" (click)="save()" [disabled]="busy">
-            {{ busy ? 'Saving…' : 'Save menu tree' }}
-          </button>
         </div>
       }
     </section>
   </div>
+
+  <sf-settings-save-bar
+    [unsavedCount]="unsavedCount()"
+    [saving]="busy"
+    [saveError]="saveError"
+    [saveMessage]="unsavedCount() ? '' : saveMessage"
+    [showReset]="false"
+    (save)="save()"
+    (cancel)="discard()"
+  />
+  }
 </section>

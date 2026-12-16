@@ -1,9 +1,20 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, HostListener, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
 import { SIDE_NAV, TOP_NAV } from '../../layout/nav-catalog';
 import { catalogAsMenu, isStarterMenu, SavedMenuNode } from '../../layout/menu-drive';
+import {
+  SettingsContextBarComponent,
+  SettingsErrorStateComponent,
+  SettingsLoadingStateComponent,
+  SettingsSaveBarComponent,
+} from '../../shared/settings';
+import { SfPageHeaderComponent } from '../../shared/ui';
+import { SettingsContextService } from '../settings-centre/settings-context.service';
+import { HasUnsavedChanges, blockUnloadWhenDirty } from '../settings-centre/settings-dirty.guard';
+import { screenScopeHint } from '../settings-centre/settings-screen';
+import { menuTreeChanges } from './menu-tree.util';
 
 export interface MenuNodeDraft {
   id: string;
@@ -21,12 +32,27 @@ export interface MenuNodeDraft {
 @Component({
   selector: 'sf-menu-builder',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [
+    CommonModule,
+    FormsModule,
+    SfPageHeaderComponent,
+    SettingsContextBarComponent,
+    SettingsErrorStateComponent,
+    SettingsLoadingStateComponent,
+    SettingsSaveBarComponent,
+  ],
   templateUrl: './menu-builder.component.html',
   styleUrls: ['../../shared/admin-page.scss'],
 })
-export class MenuBuilderComponent implements OnInit {
+export class MenuBuilderComponent implements OnInit, HasUnsavedChanges {
   private readonly api = inject(ApiService);
+  protected readonly ctx = inject(SettingsContextService);
+
+  readonly breadcrumbs = [
+    { label: 'Home', link: '/admin/dashboard' },
+    { label: 'Settings', link: '/admin/settings' },
+    { label: 'Menu Builder' },
+  ];
 
   menus: MenuNodeDraft[] = [];
   selectedPath: number[] = [];
@@ -35,15 +61,53 @@ export class MenuBuilderComponent implements OnInit {
   flagsText = '';
   branchesText = '';
   busy = false;
-  status = '';
-  error = '';
+  loading = true;
+  loadError = '';
+  saveMessage = '';
+  saveError = '';
   usingLiveCatalog = false;
+  private stored: MenuNodeDraft[] = [];
 
   ngOnInit(): void {
+    this.ctx.loadCampusName();
     this.reload();
   }
 
+  unsavedCount(): number {
+    return menuTreeChanges(this.stored as never, this.menus as never);
+  }
+
+  hasUnsavedChanges(): boolean {
+    return !this.loading && !this.loadError && this.unsavedCount() > 0;
+  }
+
+  @HostListener('window:beforeunload', ['$event'])
+  onBeforeUnload(event: BeforeUnloadEvent): void {
+    blockUnloadWhenDirty(this.hasUnsavedChanges(), event);
+  }
+
+  scopeHint(): string {
+    return screenScopeHint('menu-builder', this.ctx.campusLabel(), this.ctx.sessionLabel());
+  }
+
+  discard(): void {
+    this.menus = this.clone(this.stored);
+    this.saveError = '';
+    this.saveMessage = '';
+    if (this.selectedPath.length && this.nodeAt(this.selectedPath)) {
+      this.select(this.selectedPath);
+    } else {
+      this.draft = null;
+      this.selectedPath = [];
+      if (this.menus.length) {
+        this.select([0]);
+      }
+    }
+  }
+
   reload(): void {
+    this.loading = true;
+    this.loadError = '';
     this.api.get<MenuNodeDraft[]>('/api/config/menus').subscribe({
       next: (m) => {
         const loaded = (m ?? []).map((n) => this.normalize(n));
@@ -51,16 +115,18 @@ export class MenuBuilderComponent implements OnInit {
         this.menus = this.usingLiveCatalog
           ? catalogAsMenu([...TOP_NAV, ...SIDE_NAV]).map((n) => this.normalize(n))
           : loaded;
-        if (this.usingLiveCatalog) {
-          this.status = 'Showing the live school menu. Save to apply labels, order, and visibility.';
-        }
+        this.stored = this.clone(this.menus);
+        this.loading = false;
         if (this.menus.length && !this.draft) {
           this.select([0]);
         } else if (this.selectedPath.length) {
           this.select(this.selectedPath);
         }
       },
-      error: (err) => (this.error = err?.error?.message ?? 'Failed to load menus'),
+      error: (err) => {
+        this.loading = false;
+        this.loadError = err?.error?.message ?? 'Could not load the menu.';
+      },
     });
   }
 
@@ -73,8 +139,7 @@ export class MenuBuilderComponent implements OnInit {
       this.flagsText = (this.draft.requiredFeatureFlags || []).join(', ');
       this.branchesText = (this.draft.branchIds || []).join(', ');
     }
-    this.status = '';
-    this.error = '';
+    this.saveError = '';
   }
 
   addRoot(): void {
@@ -130,22 +195,25 @@ export class MenuBuilderComponent implements OnInit {
   }
 
   save(): void {
+    if (this.busy) return;
     this.applyDraft();
     this.busy = true;
-    this.error = '';
+    this.saveError = '';
+    this.saveMessage = '';
     this.api.put<MenuNodeDraft[]>('/api/config/menus', this.menus).subscribe({
       next: (saved) => {
         this.busy = false;
         this.menus = (saved ?? []).map((n) => this.normalize(n));
         this.usingLiveCatalog = false;
-        this.status = 'Menu tree saved. The school shell now uses this menu.';
+        this.stored = this.clone(this.menus);
+        this.saveMessage = 'Menu tree saved. The school shell now uses this menu.';
         if (this.selectedPath.length) {
           this.select(this.selectedPath);
         }
       },
       error: (err) => {
         this.busy = false;
-        this.error = err?.error?.message ?? 'Save failed';
+        this.saveError = err?.error?.message ?? 'Not saved. Try again.';
       },
     });
   }

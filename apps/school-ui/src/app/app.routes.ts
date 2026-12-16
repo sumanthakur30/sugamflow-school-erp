@@ -872,6 +872,7 @@ export const routes: Routes = [
       {
         path: 'admin/menus',
         canActivate: [featureGuard],
+        canDeactivate: [settingsDirtyGuard],
         data: { feature: 'FEATURE_ADMIN_CONFIG', roles: PLATFORM_ADMIN_ROLES },
         loadComponent: () =>
           import('./features/menu-builder/menu-builder.component').then(
