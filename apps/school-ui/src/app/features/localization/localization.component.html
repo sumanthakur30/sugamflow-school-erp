@@ -1,29 +1,51 @@
-<section class="page" *ngIf="locale as l">
-  <div class="page-head">
-    <h2>Localization Engine</h2>
-    <p>Language, currency, date/time, grades, paper size — branch overrideable.</p>
-  </div>
-  <div class="panel grid two">
-    <label>Language<input [(ngModel)]="l.language" /></label>
-    <label>Currency<input [(ngModel)]="l.currency" /></label>
-    <label>Date Format<input [(ngModel)]="l.dateFormat" /></label>
-    <label>Time Format<input [(ngModel)]="l.timeFormat" /></label>
-    <label>Time Zone<input [(ngModel)]="l.timeZone" /></label>
-    <label>Academic Year Format<input [(ngModel)]="l.academicYearFormat" /></label>
-    <label>Marks Format<input [(ngModel)]="l.marksFormat" /></label>
-    <label>Grade System<input [(ngModel)]="l.gradeSystem" /></label>
-    <label>Number Format<input [(ngModel)]="l.numberFormat" /></label>
-    <label>Address Format<input [(ngModel)]="l.addressFormat" /></label>
-    <label>Paper Size
-      <select [(ngModel)]="l.paperSize">
-        <option>A4</option>
-        <option>Letter</option>
-        <option>Legal</option>
-      </select>
-    </label>
-  </div>
-  <div class="actions">
-    <button type="button" (click)="save()">Save</button>
-    @if (status) { <span class="status">{{ status }}</span> }
-  </div>
+<section class="page">
+  <sf-page-header
+    title="Language & regional formats"
+    subtitle="Language, currency, date/time, grades and paper size. Each campus can override these."
+    [breadcrumbs]="breadcrumbs"
+  />
+
+  <sf-settings-context-bar
+    [organisation]="ctx.organisationName()"
+    [campus]="ctx.campusLabel()"
+    [session]="ctx.sessionLabel()"
+    [hint]="scopeHint()"
+  />
+
+  @if (loading()) {
+    <sf-settings-loading-state />
+  } @else if (loadError()) {
+    <sf-settings-error-state [message]="loadError()" />
+    <p><button type="button" class="btn" (click)="load()">Try again</button></p>
+  } @else if (locale) {
+    <div class="panel grid two">
+      <label>Language<input [(ngModel)]="locale.language" name="language" /></label>
+      <label>Currency<input [(ngModel)]="locale.currency" name="currency" /></label>
+      <label>Date Format<input [(ngModel)]="locale.dateFormat" name="dateFormat" /></label>
+      <label>Time Format<input [(ngModel)]="locale.timeFormat" name="timeFormat" /></label>
+      <label>Time Zone<input [(ngModel)]="locale.timeZone" name="timeZone" /></label>
+      <label>Academic Year Format<input [(ngModel)]="locale.academicYearFormat" name="academicYearFormat" /></label>
+      <label>Marks Format<input [(ngModel)]="locale.marksFormat" name="marksFormat" /></label>
+      <label>Grade System<input [(ngModel)]="locale.gradeSystem" name="gradeSystem" /></label>
+      <label>Number Format<input [(ngModel)]="locale.numberFormat" name="numberFormat" /></label>
+      <label>Address Format<input [(ngModel)]="locale.addressFormat" name="addressFormat" /></label>
+      <label>Paper Size
+        <select [(ngModel)]="locale.paperSize" name="paperSize">
+          <option>A4</option>
+          <option>Letter</option>
+          <option>Legal</option>
+        </select>
+      </label>
+    </div>
+
+    <sf-settings-save-bar
+      [unsavedCount]="unsavedCount()"
+      [saving]="saving()"
+      [saveError]="saveError()"
+      [saveMessage]="unsavedCount() ? '' : saveMessage()"
+      [showReset]="false"
+      (save)="save()"
+      (cancel)="discard()"
+    />
+  }
 </section>
