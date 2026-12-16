@@ -1,7 +1,17 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, HostListener, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import {
+  SettingsContextBarComponent,
+  SettingsErrorStateComponent,
+  SettingsLoadingStateComponent,
+  SettingsSaveBarComponent,
+} from '../../shared/settings';
+import { SfPageHeaderComponent } from '../../shared/ui';
+import { SettingsContextService } from '../settings-centre/settings-context.service';
+import { HasUnsavedChanges, blockUnloadWhenDirty } from '../settings-centre/settings-dirty.guard';
+import { changedFormKeys, screenScopeHint } from '../settings-centre/settings-screen';
 import {
   BoardDefinition,
   ComplianceApiService,
@@ -13,16 +23,40 @@ import { ComplianceSubnavComponent } from './compliance-subnav.component';
 @Component({
   selector: 'sf-compliance-profile',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, RouterLink, ComplianceSubnavComponent],
+  imports: [
+    CommonModule,
+    ReactiveFormsModule,
+    RouterLink,
+    ComplianceSubnavComponent,
+    SfPageHeaderComponent,
+    SettingsContextBarComponent,
+    SettingsErrorStateComponent,
+    SettingsLoadingStateComponent,
+    SettingsSaveBarComponent,
+  ],
   styleUrls: ['../../shared/admin-page.scss'],
   template: `
     <section class="page">
-      <div class="page-head">
-        <h2>School compliance profile</h2>
-        <p>Board pack, affiliation, UDISE+, principal and trust details for submissions.</p>
-      </div>
+      <sf-page-header
+        title="School compliance profile"
+        subtitle="Board pack, affiliation, UDISE+, principal and trust details for submissions."
+        [breadcrumbs]="breadcrumbs"
+      />
       <sf-compliance-subnav />
 
+      <sf-settings-context-bar
+        [organisation]="ctx.organisationName()"
+        [campus]="ctx.campusLabel()"
+        [session]="ctx.sessionLabel()"
+        [hint]="scopeHint()"
+      />
+
+      @if (loading()) {
+        <sf-settings-loading-state />
+      } @else if (loadError()) {
+        <sf-settings-error-state [message]="loadError()" />
+        <p><button type="button" class="btn" (click)="reload()">Try again</button></p>
+      } @else {
       <div class="panel">
         <form class="grid" [formGroup]="form" (ngSubmit)="save()">
           <div class="grid two">
@@ -126,26 +160,40 @@ import { ComplianceSubnavComponent } from './compliance-subnav.component';
             <span class="field-title">Recognition details</span>
             <textarea formControlName="recognitionDetails" rows="2"></textarea>
           </label>
-          <div class="row" style="gap: 0.75rem; align-items: center">
-            <button class="btn" type="submit" [disabled]="form.invalid || saving">
-              {{ saving ? 'Saving…' : 'Save profile' }}
-            </button>
-            <a routerLink="/admin/compliance">Back to dashboard</a>
-            @if (message) {
-              <span class="muted">{{ message }}</span>
-            }
-          </div>
+          <p class="muted"><a routerLink="/admin/compliance">Back to dashboard</a></p>
         </form>
       </div>
+      <sf-settings-save-bar
+        [unsavedCount]="unsavedCount()"
+        [saving]="saving()"
+        [hasErrors]="form.invalid"
+        [saveError]="saveError()"
+        [saveMessage]="unsavedCount() ? '' : saveMessage()"
+        [showReset]="false"
+        (save)="save()"
+        (cancel)="discard()"
+      />
+      }
     </section>
   `,
 })
-export class ComplianceProfileComponent implements OnInit {
+export class ComplianceProfileComponent implements OnInit, HasUnsavedChanges {
   private readonly api = inject(ComplianceApiService);
   private readonly fb = inject(FormBuilder);
+  protected readonly ctx = inject(SettingsContextService);
 
-  saving = false;
-  message = '';
+  readonly breadcrumbs = [
+    { label: 'Home', link: '/admin/dashboard' },
+    { label: 'Compliance', link: '/admin/compliance' },
+    { label: 'School profile' },
+  ];
+
+  loading = signal(true);
+  loadError = signal('');
+  saving = signal(false);
+  saveError = signal('');
+  saveMessage = signal('');
+  private stored: Record<string, string> = {};
   boards: BoardDefinition[] = [];
   packs: ComplianceTemplate[] = [];
 
@@ -180,6 +228,13 @@ export class ComplianceProfileComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    this.ctx.loadCampusName();
+    this.reload();
+  }
+
+  reload(): void {
+    this.loading.set(true);
+    this.loadError.set('');
     this.api.listBoards().subscribe({
       next: (rows) => (this.boards = rows || []),
       error: () => (this.boards = []),
@@ -187,16 +242,50 @@ export class ComplianceProfileComponent implements OnInit {
     this.api.listPublishedPacks().subscribe({
       next: (rows) => {
         this.packs = rows || [];
-        this.ensurePackForBoard();
+        this.loadProfile();
       },
-      error: () => (this.packs = []),
+      error: () => {
+        this.packs = [];
+        this.loadProfile();
+      },
     });
+  }
+
+  private loadProfile(): void {
     this.api.getProfile().subscribe({
-      next: (p) => this.patch(p),
+      next: (p) => {
+        this.patch(p);
+        this.stored = this.fromProfile(p);
+        this.loading.set(false);
+      },
       error: (err) => {
-        this.message = err?.error?.message || 'Failed to load profile';
+        this.loading.set(false);
+        this.loadError.set(err?.error?.message || 'Could not load the compliance profile.');
       },
     });
+  }
+
+  unsavedCount(): number {
+    return changedFormKeys(this.stored, this.form.getRawValue()).length;
+  }
+
+  hasUnsavedChanges(): boolean {
+    return !this.loading() && !this.loadError() && this.unsavedCount() > 0;
+  }
+
+  @HostListener('window:beforeunload', ['$event'])
+  onBeforeUnload(event: BeforeUnloadEvent): void {
+    blockUnloadWhenDirty(this.hasUnsavedChanges(), event);
+  }
+
+  scopeHint(): string {
+    return screenScopeHint('board-profile', this.ctx.campusLabel(), this.ctx.sessionLabel());
+  }
+
+  discard(): void {
+    this.form.reset(this.stored);
+    this.saveError.set('');
+    this.saveMessage.set('');
   }
 
   onBoardChange(): void {
@@ -204,18 +293,21 @@ export class ComplianceProfileComponent implements OnInit {
   }
 
   save(): void {
-    if (this.form.invalid) return;
-    this.saving = true;
-    this.message = '';
+    if (this.form.invalid || this.saving()) return;
+    this.saving.set(true);
+    this.saveError.set('');
+    this.saveMessage.set('');
     this.api.saveProfile(this.form.getRawValue() as ComplianceProfile).subscribe({
       next: (p) => {
-        this.saving = false;
+        this.saving.set(false);
         this.patch(p);
-        this.message = `Saved · ${p.boardCode} / ${p.activePackKey || '—'} · completeness ${p.profileCompletenessPercent ?? 0}%`;
+        this.stored = this.fromProfile(p);
+        this.form.reset(this.stored);
+        this.saveMessage.set(`Saved · ${p.boardCode} / ${p.activePackKey || '—'} · completeness ${p.profileCompletenessPercent ?? 0}%`);
       },
       error: (err) => {
-        this.saving = false;
-        this.message = err?.error?.message || 'Save failed';
+        this.saving.set(false);
+        this.saveError.set(err?.error?.message || 'Not saved. Try again.');
       },
     });
   }
@@ -234,7 +326,12 @@ export class ComplianceProfileComponent implements OnInit {
   }
 
   private patch(p: ComplianceProfile): void {
-    this.form.patchValue({
+    this.form.patchValue(this.fromProfile(p));
+    this.ensurePackForBoard();
+  }
+
+  private fromProfile(p: ComplianceProfile): Record<string, string> {
+    return {
       boardCode: p.boardCode || 'CBSE',
       activePackKey: p.activePackKey || `${p.boardCode || 'CBSE'}-2026.1`,
       schoolName: p.schoolName || '',
@@ -257,7 +354,6 @@ export class ComplianceProfileComponent implements OnInit {
       trustSocietyName: p.trustSocietyName || '',
       recognitionDetails: p.recognitionDetails || '',
       infrastructureNotes: p.infrastructureNotes || '',
-    });
-    this.ensurePackForBoard();
+    };
   }
 }

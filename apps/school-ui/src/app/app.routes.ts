@@ -965,6 +965,7 @@ export const routes: Routes = [
       {
         path: 'admin/compliance/profile',
         canActivate: [featureGuard],
+        canDeactivate: [settingsDirtyGuard],
         data: { feature: 'FEATURE_CBSE_COMPLIANCE' },
         loadComponent: () =>
           import('./features/compliance/compliance-profile.component').then(
