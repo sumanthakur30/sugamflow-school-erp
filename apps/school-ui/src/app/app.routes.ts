@@ -6,6 +6,13 @@ import { UnknownRouteComponent } from './core/unknown-route.component';
 import { unknownRouteGuard } from './core/unknown-route.guard';
 import { LEGACY_REDIRECTS, financeWorkspaceRedirect } from './core/legacy-redirects';
 import { LoginComponent } from './features/login/login.component';
+import {
+  CAMPUS_ADMIN_ROLES,
+  CONFIG_ADMIN_ROLES,
+  PLATFORM_ADMIN_ROLES,
+  SETTINGS_VIEW_ROLES,
+  STAFF_DASHBOARD_ROLES,
+} from './core/route-roles';
 
 /** Guard-only finance aliases; the redirect runs before this shell is shown. */
 const financeAlias = (tab: string) => ({
@@ -23,24 +30,6 @@ function portalPage(path: string, title: string, mode: string, feature?: string)
       import('./features/portals/portal-extra.component').then((m) => m.PortalExtraComponent),
   };
 }
-
-const PLATFORM_ADMIN_ROLES = ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN'];
-const CAMPUS_ADMIN_ROLES = [...PLATFORM_ADMIN_ROLES, 'PRINCIPAL'];
-/** Mirrors school-common SchoolPermissions.CONFIG_ADMIN_ROLES (CSM-3). */
-const CONFIG_ADMIN_ROLES = [...CAMPUS_ADMIN_ROLES, 'OWNER', 'SCHOOL_OWNER', 'SCHOOL_ADMIN'];
-const SETTINGS_VIEW_ROLES = [...CAMPUS_ADMIN_ROLES, 'TEACHER', 'ACCOUNTANT', 'RECEPTION'];
-const STAFF_DASHBOARD_ROLES = [
-  ...CAMPUS_ADMIN_ROLES,
-  'SHOP_EMPLOYEE',
-  'ACCOUNTANT',
-  'ACCOUNTS',
-  'FINANCE',
-  'RECEPTION',
-  'RECEPTIONIST',
-  'LIBRARIAN',
-  'TEACHER',
-  'STAFF',
-];
 
 export const routes: Routes = [
   {
@@ -740,6 +729,15 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'admin/settings/areas/:area',
+        canActivate: [featureGuard],
+        data: { roles: SETTINGS_VIEW_ROLES },
+        loadComponent: () =>
+          import('./features/settings-centre/settings-area.component').then(
+            (m) => m.SettingsAreaComponent,
+          ),
+      },
+      {
         path: 'admin/settings/:category',
         canActivate: [featureGuard],
         data: { roles: SETTINGS_VIEW_ROLES },
@@ -753,8 +751,8 @@ export const routes: Routes = [
         canActivate: [featureGuard],
         data: { roles: SETTINGS_VIEW_ROLES },
         loadComponent: () =>
-          import('./features/settings-hub/settings-hub.component').then(
-            (m) => m.SettingsHubComponent,
+          import('./features/settings-centre/settings-home.component').then(
+            (m) => m.SettingsHomeComponent,
           ),
       },
       {
