@@ -844,6 +844,7 @@ export const routes: Routes = [
       {
         path: 'admin/certificate-types',
         canActivate: [featureGuard],
+        canDeactivate: [settingsDirtyGuard],
         data: { feature: 'FEATURE_REPORT_BUILDER', roles: CAMPUS_ADMIN_ROLES },
         loadComponent: () =>
           import('./features/certificates/certificate-types.component').then(
