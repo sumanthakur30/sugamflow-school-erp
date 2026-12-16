@@ -1,4 +1,4 @@
-import { changedFormKeys, screenScopeHint } from './settings-screen';
+import { changedFormKeys, listDifferenceCount, screenScopeHint, summariseSaveResults } from './settings-screen';
 
 describe('screen scope hint', () => {
   it('names the campus and session for campus-and-session screens', () => {
@@ -32,5 +32,22 @@ describe('changed form keys', () => {
 
   it('treats a list in a different order as changed', () => {
     expect(changedFormKeys(stored, { ...stored, list: ['EMAIL', 'SMS'] })).toEqual(['list']);
+  });
+});
+
+describe('save result summary', () => {
+  it('joins successes and has no error', () => {
+    expect(summariseSaveResults([{ ok: true, message: 'A saved.' }, { ok: true, message: 'B saved.' }])).toEqual({ message: 'A saved. B saved.', error: '' });
+  });
+
+  it('puts what saved before what failed', () => {
+    expect(summariseSaveResults([{ ok: true, message: 'A saved.' }, { ok: false, message: 'B failed.' }])).toEqual({ message: 'A saved.', error: 'A saved. B failed.' });
+  });
+});
+
+describe('list difference count', () => {
+  it('counts additions and removals, ignoring case and order', () => {
+    expect(listDifferenceCount(['MANAGE_STAFF', 'b'], ['B', 'manage_staff'])).toBe(0);
+    expect(listDifferenceCount(['a', 'b'], ['b', 'c', 'd'])).toBe(3);
   });
 });

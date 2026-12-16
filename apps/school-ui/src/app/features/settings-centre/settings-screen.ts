@@ -43,3 +43,22 @@ export function changedFormKeys(stored: object | null | undefined, current: obje
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
   return [...keys].filter((k) => canonical(a[k]) !== canonical(b[k]));
 }
+
+export type SaveResult = { ok: boolean; message: string };
+
+/** One status line for a save bar that saved several independent parts: what saved, then what did not. */
+export function summariseSaveResults(results: SaveResult[]): { message: string; error: string } {
+  const ok = results.filter((r) => r.ok).map((r) => r.message);
+  const failed = results.filter((r) => !r.ok).map((r) => r.message);
+  return { message: ok.join(' '), error: failed.length ? [...ok, ...failed].join(' ') : '' };
+}
+
+/** Items present in one list and not the other, so "3 unsaved changes" means three switches flipped. */
+export function listDifferenceCount(stored: string[], current: string[]): number {
+  const a = new Set(stored.map((s) => s.toUpperCase()));
+  const b = new Set(current.map((s) => s.toUpperCase()));
+  let n = 0;
+  for (const x of a) if (!b.has(x)) n++;
+  for (const x of b) if (!a.has(x)) n++;
+  return n;
+}

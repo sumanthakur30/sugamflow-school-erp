@@ -1,23 +1,24 @@
 <sf-hr-workspace>
 <section class="page staff-access-page">
-  <header class="page-head access-head">
-    <div>
-      <h2>Staff access</h2>
-      <p>
-        Limit what each login can do. Invite role sets the default school screens; permissions below fine-tune
-        platform capabilities for that account.
-      </p>
-    </div>
-    <button type="button" class="secondary" (click)="reload()" [disabled]="loading || saving">
+  <sf-page-header
+    title="Staff access"
+    subtitle="Limit what each login can do. Invite role sets the default school screens; permissions below fine-tune platform capabilities for that account."
+    [breadcrumbs]="breadcrumbs"
+  >
+    <button type="button" class="btn ghost" (click)="refresh()" [disabled]="loading || saving">
       {{ loading ? 'Loading…' : 'Reload' }}
     </button>
-  </header>
+  </sf-page-header>
+
+  <sf-settings-context-bar
+    [organisation]="ctx.organisationName()"
+    [campus]="ctx.campusLabel()"
+    [session]="ctx.sessionLabel()"
+    [hint]="scopeHint()"
+  />
 
   @if (error) {
     <div class="notice error-notice" role="alert">{{ error }}</div>
-  }
-  @if (status) {
-    <div class="notice success-notice" role="status">{{ status }}</div>
   }
 
   @if (loading) {
@@ -51,21 +52,13 @@
             type="button"
             class="perm-toggle"
             [class.on]="isTeacherDefaultOn(opt.code)"
-            [disabled]="teacherDefaultsSaving"
+            [disabled]="saving"
             (click)="toggleTeacherDefault(opt.code)"
             [attr.aria-pressed]="isTeacherDefaultOn(opt.code)"
           >
             <strong>{{ opt.label }}</strong>
             <small>{{ opt.hint }}</small>
           </button>
-        }
-      </div>
-      <div class="editor-actions">
-        <button type="button" (click)="saveTeacherDefaults()" [disabled]="teacherDefaultsSaving">
-          {{ teacherDefaultsSaving ? 'Saving…' : 'Save teacher defaults' }}
-        </button>
-        @if (teacherDefaultsStatus) {
-          <span class="muted">{{ teacherDefaultsStatus }}</span>
         }
       </div>
     </div>
@@ -81,7 +74,7 @@
                 type="button"
                 class="account-item"
                 [class.active]="selectedId === account.id"
-                (click)="selectAccount(account.id)"
+                (click)="chooseAccount(account.id)"
               >
                 <strong>{{ account.name || account.username || ('#' + account.id) }}</strong>
                 <span>{{ account.role || '—' }} · {{ account.status || 'ACTIVE' }}</span>
@@ -124,18 +117,19 @@
               </button>
             }
           </div>
-
-          <div class="actions">
-            <button type="button" (click)="save()" [disabled]="saving || !dirty">
-              {{ saving ? 'Saving…' : 'Save permissions' }}
-            </button>
-            <button type="button" class="secondary" (click)="resetDraft()" [disabled]="saving || !dirty">
-              Reset
-            </button>
-          </div>
         }
       </section>
     </div>
+
+    <sf-settings-save-bar
+      [unsavedCount]="unsavedCount"
+      [saving]="saving"
+      [saveError]="saveError"
+      [saveMessage]="unsavedCount ? '' : status"
+      [showReset]="false"
+      (save)="save()"
+      (cancel)="discard()"
+    />
   }
 </section>
 </sf-hr-workspace>
