@@ -1,17 +1,28 @@
 <section class="page">
-  <div class="page-head">
-    <h2>Dynamic Form Builder</h2>
-    <p>
-      Versioned multi-step forms — draft, publish, and archive — with Single, Tabs, or Wizard layout.
-      Auto-generated Excel import templates stay in sync with the active definition.
-    </p>
-    <p>
-      <a routerLink="/admin/forms/custom-fields"
-        >Custom student fields (Aadhaar, PEN, APAAR, Samagra ID and more)</a
-      >
-    </p>
-  </div>
+  <sf-page-header
+    title="Dynamic Form Builder"
+    subtitle="Versioned multi-step forms: draft, publish, and archive, with Single, Tabs, or Wizard layout. Auto-generated Excel import templates stay in sync with the active definition."
+    [breadcrumbs]="breadcrumbs"
+  />
+  <p>
+    <a routerLink="/admin/forms/custom-fields"
+      >Custom student fields (Aadhaar, PEN, APAAR, Samagra ID and more)</a
+    >
+  </p>
 
+  <sf-settings-context-bar
+    [organisation]="ctx.organisationName()"
+    [campus]="ctx.campusLabel()"
+    [session]="ctx.sessionLabel()"
+    [hint]="scopeHint()"
+  />
+
+  @if (loading) {
+    <sf-settings-loading-state />
+  } @else if (loadError) {
+    <sf-settings-error-state [message]="loadError" />
+    <p><button type="button" class="btn" (click)="reload()">Try again</button></p>
+  } @else {
   @if (error) {
     <p class="error panel" role="alert">{{ error }}</p>
   }
@@ -31,7 +42,7 @@
   <div class="editor-layout">
     <section class="panel">
       <div class="actions" style="margin-top: 0">
-        <button type="button" (click)="startNew()">New form</button>
+        <button type="button" (click)="chooseNew()">New form</button>
       </div>
       <ul class="editor-list">
         @for (form of forms; track form.formKey) {
@@ -40,7 +51,7 @@
               type="button"
               class="editor-row"
               [class.active]="!isNew && form.formKey === selectedKey"
-              (click)="select(form.formKey)"
+              (click)="chooseForm(form.formKey)"
             >
               <strong>{{ form.title || form.formKey }}</strong>
               <span>{{ form.formKey }} · {{ form.sections?.length || 0 }} sections</span>
@@ -67,7 +78,7 @@
         @if (!isNew && selectedKey) {
           <div class="subpanel">
             <div class="actions" style="margin-top: 0">
-              <button type="button" class="secondary" (click)="createDraft()" [disabled]="busy">
+              <button type="button" class="secondary" (click)="chooseCreateDraft()" [disabled]="busy">
                 New draft
               </button>
               <button type="button" class="secondary" (click)="downloadTemplate()" [disabled]="busy">
@@ -82,7 +93,7 @@
                       type="button"
                       class="editor-row"
                       [class.active]="v.version === selectedVersion"
-                      (click)="openVersion(v.version)"
+                      (click)="chooseVersion(v.version)"
                     >
                       <strong>{{ versionLabel(v) }}</strong>
                       <span>{{ v.changeNote || v.publishedAt || v.createdAt || '' }}</span>
@@ -334,4 +345,5 @@
       }
     </section>
   </div>
+  }
 </section>

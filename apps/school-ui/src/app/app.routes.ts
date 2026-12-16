@@ -779,6 +779,7 @@ export const routes: Routes = [
       {
         path: 'admin/forms',
         canActivate: [featureGuard],
+        canDeactivate: [settingsDirtyGuard],
         data: { feature: 'FEATURE_FORM_BUILDER', roles: PLATFORM_ADMIN_ROLES },
         loadComponent: () =>
           import('./features/form-builder/form-builder.component').then(

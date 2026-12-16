@@ -158,3 +158,12 @@ export function draftSaveBody(draft: {
     payload,
   };
 }
+
+/** Stable text form of a draft, for telling whether it has been edited since it was loaded or saved. */
+export function draftSnapshot(draft: unknown): string {
+  return draft ? JSON.stringify(draft) : '';
+}
+
+export function draftChanged(draft: unknown, snapshot: string): boolean {
+  return !!draft && draftSnapshot(draft) !== snapshot;
+}
