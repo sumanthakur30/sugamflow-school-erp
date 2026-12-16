@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, HostListener, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
 import { CommonModule } from '@angular/common';
@@ -9,6 +9,11 @@ import {
   ThemeService,
 } from '../../core/theme.service';
 import { environment } from '../../environments/environment';
+import { SettingsContextBarComponent, SettingsSaveBarComponent } from '../../shared/settings';
+import { SfPageHeaderComponent } from '../../shared/ui';
+import { SettingsContextService } from '../settings-centre/settings-context.service';
+import { HasUnsavedChanges, blockUnloadWhenDirty } from '../settings-centre/settings-dirty.guard';
+import { changedPaths, screenScopeHint } from '../settings-centre/settings-screen';
 
 type BrandingAssetKey =
   | 'schoolLogo'
@@ -21,13 +26,24 @@ type BrandingAssetKey =
 @Component({
   selector: 'sf-design-studio',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, SfPageHeaderComponent, SettingsContextBarComponent, SettingsSaveBarComponent],
   templateUrl: './design-studio.component.html',
   styleUrls: ['../../shared/admin-page.scss', './design-studio.component.scss'],
 })
-export class DesignStudioComponent implements OnInit {
+export class DesignStudioComponent implements OnInit, OnDestroy, HasUnsavedChanges {
   private readonly api = inject(ApiService);
   private readonly themeService = inject(ThemeService);
+  protected readonly ctx = inject(SettingsContextService);
+
+  readonly breadcrumbs = [
+    { label: 'Home', link: '/admin/dashboard' },
+    { label: 'Settings', link: '/admin/settings' },
+    { label: 'Design Studio' },
+  ];
+
+  saving = false;
+  saveError = '';
+  private stored: DesignTheme | null = null;
 
   theme: DesignTheme | null = null;
   status = '';
@@ -102,7 +118,46 @@ export class DesignStudioComponent implements OnInit {
   ];
 
   ngOnInit(): void {
+    this.ctx.loadCampusName();
     this.loadTheme();
+  }
+
+  /** Reverts the live colour preview when the screen is left with edits that were not saved. */
+  ngOnDestroy(): void {
+    if (this.hasUnsavedChanges() && this.stored) {
+      this.themeService.apply(this.clone(this.stored));
+    }
+  }
+
+  unsavedCount(): number {
+    return this.theme && this.stored ? changedPaths(this.stored, this.theme).length : 0;
+  }
+
+  hasUnsavedChanges(): boolean {
+    return this.unsavedCount() > 0;
+  }
+
+  @HostListener('window:beforeunload', ['$event'])
+  onBeforeUnload(event: BeforeUnloadEvent): void {
+    blockUnloadWhenDirty(this.hasUnsavedChanges(), event);
+  }
+
+  scopeHint(): string {
+    return screenScopeHint('design-studio', this.ctx.campusLabel(), this.ctx.sessionLabel());
+  }
+
+  discard(): void {
+    if (!this.stored) {
+      return;
+    }
+    this.theme = this.clone(this.stored);
+    this.saveError = '';
+    this.status = '';
+    this.preview();
+  }
+
+  private clone(t: DesignTheme): DesignTheme {
+    return JSON.parse(JSON.stringify(t));
   }
 
   loadTheme(): void {
@@ -112,6 +167,7 @@ export class DesignStudioComponent implements OnInit {
       next: (t) => {
         this.ensureMaps(t);
         this.theme = t;
+        this.stored = this.clone(t);
         this.loading = false;
         this.preview();
       },
@@ -119,6 +175,7 @@ export class DesignStudioComponent implements OnInit {
         const fallback = this.themeService.theme() ?? this.themeService.apply(null);
         this.ensureMaps(fallback);
         this.theme = fallback;
+        this.stored = this.clone(fallback);
         this.loading = false;
         this.serviceUnavailable = true;
         this.status =
@@ -137,17 +194,26 @@ export class DesignStudioComponent implements OnInit {
     if (!this.theme) {
       return;
     }
+    if (this.saving) {
+      return;
+    }
+    this.saving = true;
+    this.saveError = '';
     this.api.put('/api/config/design-studio/theme', this.theme).subscribe({
       next: (t) => {
         this.ensureMaps(t as DesignTheme);
         this.theme = t as DesignTheme;
+        this.stored = this.clone(this.theme);
+        this.saving = false;
         this.serviceUnavailable = false;
         this.status = 'Saved — live theme applied across the app.';
         this.preview();
       },
       error: () => {
+        this.saving = false;
         this.serviceUnavailable = true;
         this.status = 'Could not save colors. Retry after the settings service is available.';
+        this.saveError = this.status;
       },
     });
   }
@@ -157,6 +223,7 @@ export class DesignStudioComponent implements OnInit {
       next: (t) => {
         this.ensureMaps(t);
         this.theme = t;
+        this.stored = this.clone(t);
         this.serviceUnavailable = false;
         this.status = `Published version ${t.version} — login screen will use this branding.`;
         this.preview();

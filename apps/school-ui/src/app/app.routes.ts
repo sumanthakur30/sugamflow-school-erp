@@ -678,6 +678,7 @@ export const routes: Routes = [
       {
         path: 'admin/design-studio',
         canActivate: [featureGuard],
+        canDeactivate: [settingsDirtyGuard],
         data: { feature: 'FEATURE_WHITE_LABEL', roles: PLATFORM_ADMIN_ROLES },
         loadComponent: () =>
           import('./features/design-studio/design-studio.component').then(
