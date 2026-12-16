@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { SettingsHelpComponent } from './settings-help.component';
 
 let nextFieldId = 0;
 
@@ -10,6 +11,7 @@ let nextFieldId = 0;
 @Component({
   selector: 'sf-settings-field',
   standalone: true,
+  imports: [SettingsHelpComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="row" [class.changed]="changed()" [class.invalid]="!!error()">
@@ -22,11 +24,24 @@ let nextFieldId = 0;
         @if (changed()) {
           <span class="badge">Changed</span>
         }
+        @if (statusLabel()) {
+          <span class="status">{{ statusLabel() }}</span>
+        }
         @if (description()) {
           <span class="hint" [id]="hintId">{{ description() }}</span>
         }
         @if (defaultHint()) {
           <span class="hint">{{ defaultHint() }}</span>
+        }
+        @if (statusHelp() || technicalKey()) {
+          <sf-settings-help [label]="'More about ' + label()">
+            @if (statusHelp()) {
+              {{ statusHelp() }}
+            }
+            @if (technicalKey()) {
+              <span class="key">Setting key: <code>{{ technicalKey() }}</code></span>
+            }
+          </sf-settings-help>
         }
       </div>
       <div class="control" [attr.role]="forId() ? null : 'group'" [attr.aria-labelledby]="forId() ? null : labelId">
@@ -76,6 +91,19 @@ let nextFieldId = 0;
       text-transform: uppercase;
       color: var(--sf-warning-strong, #92400e);
     }
+    .status {
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 0.05rem 0.45rem;
+      border: 1px solid var(--sf-border, #c5d0ca);
+      border-radius: 999px;
+      color: var(--sf-text-muted, #64736a);
+      background: var(--sf-surface, #f4f7f5);
+    }
+    .key {
+      display: block;
+      margin-top: 0.2rem;
+    }
     .hint {
       font-size: 0.82rem;
       color: var(--sf-text-muted, #64736a);
@@ -106,6 +134,12 @@ export class SettingsFieldComponent {
   readonly defaultHint = input<string>('');
   readonly error = input<string>('');
   readonly changed = input<boolean>(false);
+  /** Short badge next to the label, for example "Not yet in use". */
+  readonly statusLabel = input<string>('');
+  /** Plain-words explanation of the badge, opened from the info button. */
+  readonly statusHelp = input<string>('');
+  /** The stored key, shown in the info text so support can match the screen to the data. */
+  readonly technicalKey = input<string>('');
 
   private readonly uid = nextFieldId++;
   protected readonly labelId = `sf-settings-field-label-${this.uid}`;
