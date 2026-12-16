@@ -9,6 +9,27 @@ export interface SettingsLink {
   fragment?: string;
   /** Plan flag; the link is hidden when the plan does not include it. */
   feature?: string;
+  /** One line shown on the navigation card for this link. */
+  description?: string;
+  /** Call-to-action on the navigation card (for example "Open Form Builder"). */
+  actionLabel?: string;
+}
+
+/**
+ * Optional wording and navigation cards for a category that has no typed form of its own.
+ * Categories without it keep the shared defaults ("Managed on its own screens", "Applies to",
+ * "Used by", "Also managed on").
+ */
+export interface SettingsOverview {
+  /** Replaces the "Managed on its own screens" badge and empty-state title. */
+  linkedStatusLabel: string;
+  scopeLabel: string;
+  usedByLabel: string;
+  emptyMessage: string;
+  shortcutsHeading: string;
+  /** Cards that jump into an existing screen for one specific form. */
+  shortcuts: SettingsLink[];
+  relatedHeading: string;
 }
 
 export interface SettingsCategoryDef {
@@ -22,6 +43,7 @@ export interface SettingsCategoryDef {
   usedBy: string[];
   /** Existing screens where the rest of this area is managed. */
   links: SettingsLink[];
+  overview?: SettingsOverview;
   /** Roles beyond owners and admins that may open it. */
   viewRoles: string[];
   /** Permission codes that also open it. */
@@ -69,6 +91,7 @@ function def(
   usedBy: string[],
   links: SettingsLink[],
   access: { roles?: string[]; permissions?: string[]; ownerAdminOnly?: boolean } = {},
+  overview?: SettingsOverview,
 ): SettingsCategoryDef {
   return {
     key,
@@ -81,6 +104,7 @@ function def(
     viewRoles: access.roles ?? [],
     permissions: access.permissions ?? [],
     ownerAdminOnly: !!access.ownerAdminOnly,
+    ...(overview ? { overview } : {}),
   };
 }
 
@@ -220,19 +244,60 @@ export const SETTINGS_CATEGORIES: SettingsCategoryDef[] = [
       { label: 'Parents', route: '/admin/parents', feature: 'FEATURE_STUDENT_MASTER' },
       { label: 'App users', route: '/admin/app-users', feature: 'FEATURE_STUDENT_MASTER' },
     ]),
-  def('forms_fields', 'Forms and fields', 'Custom fields and the dynamic form builder.',
+  def('forms_fields', 'Forms and fields',
+    'Manage custom fields and form configurations used across different modules of your school management system.',
     'Organisation / campus / session',
     'form field custom builder wizard tabs section id card fields showOnIdCard idCardOrder student_master admission_form employee_master configure identity',
     ['Admission form', 'Student form', 'Staff form', 'ID Cards'],
     [
-      { label: 'Form Builder', route: '/admin/forms', feature: 'FEATURE_FORM_BUILDER' },
       {
-        label: 'ID Card fields',
+        label: 'Form Builder',
+        route: '/admin/forms',
+        feature: 'FEATURE_FORM_BUILDER',
+        description: 'Create, customize and manage dynamic forms for different school requirements.',
+        actionLabel: 'Open Form Builder',
+      },
+      {
+        label: 'ID Card Fields',
         route: ID_CARD_FIELDS_ROUTE,
         feature: 'FEATURE_REPORT_BUILDER',
+        description: 'Configure the information and fields displayed on student and staff ID cards.',
+        actionLabel: 'Open ID Card Fields',
       },
     ],
-    { ownerAdminOnly: true }),
+    { ownerAdminOnly: true },
+    {
+      linkedStatusLabel: 'Configured separately in each module',
+      scopeLabel: 'Configuration scope',
+      usedByLabel: 'Used in',
+      emptyMessage:
+        'This section provides an overview of form and field configurations across the school management system. These settings are maintained within their respective modules rather than on one central screen.',
+      shortcutsHeading: 'Where to manage forms and fields',
+      shortcuts: [
+        {
+          label: 'Admission Form',
+          route: '/admin/forms?form=admission_form',
+          feature: 'FEATURE_FORM_BUILDER',
+          description: 'Manage admission fields',
+          actionLabel: 'Open Admission Form',
+        },
+        {
+          label: 'Student Form',
+          route: '/admin/forms?form=student_master',
+          feature: 'FEATURE_FORM_BUILDER',
+          description: 'Manage student profile fields',
+          actionLabel: 'Open Student Form',
+        },
+        {
+          label: 'Staff Form',
+          route: '/admin/forms?form=employee_master',
+          feature: 'FEATURE_FORM_BUILDER',
+          description: 'Manage staff information fields',
+          actionLabel: 'Open Staff Form',
+        },
+      ],
+      relatedHeading: 'Related configuration screens',
+    }),
   def(
     'list_tables',
     'List & Table Configuration',
@@ -436,8 +501,8 @@ export function searchSettings(
         hits.push({ categoryKey: c.key, categoryTitle: c.title, kind: 'setting', label: f.label, detail: f.description ?? '', route: url, score: s });
       }
     }
-    for (const l of c.links) {
-      const s = scoreText(q, l.label, '');
+    for (const l of [...c.links, ...(c.overview?.shortcuts ?? [])]) {
+      const s = scoreText(q, l.label, l.description ?? '');
       if (s) {
         hits.push({ categoryKey: c.key, categoryTitle: c.title, kind: 'screen', label: l.label, detail: `Opens ${l.label}`, route: l.route, score: s - 5 });
       }
@@ -465,4 +530,12 @@ export function linksOnPlan(
   flags: Record<string, boolean> | null | undefined,
 ): SettingsLink[] {
   return category.links.filter((l) => !l.feature || !flags || flags[l.feature] === true);
+}
+
+/** Shortcut cards of a category's overview that the plan allows. */
+export function shortcutsOnPlan(
+  category: SettingsCategoryDef,
+  flags: Record<string, boolean> | null | undefined,
+): SettingsLink[] {
+  return (category.overview?.shortcuts ?? []).filter((l) => !l.feature || !flags || flags[l.feature] === true);
 }

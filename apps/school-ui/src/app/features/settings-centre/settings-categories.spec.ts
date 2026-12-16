@@ -10,6 +10,7 @@ import {
   findCategory,
   linksOnPlan,
   searchSettings,
+  shortcutsOnPlan,
   settingsPaletteEntries,
   visibleCategories,
 } from './settings-categories';
@@ -159,7 +160,7 @@ describe('searchSettings', () => {
 
   it('IC-CFG-5 finds ID Card fields under printing_branding and forms_fields (D11)', () => {
     const hits = searchSettings('id card fields', all, {});
-    const screens = hits.filter((h) => h.kind === 'screen' && h.label === 'ID Card fields');
+    const screens = hits.filter((h) => h.kind === 'screen' && h.label.toLowerCase() === 'id card fields');
     expect(screens.length >= 2).toBe(true);
     expect(screens.every((h) => h.route === ID_CARD_FIELDS_ROUTE)).toBe(true);
     expect(screens.some((h) => h.categoryKey === 'printing_branding')).toBe(true);
@@ -180,10 +181,10 @@ describe('IC-CFG-5 ID Card fields deep-links', () => {
   it('wires printing_branding and forms_fields to the Configure fields desk route', () => {
     const printing = findCategory('printing_branding')!;
     const forms = findCategory('forms_fields')!;
-    expect(printing.links.some((l) => l.route === ID_CARD_FIELDS_ROUTE && l.label === 'ID Card fields')).toBe(
+    expect(printing.links.some((l) => l.route === ID_CARD_FIELDS_ROUTE && l.label.toLowerCase() === 'id card fields')).toBe(
       true,
     );
-    expect(forms.links.some((l) => l.route === ID_CARD_FIELDS_ROUTE && l.label === 'ID Card fields')).toBe(true);
+    expect(forms.links.some((l) => l.route === ID_CARD_FIELDS_ROUTE && l.label.toLowerCase() === 'id card fields')).toBe(true);
     expect(forms.usedBy).toContain('ID Cards');
     expect(ID_CARD_FIELDS_ROUTE).toBe('/admin/id-cards?configure=fields');
   });
@@ -242,5 +243,60 @@ describe('linksOnPlan', () => {
 
   it('hides nothing when the plan could not be read', () => {
     expect(linksOnPlan(fee, null).length).toBe(fee.links.length);
+  });
+});
+
+describe('Forms and fields overview', () => {
+  const cat = () => findCategory('forms_fields')!;
+
+  it('keeps the heading and uses the new description and wording', () => {
+    expect(cat().title).toBe('Forms and fields');
+    expect(cat().description).toBe(
+      'Manage custom fields and form configurations used across different modules of your school management system.',
+    );
+    expect(cat().overview?.linkedStatusLabel).toBe('Configured separately in each module');
+    expect(cat().overview?.scopeLabel).toBe('Configuration scope');
+    expect(cat().overview?.usedByLabel).toBe('Used in');
+    expect(cat().overview?.shortcutsHeading).toBe('Where to manage forms and fields');
+    expect(cat().overview?.relatedHeading).toBe('Related configuration screens');
+    expect(cat().overview?.emptyMessage).toBe(
+      'This section provides an overview of form and field configurations across the school management system. These settings are maintained within their respective modules rather than on one central screen.',
+    );
+  });
+
+  it('describes Form Builder and ID Card Fields and links to their existing screens', () => {
+    const builder = cat().links.find((l) => l.label === 'Form Builder')!;
+    const idCards = cat().links.find((l) => l.route === ID_CARD_FIELDS_ROUTE)!;
+    expect(builder.route).toBe('/admin/forms');
+    expect(builder.description).toBe('Create, customize and manage dynamic forms for different school requirements.');
+    expect(idCards.label).toBe('ID Card Fields');
+    expect(idCards.description).toBe('Configure the information and fields displayed on student and staff ID cards.');
+    expect(builder.actionLabel).toBeTruthy();
+    expect(idCards.actionLabel).toBeTruthy();
+  });
+
+  it('offers Admission, Student and Staff form shortcuts into the Form Builder deep link', () => {
+    const shortcuts = cat().overview!.shortcuts;
+    expect(shortcuts.map((s) => [s.label, s.route, s.description])).toEqual([
+      ['Admission Form', '/admin/forms?form=admission_form', 'Manage admission fields'],
+      ['Student Form', '/admin/forms?form=student_master', 'Manage student profile fields'],
+      ['Staff Form', '/admin/forms?form=employee_master', 'Manage staff information fields'],
+    ]);
+  });
+
+  it('hides shortcuts and related links the plan does not include', () => {
+    const off = { FEATURE_FORM_BUILDER: false, FEATURE_REPORT_BUILDER: true };
+    expect(shortcutsOnPlan(cat(), off).length).toBe(0);
+    expect(linksOnPlan(cat(), off).map((l) => l.label)).toEqual(['ID Card Fields']);
+    expect(shortcutsOnPlan(cat(), null).length).toBe(3);
+    expect(linksOnPlan(cat(), { FEATURE_FORM_BUILDER: true, FEATURE_REPORT_BUILDER: true }).length).toBe(2);
+  });
+
+  it('finds the shortcut cards in settings search and leaves other categories on the shared wording', () => {
+    const hits = searchSettings('student form', SETTINGS_CATEGORIES, {});
+    expect(hits.some((h) => h.kind === 'screen' && h.route === '/admin/forms?form=student_master')).toBe(true);
+    for (const other of SETTINGS_CATEGORIES.filter((c) => c.key !== 'forms_fields')) {
+      expect(other.overview).toBe(undefined);
+    }
   });
 });
