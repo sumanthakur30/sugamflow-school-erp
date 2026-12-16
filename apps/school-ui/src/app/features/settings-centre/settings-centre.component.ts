@@ -1,8 +1,8 @@
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Subscription, forkJoin, of } from 'rxjs';
-import { catchError } from 'rxjs/operators';
+import { Observable, Subscription, forkJoin, of } from 'rxjs';
+import { catchError, map, shareReplay, switchMap } from 'rxjs/operators';
 import { ApiService } from '../../core/api.service';
 import { AuthSessionService } from '../../core/auth-session.service';
 import { EntitlementsService } from '../../core/entitlements.service';
@@ -22,6 +22,14 @@ import { SfIconComponent } from '../../shared/ui/icon.component';
 import { previewAdmissionNumber } from '../settings-hub/admission-number.util';
 import { saveErrorMessage, savedMessage } from './settings-save-messages';
 import { carryLayoutQuery } from './settings-rollout';
+import {
+  ScopeTierName,
+  TierRowInfo,
+  removeConfirmMessage,
+  tierLabel,
+  tierQuery,
+  writeConfirmMessage,
+} from './scope-tier';
 import {
   SETTINGS_CATEGORIES,
   SettingsCategoryDef,
@@ -162,6 +170,14 @@ export class SettingsCentreComponent implements OnInit, OnDestroy {
   readonly historyError = signal('');
   readonly history = signal<HistoryEntry[]>([]);
   readonly rollbackBusy = signal(false);
+
+  /** Only the standard page shell offers the tier choice. The classic page never reads or sends it. */
+  protected readonly tierAware: boolean = false;
+  /** Server switch for tier-aware reads and writes. Off unless the settings service says otherwise. */
+  readonly tiersEnabled = signal(false);
+  readonly writeTier = signal<ScopeTierName>('SESSION');
+  readonly tierRows = signal<Record<string, TierRowInfo[]>>({});
+  private tierCapability$?: Observable<boolean>;
 
   /** Server said the caller may change settings; falls back to the role rule when the status call failed. */
   readonly canEdit = computed(
@@ -357,31 +373,72 @@ export class SettingsCentreComponent implements OnInit, OnDestroy {
     const mods = this.modules();
     this.docs.set({});
     this.edited.set({});
+    this.tierRows.set({});
     if (!mods.length) {
       return;
     }
     this.docsLoading.set(true);
-    forkJoin(
-      mods.map((m) =>
-        this.api.get<any>(`/api/config/modules/${m.moduleKey}`).pipe(catchError(() => of(null))),
-      ),
-    ).subscribe((results) => {
+    const results$: Observable<any[]> = this.tierAware
+      ? this.tierCapability().pipe(switchMap((on) => this.fetchDocs(mods, on)))
+      : this.fetchDocs(mods, false);
+    results$.subscribe((results) => {
       const docs: Record<string, any> = {};
       const edited: Record<string, SettingValues> = {};
       mods.forEach((m, i) => {
         docs[m.moduleKey] = results[i];
-        const stored = (results[i]?.settings ?? {}) as SettingValues;
-        const values: SettingValues = {};
-        for (const f of m.fields) {
-          values[f.key] = currentValue(f, stored);
-        }
-        edited[m.moduleKey] = values;
+        edited[m.moduleKey] = this.initialValues(m, results[i]);
       });
       this.docs.set(docs);
       this.edited.set(edited);
       this.docsLoading.set(false);
       this.revealFragment();
     });
+  }
+
+  private initialValues(m: ServerModule, doc: any): SettingValues {
+    const stored = (doc?.settings ?? {}) as SettingValues;
+    const values: SettingValues = {};
+    for (const f of m.fields) {
+      values[f.key] = currentValue(f, stored);
+    }
+    return values;
+  }
+
+  /**
+   * With the tier switch on, reads use the non-seeding peek call, so opening a page no longer
+   * creates a row at the caller's campus and session as a side effect.
+   */
+  private fetchDocs(mods: ServerModule[], peek: boolean): Observable<any[]> {
+    return forkJoin(
+      mods.map((m) =>
+        this.api
+          .get<any>(`/api/config/modules/${m.moduleKey}${peek ? '?peek=true' : ''}`)
+          .pipe(
+            map((r) => this.splitPeek(m.moduleKey, r, peek)),
+            catchError(() => of(null)),
+          ),
+      ),
+    );
+  }
+
+  private splitPeek(moduleKey: string, response: any, peek: boolean): any {
+    if (!peek) {
+      return response;
+    }
+    this.tierRows.update((all) => ({ ...all, [moduleKey]: (response?.tiers ?? []) as TierRowInfo[] }));
+    return response?.effective ?? null;
+  }
+
+  private tierCapability(): Observable<boolean> {
+    if (!this.tierCapability$) {
+      this.tierCapability$ = this.api.get<{ enabled?: boolean }>('/api/config/modules/catalog/scope-tiers').pipe(
+        map((r) => r?.enabled === true),
+        catchError(() => of(false)),
+        shareReplay(1),
+      );
+      this.subs.add(this.tierCapability$.subscribe((on) => this.tiersEnabled.set(on)));
+    }
+    return this.tierCapability$;
   }
 
   /** Opened from global search: scroll to the setting named in the URL fragment and focus it. */
@@ -505,8 +562,12 @@ export class SettingsCentreComponent implements OnInit, OnDestroy {
     });
   }
 
-  save(): void {
+  async save(): Promise<void> {
     if (!this.canEdit() || this.hasErrors() || !this.dirty() || this.saving()) {
+      return;
+    }
+    const tier = this.activeWriteTier();
+    if (tier !== 'SESSION' && !(await this.confirmWiderWrite(tier))) {
       return;
     }
     this.saving.set(true);
@@ -529,7 +590,7 @@ export class SettingsCentreComponent implements OnInit, OnDestroy {
         disableMode: edited['disableMode'] ?? stored?.disableMode ?? 'HIDE_NAV_READ_HISTORY',
         settings,
       };
-      return this.api.put<any>(`/api/config/modules/${m.moduleKey}`, body);
+      return this.api.put<any>(`/api/config/modules/${m.moduleKey}${tierQuery(this.tiersEnabled(), tier)}`, body);
     });
     forkJoin(calls).subscribe({
       next: (saved) => {
@@ -538,6 +599,73 @@ export class SettingsCentreComponent implements OnInit, OnDestroy {
         const docs = { ...this.docs() };
         todo.forEach((m, i) => (docs[m.moduleKey] = saved[i]));
         this.docs.set(docs);
+        this.refreshStatus();
+        if (this.tiersEnabled()) {
+          this.reloadPeek(todo);
+        }
+      },
+      error: (err) => {
+        this.saving.set(false);
+        this.saveError.set(saveErrorMessage(err));
+      },
+    });
+  }
+
+  /** Tier the next save writes to. Always the default unless the server switch is on. */
+  protected activeWriteTier(): ScopeTierName {
+    return this.tierAware && this.tiersEnabled() ? this.writeTier() : 'SESSION';
+  }
+
+  protected confirmWiderWrite(tier: ScopeTierName): Promise<boolean> {
+    return this.dialog.confirm(writeConfirmMessage(tier, this.dirtyModules().length), {
+      title: `Save for ${tier === 'ORG' ? 'the whole school' : 'this campus, every session'}?`,
+      confirmLabel: 'Save',
+      cancelLabel: 'Cancel',
+      tone: 'danger',
+    });
+  }
+
+  /** After a write, show what this campus and session now resolve to, not the row that was written. */
+  private reloadPeek(mods: ServerModule[]): void {
+    this.fetchDocs(mods, true).subscribe((results) => {
+      const docs = { ...this.docs() };
+      const edited = { ...this.edited() };
+      mods.forEach((m, i) => {
+        if (results[i]) {
+          docs[m.moduleKey] = results[i];
+          edited[m.moduleKey] = this.initialValues(m, results[i]);
+        }
+      });
+      this.docs.set(docs);
+      this.edited.set(edited);
+    });
+  }
+
+  /** Removes the override stored at the chosen level, so this module falls back to the next wider one. */
+  async removeOverride(m: ServerModule): Promise<void> {
+    const tier = this.writeTier();
+    if (!this.canEdit() || !this.tiersEnabled() || this.saving()) {
+      return;
+    }
+    const ok = await this.dialog.confirm(removeConfirmMessage(tier), {
+      title: `Remove ${tierLabel(tier).toLowerCase()} values?`,
+      confirmLabel: 'Remove',
+      cancelLabel: 'Keep',
+      tone: 'danger',
+    });
+    if (!ok) {
+      return;
+    }
+    this.saving.set(true);
+    this.saveError.set('');
+    this.saveMessage.set('');
+    this.api.delete<any>(`/api/config/modules/${m.moduleKey}?tier=${tier}`).subscribe({
+      next: (peek) => {
+        this.saving.set(false);
+        this.saveMessage.set('Removed. This now uses the next wider level.');
+        this.tierRows.update((all) => ({ ...all, [m.moduleKey]: (peek?.tiers ?? []) as TierRowInfo[] }));
+        this.docs.update((all) => ({ ...all, [m.moduleKey]: peek?.effective ?? all[m.moduleKey] }));
+        this.edited.update((all) => ({ ...all, [m.moduleKey]: this.initialValues(m, peek?.effective) }));
         this.refreshStatus();
       },
       error: (err) => {

@@ -58,3 +58,62 @@ select:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--sf-primary, #176b45) 55%, #fff);
   outline-offset: 1px;
 }
+
+.ss-tier {
+  margin: var(--sf-space-3, 0.75rem) 0;
+  padding: var(--sf-space-3, 0.75rem) var(--sf-space-4, 1rem);
+  border: 1px solid var(--sf-border, #d9e1dc);
+  border-radius: var(--sf-radius, 8px);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sf-space-2, 0.5rem);
+
+  legend {
+    padding: 0 var(--sf-space-2, 0.5rem);
+    font-weight: 600;
+  }
+}
+
+.ss-tier-option {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sf-space-2, 0.5rem);
+  cursor: pointer;
+
+  &.disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  input {
+    margin-top: 0.25rem;
+  }
+}
+
+.ss-tier-label {
+  display: block;
+  font-weight: 500;
+}
+
+.ss-tier-hint {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--sf-text-muted, #64736a);
+}
+
+.ss-origin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sf-space-3, 0.75rem);
+}
+
+.ss-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--sf-danger, #b42318);
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+}
