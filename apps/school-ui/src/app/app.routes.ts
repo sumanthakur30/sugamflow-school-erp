@@ -668,6 +668,7 @@ export const routes: Routes = [
       {
         path: 'admin/branches',
         canActivate: [featureGuard],
+        canDeactivate: [settingsDirtyGuard],
         data: { feature: 'FEATURE_MULTI_BRANCH', roles: CAMPUS_ADMIN_ROLES },
         loadComponent: () =>
           import('./features/branches/branches.component').then((m) => m.BranchesComponent),
