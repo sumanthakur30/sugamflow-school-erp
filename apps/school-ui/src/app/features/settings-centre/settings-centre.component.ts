@@ -31,6 +31,7 @@ import {
   isConfigAdmin,
   linksOnPlan,
   searchSettings,
+  shortcutsOnPlan,
   visibleCategories,
 } from './settings-categories';
 import {
@@ -201,6 +202,15 @@ export class SettingsCentreComponent implements OnInit, OnDestroy {
     );
   });
 
+  readonly shortcuts = computed(() => {
+    const cat = this.selected();
+    if (!cat) return [];
+    this.runtimeHealth.unhealthy();
+    return shortcutsOnPlan(cat, this.flags()).filter(
+      (link) => !this.runtimeHealth.isNavPathUnhealthy(link.route),
+    );
+  });
+
   readonly errors = computed<Record<string, string>>(() => {
     const out: Record<string, string> = {};
     for (const m of this.modules()) {
@@ -235,7 +245,11 @@ export class SettingsCentreComponent implements OnInit, OnDestroy {
   readonly hasErrors = computed(() => Object.keys(this.errors()).length > 0);
 
   readonly status = computed<CategoryStatus>(() => this.selectedLive()?.status ?? 'LINKED');
-  readonly statusLabel = computed(() => STATUS_LABEL[this.status()]);
+  readonly statusLabel = computed(() =>
+    this.status() === 'LINKED' && this.selected()?.overview
+      ? this.selected()!.overview!.linkedStatusLabel
+      : STATUS_LABEL[this.status()],
+  );
   readonly statusTone = computed(() => STATUS_TONE[this.status()]);
 
   readonly canSeeHistory = computed(
