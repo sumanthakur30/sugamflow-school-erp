@@ -332,6 +332,8 @@ export const routes: Routes = [
       { path: 'admin/finance', ...financeAlias('payments') },
       {
         path: 'admin/finance-workspace',
+        canDeactivate: [settingsDirtyGuard],
+        runGuardsAndResolvers: 'paramsOrQueryParamsChange',
         canActivate: [featureGuard],
         data: { feature: 'FEATURE_FEE' },
         loadComponent: () =>

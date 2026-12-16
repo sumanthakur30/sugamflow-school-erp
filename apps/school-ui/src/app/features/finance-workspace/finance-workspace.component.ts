@@ -3,6 +3,7 @@ import {
   Component,
   OnInit,
   Type,
+  ViewChild,
   computed,
   inject,
   signal,
@@ -21,6 +22,7 @@ import {
   FINANCE_WORKSPACE_MODULE_PATH,
   buildFinanceWorkspaceSlots,
 } from './finance-workspace.slots';
+import { HasUnsavedChanges } from '../settings-centre/settings-dirty.guard';
 import {
   FinanceTab,
   FinanceTabKey,
@@ -77,7 +79,7 @@ const LOADERS: Record<FinanceTabKey, () => Promise<Type<unknown>>> = {
     `,
   ],
 })
-export class FinanceWorkspaceComponent implements OnInit {
+export class FinanceWorkspaceComponent implements OnInit, HasUnsavedChanges {
   /** Shell Module › Slot crumbs come from sf-module-workspace (PRE-FIN). */
   readonly moduleLabel = FINANCE_WORKSPACE_MODULE_LABEL;
   readonly modulePath = FINANCE_WORKSPACE_MODULE_PATH;
@@ -88,6 +90,14 @@ export class FinanceWorkspaceComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly auth = inject(AuthSessionService);
   private readonly entitlements = inject(EntitlementsService);
+
+  @ViewChild(NgComponentOutlet) private outlet?: NgComponentOutlet;
+
+  /** The desk in view may hold unsaved edits (the standard fee grid does); the route guard asks it. */
+  hasUnsavedChanges(): boolean {
+    const desk = this.outlet?.componentInstance as Partial<HasUnsavedChanges> | null | undefined;
+    return !!desk?.hasUnsavedChanges?.();
+  }
 
   tabs: FinanceTab[] = [];
   readonly active = signal<FinanceTab | null>(null);

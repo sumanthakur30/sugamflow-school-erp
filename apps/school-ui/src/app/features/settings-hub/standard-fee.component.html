@@ -1,22 +1,24 @@
 <section class="page">
-  <div class="page-head">
-    <h2>Standard Fee Structure</h2>
-    <p>
-      Academic session {{ sessionId || 'not set' }}. This grid is a façade over Finance Structures — the same
-      class packs demand and collection use. Edit amounts here, or open
-      <a [routerLink]="structuresLink" [queryParams]="structuresQuery">Structures</a>
-      for pack keys, eligibility, and advanced lines.
-      Saving updates those structures for future assignments. Receipts and dues already recorded stay as they are.
-      <a routerLink="/admin/settings">Back to settings</a>
-    </p>
-  </div>
+  <sf-page-header
+    title="Standard fee structure"
+    [subtitle]="'Academic session ' + (sessionId || 'not set') + '. This grid edits the same class structures that fee demands and collection use. Saving updates those structures for future assignments; receipts and dues already recorded stay as they are.'"
+    [breadcrumbs]="breadcrumbs"
+  />
 
-  @if (error) {
-    <p class="error panel" role="alert">{{ error }}</p>
+  <sf-settings-context-bar
+    [organisation]="ctx.organisationName()"
+    [campus]="ctx.campusLabel()"
+    [session]="ctx.sessionLabel()"
+    [hint]="scopeHint()"
+  />
+
+  @if (loadError) {
+    <p class="error panel" role="alert">{{ loadError }}</p>
   }
-  @if (status) {
-    <p class="status panel" role="status">{{ status }}</p>
-  }
+  <p class="muted">
+    Pack keys, eligibility and advanced lines are in
+    <a [routerLink]="structuresLink" [queryParams]="structuresQuery">Structures</a>.
+  </p>
   @if (loading) {
     <p class="panel">Loading classes and fees…</p>
   } @else if (!classes.length) {
@@ -187,7 +189,16 @@
         </label>
         <button type="button" class="secondary" (click)="addCustom()" [disabled]="busy">Add custom fee</button>
       </div>
-      <button type="button" (click)="save()" [disabled]="busy">Save fee structure</button>
     </div>
+
+    <sf-settings-save-bar
+      [unsavedCount]="unsavedCount()"
+      [saving]="busy"
+      [saveError]="error"
+      [saveMessage]="unsavedCount() ? '' : status"
+      [showReset]="false"
+      (save)="save()"
+      (cancel)="discard()"
+    />
   }
 </section>
