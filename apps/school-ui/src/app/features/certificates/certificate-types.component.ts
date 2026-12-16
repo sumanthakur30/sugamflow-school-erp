@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, HostListener, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api.service';
@@ -7,6 +7,17 @@ import { ListStatusOption } from '../../shared/list-toolbar/list-controls';
 import { ListPagerComponent } from '../../shared/list-toolbar/list-pager.component';
 import { ListToolbarComponent } from '../../shared/list-toolbar/list-toolbar.component';
 import { SfPageHeaderComponent } from '../../shared/ui';
+import { DialogService } from '../../shared/ui/dialog.service';
+import {
+  SettingsContextBarComponent,
+  SettingsEmptyStateComponent,
+  SettingsErrorStateComponent,
+  SettingsLoadingStateComponent,
+} from '../../shared/settings';
+import { SettingsContextService } from '../settings-centre/settings-context.service';
+import { HasUnsavedChanges, blockUnloadWhenDirty } from '../settings-centre/settings-dirty.guard';
+import { screenScopeHint } from '../settings-centre/settings-screen';
+import { blankCertificateTypeDraft, draftHasChanges } from './certificate-type-draft';
 import { CertificatesWorkspaceComponent } from './certificates-workspace.component';
 
 export interface CertificateTypeRow {
@@ -50,6 +61,10 @@ interface CertificateTypePage {
     FormsModule,
     RouterLink,
     SfPageHeaderComponent,
+    SettingsContextBarComponent,
+    SettingsEmptyStateComponent,
+    SettingsErrorStateComponent,
+    SettingsLoadingStateComponent,
     ListToolbarComponent,
     ListPagerComponent,
     CertificatesWorkspaceComponent,
@@ -57,8 +72,10 @@ interface CertificateTypePage {
   templateUrl: './certificate-types.component.html',
   styleUrls: ['../../shared/admin-page.scss', './certificate-types.component.scss'],
 })
-export class CertificateTypesComponent implements OnInit {
+export class CertificateTypesComponent implements OnInit, HasUnsavedChanges {
   private readonly api = inject(ApiService);
+  private readonly dialog = inject(DialogService);
+  protected readonly ctx = inject(SettingsContextService);
 
   /** Shell Module › Slot crumbs come from sf-certificates-workspace (PRE-HR+ Crt). */
   readonly breadcrumbs = [
@@ -99,22 +116,31 @@ export class CertificateTypesComponent implements OnInit {
     },
   ];
 
-  draft = {
-    typeKey: '',
-    title: '',
-    category: 'Academic',
-    status: 'DRAFT',
-    templateKey: '',
-    theme: 'classic',
-  };
+  draft = blankCertificateTypeDraft();
+  loadError = signal('');
 
   ngOnInit(): void {
+    this.ctx.loadCampusName();
     this.reload();
+  }
+
+  hasUnsavedChanges(): boolean {
+    return this.showAdd && draftHasChanges(this.draft);
+  }
+
+  @HostListener('window:beforeunload', ['$event'])
+  onBeforeUnload(event: BeforeUnloadEvent): void {
+    blockUnloadWhenDirty(this.hasUnsavedChanges(), event);
+  }
+
+  scopeHint(): string {
+    return screenScopeHint('certificate-types', this.ctx.campusLabel(), this.ctx.sessionLabel());
   }
 
   reload(): void {
     this.loading.set(true);
     this.error.set('');
+    this.loadError.set('');
     this.api
       .getPage<CertificateTypeRow>('/api/reports/certificate-types', this.pageIndex, this.pageSize, {
         q: this.q || undefined,
@@ -136,7 +162,7 @@ export class CertificateTypesComponent implements OnInit {
           this.loading.set(false);
           this.rows = [];
           this.totalElements = 0;
-          this.error.set(err?.error?.message ?? 'Could not load certificate types.');
+          this.loadError.set(err?.error?.message ?? 'Could not load certificate types.');
         },
       });
   }
@@ -168,17 +194,21 @@ export class CertificateTypesComponent implements OnInit {
     this.showAdd = true;
     this.info.set('');
     this.error.set('');
-    this.draft = {
-      typeKey: '',
-      title: '',
-      category: 'Academic',
-      status: 'DRAFT',
-      templateKey: '',
-      theme: 'classic',
-    };
+    this.draft = blankCertificateTypeDraft();
   }
 
-  cancelAdd(): void {
+  async cancelAdd(): Promise<void> {
+    if (draftHasChanges(this.draft)) {
+      const discard = await this.dialog.confirm('Discard the certificate type you were adding?', {
+        title: 'Unsaved changes',
+        confirmLabel: 'Discard',
+        cancelLabel: 'Keep editing',
+        tone: 'danger',
+      });
+      if (!discard) {
+        return;
+      }
+    }
     this.showAdd = false;
   }
 
@@ -246,8 +276,14 @@ export class CertificateTypesComponent implements OnInit {
       });
   }
 
-  archive(row: CertificateTypeRow): void {
-    if (!confirm(`Archive “${row.title}”? It will hide from issue pickers.`)) {
+  async archive(row: CertificateTypeRow): Promise<void> {
+    const ok = await this.dialog.confirm(`Archive “${row.title}”? It will hide from issue pickers.`, {
+      title: 'Archive certificate type',
+      confirmLabel: 'Archive',
+      cancelLabel: 'Keep',
+      tone: 'danger',
+    });
+    if (!ok) {
       return;
     }
     this.busy.set(true);

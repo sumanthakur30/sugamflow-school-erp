@@ -5,8 +5,15 @@
     subtitle="Catalog of certificate kinds. Pick Classic or Formal theme here (points templateKey at a layout variant). Edit opens the shared Report & Certificate Designer — no separate Document Design nav."
     [breadcrumbs]="breadcrumbs"
   >
-    <button type="button" class="btn primary" (click)="openAdd()" [disabled]="busy()">+</button>
+    <button type="button" class="btn primary" (click)="openAdd()" [disabled]="busy()" aria-label="Add certificate type" title="Add certificate type">+ Add</button>
   </sf-page-header>
+
+  <sf-settings-context-bar
+    [organisation]="ctx.organisationName()"
+    [campus]="ctx.campusLabel()"
+    [session]="ctx.sessionLabel()"
+    [hint]="scopeHint()"
+  />
 
   @if (error()) {
     <p class="error panel" role="alert">{{ error() }}</p>
@@ -86,9 +93,15 @@
     />
 
     @if (loading()) {
-      <p class="muted">Loading certificate types…</p>
+      <sf-settings-loading-state />
+    } @else if (loadError()) {
+      <sf-settings-error-state [message]="loadError()" />
+      <p><button type="button" class="btn" (click)="reload()">Try again</button></p>
     } @else if (!rows.length) {
-      <p class="muted">No certificate types match. Use + to add one.</p>
+      <sf-settings-empty-state
+        title="No certificate types"
+        [message]="q || status ? 'No certificate types match the search. Clear it to see all types.' : 'Use Add to create the first certificate type.'"
+      />
     } @else {
       <div class="table-wrap">
         <table class="data cert-types-table">
