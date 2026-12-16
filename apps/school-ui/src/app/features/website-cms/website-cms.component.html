@@ -39,8 +39,22 @@
         </button>
       </div>
     </nav>
+    <sf-settings-context-bar
+      [organisation]="ctx.organisationName()"
+      [campus]="ctx.campusLabel()"
+      [session]="ctx.sessionLabel()"
+      [hint]="scopeHint()"
+    />
+    <p class="error" *ngIf="bootstrapError" role="alert">
+      {{ bootstrapError }}
+      Homepage, SEO and theme saving is turned off until they load.
+      <button type="button" class="linkish" (click)="loadWebsiteBootstrap()">Try again</button>
+    </p>
     <p class="error" *ngIf="error">{{ error }}</p>
     <p class="notice" *ngIf="mediaNotice">{{ mediaNotice }}</p>
+    <p class="notice unsaved" *ngIf="unsavedDocs().length" role="status">
+      Unsaved changes in: {{ unsavedDocs().join(', ') }}. Save each in its own tab before leaving.
+    </p>
 
     <!-- Dashboard -->
     <div class="wb-panel" *ngIf="tab === 'dashboard'">
@@ -166,7 +180,7 @@
           </div>
           <button type="button" (click)="refreshPreview()">Refresh preview</button>
           <button type="button" (click)="openPreview()">Open</button>
-          <button type="button" class="primary" (click)="saveHomepage()" [disabled]="saving">
+          <button type="button" class="primary" (click)="saveHomepage()" [disabled]="saving || !!bootstrapError">
             {{ saving ? 'Saving…' : 'Save homepage' }}
           </button>
         </div>
@@ -544,7 +558,7 @@
           <button type="button" class="linkish" (click)="setTab('media')">Media</button>
           → Use as hero / Use as OG.
         </p>
-        <button type="submit" class="primary" [disabled]="saving">
+        <button type="submit" class="primary" [disabled]="saving || !!bootstrapError">
           {{ saving ? 'Saving…' : 'Save SEO' }}
         </button>
       </form>
@@ -680,7 +694,7 @@
           <button type="button" class="linkish" (click)="setTab('media')">Media</button>
           and paste the URL here.
         </p>
-        <button type="submit" class="primary" [disabled]="saving">
+        <button type="submit" class="primary" [disabled]="saving || !!bootstrapError">
           {{ saving ? 'Saving…' : 'Save theme' }}
         </button>
       </form>
