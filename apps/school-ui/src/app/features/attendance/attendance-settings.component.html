@@ -5,20 +5,17 @@
     subtitle="Punch times, late and half-day labels, and automatic absent cutoffs for this school."
     [breadcrumbs]="breadcrumbs"
   >
-    <button type="button" class="btn ghost" (click)="reload()" [disabled]="loading() || saving()">
+    <button type="button" class="btn ghost" (click)="refresh()" [disabled]="loading() || saving()">
       Refresh
-    </button>
-    <button type="button" class="btn primary" (click)="save()" [disabled]="loading() || saving()">
-      {{ saving() ? 'Saving…' : 'Save' }}
     </button>
   </sf-page-header>
 
-  @if (saveError()) {
-    <div class="notice error-notice" role="alert">{{ saveError() }}</div>
-  }
-  @if (saveMessage()) {
-    <div class="notice success-notice" role="status">{{ saveMessage() }}</div>
-  }
+  <sf-settings-context-bar
+    [organisation]="ctx.organisationName()"
+    [campus]="ctx.campusLabel()"
+    [session]="ctx.sessionLabel()"
+    [hint]="scopeHint()"
+  />
 
   @if (loading()) {
     <sf-skeleton [rows]="8" />
@@ -29,9 +26,6 @@
           <input type="checkbox" name="enableAttendanceRules" [(ngModel)]="form.enableAttendanceRules" />
           <span>Enable / Disable Attendance Settings</span>
         </label>
-        <button type="submit" class="btn primary" [disabled]="saving()">
-          {{ saving() ? 'Saving…' : 'Save' }}
-        </button>
       </div>
 
       <p class="as-note">
@@ -210,13 +204,19 @@
           }
         </div>
       </section>
-
-      <div class="actions">
-        <button type="submit" class="btn primary" [disabled]="saving()">
-          {{ saving() ? 'Saving…' : 'Save' }}
-        </button>
-      </div>
     </form>
+  }
+
+  @if (!loading()) {
+    <sf-settings-save-bar
+      [unsavedCount]="unsavedCount()"
+      [saving]="saving()"
+      [saveError]="saveError()"
+      [saveMessage]="unsavedCount() ? '' : saveMessage()"
+      [showReset]="false"
+      (save)="save()"
+      (cancel)="discard()"
+    />
   }
 </section>
 </sf-attendance-workspace>
