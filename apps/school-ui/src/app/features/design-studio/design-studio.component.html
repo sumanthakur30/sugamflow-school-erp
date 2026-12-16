@@ -1,8 +1,16 @@
 <section class="page">
-  <div class="page-head">
-    <h2>Design Studio</h2>
-    <p>White-label branding and theme — changes apply live (preview) and persist on Save / Publish.</p>
-  </div>
+  <sf-page-header
+    title="Design Studio"
+    subtitle="White-label branding and theme. Changes show live as a preview, are kept by Save, and reach the login screen when you Publish."
+    [breadcrumbs]="breadcrumbs"
+  />
+
+  <sf-settings-context-bar
+    [organisation]="ctx.organisationName()"
+    [campus]="ctx.campusLabel()"
+    [session]="ctx.sessionLabel()"
+    [hint]="scopeHint()"
+  />
 
   @if (loading) {
     <div class="panel">Loading color settings…</div>
@@ -196,14 +204,24 @@
     /></label>
   </div>
 
-  <div class="actions sticky-actions">
-    <button type="button" (click)="save()" [disabled]="serviceUnavailable">Save Draft</button>
-    <button type="button" class="secondary" (click)="publish()" [disabled]="serviceUnavailable">
+  <div class="panel publish-row">
+    <p class="muted">
+      Publish makes the saved draft the branding shown on the login screen.
+      @if (unsavedCount()) { Save your changes first. }
+    </p>
+    <button type="button" class="secondary" (click)="publish()" [disabled]="serviceUnavailable || unsavedCount() > 0">
       Publish
     </button>
-    @if (status) {
-      <span class="status">{{ status }}</span>
-    }
   </div>
+
+  <sf-settings-save-bar
+    [unsavedCount]="unsavedCount()"
+    [saving]="saving"
+    [saveError]="saveError"
+    [saveMessage]="unsavedCount() || serviceUnavailable ? '' : status"
+    [showReset]="false"
+    (save)="save()"
+    (cancel)="discard()"
+  />
   }
 </section>
