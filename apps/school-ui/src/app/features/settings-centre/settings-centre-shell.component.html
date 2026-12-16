@@ -292,38 +292,21 @@
         }
       }
 
-      @if (!modules().length && centre() && !docsLoading() && selectedKey() !== 'list_tables' && selectedKey() !== 'form_layouts') {
-        <sf-settings-empty-state
-          [title]="cat.overview?.linkedStatusLabel ?? 'Managed on its own screens'"
-          [message]="cat.overview?.emptyMessage ?? 'This category has no single form. Use the screens listed below to change it.'"
-        />
-      }
+      @if (selectedKey() === 'forms_fields') {
+        <sf-forms-area-panel />
+      } @else {
+        @if (!modules().length && centre() && !docsLoading() && selectedKey() !== 'list_tables' && selectedKey() !== 'form_layouts') {
+          <sf-settings-empty-state
+            [title]="cat.overview?.linkedStatusLabel ?? 'Managed on its own screens'"
+            [message]="cat.overview?.emptyMessage ?? 'This category has no single form. Use the screens listed below to change it.'"
+          />
+        }
 
-      @if (cat.overview && shortcuts().length) {
-        <section class="sc-section" aria-labelledby="sc-shortcuts-heading">
-          <h3 class="sc-section-title" id="sc-shortcuts-heading">{{ cat.overview.shortcutsHeading }}</h3>
-          <ul class="sc-cards" role="list">
-            @for (l of shortcuts(); track l.route) {
-              <li>
-                <a class="sc-nav-card" [routerLink]="l.route" [fragment]="l.fragment || undefined">
-                  <span class="sc-nav-card-title">{{ l.label }}</span>
-                  @if (l.description) {
-                    <span class="sc-nav-card-desc">{{ l.description }}</span>
-                  }
-                  <span class="sc-nav-card-action">{{ l.actionLabel || 'Open' }}<span aria-hidden="true"> &rarr;</span></span>
-                </a>
-              </li>
-            }
-          </ul>
-        </section>
-      }
-
-      @if (links().length) {
-        @if (cat.overview) {
-          <section class="sc-section" aria-labelledby="sc-related-heading">
-            <h3 class="sc-section-title" id="sc-related-heading">{{ cat.overview.relatedHeading }}</h3>
+        @if (cat.overview && shortcuts().length) {
+          <section class="sc-section" aria-labelledby="sc-shortcuts-heading">
+            <h3 class="sc-section-title" id="sc-shortcuts-heading">{{ cat.overview.shortcutsHeading }}</h3>
             <ul class="sc-cards" role="list">
-              @for (l of links(); track l.route) {
+              @for (l of shortcuts(); track l.route) {
                 <li>
                   <a class="sc-nav-card" [routerLink]="l.route" [fragment]="l.fragment || undefined">
                     <span class="sc-nav-card-title">{{ l.label }}</span>
@@ -336,16 +319,37 @@
               }
             </ul>
           </section>
-        } @else {
-          <sf-settings-section title="Also managed on">
-            <ul class="sc-links" role="list">
-              @for (l of links(); track l.route) {
-                <li>
-                  <a [routerLink]="l.route" [fragment]="l.fragment || undefined">{{ l.label }}</a>
-                </li>
-              }
-            </ul>
-          </sf-settings-section>
+        }
+
+        @if (links().length) {
+          @if (cat.overview) {
+            <section class="sc-section" aria-labelledby="sc-related-heading">
+              <h3 class="sc-section-title" id="sc-related-heading">{{ cat.overview.relatedHeading }}</h3>
+              <ul class="sc-cards" role="list">
+                @for (l of links(); track l.route) {
+                  <li>
+                    <a class="sc-nav-card" [routerLink]="l.route" [fragment]="l.fragment || undefined">
+                      <span class="sc-nav-card-title">{{ l.label }}</span>
+                      @if (l.description) {
+                        <span class="sc-nav-card-desc">{{ l.description }}</span>
+                      }
+                      <span class="sc-nav-card-action">{{ l.actionLabel || 'Open' }}<span aria-hidden="true"> &rarr;</span></span>
+                    </a>
+                  </li>
+                }
+              </ul>
+            </section>
+          } @else {
+            <sf-settings-section title="Also managed on">
+              <ul class="sc-links" role="list">
+                @for (l of links(); track l.route) {
+                  <li>
+                    <a [routerLink]="l.route" [fragment]="l.fragment || undefined">{{ l.label }}</a>
+                  </li>
+                }
+              </ul>
+            </sf-settings-section>
+          }
         }
       }
 

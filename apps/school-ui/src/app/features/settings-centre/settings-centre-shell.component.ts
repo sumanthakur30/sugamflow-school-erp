@@ -36,6 +36,7 @@ import { countChangedFields, countUnsaved } from './settings-dirty';
 import { areaForCategory, areaUrl } from './settings-registry';
 import { SettingFieldDef } from './settings-form.util';
 import { NOT_IN_USE_LABEL, isNotYetInUse, notInUseExplanation } from './field-status';
+import { FormsAreaPanelComponent } from './forms-area-panel.component';
 import { HasUnsavedChanges, blockUnloadWhenDirty } from './settings-dirty.guard';
 import { categoryUrl } from './settings-categories';
 import { SettingsSelectOption } from '../../shared/settings';
@@ -62,6 +63,7 @@ import { SettingsSelectOption } from '../../shared/settings';
     SettingsErrorStateComponent,
     SettingsEmptyStateComponent,
     SettingsToggleComponent,
+    FormsAreaPanelComponent,
     SettingsInputComponent,
     SettingsSelectComponent,
     SettingsListInputComponent,
