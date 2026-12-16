@@ -378,7 +378,23 @@ export class SettingsCentreComponent implements OnInit, OnDestroy {
       this.docs.set(docs);
       this.edited.set(edited);
       this.docsLoading.set(false);
+      this.revealFragment();
     });
+  }
+
+  /** Opened from global search: scroll to the setting named in the URL fragment and focus it. */
+  private revealFragment(): void {
+    const id = this.route.snapshot.fragment;
+    if (!id) {
+      return;
+    }
+    setTimeout(() => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.scrollIntoView({ block: 'center' });
+        el.focus({ preventScroll: true });
+      }
+    }, 50);
   }
 
   groups(m: ServerModule): { group: string; fields: SettingFieldDef[] }[] {
