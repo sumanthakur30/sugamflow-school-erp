@@ -1,12 +1,17 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, HostListener, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { ApiService } from '../../core/api.service';
 import { AuthSessionService } from '../../core/auth-session.service';
+import { SettingsContextBarComponent, SettingsSaveBarComponent } from '../../shared/settings';
 import { SfFormFieldComponent, SfPageHeaderComponent, SfSkeletonComponent } from '../../shared/ui';
+import { DialogService } from '../../shared/ui/dialog.service';
+import { SettingsContextService } from '../settings-centre/settings-context.service';
+import { HasUnsavedChanges, blockUnloadWhenDirty } from '../settings-centre/settings-dirty.guard';
+import { changedFormKeys, screenScopeHint } from '../settings-centre/settings-screen';
 import {
   SCHOOL_MONTH_CHIPS,
   SchoolProfileForm,
@@ -16,6 +21,9 @@ import {
   normalizeSchoolMonths,
   orderedSchoolMonths,
 } from './school-profile.model';
+
+/** Follow from the session and the school months, so they are not counted as separate edits. */
+const DERIVED_KEYS = new Set(['sessionStartMonth', 'sessionStartDate', 'sessionEndDate']);
 
 type SessionRow = {
   definitionKey?: string;
@@ -35,12 +43,16 @@ type SessionRow = {
     SfPageHeaderComponent,
     SfFormFieldComponent,
     SfSkeletonComponent,
+    SettingsContextBarComponent,
+    SettingsSaveBarComponent,
   ],
   templateUrl: './school-profile.component.html',
   styleUrls: ['../../shared/admin-page.scss', './school-profile.component.scss'],
 })
-export class SchoolProfileComponent implements OnInit {
+export class SchoolProfileComponent implements OnInit, HasUnsavedChanges {
   private readonly api = inject(ApiService);
+  private readonly dialog = inject(DialogService);
+  protected readonly ctx = inject(SettingsContextService);
   private readonly auth = inject(AuthSessionService);
 
   readonly breadcrumbs = [
@@ -72,8 +84,55 @@ export class SchoolProfileComponent implements OnInit {
     return String(row.definitionKey || row.key || row.payload?.['definitionKey'] || '');
   }
 
+  /** What is stored, as last loaded or saved. The save bar counts differences from it. */
+  private stored: SchoolProfileForm = blankSchoolProfile();
+
   ngOnInit(): void {
+    this.ctx.loadCampusName();
     this.reload();
+  }
+
+  unsavedCount(): number {
+    return changedFormKeys(this.stored, this.form).filter((k) => !DERIVED_KEYS.has(k)).length;
+  }
+
+  hasUnsavedChanges(): boolean {
+    return this.unsavedCount() > 0;
+  }
+
+  @HostListener('window:beforeunload', ['$event'])
+  onBeforeUnload(event: BeforeUnloadEvent): void {
+    blockUnloadWhenDirty(this.hasUnsavedChanges(), event);
+  }
+
+  scopeHint(): string {
+    return screenScopeHint('school-profile', this.ctx.campusLabel(), this.ctx.sessionLabel());
+  }
+
+  discard(): void {
+    this.form = this.cloneForm(this.stored);
+    this.saveError.set('');
+    this.saveMessage.set('');
+  }
+
+  /** Header "Refresh": reload from the server, asking first when it would drop edits. */
+  async refresh(): Promise<void> {
+    if (this.hasUnsavedChanges()) {
+      const ok = await this.dialog.confirm('Reloading drops the changes you have not saved. Reload anyway?', {
+        title: 'Unsaved changes',
+        confirmLabel: 'Reload',
+        cancelLabel: 'Stay',
+        tone: 'danger',
+      });
+      if (!ok) {
+        return;
+      }
+    }
+    this.reload();
+  }
+
+  private cloneForm(form: SchoolProfileForm): SchoolProfileForm {
+    return { ...form, schoolMonths: [...form.schoolMonths] };
   }
 
   reload(): void {
@@ -97,6 +156,7 @@ export class SchoolProfileComponent implements OnInit {
         this.sessions = Array.isArray(sessions) ? sessions : [];
         this.form = this.formFromSources(profile, this.sessions, fee);
         this.refreshDerivedRange();
+        this.stored = this.cloneForm(this.form);
         this.loading.set(false);
       },
       error: (err) => {
@@ -197,23 +257,40 @@ export class SchoolProfileComponent implements OnInit {
 
     const sessionPayload = this.sessionPayloadForSave();
 
+    let sideSaveFailed = '';
     forkJoin({
       profile: this.api.put<Record<string, unknown>>('/api/compliance/profile', profileBody),
-      fee: this.api
-        .put<Record<string, unknown>>('/api/config/modules/fee', feeBody)
-        .pipe(catchError(() => of(this.feeDoc))),
+      fee: this.api.put<Record<string, unknown>>('/api/config/modules/fee', feeBody).pipe(
+        catchError(() => {
+          sideSaveFailed += ' the fee session start month';
+          return of(this.feeDoc);
+        }),
+      ),
       session: this.api
         .put<Record<string, unknown>>(
           `/api/student/lifecycle/sessions/${encodeURIComponent(this.form.sessionKey)}`,
           sessionPayload,
         )
-        .pipe(catchError(() => of(sessionPayload))),
+        .pipe(
+          catchError(() => {
+            sideSaveFailed += sideSaveFailed ? ' and the session dates' : ' the session dates';
+            return of(sessionPayload);
+          }),
+        ),
     }).subscribe({
       next: ({ profile, fee }) => {
         this.profileDoc = profile ?? this.profileDoc;
         this.feeDoc = fee ?? this.feeDoc;
         this.form = this.formFromSources(this.profileDoc, this.sessions, this.feeDoc);
         this.saving.set(false);
+        if (sideSaveFailed) {
+          // Keep the old snapshot so Save stays enabled for the retry.
+          this.saveError.set(
+            `School profile saved, but${sideSaveFailed} could not be updated. Save again to retry.`,
+          );
+          return;
+        }
+        this.stored = this.cloneForm(this.form);
         this.saveMessage.set(
           'Saved. Fee session start month and lifecycle session dates are in sync. The session switcher stays authoritative for the active year.',
         );

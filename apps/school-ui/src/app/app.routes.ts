@@ -724,6 +724,7 @@ export const routes: Routes = [
       {
         path: 'admin/settings/school-profile',
         canActivate: [featureGuard],
+        canDeactivate: [settingsDirtyGuard],
         data: { roles: [...PLATFORM_ADMIN_ROLES, 'PRINCIPAL'] },
         loadComponent: () =>
           import('./features/settings-hub/school-profile.component').then(

@@ -4,20 +4,17 @@
     subtitle="School identity, academic session months, and contact details for this organisation."
     [breadcrumbs]="breadcrumbs"
   >
-    <button type="button" class="btn ghost" (click)="reload()" [disabled]="loading() || saving()">
+    <button type="button" class="btn ghost" (click)="refresh()" [disabled]="loading() || saving()">
       Refresh
-    </button>
-    <button type="button" class="btn primary" (click)="save()" [disabled]="loading() || saving()">
-      {{ saving() ? 'Saving…' : 'Save' }}
     </button>
   </sf-page-header>
 
-  @if (saveError()) {
-    <div class="notice error-notice" role="alert">{{ saveError() }}</div>
-  }
-  @if (saveMessage()) {
-    <div class="notice success-notice" role="status">{{ saveMessage() }}</div>
-  }
+  <sf-settings-context-bar
+    [organisation]="ctx.organisationName()"
+    [campus]="ctx.campusLabel()"
+    [session]="ctx.sessionLabel()"
+    [hint]="scopeHint()"
+  />
 
   @if (loading()) {
     <sf-skeleton [rows]="10" />
@@ -136,12 +133,18 @@
         <a routerLink="/admin/compliance">Compliance</a>. Fee structures still live under Fees settings —
         only the shared session start month is synced from here.
       </p>
-
-      <div class="actions">
-        <button type="submit" class="btn primary" [disabled]="saving()">
-          {{ saving() ? 'Saving…' : 'Save' }}
-        </button>
-      </div>
     </form>
+  }
+
+  @if (!loading()) {
+    <sf-settings-save-bar
+      [unsavedCount]="unsavedCount()"
+      [saving]="saving()"
+      [saveError]="saveError()"
+      [saveMessage]="unsavedCount() ? '' : saveMessage()"
+      [showReset]="false"
+      (save)="save()"
+      (cancel)="discard()"
+    />
   }
 </section>
