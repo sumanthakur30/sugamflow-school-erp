@@ -880,6 +880,7 @@ export const routes: Routes = [
       {
         path: 'admin/ai',
         canActivate: [featureGuard],
+        canDeactivate: [settingsDirtyGuard],
         data: { feature: 'FEATURE_AI', roles: PLATFORM_ADMIN_ROLES },
         loadComponent: () =>
           import('./features/ai-config/ai-config.component').then((m) => m.AiConfigComponent),
