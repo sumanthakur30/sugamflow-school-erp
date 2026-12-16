@@ -742,8 +742,8 @@ export const routes: Routes = [
         canActivate: [featureGuard],
         data: { roles: SETTINGS_VIEW_ROLES },
         loadComponent: () =>
-          import('./features/settings-centre/settings-centre.component').then(
-            (m) => m.SettingsCentreComponent,
+          import('./features/settings-centre/settings-category-host.component').then(
+            (m) => m.SettingsCategoryHostComponent,
           ),
       },
       {

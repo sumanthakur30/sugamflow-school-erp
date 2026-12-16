@@ -1,0 +1,60 @@
+.ss-module {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sf-space-3, 0.75rem);
+  margin-bottom: var(--sf-space-4, 1rem);
+}
+
+.ss-module-title {
+  margin: var(--sf-space-2, 0.5rem) 0 0;
+  font-size: 1.1rem;
+  text-transform: capitalize;
+}
+
+.sc-meta {
+  margin: var(--sf-space-3, 0.75rem) 0;
+}
+
+sf-settings-scope-selector,
+sf-settings-error-state {
+  display: block;
+  margin-bottom: var(--sf-space-2, 0.5rem);
+}
+
+.sc-main > sf-settings-save-bar {
+  margin-top: var(--sf-space-3, 0.75rem);
+}
+
+.sc-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 400;
+  min-height: 2.25rem;
+}
+
+input[type='text'],
+input[type='number'],
+select {
+  width: 100%;
+  max-width: 22rem;
+  min-height: 2.25rem;
+  box-sizing: border-box;
+  border: 1px solid var(--sf-border, #dce4df);
+  border-radius: 6px;
+  padding: 0.4rem 0.55rem;
+  font: inherit;
+  background: #fff;
+  color: var(--sf-text, #26352e);
+}
+
+input:disabled,
+select:disabled {
+  background: var(--sf-surface, #f4f7f5);
+}
+
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--sf-primary, #176b45) 55%, #fff);
+  outline-offset: 1px;
+}

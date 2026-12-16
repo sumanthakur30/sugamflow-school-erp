@@ -20,6 +20,8 @@ import {
 import { SfDrawerComponent } from '../../shared/ui/panel-primitives.component';
 import { SfIconComponent } from '../../shared/ui/icon.component';
 import { previewAdmissionNumber } from '../settings-hub/admission-number.util';
+import { saveErrorMessage, savedMessage } from './settings-save-messages';
+import { carryLayoutQuery } from './settings-rollout';
 import {
   SETTINGS_CATEGORIES,
   SettingsCategoryDef,
@@ -127,14 +129,14 @@ const STATUS_TONE: Record<CategoryStatus, SfBadgeTone> = {
   styleUrl: './settings-centre.component.scss',
 })
 export class SettingsCentreComponent implements OnInit, OnDestroy {
-  private readonly api = inject(ApiService);
-  private readonly auth = inject(AuthSessionService);
-  private readonly entitlements = inject(EntitlementsService);
-  private readonly runtimeHealth = inject(ModuleRuntimeHealthService);
-  private readonly tenant = inject(TenantContextService);
-  private readonly dialog = inject(DialogService);
-  private readonly route = inject(ActivatedRoute);
-  private readonly router = inject(Router);
+  protected readonly api = inject(ApiService);
+  protected readonly auth = inject(AuthSessionService);
+  protected readonly entitlements = inject(EntitlementsService);
+  protected readonly runtimeHealth = inject(ModuleRuntimeHealthService);
+  protected readonly tenant = inject(TenantContextService);
+  protected readonly dialog = inject(DialogService);
+  protected readonly route = inject(ActivatedRoute);
+  protected readonly router = inject(Router);
   private readonly subs = new Subscription();
 
   readonly role = roleKey(this.auth.getRole());
@@ -462,7 +464,7 @@ export class SettingsCentreComponent implements OnInit, OnDestroy {
       return;
     }
     this.query.set('');
-    void this.router.navigateByUrl(categoryUrl(key));
+    void this.router.navigateByUrl(this.keepLayoutQuery(categoryUrl(key)));
   }
 
   async openHit(hit: SettingsSearchHit): Promise<void> {
@@ -470,10 +472,15 @@ export class SettingsCentreComponent implements OnInit, OnDestroy {
       return;
     }
     this.query.set('');
-    void this.router.navigateByUrl(hit.route);
+    void this.router.navigateByUrl(this.keepLayoutQuery(hit.route));
   }
 
-  private confirmDiscard(): Promise<boolean> {
+  /** Moving between category pages keeps `?legacy=1` / `?v2=1`, so a chosen layout stays chosen. */
+  protected keepLayoutQuery(url: string): string {
+    return carryLayoutQuery(url, this.route.snapshot.queryParamMap);
+  }
+
+  protected confirmDiscard(): Promise<boolean> {
     return this.dialog.confirm('You have changes that are not saved. Leave without saving?', {
       title: 'Unsaved changes',
       confirmLabel: 'Leave',
@@ -527,9 +534,7 @@ export class SettingsCentreComponent implements OnInit, OnDestroy {
     forkJoin(calls).subscribe({
       next: (saved) => {
         this.saving.set(false);
-        this.saveMessage.set(
-          todo.length === 1 ? 'Saved. This applies to new activity straight away.' : `Saved ${todo.length} settings groups.`,
-        );
+        this.saveMessage.set(savedMessage(todo.length));
         const docs = { ...this.docs() };
         todo.forEach((m, i) => (docs[m.moduleKey] = saved[i]));
         this.docs.set(docs);
@@ -537,7 +542,7 @@ export class SettingsCentreComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.saving.set(false);
-        this.saveError.set(err?.error?.message ?? 'Not saved. Check the values and try again.');
+        this.saveError.set(saveErrorMessage(err));
       },
     });
   }

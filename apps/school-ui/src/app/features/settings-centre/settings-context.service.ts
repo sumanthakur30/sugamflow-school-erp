@@ -96,6 +96,13 @@ export class SettingsContextService {
           this.categories.set(centre?.categories ?? null);
           this.loading.set(false);
         });
+    });
+    this.loadCampusName();
+  }
+
+  /** Reads the display name of the campus in use. Used alone by pages that load their own data. */
+  loadCampusName(): void {
+    this.tenant.whenCampusReady().subscribe(() => {
       this.api
         .get<{ branches?: { branchKey?: string; name?: string }[] }>('/api/config/branches/bootstrap')
         .pipe(catchError(() => of(null)))
