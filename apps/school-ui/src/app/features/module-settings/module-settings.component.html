@@ -1,24 +1,32 @@
-<section class="page">
+<section class="page ms">
   <div class="page-head">
     <h2>Module Settings (Advanced)</h2>
     <p>
-      Raw key editor for module settings — booleans, numbers, strings, string lists, and JSON.
-      Prefer <a routerLink="/admin/settings">Settings Centre</a> for day-to-day labeled forms
-      (especially Fees).
+      Raw key editor for module settings. Prefer <a routerLink="/admin/settings">Settings Centre</a> for
+      day-to-day labeled forms (especially Fees).
     </p>
   </div>
+
+  <p class="ms-warning panel" role="note">
+    <strong>For support use.</strong>
+    Changes here bypass the guided pages. Values are saved for
+    <strong>{{ campusLabel() }}</strong> and session <strong>{{ sessionLabel() }}</strong>.
+  </p>
 
   @if (error) {
     <p class="error panel" role="alert">{{ error }}</p>
   }
   @if (status) {
-    <p class="status panel">{{ status }}</p>
+    <p class="status panel" role="status">{{ status }}</p>
   }
 
-  <div class="chip-list" style="margin-bottom: 1rem">
+  <div class="chip-list ms-modules" role="group" aria-label="Module">
     @for (m of modules; track m) {
-      <button type="button" class="secondary" [class.active]="m === selected" (click)="load(m)">
+      <button type="button" class="secondary" [class.active]="m === selected" [attr.aria-pressed]="m === selected" (click)="choose(m)">
         {{ moduleChipLabel(m) }}
+        @if (typedCount(m)) {
+          <span class="ms-chip-count">{{ typedCount(m) }} typed</span>
+        }
       </button>
     }
   </div>
@@ -35,61 +43,164 @@
     <div class="panel">
       <h3>{{ selected }} settings{{ feeAdvancedMode ? ' (Advanced)' : '' }}</h3>
       <p class="muted">
-        Branch {{ settingsDoc.branchId || '—' }} · session
-        {{ sessionLabel() }}
+        {{ rows.length }} keys: {{ counts.typed }} typed, {{ counts.custom }} custom, {{ counts.platform }} platform.
       </p>
 
-      @for (row of rows; track row.key; let i = $index) {
-        <div class="subpanel">
-          <div class="grid two">
-            <label>
-              Key
-              <input [value]="row.key" readonly />
-            </label>
-            <label>
-              Type
-              <input [value]="row.kind" readonly />
-            </label>
+      @if (focusMissing) {
+        <p class="muted" role="status">The key "{{ focusMissing }}" is not in {{ selected }} for this campus and session.</p>
+      }
+
+      <div class="ms-tools">
+        <label class="ms-search">
+          <span class="ms-sr">Search keys</span>
+          <input type="search" placeholder="Search keys, labels or values" [value]="query" (input)="setQuery($any($event.target).value)" />
+        </label>
+        <div class="ms-filters" role="group" aria-label="Show">
+          @for (f of filters; track f.id) {
+            <button type="button" class="secondary" [class.active]="show === f.id" [attr.aria-pressed]="show === f.id" (click)="setShow(f.id)">
+              {{ f.label }} <span class="ms-chip-count">{{ filterCount(f.id) }}</span>
+            </button>
+          }
+        </div>
+      </div>
+
+      @if (!visible.length) {
+        <p class="muted">No keys match.</p>
+      }
+
+      @for (row of visible; track row.key) {
+        <div
+          class="subpanel ms-row"
+          [id]="rowId(row.key)"
+          [class.ms-changed]="changedSet.has(row.key)"
+          [class.ms-invalid]="!!errorFor(row)"
+          [class.ms-focus]="row.key === focusKey"
+        >
+          <div class="ms-head">
+            <div class="ms-name">
+              <code class="ms-key">{{ row.key }}</code>
+              @if (fieldOf(row.key); as f) {
+                <span class="ms-label">{{ f.label }}</span>
+              }
+            </div>
+            <div class="ms-badges">
+              <span class="ms-badge" [class.ms-badge-typed]="originOf(row.key) === 'typed'">{{ originLabel(row.key) }}</span>
+              @if (row.isNew) {
+                <span class="ms-badge ms-badge-new">New</span>
+              } @else if (changedSet.has(row.key)) {
+                <span class="ms-badge ms-badge-changed">Changed</span>
+              }
+              @if (notInUse(row.key)) {
+                <span class="ms-badge">{{ notInUseLabel }}</span>
+              }
+            </div>
           </div>
 
-          @if (row.kind === 'boolean') {
-            <div class="toggle">
-              <span>{{ row.key }}</span>
-              <input type="checkbox" [(ngModel)]="row.value" [name]="row.key" />
+          <div class="ms-body">
+            <div class="ms-type">
+              @if (row.isNew) {
+                <sf-settings-select
+                  [inputId]="'ms-type-' + row.key"
+                  [options]="typeOptions"
+                  [value]="row.kind"
+                  (valueChange)="setKind(row, $event)"
+                />
+              } @else {
+                <span>{{ kindLabel[row.kind] }}</span>
+              }
             </div>
-          } @else if (row.kind === 'number') {
-            <label>
-              Value
-              <input type="number" [(ngModel)]="row.value" [name]="row.key" />
-            </label>
-          } @else if (row.kind === 'string') {
-            <label>
-              Value
-              <input [(ngModel)]="row.text" [name]="row.key" />
-            </label>
-          } @else if (row.kind === 'string[]') {
-            <label>
-              Values (comma-separated)
-              <input [(ngModel)]="row.text" [name]="row.key" />
-            </label>
-          } @else {
-            <label>
-              JSON
-              <textarea rows="6" [(ngModel)]="row.text" [name]="row.key"></textarea>
-            </label>
-          }
 
-          <div class="actions">
-            <button type="button" class="secondary danger" (click)="removeRow(i)">Remove key</button>
+            <div class="ms-editor">
+              @switch (row.kind) {
+                @case ('boolean') {
+                  <sf-settings-toggle [inputId]="'ms-' + row.key" [checked]="row.value === true" (changed)="setBoolean(row, $event)" />
+                }
+                @case ('number') {
+                  @if (optionsFor(row).length) {
+                    <sf-settings-select [inputId]="'ms-' + row.key" [options]="optionsFor(row)" [value]="row.value" (valueChange)="setNumberChoice(row, $event)" />
+                  } @else {
+                    <sf-settings-input
+                      kind="number"
+                      [inputId]="'ms-' + row.key"
+                      [value]="$any(row.value)"
+                      [min]="fieldOf(row.key)?.min"
+                      [max]="fieldOf(row.key)?.max"
+                      [invalid]="!!errorFor(row)"
+                      (valueChange)="setNumber(row, $event)"
+                    />
+                  }
+                }
+                @case ('string') {
+                  @if (optionsFor(row).length) {
+                    <sf-settings-select [inputId]="'ms-' + row.key" [options]="optionsFor(row)" [value]="row.text" (valueChange)="setText(row, $event)" />
+                  } @else {
+                    <sf-settings-input
+                      [inputId]="'ms-' + row.key"
+                      [value]="row.text ?? ''"
+                      [maxLength]="fieldOf(row.key)?.maxLength"
+                      [invalid]="!!errorFor(row)"
+                      (valueChange)="setText(row, $event)"
+                    />
+                  }
+                }
+                @case ('string[]') {
+                  <sf-settings-list-input
+                    [inputId]="'ms-' + row.key"
+                    [options]="fieldOf(row.key)?.options ?? []"
+                    [value]="row.value"
+                    (valueChange)="setList(row, $event)"
+                  />
+                }
+                @default {
+                  <sf-settings-input
+                    kind="textarea"
+                    [inputId]="'ms-' + row.key"
+                    [value]="row.text ?? ''"
+                    [invalid]="!!errorFor(row)"
+                    (valueChange)="setText(row, $event)"
+                  />
+                }
+              }
+              @if (errorFor(row)) {
+                <p class="ms-error" role="alert">{{ errorFor(row) }}</p>
+              }
+              @if (fieldOf(row.key)?.description; as d) {
+                <p class="muted ms-desc">{{ d }}</p>
+              }
+            </div>
+
+            <div class="ms-actions">
+              <button type="button" class="secondary danger" (click)="removeRow(row)">Remove key</button>
+            </div>
           </div>
         </div>
       }
 
-      <div class="actions">
-        <button type="button" class="secondary" (click)="addKey()">Add key</button>
-        <button type="button" (click)="save()" [disabled]="busy">
-          {{ busy ? 'Saving…' : 'Save' }}
-        </button>
+      <div class="ms-footer">
+        @if (changeCount) {
+          <div class="ms-summary panel" role="status" aria-label="Changes to save">
+            <strong>{{ changeCount }} unsaved change{{ changeCount === 1 ? '' : 's' }} in {{ selected }}</strong>
+            <ul>
+              @if (diff.changed.length) {
+                <li>Changed: {{ diff.changed.join(', ') }}</li>
+              }
+              @if (diff.added.length) {
+                <li>Added: {{ diff.added.join(', ') }}</li>
+              }
+              @if (diff.removed.length) {
+                <li>Removed: {{ diff.removed.join(', ') }}</li>
+              }
+            </ul>
+          </div>
+        }
+
+        <div class="actions">
+          <button type="button" class="secondary" (click)="addKey()">Add key</button>
+          <button type="button" class="secondary" (click)="discard()" [disabled]="!changeCount || busy">Discard</button>
+          <button type="button" (click)="save()" [disabled]="busy || !changeCount">
+            {{ busy ? 'Saving…' : 'Save' }}
+          </button>
+        </div>
       </div>
     </div>
   }

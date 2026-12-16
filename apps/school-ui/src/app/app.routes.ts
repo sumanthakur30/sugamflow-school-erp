@@ -760,6 +760,7 @@ export const routes: Routes = [
       {
         path: 'admin/modules',
         canActivate: [featureGuard],
+        canDeactivate: [settingsDirtyGuard],
         data: { feature: 'FEATURE_ADMIN_CONFIG', roles: PLATFORM_ADMIN_ROLES },
         loadComponent: () =>
           import('./features/module-settings/module-settings.component').then(
