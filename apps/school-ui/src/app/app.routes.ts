@@ -854,6 +854,7 @@ export const routes: Routes = [
       },
       {
         path: 'admin/notifications',
+        canDeactivate: [settingsDirtyGuard],
         loadComponent: () =>
           import('./features/notifications/notifications.component').then(
             (m) => m.NotificationsComponent,

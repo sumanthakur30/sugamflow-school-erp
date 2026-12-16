@@ -1,8 +1,13 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, HostListener, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
+import { SettingsContextBarComponent, SettingsSaveBarComponent } from '../../shared/settings';
+import { DialogService } from '../../shared/ui/dialog.service';
 import { CommsWorkspaceComponent } from '../comms/comms-workspace.component';
+import { SettingsContextService } from '../settings-centre/settings-context.service';
+import { HasUnsavedChanges, blockUnloadWhenDirty } from '../settings-centre/settings-dirty.guard';
+import { screenScopeHint } from '../settings-centre/settings-screen';
 
 type EventRouting = {
   event: string;
@@ -15,16 +20,25 @@ type EventRouting = {
 @Component({
   selector: 'sf-notifications',
   standalone: true,
-  imports: [CommonModule, FormsModule, CommsWorkspaceComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    CommsWorkspaceComponent,
+    SettingsContextBarComponent,
+    SettingsSaveBarComponent,
+  ],
   templateUrl: './notifications.component.html',
   styleUrls: ['./notifications.component.scss', '../../shared/admin-page.scss'],
 })
-export class NotificationsComponent implements OnInit {
+export class NotificationsComponent implements OnInit, HasUnsavedChanges {
   private readonly api = inject(ApiService);
+  private readonly dialog = inject(DialogService);
+  protected readonly ctx = inject(SettingsContextService);
 
   loading = true;
   saving = false;
   error = '';
+  saveError = '';
   status = '';
 
   allChannels: string[] = [];
@@ -35,7 +49,57 @@ export class NotificationsComponent implements OnInit {
   draftChannels: string[] = [];
 
   ngOnInit(): void {
+    this.ctx.loadCampusName();
     this.reload();
+  }
+
+  hasUnsavedChanges(): boolean {
+    return this.dirty;
+  }
+
+  /** One for the on/off switch and one for the channel list, whichever differ from what is stored. */
+  get unsavedCount(): number {
+    const current = this.selected;
+    if (!current) {
+      return 0;
+    }
+    const a = [...current.channels].map((c) => c.toUpperCase()).sort().join('|');
+    const b = [...this.draftChannels].map((c) => c.toUpperCase()).sort().join('|');
+    return (current.enabled !== this.draftEnabled ? 1 : 0) + (a !== b ? 1 : 0);
+  }
+
+  @HostListener('window:beforeunload', ['$event'])
+  onBeforeUnload(event: BeforeUnloadEvent): void {
+    blockUnloadWhenDirty(this.dirty, event);
+  }
+
+  scopeHint(): string {
+    return screenScopeHint('notifications', this.ctx.campusLabel(), this.ctx.sessionLabel());
+  }
+
+  private async confirmDiscard(): Promise<boolean> {
+    if (!this.dirty) {
+      return true;
+    }
+    return this.dialog.confirm(
+      `You have unsaved changes to ${this.selectedEvent}. Discard them?`,
+      { title: 'Unsaved changes', confirmLabel: 'Discard', cancelLabel: 'Keep editing', tone: 'danger' },
+    );
+  }
+
+  async refresh(): Promise<void> {
+    if (await this.confirmDiscard()) {
+      this.reload();
+    }
+  }
+
+  async chooseEvent(event: string): Promise<void> {
+    if (event === this.selectedEvent) {
+      return;
+    }
+    if (await this.confirmDiscard()) {
+      this.selectEvent(event);
+    }
   }
 
   get selected(): EventRouting | null {
@@ -97,6 +161,7 @@ export class NotificationsComponent implements OnInit {
   selectEvent(event: string): void {
     this.selectedEvent = event;
     this.status = '';
+    this.saveError = '';
     const row = this.routing.find((item) => item.event === event);
     this.draftEnabled = row?.enabled ?? true;
     this.draftChannels = [...(row?.channels ?? ['IN_APP'])];
@@ -171,7 +236,7 @@ export class NotificationsComponent implements OnInit {
       return;
     }
     this.saving = true;
-    this.error = '';
+    this.saveError = '';
     this.status = '';
     const channels = this.draftEnabled
       ? Array.from(new Set([...this.draftChannels.map((c) => c.toUpperCase()), 'IN_APP']))
@@ -192,7 +257,7 @@ export class NotificationsComponent implements OnInit {
           this.saving = false;
         },
         error: (err) => {
-          this.error = err?.error?.message ?? err?.message ?? 'Save failed.';
+          this.saveError = err?.error?.message ?? err?.message ?? 'Save failed.';
           this.saving = false;
         },
       });
