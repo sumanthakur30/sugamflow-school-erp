@@ -1,12 +1,16 @@
 <section class="page">
-  <div class="page-head">
-    <h2>Campuses / Branches</h2>
-    <p>
-      First-class multi-campus configuration — switch context via
-      <code>X-Branch-Id</code>, gated by FEATURE_MULTI_BRANCH and plan
-      <code>maxBranches</code>.
-    </p>
-  </div>
+  <sf-page-header
+    title="Campuses"
+    subtitle="Add campuses, edit their details and choose the default. Switching campus changes which campus you are working in."
+    [breadcrumbs]="breadcrumbs"
+  />
+
+  <sf-settings-context-bar
+    [organisation]="ctx.organisationName()"
+    [campus]="ctx.campusLabel()"
+    [session]="ctx.sessionLabel()"
+    [hint]="scopeHint()"
+  />
 
   @if (error) {
     <p class="error panel" role="alert">{{ error }}</p>
@@ -76,7 +80,11 @@
               Switch here
             </button>
             @if (canManage) {
-              <button type="button" class="secondary" (click)="saveMeta(b)" [disabled]="busy">Save</button>
+              <button type="button" class="secondary" (click)="saveMeta(b)" [disabled]="busy || !cardChanges(b)">Save</button>
+              @if (cardChanges(b)) {
+                <button type="button" class="secondary" (click)="undoCard(b)" [disabled]="busy">Undo</button>
+                <span class="chip" role="status">{{ cardChanges(b) }} unsaved {{ cardChanges(b) === 1 ? 'change' : 'changes' }}</span>
+              }
               @if (!b.isDefault) {
                 <button type="button" class="secondary" (click)="setDefault(b.branchKey)" [disabled]="busy">
                   Make default
