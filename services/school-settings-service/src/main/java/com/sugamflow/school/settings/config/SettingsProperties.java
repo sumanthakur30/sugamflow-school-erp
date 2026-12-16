@@ -7,6 +7,7 @@ public class SettingsProperties {
 
   private final Integrations integrations = new Integrations();
   private final Audit audit = new Audit();
+  private final ScopeTiers scopeTiers = new ScopeTiers();
 
   public Integrations getIntegrations() {
     return integrations;
@@ -14,6 +15,27 @@ public class SettingsProperties {
 
   public Audit getAudit() {
     return audit;
+  }
+
+  public ScopeTiers getScopeTiers() {
+    return scopeTiers;
+  }
+
+  /**
+   * Settings Centre S7 switch. Off by default: module settings keep reading and writing exactly as
+   * before. When on, {@code ?peek=true}, {@code ?tier=} writes and {@code DELETE ?tier=} become
+   * available on {@code /api/config/modules/{moduleKey}}.
+   */
+  public static class ScopeTiers {
+    private boolean enabled = false;
+
+    public boolean isEnabled() {
+      return enabled;
+    }
+
+    public void setEnabled(boolean enabled) {
+      this.enabled = enabled;
+    }
   }
 
   /** Config-change audit delivery to audit-service (bounded so writes never stall on audit). */

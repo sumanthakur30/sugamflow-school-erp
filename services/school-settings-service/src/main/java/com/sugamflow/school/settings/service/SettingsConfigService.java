@@ -9,7 +9,9 @@ import com.sugamflow.school.settings.model.DesignTheme;
 import com.sugamflow.school.settings.model.DisableMode;
 import com.sugamflow.school.settings.model.LocalizationSettings;
 import com.sugamflow.school.settings.model.MenuNode;
+import com.sugamflow.school.settings.model.ModulePeek;
 import com.sugamflow.school.settings.model.ModuleSettings;
+import com.sugamflow.school.settings.model.ScopeTier;
 import com.sugamflow.school.settings.model.AcademicSessionOption;
 import com.sugamflow.school.settings.model.UiScreenConfig;
 import com.sugamflow.school.settings.model.UserNavPrefs;
@@ -159,6 +161,11 @@ public class SettingsConfigService {
       }
       return ms;
     }
+    return saveModule(buildDefaultModule(moduleKey, org, branch, session));
+  }
+
+  private ModuleSettings buildDefaultModule(
+      String moduleKey, String org, String branch, String session) {
     ModuleSettings ms = new ModuleSettings(moduleKey, org, branch);
     ms.setAcademicSessionId(blankToNull(session));
     ms.setResolvedFrom("DEFAULT");
@@ -170,7 +177,112 @@ public class SettingsConfigService {
     settings.put("notes", "Configure without code changes");
     applyAllModuleDefaults(moduleKey, settings);
     ms.setSettings(settings);
-    return saveModule(ms);
+    return ms;
+  }
+
+  /**
+   * Settings Centre S7. What the caller's scope resolves to plus which tiers hold a row, without
+   * seeding anything: unlike {@link #getModule}, a module with no stored row stays unstored and
+   * comes back as {@code resolvedFrom = DEFAULT}.
+   */
+  @Transactional(readOnly = true)
+  public ModulePeek peekModule(String moduleKey, String org, String branch, String session) {
+    String branchKey = blankToNull(branch);
+    String sessionKey = blankToNull(session);
+    ModuleSettings effective;
+    Optional<ResolvedModule> stored = resolveStored(moduleKey, org, branch, session);
+    if (stored.isPresent()) {
+      effective = stored.get().module();
+      effective.setResolvedFrom(stored.get().tier());
+      effective.setDependencyWarnings(ModuleDependencyCatalog.dependentsOf(moduleKey));
+      enrichModuleDefaults(effective);
+    } else {
+      effective = buildDefaultModule(moduleKey, org, branch, session);
+    }
+    List<ModulePeek.TierRow> tiers = new ArrayList<>();
+    tiers.add(tierRow(ScopeTier.SESSION, sessionKey != null && branchKey != null,
+        sessionKey == null || branchKey == null ? Optional.empty()
+            : findExactRow(moduleKey, org, branchKey, sessionKey)));
+    tiers.add(tierRow(ScopeTier.CAMPUS, branchKey != null,
+        branchKey == null ? Optional.empty() : findExactRow(moduleKey, org, branchKey, null)));
+    tiers.add(tierRow(ScopeTier.ORG, true, findExactRow(moduleKey, org, null, null)));
+    return new ModulePeek(effective, tiers);
+  }
+
+  private ModulePeek.TierRow tierRow(
+      ScopeTier tier, boolean available, Optional<ModuleSettingsEntity> row) {
+    return new ModulePeek.TierRow(
+        tier.name(),
+        available,
+        row.isPresent(),
+        row.map(ModuleSettingsEntity::getUpdatedAt).map(java.time.Instant::toString).orElse(null));
+  }
+
+  /** The row stored at exactly this (branch, session), or empty. No inheritance, no legacy match. */
+  private Optional<ModuleSettingsEntity> findExactRow(
+      String moduleKey, String org, String branch, String session) {
+    String branchKey = blankToNull(branch);
+    String sessionKey = blankToNull(session);
+    List<ModuleSettingsEntity> rows =
+        sessionKey == null
+            ? moduleSettingsRepository.findInheritanceCandidatesWithoutSession(org, branchKey, moduleKey)
+            : moduleSettingsRepository.findInheritanceCandidates(org, branchKey, sessionKey, moduleKey);
+    return rows.stream()
+        .filter(
+            e ->
+                java.util.Objects.equals(blankToNull(e.getBranchId()), branchKey)
+                    && java.util.Objects.equals(blankToNull(e.getAcademicSessionId()), sessionKey))
+        .findFirst();
+  }
+
+  @Transactional(readOnly = true)
+  public Optional<ModuleSettings> findTierRow(
+      String moduleKey, String org, String branch, String session) {
+    return findExactRow(moduleKey, org, branch, session).map(this::toModule);
+  }
+
+  /**
+   * Upserts exactly the row addressed by the document's (branch, session). Unlike {@link
+   * #saveModule} it never falls back to the legacy "same branch, any session" lookup, which could
+   * turn an existing session row into a campus row.
+   */
+  @Transactional
+  public ModuleSettings saveModuleExact(ModuleSettings settings) {
+    String org = settings.getOrganizationId();
+    String branch = blankToNull(settings.getBranchId());
+    String session = blankToNull(settings.getAcademicSessionId());
+    String moduleKey = settings.getModuleKey();
+    ModuleSettingsEntity entity =
+        findExactRow(moduleKey, org, branch, session).orElseGet(ModuleSettingsEntity::new);
+    entity.setOrganizationId(org);
+    entity.setBranchId(branch);
+    entity.setAcademicSessionId(session);
+    entity.setModuleKey(moduleKey);
+    Map<String, Object> payload =
+        settings.getSettings() == null ? new LinkedHashMap<>() : new LinkedHashMap<>(settings.getSettings());
+    String disableMode =
+        blankToNull(settings.getDisableMode()) == null
+            ? DisableMode.HIDE_NAV_READ_HISTORY.name()
+            : DisableMode.from(settings.getDisableMode()).name();
+    if (payload.get("disableMode") != null) {
+      disableMode = DisableMode.from(payload.get("disableMode")).name();
+    }
+    entity.setDisableMode(disableMode);
+    entity.setSchemaVersion(settings.getSchemaVersion() <= 0 ? 1 : settings.getSchemaVersion());
+    entity.setPayload(payload);
+    entity.setUpdatedAt(Instant.now());
+    ModuleSettings saved = toModule(moduleSettingsRepository.save(entity));
+    saved.setResolvedFrom(session != null ? "SESSION" : branch != null ? "BRANCH" : "ORG");
+    saved.setDependencyWarnings(ModuleDependencyCatalog.dependentsOf(moduleKey));
+    return saved;
+  }
+
+  /** Removes the override stored at exactly this (branch, session). @return false when none exists. */
+  @Transactional
+  public boolean deleteTierRow(String moduleKey, String org, String branch, String session) {
+    Optional<ModuleSettingsEntity> row = findExactRow(moduleKey, org, branch, session);
+    row.ifPresent(moduleSettingsRepository::delete);
+    return row.isPresent();
   }
 
   /** Throws {@link ModuleDisabledException} when the resolved module blocks writes. */

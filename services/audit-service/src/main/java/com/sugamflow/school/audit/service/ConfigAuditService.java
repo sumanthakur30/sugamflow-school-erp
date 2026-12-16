@@ -155,8 +155,7 @@ public class ConfigAuditService {
     Map<String, Object> restore = original.getOldValue();
     switch (type) {
       case "DESIGN_THEME" -> engines.restoreDesignTheme(scope, restore);
-      case "MODULE_SETTINGS" ->
-          engines.restoreModuleSettings(scope, original.getEntityKey(), restore);
+      case "MODULE_SETTINGS" -> restoreModuleSettings(scope, original, restore);
       case "LOCALIZATION" -> engines.restoreLocalization(scope, restore);
       case "MENU_CONFIG" -> engines.restoreMenus(scope, restore);
       case "LIST_VIEW_CONFIG" ->
@@ -167,6 +166,47 @@ public class ConfigAuditService {
         // Audit-only rollback for unknown entity types (sample / future writers).
       }
     }
+  }
+
+  /**
+   * Audit rows written by the tier-aware settings endpoints carry {@code scopeTier},
+   * {@code scopeBranchId} and {@code scopeSessionId}. Those are restored at the row they changed,
+   * whoever is rolling back and whichever campus or session they are viewing. Rows without the
+   * markers (everything written before) keep the original behaviour: restore at the caller's scope.
+   */
+  private void restoreModuleSettings(
+      TenantScope scope, ConfigChangeAuditEntity original, Map<String, Object> restore) {
+    Map<String, Object> marks = original.getNewValue();
+    Object tier = marks == null ? null : marks.get("scopeTier");
+    if (tier == null) {
+      engines.restoreModuleSettings(scope, original.getEntityKey(), restore);
+      return;
+    }
+    TenantScope at =
+        new TenantScope(
+            scope.organizationId(),
+            blankToNull(marks.get("scopeBranchId")),
+            blankToNull(marks.get("scopeSessionId")),
+            scope.userId(),
+            scope.roleCode(),
+            scope.permissions());
+    boolean rowExistedBefore =
+        restore == null || !Boolean.FALSE.equals(restore.get("scopeRowExisted"));
+    if (!rowExistedBefore) {
+      engines.deleteModuleOverride(at, original.getEntityKey(), String.valueOf(tier));
+      return;
+    }
+    Map<String, Object> body = new LinkedHashMap<>(restore == null ? Map.of() : restore);
+    body.keySet().removeIf(k -> k.startsWith("scope"));
+    engines.restoreModuleSettingsAtTier(at, original.getEntityKey(), body, String.valueOf(tier));
+  }
+
+  private static String blankToNull(Object v) {
+    if (v == null) {
+      return null;
+    }
+    String s = String.valueOf(v);
+    return s.isBlank() ? null : s;
   }
 
   private void requireFeature() {

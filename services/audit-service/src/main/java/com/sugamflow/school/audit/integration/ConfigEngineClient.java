@@ -53,6 +53,33 @@ public class ConfigEngineClient {
         body != null ? body : Map.of());
   }
 
+  /**
+   * Restores a module document at the tier it was originally written to. {@code scope} already
+   * carries that tier's branch and session, so the settings service addresses the same row.
+   */
+  public void restoreModuleSettingsAtTier(
+      TenantScope scope, String moduleKey, Map<String, Object> body, String tier) {
+    put(
+        properties.getIntegrations().getSettingsBaseUrl()
+            + "/api/config/modules/"
+            + moduleKey
+            + "?tier="
+            + tier,
+        scope,
+        body != null ? body : Map.of());
+  }
+
+  /** Undoes the creation of a tier override by removing it. */
+  public void deleteModuleOverride(TenantScope scope, String moduleKey, String tier) {
+    delete(
+        properties.getIntegrations().getSettingsBaseUrl()
+            + "/api/config/modules/"
+            + moduleKey
+            + "?tier="
+            + tier,
+        scope);
+  }
+
   public void restoreLocalization(TenantScope scope, Map<String, Object> body) {
     put(
         properties.getIntegrations().getSettingsBaseUrl() + "/api/config/localization",
