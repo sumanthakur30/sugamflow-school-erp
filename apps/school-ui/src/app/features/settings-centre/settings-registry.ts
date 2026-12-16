@@ -711,3 +711,14 @@ export function queryOf(route: string): { path: string; queryParams: Record<stri
   }
   return { path: pathPart, queryParams };
 }
+
+/** The registry page that stands for a Centre category: its own page first, else one that represents it. */
+export function pageForCategory(categoryKey: string): SettingsPageDef | undefined {
+  const pages = allPages();
+  return pages.find((p) => p.categoryKey === categoryKey) ?? pages.find((p) => p.represents === categoryKey);
+}
+
+export function areaForCategory(categoryKey: string): SettingsAreaDef | undefined {
+  const page = pageForCategory(categoryKey);
+  return page ? areaOfPage(page.id) : undefined;
+}

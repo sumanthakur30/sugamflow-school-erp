@@ -1,0 +1,410 @@
+<div class="sc">
+  <aside class="sc-rail" aria-label="Settings categories">
+    <label class="sc-search">
+      <sf-icon name="search" [size]="16" />
+      <input
+        type="search"
+        placeholder="Search settings"
+        aria-label="Search settings"
+        [value]="query()"
+        (input)="query.set($any($event.target).value)"
+      />
+    </label>
+
+    @if (query().trim()) {
+      <ul class="sc-hits" role="list">
+        @for (hit of hits(); track hit.route + hit.label + hit.kind) {
+          <li>
+            <button type="button" class="sc-hit" (click)="openHit(hit)">
+              <span class="sc-hit-label">{{ hit.label }}</span>
+              <span class="sc-hit-meta">{{ hitKindLabel(hit.kind) }} · {{ hit.categoryTitle }}</span>
+            </button>
+          </li>
+        } @empty {
+          <li class="sc-muted sc-pad">Nothing matches "{{ query() }}".</li>
+        }
+      </ul>
+    } @else {
+      <nav>
+        <ul class="sc-cats" role="list">
+          @for (cat of categories(); track cat.key) {
+            <li>
+              <button
+                type="button"
+                class="sc-cat"
+                [class.active]="cat.key === selectedKey()"
+                [attr.aria-current]="cat.key === selectedKey() ? 'page' : null"
+                (click)="goTo(cat.key)"
+              >
+                <span class="sc-cat-title">{{ cat.title }}</span>
+                @if (badgeLabel(cat.key); as label) {
+                  @if (centre()?.categories && badgeTone(cat.key) === 'warning') {
+                    <span class="sc-dot warn" [attr.title]="label"></span>
+                  }
+                }
+              </button>
+            </li>
+          }
+        </ul>
+      </nav>
+    }
+  </aside>
+
+  <section class="sc-main">
+    @if (selected(); as cat) {
+      <sf-settings-page-header [title]="cat.title" [subtitle]="cat.description" [trail]="trail()" />
+
+      <sf-settings-scope-selector
+        [organisation]="labels.organisationName()"
+        [campus]="labels.campusLabel()"
+        [session]="labels.sessionLabel()"
+        [sentence]="scopeSentence()"
+      />
+
+      <div class="sc-meta">
+        @if (centre()) {
+          <sf-badge [tone]="statusTone()">{{ statusLabel() }}</sf-badge>
+        }
+        @if (cat.usedBy.length) {
+          <span class="sc-muted">{{ cat.overview?.usedByLabel ?? 'Used by' }}:</span>
+          @for (u of cat.usedBy; track u) {
+            <span class="sc-chip">{{ u }}</span>
+          }
+        }
+      </div>
+
+      <sf-settings-error-state [message]="loadError()" />
+
+      @if (selectedLive()?.issues?.length) {
+        <div class="sc-banner warn" role="alert">
+          <strong>Stored values need attention.</strong>
+          <ul>
+            @for (issue of selectedLive()!.issues; track issue) {
+              <li>{{ issue }}</li>
+            }
+          </ul>
+          Fix them below and save.
+        </div>
+      }
+
+      @if (modules().length && !canEdit()) {
+        <div class="sc-banner info" role="note">
+          You can view these settings. Changing them needs a school administrator.
+        </div>
+      }
+
+      @if (selectedKey() === 'institution') {
+        <sf-terminology-labels-panel />
+      }
+      @if (selectedKey() === 'admission' || selectedKey() === 'student') {
+        <sf-auto-numbering-panel />
+      }
+      @if (selectedKey() === 'exam') {
+        <sf-grading-bands-panel />
+      }
+      @if (selectedKey() === 'list_tables') {
+        <sf-list-tables-panel />
+      }
+      @if (selectedKey() === 'form_layouts') {
+        <sf-form-layouts-panel />
+      }
+
+      @if (loading() || docsLoading()) {
+        <sf-settings-loading-state [rows]="6" />
+      } @else {
+        @for (m of modules(); track m.moduleKey) {
+          <div class="ss-module">
+            @if (modules().length > 1) {
+              <h2 class="ss-module-title">{{ moduleLabel(m.moduleKey) }}</h2>
+            }
+
+            <sf-settings-section
+              title="Module availability"
+              description="Switch this module on or off, and choose what happens while it is off."
+              [changedCount]="availabilityChanged(m)"
+            >
+              <sf-settings-field label="Module enabled" [forId]="'enabled-' + m.moduleKey" [changed]="enabledChanged(m)">
+                <label class="sc-check">
+                  <input
+                    type="checkbox"
+                    [id]="'enabled-' + m.moduleKey"
+                    [checked]="moduleEnabled(m.moduleKey)"
+                    [disabled]="!canEdit()"
+                    (change)="setModuleEnabled(m.moduleKey, $any($event.target).checked)"
+                  />
+                  <span>{{ moduleEnabled(m.moduleKey) ? 'On' : 'Off' }}</span>
+                </label>
+              </sf-settings-field>
+              @if (!moduleEnabled(m.moduleKey)) {
+                <sf-settings-field
+                  label="When disabled"
+                  [forId]="'disable-' + m.moduleKey"
+                  [changed]="disableModeChanged(m)"
+                  [description]="dependencyWarnings(m.moduleKey).length ? 'Also used by: ' + dependencyWarnings(m.moduleKey).join(', ') + '. Confirm before disabling.' : ''"
+                >
+                  <select
+                    [id]="'disable-' + m.moduleKey"
+                    [disabled]="!canEdit()"
+                    (change)="setDisableMode(m.moduleKey, $any($event.target).value)"
+                  >
+                    <option value="HIDE_NAV_READ_HISTORY" [selected]="disableMode(m.moduleKey) === 'HIDE_NAV_READ_HISTORY'">
+                      Hide from nav, keep history readable
+                    </option>
+                    <option value="READ_ONLY" [selected]="disableMode(m.moduleKey) === 'READ_ONLY'">
+                      Read-only (archived session)
+                    </option>
+                    <option value="HARD_BLOCK" [selected]="disableMode(m.moduleKey) === 'HARD_BLOCK'">
+                      Hard block
+                    </option>
+                  </select>
+                </sf-settings-field>
+              }
+            </sf-settings-section>
+
+            @if (m.moduleKey === 'printing') {
+              <sf-document-visibility-panel
+                [values]="edited()['printing'] || {}"
+                [canEdit]="canEdit()"
+                [onChange]="onPrintingFlag"
+              />
+            }
+
+            @for (g of groups(m); track g.group) {
+              <sf-settings-section [title]="g.group" [changedCount]="groupChanged(m, g.fields)">
+                @for (f of g.fields; track f.key) {
+                  <sf-settings-field
+                    [label]="f.label"
+                    [forId]="f.type === 'LIST' && f.options?.length ? '' : m.moduleKey + '-' + f.key"
+                    [description]="f.description ?? ''"
+                    [defaultHint]="hint(m.moduleKey, f)"
+                    [error]="errorFor(m.moduleKey, f)"
+                    [changed]="isChanged(m, f)"
+                  >
+                    @switch (f.type) {
+                      @case ('BOOLEAN') {
+                        <label class="sc-check">
+                          <input
+                            type="checkbox"
+                            [id]="m.moduleKey + '-' + f.key"
+                            [checked]="value(m.moduleKey, f) === true"
+                            [disabled]="!canEdit()"
+                            (change)="setValue(m.moduleKey, f, $any($event.target).checked)"
+                          />
+                          <span>{{ value(m.moduleKey, f) === true ? 'On' : 'Off' }}</span>
+                        </label>
+                      }
+                      @case ('NUMBER') {
+                        @if (f.options?.length) {
+                          <select
+                            [id]="m.moduleKey + '-' + f.key"
+                            [disabled]="!canEdit()"
+                            (change)="onNumberChoice(m.moduleKey, f, $any($event.target).value)"
+                          >
+                            @for (o of f.options; track o) {
+                              <option [value]="o" [selected]="+value(m.moduleKey, f)! === +o">{{ o }}</option>
+                            }
+                          </select>
+                        } @else {
+                          <input
+                            type="number"
+                            [id]="m.moduleKey + '-' + f.key"
+                            [attr.min]="f.min ?? null"
+                            [attr.max]="f.max ?? null"
+                            [step]="numberStep(f)"
+                            [value]="value(m.moduleKey, f) ?? ''"
+                            [disabled]="!canEdit()"
+                            (input)="onNumber(m.moduleKey, f, $any($event.target).value)"
+                          />
+                        }
+                      }
+                      @case ('CHOICE') {
+                        <select
+                          [id]="m.moduleKey + '-' + f.key"
+                          [disabled]="!canEdit()"
+                          (change)="setValue(m.moduleKey, f, $any($event.target).value)"
+                        >
+                          @for (o of f.options ?? []; track o) {
+                            <option [value]="o" [selected]="value(m.moduleKey, f) === o">{{ o }}</option>
+                          }
+                        </select>
+                      }
+                      @case ('LIST') {
+                        @if (f.options?.length) {
+                          <div class="sc-options">
+                            @for (o of listOptions(m.moduleKey, f); track o) {
+                              <label class="sc-check">
+                                <input
+                                  type="checkbox"
+                                  [checked]="listHas(m.moduleKey, f, o)"
+                                  [disabled]="!canEdit()"
+                                  (change)="toggleListOption(m.moduleKey, f, o, $any($event.target).checked)"
+                                />
+                                <span>{{ o }}</span>
+                              </label>
+                            }
+                          </div>
+                        } @else {
+                          <input
+                            type="text"
+                            [id]="m.moduleKey + '-' + f.key"
+                            placeholder="Comma separated"
+                            [value]="listText(m.moduleKey, f)"
+                            [disabled]="!canEdit()"
+                            (change)="onListText(m.moduleKey, f, $any($event.target).value)"
+                          />
+                        }
+                      }
+                      @default {
+                        <input
+                          type="text"
+                          [id]="m.moduleKey + '-' + f.key"
+                          [attr.maxlength]="f.maxLength ?? null"
+                          [value]="value(m.moduleKey, f) ?? ''"
+                          [disabled]="!canEdit()"
+                          (input)="setValue(m.moduleKey, f, $any($event.target).value)"
+                        />
+                      }
+                    }
+                  </sf-settings-field>
+                }
+              </sf-settings-section>
+            }
+
+            @if (m.moduleKey === 'admission' && admissionPreview()) {
+              <p class="sc-preview">
+                Next admission number will look like <strong>{{ admissionPreview() }}</strong>
+              </p>
+            }
+          </div>
+        }
+      }
+
+      @if (!modules().length && centre() && !docsLoading() && selectedKey() !== 'list_tables' && selectedKey() !== 'form_layouts') {
+        <sf-settings-empty-state
+          [title]="cat.overview?.linkedStatusLabel ?? 'Managed on its own screens'"
+          [message]="cat.overview?.emptyMessage ?? 'This category has no single form. Use the screens listed below to change it.'"
+        />
+      }
+
+      @if (cat.overview && shortcuts().length) {
+        <section class="sc-section" aria-labelledby="sc-shortcuts-heading">
+          <h3 class="sc-section-title" id="sc-shortcuts-heading">{{ cat.overview.shortcutsHeading }}</h3>
+          <ul class="sc-cards" role="list">
+            @for (l of shortcuts(); track l.route) {
+              <li>
+                <a class="sc-nav-card" [routerLink]="l.route" [fragment]="l.fragment || undefined">
+                  <span class="sc-nav-card-title">{{ l.label }}</span>
+                  @if (l.description) {
+                    <span class="sc-nav-card-desc">{{ l.description }}</span>
+                  }
+                  <span class="sc-nav-card-action">{{ l.actionLabel || 'Open' }}<span aria-hidden="true"> &rarr;</span></span>
+                </a>
+              </li>
+            }
+          </ul>
+        </section>
+      }
+
+      @if (links().length) {
+        @if (cat.overview) {
+          <section class="sc-section" aria-labelledby="sc-related-heading">
+            <h3 class="sc-section-title" id="sc-related-heading">{{ cat.overview.relatedHeading }}</h3>
+            <ul class="sc-cards" role="list">
+              @for (l of links(); track l.route) {
+                <li>
+                  <a class="sc-nav-card" [routerLink]="l.route" [fragment]="l.fragment || undefined">
+                    <span class="sc-nav-card-title">{{ l.label }}</span>
+                    @if (l.description) {
+                      <span class="sc-nav-card-desc">{{ l.description }}</span>
+                    }
+                    <span class="sc-nav-card-action">{{ l.actionLabel || 'Open' }}<span aria-hidden="true"> &rarr;</span></span>
+                  </a>
+                </li>
+              }
+            </ul>
+          </section>
+        } @else {
+          <sf-settings-section title="Also managed on">
+            <ul class="sc-links" role="list">
+              @for (l of links(); track l.route) {
+                <li>
+                  <a [routerLink]="l.route" [fragment]="l.fragment || undefined">{{ l.label }}</a>
+                </li>
+              }
+            </ul>
+          </sf-settings-section>
+        }
+      }
+
+      @if (modules().length && canEdit()) {
+        <sf-settings-save-bar
+          [unsavedCount]="unsavedCount()"
+          [saving]="saving()"
+          [hasErrors]="hasErrors()"
+          [saveError]="saveError()"
+          [saveMessage]="saveMessage()"
+          [showHistory]="canSeeHistory()"
+          (save)="save()"
+          (cancel)="discard()"
+          (reset)="resetDefaults()"
+          (history)="openHistory()"
+        />
+      } @else if (canSeeHistory()) {
+        <sf-settings-save-bar [editable]="false" [showHistory]="true" (history)="openHistory()" />
+      }
+    } @else {
+      <sf-settings-empty-state
+        title="Choose a settings category"
+        message="Pick a category on the left, or search for a setting."
+      />
+    }
+  </section>
+</div>
+
+<sf-drawer [open]="historyOpen()" title="Change history" (closed)="closeHistory()">
+  @if (historyLoading()) {
+    <sf-settings-loading-state [rows]="5" label="Loading change history" />
+  } @else {
+    <sf-settings-error-state [message]="historyError()" />
+    @for (e of history(); track e.id) {
+      <div class="sc-hist">
+        <div class="sc-hist-head">
+          <strong>{{ moduleLabel(e.moduleKey) }}</strong>
+          <sf-badge [tone]="e.rollbackOf ? 'info' : e.status === 'ROLLED_BACK' ? 'neutral' : 'success'">
+            {{ e.rollbackOf ? 'Roll back' : e.status.replace('_', ' ').toLowerCase() }}
+          </sf-badge>
+        </div>
+        <div class="sc-muted">{{ e.changedBy }} · {{ at(e) }}</div>
+        @if (e.reason) {
+          <div class="sc-muted">{{ e.reason }}</div>
+        }
+        <div class="sc-hist-actions">
+          <button type="button" class="sc-link" (click)="showDiff(e)">
+            {{ e.diffs ? 'Changes below' : 'What changed' }}
+          </button>
+          @if (canRollback(e)) {
+            <button type="button" class="sc-link danger" (click)="rollback(e)" [disabled]="rollbackBusy()">Roll back</button>
+          }
+        </div>
+        @if (e.loadingDiff) {
+          <sf-settings-loading-state [rows]="2" label="Loading changes" />
+        }
+        @if (e.diffs) {
+          @if (!e.diffs.length) {
+            <div class="sc-muted">No listed setting differs.</div>
+          }
+          @for (d of e.diffs; track d.key) {
+            <div class="sc-diff">
+              <span>{{ d.label }}</span>
+              <span class="sc-muted">{{ d.before }} → {{ d.after }}</span>
+            </div>
+          }
+        }
+      </div>
+    } @empty {
+      @if (!historyError()) {
+        <sf-settings-empty-state title="No changes yet" message="Nothing has been changed on these settings." icon="clock" />
+      }
+    }
+  }
+</sf-drawer>

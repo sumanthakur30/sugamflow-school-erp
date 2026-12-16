@@ -1,5 +1,6 @@
 import { SETTINGS_CATEGORIES } from './settings-categories';
-import { SETTINGS_AREAS, allPages, areaUrl, findArea, pagesForHref, queryOf, scopeLabel } from './settings-registry';
+import { SETTINGS_AREAS, allPages, areaForCategory, areaUrl, findArea, pageForCategory, pagesForHref, queryOf, scopeLabel } from './settings-registry';
+import { categoryScopeSentence } from './settings-category-scope';
 import { areaScopeLabel } from './settings-area-scope';
 import { useNewSettingsLanding } from './settings-rollout';
 
@@ -90,5 +91,27 @@ describe('settings rollout switch', () => {
   it('ignores other values of the flags', () => {
     expect(useNewSettingsLanding(true, q('legacy=0'))).toBe(true);
     expect(useNewSettingsLanding(false, q('v2=true'))).toBe(false);
+  });
+});
+
+describe('category page breadcrumb and scope', () => {
+  it('gives every Centre category an area to link back to', () => {
+    for (const c of SETTINGS_CATEGORIES) {
+      const area = areaForCategory(c.key);
+      expect(`${c.key}:${area ? area.slug : 'none'}`).not.toBe(`${c.key}:none`);
+    }
+  });
+
+  it('finds the area for a category page and a represented category', () => {
+    expect(areaForCategory('fee')?.slug).toBe('fees-finance');
+    expect(areaForCategory('nope')).toBe(undefined);
+    expect(pageForCategory('fee')?.categoryKey).toBe('fee');
+  });
+
+  it('describes scope from the registry, else from the category tag', () => {
+    expect(categoryScopeSentence('fee', 'BRANCH')).toBe('Applies to: Campus and session');
+    expect(categoryScopeSentence('unknown_key', 'BRANCH')).toBe('Applies to: this campus');
+    expect(categoryScopeSentence('unknown_key', 'ORG', 'Used for')).toBe('Used for: the whole school');
+    expect(categoryScopeSentence('unknown_key', '')).toBe('');
   });
 });

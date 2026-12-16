@@ -15,3 +15,20 @@ export function useNewSettingsLanding(
   }
   return buildFlag;
 }
+
+/**
+ * Keeps a chosen layout (`?legacy=1` or `?v2=1`) when moving between category pages, so the page
+ * does not switch layout half way through a session. Other URLs are returned unchanged.
+ */
+export function carryLayoutQuery(url: string, query: { get(name: string): string | null }): string {
+  if (!url.startsWith('/admin/settings/')) {
+    return url;
+  }
+  const carry = ['legacy', 'v2'].filter((k) => query.get(k) === '1');
+  if (!carry.length) {
+    return url;
+  }
+  const [path, hash] = url.split('#');
+  const joined = path.includes('?') ? '&' : '?';
+  return `${path}${joined}${carry.map((k) => `${k}=1`).join('&')}${hash ? `#${hash}` : ''}`;
+}
