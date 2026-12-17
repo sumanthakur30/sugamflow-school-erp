@@ -112,8 +112,10 @@
             [attr.aria-expanded]="workspaceOpen()"
             aria-haspopup="menu"
             aria-label="Account and workspaces"
+            [attr.title]="sessionChip() + ' · ' + roleLabel()"
             (click)="toggleWorkspace($event)"
           >
+            <span class="user-avatar" aria-hidden="true">{{ userInitial() }}</span>
             <span class="user-name">{{ sessionChip() }}</span>
             <span class="user-role">{{ roleLabel() }}</span>
           </button>

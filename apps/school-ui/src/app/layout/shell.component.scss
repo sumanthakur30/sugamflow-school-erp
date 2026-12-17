@@ -698,9 +698,32 @@
   }
 }
 
+.user-avatar {
+  display: none;
+  font-size: 0.9rem;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--sf-chrome-ink, var(--sf-neutral-900));
+}
+
+/* Narrow header: keep the account menu reachable as an avatar button. */
 @media (max-width: 1280px) {
   .user-chip {
+    align-items: center;
+    justify-content: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    padding: 0;
+    flex: 0 0 auto;
+  }
+
+  .user-chip .user-name,
+  .user-chip .user-role {
     display: none;
+  }
+
+  .user-chip .user-avatar {
+    display: inline;
   }
 }
 

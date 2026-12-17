@@ -554,6 +554,10 @@ export class ShellComponent implements OnInit {
     return s.username || s.role || 'User';
   }
 
+  userInitial(): string {
+    return (this.sessionChip().trim().charAt(0) || 'U').toUpperCase();
+  }
+
   roleLabel(): string {
     return displayRole(this.auth.getRole());
   }
