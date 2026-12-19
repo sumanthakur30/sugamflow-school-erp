@@ -35,6 +35,8 @@ describe('buildStudentsWorkspaceSlots (PRE-STU)', () => {
     );
     expect(add?.primary.path).toBe('/admin/students');
     expect(add?.primary.queryParams).toEqual({ add: '1' });
+    expect(add?.items.map((i) => i.id)).toContain('import');
+    expect(add?.items.find((i) => i.id === 'import')?.path).toBe('/admin/import');
   });
 
   it('omits gated Report / Settings / Import items for non-admin roles', () => {

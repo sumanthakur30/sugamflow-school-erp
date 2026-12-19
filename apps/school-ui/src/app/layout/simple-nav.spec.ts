@@ -49,7 +49,7 @@ describe('simple navigation', () => {
     expect(moreLabels).not.toContain('Form Builder');
     expect(moreLabels).not.toContain('Workflows');
     expect(moreLabels).not.toContain('Ops Depth');
-    expect(moreLabels).not.toContain('Import Workbench');
+    expect(moreLabels).toContain('Import students');
   });
 
   it('adds campus modules only for a large school', () => {

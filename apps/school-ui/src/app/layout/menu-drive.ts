@@ -119,3 +119,52 @@ export function applySavedMenu(
   }
   return out;
 }
+
+const STUDENT_IMPORT_HREF = '/admin/import';
+
+function savedRouteHidden(saved: SavedMenuNode[] | null | undefined, href: string): boolean {
+  if (isStarterMenu(saved)) {
+    return false;
+  }
+  let hidden = false;
+  const walk = (nodes: SavedMenuNode[]) => {
+    for (const node of nodes) {
+      if (node.route === href && node.visible === false) {
+        hidden = true;
+      }
+      walk(node.children || []);
+    }
+  };
+  walk(saved || []);
+  return hidden;
+}
+
+/**
+ * Student Excel import stays on the Admin sidebar. Hybrid Students only lists Directory,
+ * and a saved menu from before this link existed must not drop it. A school that hid
+ * the route in Menu Builder keeps that choice.
+ */
+export function keepStudentImportLink(
+  groups: NavGroup[],
+  catalog: NavGroup[],
+  saved: SavedMenuNode[] | null | undefined,
+  keep: (item: NavItem) => boolean,
+): NavGroup[] {
+  const item = catalog.flatMap((group) => group.items).find((row) => navHref(row) === STUDENT_IMPORT_HREF);
+  if (!item || !keep(item)) {
+    return groups;
+  }
+  if (groups.some((group) => group.items.some((row) => navHref(row) === STUDENT_IMPORT_HREF))) {
+    return groups;
+  }
+  if (savedRouteHidden(saved, STUDENT_IMPORT_HREF)) {
+    return groups;
+  }
+  const admin = groups.find((group) => group.id === 'admin');
+  if (admin) {
+    return groups.map((group) =>
+      group.id === 'admin' ? { ...group, items: [...group.items, item] } : group,
+    );
+  }
+  return [...groups, { id: 'admin', label: 'Admin', icon: 'settings', items: [item] }];
+}

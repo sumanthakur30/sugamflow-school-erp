@@ -14,7 +14,6 @@ const HIDDEN_FROM_MENU = new Set([
   '/admin/menus',
   '/admin/ai',
   '/admin/ops',
-  '/admin/import',
 ]);
 
 const FRIENDLY: Record<string, string> = {
@@ -33,6 +32,7 @@ const FRIENDLY: Record<string, string> = {
   '/admin/offline': 'Offline attendance',
   '/admin/privacy': 'Student privacy',
   '/admin/compliance': 'Board Compliance',
+  '/admin/import': 'Import students',
 };
 
 function friendlyLabel(item: NavItem): string {

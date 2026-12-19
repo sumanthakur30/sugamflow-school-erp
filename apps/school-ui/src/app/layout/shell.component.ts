@@ -14,7 +14,7 @@ import { ModuleBootstrapService } from '../core/module-bootstrap.service';
 import { ModuleRuntimeHealthService } from '../core/module-runtime-health.service';
 import { BranchSwitcherComponent } from '../features/branches/branch-switcher.component';
 import { ApiService } from '../core/api.service';
-import { applySavedMenu, SavedMenuNode } from './menu-drive';
+import { applySavedMenu, keepStudentImportLink, SavedMenuNode } from './menu-drive';
 import { consolidateSettingsNav, SETTINGS_NAV_STORAGE_KEY, useConsolidatedSettingsNav } from './settings-nav-consolidation';
 import { environment } from '../environments/environment';
 import { NavGroup, NavItem, SIDE_NAV, TOP_NAV, navHref } from './nav-catalog';
@@ -393,7 +393,12 @@ export class ShellComponent implements OnInit {
       return true;
     };
 
-    const saved = [...applySavedMenu(TOP_NAV, this.savedMenus, keep), ...applySavedMenu(SIDE_NAV, this.savedMenus, keep)];
+    const saved = keepStudentImportLink(
+      [...applySavedMenu(TOP_NAV, this.savedMenus, keep), ...applySavedMenu(SIDE_NAV, this.savedMenus, keep)],
+      this.catalog,
+      this.savedMenus,
+      keep,
+    );
     const groups = consolidateSettingsNav(saved, {
       enabled: useConsolidatedSettingsNav(environment.settingsCentreSidebar, this.readSettingsNavOverride()),
       saved: this.savedMenus,

@@ -75,7 +75,6 @@ const SLOTS: Array<[href: string, section: NavSectionId, label?: Label]> = [
   ['/admin/gate-pass', 'students', 'Gate pass'],
   ['/admin/reports?template=transfer_certificate', 'students', 'Transfer Certificate'],
   ['/admin/privacy', 'students', 'Student privacy'],
-  ['/admin/import', 'students', 'Import Workbench'],
 
   ['/admin/academic', 'academics', 'Academic Structure'],
   ['/admin/timetable', 'academics', 'Timetable'],
@@ -146,6 +145,7 @@ const SLOTS: Array<[href: string, section: NavSectionId, label?: Label]> = [
   ['/admin/id-cards', 'admin', 'ID Card Management'],
   ['/admin/certificates/dashboard', 'admin', 'Certificate Management'],
   ['/admin/staff-access', 'admin', 'User & Role Management'],
+  ['/admin/import', 'admin', 'Import students'],
   ['/admin/settings', 'admin', 'Configuration/Settings'],
   ['/admin/branches', 'admin', 'Campuses'],
   ['/admin/subscription', 'admin', 'Subscription'],
