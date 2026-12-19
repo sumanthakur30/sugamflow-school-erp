@@ -79,12 +79,6 @@ export const TOP_NAV: NavGroup[] = [
         { path: '/admin/app-users', label: 'App users', feature: 'FEATURE_STUDENT_MASTER' },
         { path: '/admin/gate-pass', label: 'Gate pass', feature: 'FEATURE_STUDENT_MASTER' },
         {
-          path: '/admin/import',
-          label: 'Import Workbench',
-          feature: 'FEATURE_STUDENT_MASTER',
-          roles: ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN', 'PRINCIPAL'],
-        },
-        {
           path: '/admin/lifecycle',
           label: 'Promotion',
           feature: 'FEATURE_ACADEMIC_LIFECYCLE',
@@ -358,6 +352,13 @@ export const SIDE_NAV: NavGroup[] = [
       label: 'Admin',
       icon: 'settings',
       items: [
+        {
+          path: '/admin/import',
+          label: 'Import students',
+          feature: 'FEATURE_STUDENT_MASTER',
+          roles: ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN', 'PRINCIPAL'],
+          appendWhenUnsaved: true,
+        },
         {
           path: '/admin/settings',
           label: 'Settings',

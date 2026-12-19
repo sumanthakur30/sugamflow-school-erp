@@ -1,6 +1,6 @@
 import { buildNavSections, findActiveNav } from './nav-groups';
 import { NavGroup, NavItem, SIDE_NAV, TOP_NAV, navHref } from './nav-catalog';
-import { applySavedMenu, catalogAsMenu } from './menu-drive';
+import { applySavedMenu, catalogAsMenu, keepStudentImportLink } from './menu-drive';
 import { roleKey, roleLabel } from '../core/role-label';
 import { applyHybridSidebar } from './hybrid-sidebar';
 
@@ -62,6 +62,7 @@ describe('15-group navigation', () => {
       'Board Compliance',
       'ID Card Management',
       'User & Role Management',
+      'Import students',
       'Admit Cards',
       'Transfer Certificate',
       'Campuses',
@@ -78,11 +79,12 @@ describe('15-group navigation', () => {
     const admin = sections.find((s) => s.id === 'admin');
     expect(admin?.label).toBe('Admin');
     const adminLabels = admin?.items.map((item) => item.label) ?? [];
-    expect(adminLabels.slice(0, 5)).toEqual([
+    expect(adminLabels.slice(0, 6)).toEqual([
       'Reports & Analytics',
       'ID Card Management',
       'Certificate Management',
       'User & Role Management',
+      'Import students',
       'Configuration/Settings',
     ]);
     expect(sections.some((s) => s.id === 'settings')).toBeFalse();
@@ -194,6 +196,7 @@ describe('15-group navigation', () => {
     expect(adminLabels).toContain('Form Builder');
     expect(adminLabels).toContain('Workflows');
     expect(adminLabels).toContain('Menu Builder');
+    expect(adminLabels).toContain('Import students');
   });
 
   it('respects role, feature and permission filtering done by keep()', () => {
@@ -231,6 +234,72 @@ describe('15-group navigation', () => {
       (s) => s.id === 'comms',
     );
     expect(comms?.items.map((item) => item.label)).toContain('Messages');
+  });
+});
+
+describe('Admin student import link', () => {
+  const owner = (item: NavItem) =>
+    !item.roles?.length || item.roles.map(roleKey).includes('SHOP_OWNER');
+  const sidebar = (
+    saved: ReturnType<typeof catalogAsMenu> | [],
+    keep: (item: NavItem) => boolean = owner,
+  ) => {
+    const groups = keepStudentImportLink(
+      [...applySavedMenu(TOP_NAV, saved, keep), ...applySavedMenu(SIDE_NAV, saved, keep)],
+      catalog,
+      saved,
+      keep,
+    );
+    return applyHybridSidebar(buildNavSections('small', groups, catalog, keep));
+  };
+
+  it('lists Import students under Admin after the Students sidebar collapse', () => {
+    const sections = sidebar([]);
+    const admin = sections.find((s) => s.id === 'admin');
+    expect(admin?.items.map((item) => item.label)).toContain('Import students');
+    expect(admin?.items.map((item) => navHref(item))).toContain('/admin/import');
+    expect(sections.find((s) => s.id === 'students')?.items.map((item) => item.path)).toEqual([
+      '/admin/student-directory',
+    ]);
+    expect(findActiveNav(sections, '/admin/import')?.section.id).toBe('admin');
+    expect(findActiveNav(sections, '/admin/import')?.item.label).toBe('Import students');
+  });
+
+  it('adds Import students to a menu saved before the Admin link existed', () => {
+    const saved = catalogAsMenu(catalog);
+    const admin = saved.find((node) => node.id === 'admin')!;
+    admin.children = admin.children.filter((child) => child.route !== '/admin/import');
+    const students = saved.find((node) => node.id === 'students')!;
+    students.children = students.children.filter((child) => child.route !== '/admin/import');
+    const sections = sidebar(saved);
+    expect(sections.find((s) => s.id === 'admin')?.items.map((item) => navHref(item))).toContain(
+      '/admin/import',
+    );
+  });
+
+  it('does not bring back Import students after the school switched it off', () => {
+    const saved = catalogAsMenu(catalog);
+    const admin = saved.find((node) => node.id === 'admin')!;
+    admin.children.find((child) => child.route === '/admin/import')!.visible = false;
+    const sections = sidebar(saved);
+    expect(sections.find((s) => s.id === 'admin')?.items.map((item) => navHref(item))).not.toContain(
+      '/admin/import',
+    );
+  });
+
+  it('hides Import students without student master or an import role', () => {
+    const noFlag = (item: NavItem) => item.feature !== 'FEATURE_STUDENT_MASTER';
+    expect(
+      sidebar([], noFlag)
+        .find((s) => s.id === 'admin')
+        ?.items.map((item) => navHref(item)),
+    ).not.toContain('/admin/import');
+    const teacher = (item: NavItem) => !item.roles?.length || item.roles.map(roleKey).includes('TEACHER');
+    expect(
+      sidebar([], teacher)
+        .find((s) => s.id === 'admin')
+        ?.items.map((item) => navHref(item)),
+    ).not.toContain('/admin/import');
   });
 });
 
