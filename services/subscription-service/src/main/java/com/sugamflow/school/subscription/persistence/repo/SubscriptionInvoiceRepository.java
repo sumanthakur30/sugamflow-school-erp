@@ -16,6 +16,10 @@ public interface SubscriptionInvoiceRepository
 
   long countByStatusIgnoreCase(String status);
 
+  long countByTaxRuleId(String taxRuleId);
+
+  long countByCouponCodeIgnoreCase(String couponCode);
+
   @Query(
       """
       select coalesce(sum(i.totalMinor), 0) from SubscriptionInvoiceEntity i

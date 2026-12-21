@@ -184,6 +184,21 @@ public class CommercialBillingService implements PerStudentInvoiceIssuer {
     return planPriceToMap(planPriceRepository.save(entity));
   }
 
+  @Transactional
+  public Map<String, Object> deletePlanPrice(long id) {
+    PlanPriceEntity entity =
+        planPriceRepository
+            .findById(id)
+            .orElseThrow(() -> new IllegalArgumentException("Unknown plan price: " + id));
+    planPriceRepository.delete(entity);
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("id", id);
+    out.put("deleted", true);
+    out.put("planId", entity.getPlanId());
+    out.put("billingCycleCode", entity.getBillingCycleCode());
+    return out;
+  }
+
   public List<Map<String, Object>> listTaxRules() {
     return taxRuleRepository.findAllByOrderByCodeAsc().stream().map(this::taxRuleToMap).toList();
   }
@@ -228,6 +243,31 @@ public class CommercialBillingService implements PerStudentInvoiceIssuer {
     }
     entity.setUpdatedAt(Instant.now());
     return taxRuleToMap(taxRuleRepository.save(entity));
+  }
+
+  @Transactional
+  public Map<String, Object> deleteTaxRule(String id) {
+    TaxRuleEntity entity =
+        taxRuleRepository
+            .findById(id)
+            .orElseThrow(() -> new IllegalArgumentException("Unknown tax rule: " + id));
+    if (entity.isDefaultRule()) {
+      throw new IllegalArgumentException(
+          "The default GST rule cannot be deleted. Make another rule the default first.");
+    }
+    if (invoiceRepository.countByTaxRuleId(id) > 0) {
+      entity.setActive(false);
+      entity.setUpdatedAt(Instant.now());
+      Map<String, Object> out = taxRuleToMap(taxRuleRepository.save(entity));
+      out.put("deleted", false);
+      out.put("deactivated", true);
+      return out;
+    }
+    taxRuleRepository.delete(entity);
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("id", id);
+    out.put("deleted", true);
+    return out;
   }
 
   public List<Map<String, Object>> listCoupons() {
@@ -279,6 +319,28 @@ public class CommercialBillingService implements PerStudentInvoiceIssuer {
     }
     entity.setUpdatedAt(Instant.now());
     return couponToMap(couponRepository.save(entity));
+  }
+
+  @Transactional
+  public Map<String, Object> deleteCoupon(String id) {
+    BillingCouponEntity entity =
+        couponRepository
+            .findById(id)
+            .orElseThrow(() -> new IllegalArgumentException("Unknown coupon: " + id));
+    if (entity.getRedemptionCount() > 0
+        || invoiceRepository.countByCouponCodeIgnoreCase(entity.getCode()) > 0) {
+      entity.setActive(false);
+      entity.setUpdatedAt(Instant.now());
+      Map<String, Object> out = couponToMap(couponRepository.save(entity));
+      out.put("deleted", false);
+      out.put("deactivated", true);
+      return out;
+    }
+    couponRepository.delete(entity);
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("id", id);
+    out.put("deleted", true);
+    return out;
   }
 
   @Transactional

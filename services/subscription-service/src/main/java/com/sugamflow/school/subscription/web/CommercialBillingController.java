@@ -6,6 +6,7 @@ import com.sugamflow.school.subscription.service.AddonMarketplaceService;
 import com.sugamflow.school.subscription.service.CommercialBillingService;
 import java.util.List;
 import java.util.Map;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -61,6 +62,14 @@ public class CommercialBillingController {
     return ApiResponse.ok(commercialBillingService.upsertPlanPrice(body));
   }
 
+  @DeleteMapping({
+    "/billing/plan-prices/{id}",
+    "/subscriptions/billing/plan-prices/{id}"
+  })
+  public ApiResponse<Map<String, Object>> deletePlanPrice(@PathVariable long id) {
+    return ApiResponse.ok(commercialBillingService.deletePlanPrice(id));
+  }
+
   @GetMapping({"/billing/plans/{planId}/prices", "/subscriptions/billing/plans/{planId}/prices"})
   public ApiResponse<List<Map<String, Object>>> pricesForPlan(@PathVariable String planId) {
     return ApiResponse.ok(commercialBillingService.listPricesForPlan(planId));
@@ -76,6 +85,11 @@ public class CommercialBillingController {
     return ApiResponse.ok(commercialBillingService.upsertTaxRule(body));
   }
 
+  @DeleteMapping({"/billing/tax-rules/{id}", "/subscriptions/billing/tax-rules/{id}"})
+  public ApiResponse<Map<String, Object>> deleteTaxRule(@PathVariable String id) {
+    return ApiResponse.ok(commercialBillingService.deleteTaxRule(id));
+  }
+
   @GetMapping({"/billing/coupons", "/subscriptions/billing/coupons"})
   public ApiResponse<List<Map<String, Object>>> coupons() {
     return ApiResponse.ok(commercialBillingService.listCoupons());
@@ -84,6 +98,11 @@ public class CommercialBillingController {
   @PutMapping({"/billing/coupons", "/subscriptions/billing/coupons"})
   public ApiResponse<Map<String, Object>> upsertCoupon(@RequestBody Map<String, Object> body) {
     return ApiResponse.ok(commercialBillingService.upsertCoupon(body));
+  }
+
+  @DeleteMapping({"/billing/coupons/{id}", "/subscriptions/billing/coupons/{id}"})
+  public ApiResponse<Map<String, Object>> deleteCoupon(@PathVariable String id) {
+    return ApiResponse.ok(commercialBillingService.deleteCoupon(id));
   }
 
   @GetMapping({"/billing/marketplace/addons", "/subscriptions/billing/marketplace/addons"})

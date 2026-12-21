@@ -4,7 +4,9 @@ import com.sugamflow.school.common.api.ApiResponse;
 import com.sugamflow.school.subscription.service.CatalogService;
 import java.util.List;
 import java.util.Map;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -46,6 +48,11 @@ public class CatalogController {
     return ApiResponse.ok(catalogService.upsertModule(body));
   }
 
+  @DeleteMapping("/modules/{code}")
+  public ApiResponse<Map<String, Object>> deleteModule(@PathVariable String code) {
+    return ApiResponse.ok(catalogService.deactivateModule(code));
+  }
+
   @GetMapping("/features")
   public ApiResponse<List<Map<String, Object>>> features(
       @RequestParam(value = "module", required = false) String module) {
@@ -57,6 +64,11 @@ public class CatalogController {
     return ApiResponse.ok(catalogService.upsertFeature(body));
   }
 
+  @DeleteMapping("/features/{code}")
+  public ApiResponse<Map<String, Object>> deleteFeature(@PathVariable String code) {
+    return ApiResponse.ok(catalogService.deactivateFeature(code));
+  }
+
   @GetMapping("/limits")
   public ApiResponse<List<Map<String, Object>>> limits(
       @RequestParam(value = "businessType", required = false) String businessType) {
@@ -66,5 +78,10 @@ public class CatalogController {
   @PutMapping("/limits")
   public ApiResponse<Map<String, Object>> upsertLimit(@RequestBody Map<String, Object> body) {
     return ApiResponse.ok(catalogService.upsertLimit(body));
+  }
+
+  @DeleteMapping("/limits/{code}")
+  public ApiResponse<Map<String, Object>> deleteLimit(@PathVariable String code) {
+    return ApiResponse.ok(catalogService.deactivateLimit(code));
   }
 }

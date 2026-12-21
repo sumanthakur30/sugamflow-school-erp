@@ -171,6 +171,42 @@ public class CatalogService {
     return toLimit(limitDefinitionRepository.save(e));
   }
 
+  @Transactional
+  public Map<String, Object> deactivateModule(String code) {
+    ModuleDefinitionEntity entity =
+        moduleDefinitionRepository
+            .findById(code)
+            .orElseThrow(() -> new IllegalArgumentException("Unknown module: " + code));
+    if (!featureDefinitionRepository
+        .findByModuleCodeAndActiveTrueOrderBySortOrderAscNameAsc(code)
+        .isEmpty()) {
+      throw new IllegalArgumentException(
+          "Deactivate the features in this module before removing the module.");
+    }
+    entity.setActive(false);
+    return toModule(moduleDefinitionRepository.save(entity));
+  }
+
+  @Transactional
+  public Map<String, Object> deactivateFeature(String code) {
+    FeatureDefinitionEntity entity =
+        featureDefinitionRepository
+            .findById(code)
+            .orElseThrow(() -> new IllegalArgumentException("Unknown feature: " + code));
+    entity.setActive(false);
+    return toFeature(featureDefinitionRepository.save(entity));
+  }
+
+  @Transactional
+  public Map<String, Object> deactivateLimit(String code) {
+    LimitDefinitionEntity entity =
+        limitDefinitionRepository
+            .findById(code)
+            .orElseThrow(() -> new IllegalArgumentException("Unknown limit: " + code));
+    entity.setActive(false);
+    return toLimit(limitDefinitionRepository.save(entity));
+  }
+
   private Map<String, Object> toBusinessType(BusinessTypeEntity e) {
     return CatalogViews.businessType(e.getCode(), e.getName(), e.getDescription(), e.getSortOrder());
   }

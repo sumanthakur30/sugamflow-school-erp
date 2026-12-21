@@ -136,6 +136,41 @@ class CommercialBillingServiceTest {
   }
 
   @Test
+  void deletePlanPriceRemovesListPrice() {
+    PlanPriceEntity price = starterMonthlyPrice();
+    when(planPriceRepository.findById(1L)).thenReturn(Optional.of(price));
+
+    Map<String, Object> out = service.deletePlanPrice(1L);
+
+    assertEquals(true, out.get("deleted"));
+    verify(planPriceRepository).delete(price);
+  }
+
+  @Test
+  void deleteDefaultTaxRuleIsRejected() {
+    when(taxRuleRepository.findById("tax-in-gst18")).thenReturn(Optional.of(gst18()));
+
+    IllegalArgumentException error =
+        assertThrows(IllegalArgumentException.class, () -> service.deleteTaxRule("tax-in-gst18"));
+
+    assertTrue(error.getMessage().contains("default GST rule"));
+  }
+
+  @Test
+  void deleteUsedCouponDeactivatesInsteadOfRemoving() {
+    BillingCouponEntity coupon = welcomeCoupon();
+    coupon.setRedemptionCount(1);
+    when(couponRepository.findById("cpn-welcome10")).thenReturn(Optional.of(coupon));
+    when(couponRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+    Map<String, Object> out = service.deleteCoupon("cpn-welcome10");
+
+    assertEquals(false, out.get("deleted"));
+    assertEquals(true, out.get("deactivated"));
+    assertEquals(false, coupon.isActive());
+  }
+
+  @Test
   void paymentWebhookMarksPaidAndRenews() {
     SubscriptionInvoiceEntity issued = new SubscriptionInvoiceEntity();
     issued.setId(7L);
