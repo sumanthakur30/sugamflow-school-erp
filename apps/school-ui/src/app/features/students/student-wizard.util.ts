@@ -83,6 +83,27 @@ export function firstStepWithErrors(errors: Record<string, string>): number | nu
   return steps.length ? Math.min(...steps) : null;
 }
 
+/**
+ * Host rules use `mobile` / `fatherName` while the form fields are the parent
+ * mobiles and names. Copy those messages onto the visible inputs so they highlight.
+ */
+export function expandAdmitHighlightErrors(errors: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, message] of Object.entries(errors || {})) {
+    if (message) out[key] = message;
+  }
+  if (out['mobile']) {
+    out['fatherMobile'] = out['fatherMobile'] || out['mobile'];
+    out['motherMobile'] = out['motherMobile'] || out['mobile'];
+    out['guardianMobile'] = out['guardianMobile'] || out['mobile'];
+  }
+  if (out['fatherName']) {
+    out['motherName'] = out['motherName'] || out['fatherName'];
+    out['guardianName'] = out['guardianName'] || out['fatherName'];
+  }
+  return out;
+}
+
 /** Quick admit only shows a few fields; any other error must be fixed in the full wizard. */
 export function quickCoversErrors(errors: Record<string, string>): boolean {
   return Object.entries(errors).every(([key, message]) => !message || QUICK_KEYS.has(key) || key.startsWith('cf_'));

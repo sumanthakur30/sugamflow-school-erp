@@ -86,7 +86,7 @@
             Photo
           }
         </div>
-        <label>
+        <label [class.invalid]="!!fieldErrors['photo']">
           Student photo
           <span class="optional-tag">Optional</span>
           <input type="file" accept="image/jpeg,image/png,image/webp" (change)="onPhoto($event)" />
@@ -147,7 +147,7 @@
             Admission number
             <input value="Generated on save" readonly />
           </label>
-          <label class="req">
+          <label class="req" [class.invalid]="!!fieldErrors['sessionId']">
             Academic session
             <select [(ngModel)]="sessionId" name="sessionId">
               @for (row of sessions; track row.key) {
@@ -158,7 +158,7 @@
               <span class="field-error">{{ fieldErrors['sessionId'] }}</span>
             }
           </label>
-          <label class="req">
+          <label class="req" [class.invalid]="!!fieldErrors['branchId']">
             Campus / branch
             <select [(ngModel)]="branchId" name="branchId">
               @for (row of branches; track row.key) {
@@ -170,7 +170,7 @@
             }
           </label>
         }
-        <label class="req">
+        <label class="req" [class.invalid]="!!fieldErrors['className']">
           Class
           @if (classes.length) {
             @if (!isQuick) {
@@ -193,7 +193,7 @@
             <span class="field-error">{{ fieldErrors['className'] }}</span>
           }
         </label>
-        <label [class.req]="sectionFieldMandatory">
+        <label [class.req]="sectionFieldMandatory" [class.invalid]="!!fieldErrors['section']">
           Section
           @if (!sectionFieldMandatory) {
             <span class="optional-tag">Optional</span>

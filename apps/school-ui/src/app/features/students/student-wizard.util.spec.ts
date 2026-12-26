@@ -4,6 +4,7 @@ import {
   draftHasContent,
   draftKey,
   errorsForStep,
+  expandAdmitHighlightErrors,
   firstStepWithErrors,
   parseDraft,
   pickDraftFields,
@@ -60,6 +61,16 @@ describe('error routing', () => {
   it('tells quick admit when an error needs the full wizard', () => {
     expect(quickCoversErrors({ firstName: 'req', mobile: 'req', cf_house: 'req' })).toBeTrue();
     expect(quickCoversErrors({ sessionId: 'req' })).toBeFalse();
+  });
+
+  it('copies host mobile and parent-name errors onto the visible fields', () => {
+    const expanded = expandAdmitHighlightErrors({
+      mobile: 'Enter a mobile number for the student or a parent.',
+      fatherName: 'Enter a father, mother, or guardian name.',
+    });
+    expect(expanded['fatherMobile']).toBe('Enter a mobile number for the student or a parent.');
+    expect(expanded['motherName']).toBe('Enter a father, mother, or guardian name.');
+    expect(expanded['guardianName']).toBe('Enter a father, mother, or guardian name.');
   });
 });
 

@@ -61,7 +61,8 @@ export function applySavedMenu(
   const savedRoutes = new Set<string>();
   const collectRoutes = (nodes: SavedMenuNode[]) => {
     for (const node of nodes) {
-      if (node.route) savedRoutes.add(node.route);
+      // Group nodes store the first child path as `route`. Only leaf rows are menu links.
+      if (node.route && !(node.children || []).length) savedRoutes.add(node.route);
       collectRoutes(node.children || []);
     }
   };
@@ -140,9 +141,9 @@ function savedRouteHidden(saved: SavedMenuNode[] | null | undefined, href: strin
 }
 
 /**
- * Student Excel import stays on the Admin sidebar. Hybrid Students only lists Directory,
- * and a saved menu from before this link existed must not drop it. A school that hid
- * the route in Menu Builder keeps that choice.
+ * Student Excel import stays on the Admin sidebar. A saved menu from before this
+ * link existed must not drop it. A school that hid the route in Menu Builder keeps
+ * that choice.
  */
 export function keepStudentImportLink(
   groups: NavGroup[],

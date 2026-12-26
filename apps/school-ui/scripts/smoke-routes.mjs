@@ -9,6 +9,10 @@ const password = process.env.PASSWORD || 'password';
 const adminRoutes = [
   '/admin/dashboard',
   '/admin/admission',
+  '/admin/leads',
+  '/admin/support/tickets',
+  '/admin/support/new',
+  '/admin/ask',
   '/admin/fee',
   '/admin/finance',
   '/admin/income-expense',

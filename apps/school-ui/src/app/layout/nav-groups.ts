@@ -17,6 +17,7 @@ export type NavSectionId =
   | 'inventory'
   | 'certificates'
   | 'reports'
+  | 'support'
   | 'admin'
   /** @deprecated Prefer {@link NavSectionId} `admin` — kept for Menu Builder / saved menus. */
   | 'settings';
@@ -45,6 +46,7 @@ const SECTIONS: Array<{ id: NavSectionId; label: string; icon: string }> = [
   { id: 'inventory', label: 'Inventory & Assets', icon: 'inventory' },
   { id: 'certificates', label: 'Certificates', icon: 'reports' },
   { id: 'reports', label: 'Reports & Analytics', icon: 'reports' },
+  { id: 'support', label: 'Support', icon: 'help' },
   // SPA-401: visible Admin umbrella (not Settings-only). Primary desks first via SLOTS order.
   { id: 'admin', label: 'Admin', icon: 'settings' },
 ];
@@ -120,8 +122,8 @@ const SLOTS: Array<[href: string, section: NavSectionId, label?: Label]> = [
   ['/admin/comms', 'comms', 'Messages'],
   ['/admin/whatsapp', 'comms', 'WhatsApp'],
   ['/admin/notifications', 'comms', 'Notices'],
-  ['/admin/support/new', 'comms', 'Report issue'],
-  ['/admin/support/tickets', 'comms', 'My tickets'],
+  ['/admin/support/tickets', 'support', 'My Ticket'],
+  ['/admin/support/new', 'support', 'Report issue'],
 
   ['/admin/library', 'library', 'Library'],
   ['/admin/transport', 'transport', 'Transport'],
@@ -158,6 +160,7 @@ const SLOTS: Array<[href: string, section: NavSectionId, label?: Label]> = [
   ['/admin/workflows', 'admin', 'Workflows'],
   ['/admin/rules', 'admin', 'Automation Rules'],
   ['/admin/menus', 'admin', 'Menu Builder'],
+  ['/admin/ask', 'admin', 'Ask the school'],
   ['/admin/ai', 'admin', 'AI Config'],
   ['/admin/audit', 'admin', 'Config Audit'],
 ];
@@ -178,7 +181,7 @@ const FALLBACK_SECTION: Record<string, NavSectionId> = {
   admin: 'admin',
   design: 'admin',
   compliance: 'reports',
-  support: 'comms',
+  support: 'support',
 };
 
 /**

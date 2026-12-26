@@ -600,6 +600,14 @@ export function admitDefinitionFieldKeys(definition: DynamicFormDefinition | nul
   return keys;
 }
 
+/** Full admit answers from the host record, including steps that are not on screen. */
+export function collectAdmitAnswersFromRecord(
+  source: Record<string, unknown>,
+  definition: DynamicFormDefinition | null | undefined,
+): DynamicAnswers {
+  return answersFromRecord(source, admitDefinitionFieldKeys(definition));
+}
+
 /** Sync current address from permanent when sameAddress is checked. */
 export function syncSameAddressAnswers(answers: DynamicAnswers): DynamicAnswers {
   const same =

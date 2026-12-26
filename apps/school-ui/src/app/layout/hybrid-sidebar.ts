@@ -1,10 +1,9 @@
-import { NavItem, navHref } from './nav-catalog';
 import { NavSection, NavSectionId } from './nav-groups';
 
 /**
  * Hybrid sidebar rule (PRE-SHELL / D3c):
- * keep the primary List/Home child visible; hide siblings that live in the
- * Module Workspace sub-nav (those URLs stay reachable via redirects — D5a).
+ * Module Workspace tabs remain the in-page desks. The sidebar keeps every
+ * catalog link the role can open, so a direct URL is also reachable from the menu.
  *
  * Modules opt in as they adopt `sf-module-workspace`
  * (Students = PRE-STU, Admissions = PRE-ADM, Attendance = PRE-ATT,
@@ -112,40 +111,14 @@ export const HYBRID_SIDEBAR_RULES: HybridSidebarRule[] = [
   },
 ];
 
-function hrefMatches(item: NavItem, href: string): boolean {
-  return navHref(item) === href || item.path === href;
-}
-
 /**
- * Collapse opted-in sections to primary (+ optional more) while leaving other
- * groups unchanged. Favorites / command palette still use full catalog paths;
- * deep links rely on workspace redirects (D5a).
+ * Keep every role-visible catalog link in the sidebar. Module Workspace tabs
+ * still cover the same routes in-page; hiding siblings dropped menu, palette,
+ * and quick-action entries while the URLs continued to open.
  */
 export function applyHybridSidebar(
   sections: NavSection[],
-  rules: HybridSidebarRule[] = HYBRID_SIDEBAR_RULES,
+  _rules: HybridSidebarRule[] = HYBRID_SIDEBAR_RULES,
 ): NavSection[] {
-  const bySection = new Map(rules.filter((r) => r.enabled).map((r) => [r.sectionId, r]));
-  if (!bySection.size) return sections;
-
-  return sections
-    .map((section) => {
-      const rule = bySection.get(section.id);
-      if (!rule) return section;
-
-      const primary =
-        section.items.find((item) => hrefMatches(item, rule.primaryHref)) ?? section.items[0];
-      if (!primary) return section;
-
-      const items: NavItem[] = [{ ...primary }];
-      if (rule.moreHref && rule.moreLabel && rule.moreHref !== navHref(primary)) {
-        const more =
-          section.items.find((item) => hrefMatches(item, rule.moreHref!)) ??
-          ({ path: rule.moreHref, label: rule.moreLabel } satisfies NavItem);
-        items.push({ ...more, label: rule.moreLabel });
-      }
-
-      return { ...section, items };
-    })
-    .filter((section) => section.items.length > 0);
+  return sections.filter((section) => section.items.length > 0);
 }

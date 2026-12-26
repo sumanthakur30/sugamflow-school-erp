@@ -1,7 +1,10 @@
+import { validateFullFormDefinition } from '../../shared/form-layout/form-layout-validation.util';
 import {
   admitDefinitionFieldKeys,
+  answersFromRecord,
   applyAnswersToRecord,
   buildStudentAdmitDefinition,
+  collectAdmitAnswersFromRecord,
   studentDynamicFormsEnabled,
   syncSameAddressAnswers,
   toStudentEditRuntimeDefinition,
@@ -155,5 +158,37 @@ describe('student-dynamic-form.util', () => {
     applyAnswersToRecord(target, { guardianDifferent: true, firstName: 'Ada' });
     expect(target['guardianDifferent']).toBe(true);
     expect(target['firstName']).toBe('Ada');
+  });
+
+  it('validates the full admit form from host answers, not only the last wizard step', () => {
+    const full = buildStudentAdmitDefinition('full');
+    const lastStepOnly = answersFromRecord(
+      { medicalInfo: '', emergencyContactNumber: '' },
+      admitDefinitionFieldKeys(buildStudentAdmitDefinition('wizard', { step: 3 })),
+    );
+    expect(validateFullFormDefinition(full, lastStepOnly)['firstName']).toBeTruthy();
+
+    const host = {
+      firstName: 'Sreshth',
+      lastName: 'Vats',
+      dateOfBirth: '2021-03-24',
+      gender: 'Male',
+      bloodGroup: 'A+',
+      nationality: 'Indian',
+      religion: 'Hindu',
+      category: 'General',
+      admissionDate: '2026-12-22',
+      admissionType: 'New',
+      status: 'ACTIVE',
+      primaryContact: 'FATHER',
+      sameAddress: true,
+    };
+    const answers = collectAdmitAnswersFromRecord(host, full);
+    const errors = validateFullFormDefinition(full, answers);
+    expect(errors['firstName']).toBeFalsy();
+    expect(errors['lastName']).toBeFalsy();
+    expect(errors['dateOfBirth']).toBeFalsy();
+    expect(errors['gender']).toBeFalsy();
+    expect(errors['admissionDate']).toBeFalsy();
   });
 });

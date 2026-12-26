@@ -994,6 +994,8 @@ export const routes: Routes = [
       },
       {
         path: 'admin/support/new',
+        canActivate: [featureGuard],
+        data: { roles: STAFF_DASHBOARD_ROLES },
         loadComponent: () =>
           import('./features/support/support-ticket-form.component').then(
             (m) => m.SupportTicketFormComponent,
@@ -1001,6 +1003,8 @@ export const routes: Routes = [
       },
       {
         path: 'admin/support/tickets',
+        canActivate: [featureGuard],
+        data: { roles: STAFF_DASHBOARD_ROLES },
         loadComponent: () =>
           import('./features/support/support-ticket-list.component').then(
             (m) => m.SupportTicketListComponent,
@@ -1008,6 +1012,8 @@ export const routes: Routes = [
       },
       {
         path: 'admin/support/tickets/:id',
+        canActivate: [featureGuard],
+        data: { roles: STAFF_DASHBOARD_ROLES },
         loadComponent: () =>
           import('./features/support/support-ticket-detail.component').then(
             (m) => m.SupportTicketDetailComponent,

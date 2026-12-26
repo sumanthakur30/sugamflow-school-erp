@@ -20,7 +20,7 @@ describe('15-group navigation', () => {
     for (const href of expected) {
       expect(hrefs).toContain(href);
     }
-    expect(sections.length <= 16).toBeTrue();
+    expect(sections.length <= 17).toBeTrue();
   });
 
   it('keeps the labels staff already use', () => {
@@ -48,6 +48,8 @@ describe('15-group navigation', () => {
       'Biometric attendance',
       'Enquiries',
       'Applications',
+      'My Ticket',
+      'Report issue',
       'Form Settings',
       'Merit & seats',
       'Promotion',
@@ -197,6 +199,7 @@ describe('15-group navigation', () => {
     expect(adminLabels).toContain('Workflows');
     expect(adminLabels).toContain('Menu Builder');
     expect(adminLabels).toContain('Import students');
+    expect(adminLabels).toContain('Ask the school');
   });
 
   it('respects role, feature and permission filtering done by keep()', () => {
@@ -253,14 +256,14 @@ describe('Admin student import link', () => {
     return applyHybridSidebar(buildNavSections('small', groups, catalog, keep));
   };
 
-  it('lists Import students under Admin after the Students sidebar collapse', () => {
+  it('lists Import students under Admin and keeps Directory in Students', () => {
     const sections = sidebar([]);
     const admin = sections.find((s) => s.id === 'admin');
     expect(admin?.items.map((item) => item.label)).toContain('Import students');
     expect(admin?.items.map((item) => navHref(item))).toContain('/admin/import');
-    expect(sections.find((s) => s.id === 'students')?.items.map((item) => item.path)).toEqual([
+    expect(sections.find((s) => s.id === 'students')?.items.map((item) => item.path)).toContain(
       '/admin/student-directory',
-    ]);
+    );
     expect(findActiveNav(sections, '/admin/import')?.section.id).toBe('admin');
     expect(findActiveNav(sections, '/admin/import')?.item.label).toBe('Import students');
   });
@@ -309,7 +312,7 @@ describe('Website CMS and Mandatory Disclosure links', () => {
   const adminHrefs = (sections: ReturnType<typeof buildNavSections>) =>
     (sections.find((s) => s.id === 'admin')?.items ?? []).map((item) => navHref(item));
 
-  it('lists both under Admin after the hybrid sidebar collapse', () => {
+  it('lists both under Admin', () => {
     const groups = applySavedMenu(catalog, [], owner);
     const sections = applyHybridSidebar(buildNavSections('small', groups, catalog, owner));
     const admin = sections.find((s) => s.id === 'admin')!;
@@ -354,6 +357,47 @@ describe('Website CMS and Mandatory Disclosure links', () => {
     const sections = buildNavSections('small', catalog, catalog, all);
     expect(findActiveNav(sections, '/admin/website-cms?tab=disclosure')?.item.label).toBe('Mandatory Disclosure');
     expect(findActiveNav(sections, '/admin/website-cms')?.item.label).toBe('Website CMS');
+  });
+});
+
+describe('Support and Leads sidebar links', () => {
+  it('places My Ticket under a Support heading and keeps Enquiries under Admissions', () => {
+    const sections = applyHybridSidebar(buildNavSections('small', catalog, catalog, all));
+    const support = sections.find((s) => s.id === 'support');
+    expect(support?.label).toBe('Support');
+    expect(support?.items.map((item) => item.label)).toEqual(['My Ticket', 'Report issue']);
+    expect(support?.items.map((item) => navHref(item))).toEqual([
+      '/admin/support/tickets',
+      '/admin/support/new',
+    ]);
+    expect(sections.find((s) => s.id === 'comms')?.items.map((item) => navHref(item))).not.toContain(
+      '/admin/support/tickets',
+    );
+    expect(sections.find((s) => s.id === 'admissions')?.items.map((item) => navHref(item))).toContain(
+      '/admin/leads',
+    );
+    expect(findActiveNav(sections, '/admin/support/tickets')?.section.id).toBe('support');
+    expect(findActiveNav(sections, '/admin/leads')?.item.label).toBe('Enquiries');
+  });
+
+  it('hides Support from a role outside the staff dashboard', () => {
+    const parent = (item: NavItem) =>
+      !item.roles?.length || item.roles.map(roleKey).includes('PARENT');
+    const sections = buildNavSections('small', applySavedMenu(catalog, [], parent), catalog, parent);
+    expect(sections.some((s) => s.id === 'support')).toBeFalse();
+  });
+
+  it('restores Leads and My Ticket when a saved menu predates those links', () => {
+    const saved = catalogAsMenu(catalog);
+    const students = saved.find((node) => node.id === 'students')!;
+    students.children = students.children.filter((child) => child.route !== '/admin/leads');
+    const support = saved.find((node) => node.id === 'support')!;
+    support.children = support.children.filter((child) => child.route !== '/admin/support/tickets');
+    const hrefs = buildNavSections('small', applySavedMenu(catalog, saved, all), catalog, all).flatMap(
+      (section) => section.items.map((item) => navHref(item)),
+    );
+    expect(hrefs).toContain('/admin/leads');
+    expect(hrefs).toContain('/admin/support/tickets');
   });
 });
 

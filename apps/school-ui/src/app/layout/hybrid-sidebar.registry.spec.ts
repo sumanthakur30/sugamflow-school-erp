@@ -26,7 +26,7 @@ describe('HYBRID_SIDEBAR_RULES registry (PRE-POLISH / D3c smoke)', () => {
     }
   });
 
-  it('collapses each enabled section to its registry primary on sample catalogs', () => {
+  it('keeps the workspace primary and its sibling links in the sidebar', () => {
     const catalog: NavSection[] = HYBRID_SIDEBAR_RULES.filter((r) => r.enabled).map((rule) => ({
       id: rule.sectionId,
       label: rule.sectionId,
@@ -39,10 +39,7 @@ describe('HYBRID_SIDEBAR_RULES registry (PRE-POLISH / D3c smoke)', () => {
     const next = applyHybridSidebar(catalog);
     expect(next.length).toBe(catalog.length);
     for (const section of next) {
-      expect(section.items.length).toBe(1);
-      expect(section.items[0].path).toBe(
-        HYBRID_SIDEBAR_RULES.find((r) => r.sectionId === section.id)?.primaryHref,
-      );
+      expect(section.items.map((item) => item.label)).toEqual(['Primary', 'Sibling']);
     }
   });
 });
