@@ -329,6 +329,14 @@ export class DynamicFormComponent implements OnChanges {
     return Object.keys(this.errors).length === 0;
   }
 
+  /**
+   * Hosts apply errors collected outside the current definition (full-form save,
+   * host-owned mandatory rules). Does not emit, so the host bag stays intact.
+   */
+  showErrors(errors: Record<string, string>): void {
+    this.errors = { ...(errors || {}) };
+  }
+
   /** True when the active wizard step is the last visible section (or layout is not wizard). */
   isOnLastStep(): boolean {
     if (!this.isWizard || this.visibleSections.length <= 1) return true;

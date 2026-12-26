@@ -74,6 +74,13 @@ label {
   color: #b42318;
 }
 
+label.invalid input,
+label.invalid select,
+label.invalid textarea {
+  border-color: #f04438;
+  box-shadow: 0 0 0 1px #f04438;
+}
+
 .optional-tag {
   margin-left: 0.35rem;
   color: #66756d;

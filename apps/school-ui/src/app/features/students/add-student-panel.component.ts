@@ -1,4 +1,4 @@
-import { Component, EventEmitter, OnDestroy, OnInit, Output, ViewChild, inject } from '@angular/core';
+import { Component, ElementRef, EventEmitter, OnDestroy, OnInit, Output, ViewChild, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subscription, forkJoin, Observable, of } from 'rxjs';
@@ -47,6 +47,7 @@ import {
   draftHasContent,
   draftKey,
   errorsForStep,
+  expandAdmitHighlightErrors,
   firstStepWithErrors,
   isAdmitMode,
   parseDraft,
@@ -59,6 +60,7 @@ import {
   admitDefinitionFieldKeys,
   applyAnswersToRecord,
   buildStudentAdmitDefinition,
+  collectAdmitAnswersFromRecord,
   studentDynamicFormsEnabled,
   syncSameAddressAnswers,
 } from './student-dynamic-form.util';
@@ -131,6 +133,7 @@ export class AddStudentPanelComponent implements OnInit, OnDestroy {
   private readonly entitlements = inject(EntitlementsService);
   private readonly transportChoices = inject(TransportRouteChoicesService);
   private readonly formLayoutApi = inject(FormLayoutConfigService);
+  private readonly host = inject(ElementRef<HTMLElement>);
   private formLayoutSub: Subscription | null = null;
   /** Effective form layout from settings-service; null = fail-soft legacy path. */
   formLayout: EffectiveFormLayout | null = null;
@@ -380,15 +383,16 @@ export class AddStudentPanelComponent implements OnInit, OnDestroy {
     if (!this.admitDefinition) return;
     const keys = admitDefinitionFieldKeys(this.admitDefinition);
     const fromProps = this as unknown as Record<string, unknown>;
-    this.admitAnswers = mergeAnswers(
+    const current = mergeAnswers(
       flattenFields(this.admitDefinition.sections),
       Object.fromEntries(keys.map((key) => [key, fromProps[key]])),
     );
+    this.admitAnswers = { ...this.admitAnswers, ...current };
   }
 
   onAdmitAnswersChange(next: DynamicAnswers): void {
     const synced = syncSameAddressAnswers(next);
-    this.admitAnswers = synced;
+    this.admitAnswers = { ...this.admitAnswers, ...synced };
     applyAnswersToRecord(this as unknown as Record<string, unknown>, synced);
     this.scheduleDraft();
   }
@@ -455,17 +459,19 @@ export class AddStudentPanelComponent implements OnInit, OnDestroy {
   }
 
   next(): void {
-    if (this.useDynamicForms && this.dynamicForm && !this.dynamicForm.runValidation()) {
-      this.fieldErrors = { ...this.fieldErrors, ...this.dynamicForm.errors };
+    this.syncVisibleAdmitAnswers();
+    const dynamicFailed = this.useDynamicForms && this.dynamicForm ? !this.dynamicForm.runValidation() : false;
+    const errors = {
+      ...errorsForStep(this.validate(), this.step),
+      ...(dynamicFailed && this.dynamicForm ? this.dynamicForm.errors : {}),
+    };
+    if (dynamicFailed || Object.keys(errors).length) {
+      this.fieldErrors = expandAdmitHighlightErrors(errors);
       this.error = 'Check the highlighted fields to continue.';
+      this.applyAdmitHighlights();
       return;
     }
-    const errors = errorsForStep(this.validate(), this.step);
-    this.fieldErrors = errors;
-    if (Object.keys(errors).length) {
-      this.error = 'Check the highlighted fields to continue.';
-      return;
-    }
+    this.fieldErrors = {};
     this.error = '';
     this.step = Math.min(this.steps.length, this.step + 1);
     this.rebuildAdmitDefinition();
@@ -778,10 +784,7 @@ export class AddStudentPanelComponent implements OnInit, OnDestroy {
 
   save(): void {
     this.error = '';
-    if (this.useDynamicForms && this.admitAnswers) {
-      this.admitAnswers = syncSameAddressAnswers(this.admitAnswers);
-      applyAnswersToRecord(this as unknown as Record<string, unknown>, this.admitAnswers);
-    }
+    this.syncVisibleAdmitAnswers();
     if (this.useDynamicForms && this.dynamicForm) {
       // Visible step/section via engine; D10 also validates the full pre-layout definition.
       this.dynamicForm.runValidation();
@@ -791,34 +794,27 @@ export class AddStudentPanelComponent implements OnInit, OnDestroy {
       Object.assign(errors, this.dynamicForm.errors);
     }
     if (this.useDynamicForms && this.mode !== 'quick') {
-      const opts = {
-        step: this.step,
-        genders: this.genders,
-        bloodGroups: this.bloodGroups,
-        categories: this.categories,
-        nationalities: this.nationalities,
-        religions: this.religions,
-        motherTongues: this.motherTongues,
-        admissionTypes: this.admissionTypes,
-        contacts: this.contacts,
-      };
-      const fullDef = buildStudentAdmitDefinition('full', opts);
-      Object.assign(
-        errors,
-        validateFullFormDefinition(fullDef, this.admitAnswers || {}),
+      const fullDef = buildStudentAdmitDefinition('full', this.admitChoiceOpts());
+      const fullAnswers = syncSameAddressAnswers(
+        collectAdmitAnswersFromRecord(this as unknown as Record<string, unknown>, fullDef),
       );
+      Object.assign(errors, validateFullFormDefinition(fullDef, fullAnswers));
     }
-    this.fieldErrors = errors;
-    if (Object.keys(errors).length) {
+    const blocking = expandAdmitHighlightErrors(errors);
+    this.fieldErrors = blocking;
+    if (Object.keys(blocking).length) {
       this.error = 'Check the highlighted fields before saving.';
-      if (this.mode === 'quick' && !quickCoversErrors(errors)) {
+      if (this.mode === 'quick' && !quickCoversErrors(blocking)) {
         this.mode = 'wizard';
         this.rebuildAdmitDefinition();
       }
       if (this.mode === 'wizard') {
-        this.step = firstStepWithErrors(errors) ?? this.step;
+        this.step = firstStepWithErrors(blocking) ?? this.step;
         this.rebuildAdmitDefinition();
+      } else if (this.mode === 'full') {
+        this.focusAdmitSectionForErrors(blocking);
       }
+      this.applyAdmitHighlights();
       return;
     }
     if (this.sameAddress) this.onSameAddress();
@@ -829,6 +825,61 @@ export class AddStudentPanelComponent implements OnInit, OnDestroy {
         this.saving = false;
         this.error = 'The class or section could not be saved.';
       },
+    });
+  }
+
+  private admitChoiceOpts(): {
+    step: number;
+    genders: string[];
+    bloodGroups: string[];
+    categories: string[];
+    nationalities: string[];
+    religions: string[];
+    motherTongues: string[];
+    admissionTypes: string[];
+    contacts: { value: string; label: string }[];
+  } {
+    return {
+      step: this.step,
+      genders: this.genders,
+      bloodGroups: this.bloodGroups,
+      categories: this.categories,
+      nationalities: this.nationalities,
+      religions: this.religions,
+      motherTongues: this.motherTongues,
+      admissionTypes: this.admissionTypes,
+      contacts: this.contacts,
+    };
+  }
+
+  private syncVisibleAdmitAnswers(): void {
+    if (!this.useDynamicForms || !this.admitAnswers) return;
+    this.admitAnswers = syncSameAddressAnswers(this.admitAnswers);
+    applyAnswersToRecord(this as unknown as Record<string, unknown>, this.admitAnswers);
+  }
+
+  private focusAdmitSectionForErrors(errors: Record<string, string>): void {
+    const keys = Object.keys(errors).filter((key) => !!errors[key]);
+    if (!keys.length || !this.admitDefinition?.sections?.length) return;
+    const section = this.admitDefinition.sections.find((row) =>
+      (row.fields ?? []).some((field) => keys.includes(field.key)),
+    );
+    if (section?.id) {
+      this.preferredAdmitSectionId = section.id;
+    }
+  }
+
+  /** Push host + full-form errors onto the visible engine fields and scroll to the first one. */
+  private applyAdmitHighlights(): void {
+    const errors = expandAdmitHighlightErrors(this.fieldErrors);
+    this.fieldErrors = errors;
+    setTimeout(() => {
+      this.dynamicForm?.showErrors(errors);
+      const root = this.host.nativeElement;
+      const target = root.querySelector(
+        '.df-invalid, label.invalid, .field-error',
+      ) as HTMLElement | null;
+      target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
   }
 
