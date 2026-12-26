@@ -138,6 +138,7 @@ const SLOTS: Array<[href: string, section: NavSectionId, label?: Label]> = [
   ['/admin/reports?from=certificates', 'certificates', 'Designer'],
 
   ['/admin/reports', 'reports', 'Report designer'],
+  ['/admin/reports/class-gender', 'reports', 'Boys and Girls'],
   ['/admin/udise-export', 'reports', 'Board export'],
   // Single Reports entry; child screens use in-page subnav (D5).
   ['/admin/compliance', 'reports', 'Board Compliance'],

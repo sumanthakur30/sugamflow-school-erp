@@ -319,6 +319,12 @@ export const SIDE_NAV: NavGroup[] = [
       items: [
         { path: '/admin/reports-hub', label: 'Reports Hub' },
         {
+          path: '/admin/reports/class-gender',
+          label: 'Boys and Girls',
+          feature: 'FEATURE_STUDENT_MASTER',
+          appendWhenUnsaved: true,
+        },
+        {
           path: '/admin/reports',
           label: 'Report Designer',
           feature: 'FEATURE_REPORT_BUILDER',

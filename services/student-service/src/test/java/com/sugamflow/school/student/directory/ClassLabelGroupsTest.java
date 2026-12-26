@@ -10,6 +10,14 @@ import org.junit.jupiter.api.Test;
 class ClassLabelGroupsTest {
 
   @Test
+  void classNameDropsTheSectionSuffix() {
+    assertEquals("Grade 6", ClassLabelGroups.className("Grade 6-A"));
+    assertEquals("Grade 6", ClassLabelGroups.className("Grade 6 - B"));
+    assertEquals("Nursery", ClassLabelGroups.className("Nursery"));
+    assertEquals("", ClassLabelGroups.className("  "));
+  }
+
+  @Test
   void groupsSpacingVariantsIntoOneClassAndSection() {
     List<String> labels = new ArrayList<>();
     labels.add("Grade 6-A");

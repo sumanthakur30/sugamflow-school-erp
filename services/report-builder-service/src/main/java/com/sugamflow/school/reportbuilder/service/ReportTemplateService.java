@@ -142,7 +142,8 @@ public class ReportTemplateService {
         key != null
             && (key.endsWith("_register")
                 || "student_directory".equals(key)
-                || "student_profile".equals(key));
+                || "student_profile".equals(key)
+                || "class_gender_count".equals(key));
     if (tabularExportService.isTabular(data)
         && (registerKey || !"PDF".equals(fmt) || "PRINT".equals(fmt))) {
       // Prefer explicit title from template name when missing.
@@ -254,6 +255,8 @@ public class ReportTemplateService {
               "bonafide",
               "character_certificate",
               "admission_form",
+              "student_directory",
+              "class_gender_count",
               "library_card",
               "transport_pass",
               "hostel_id",
@@ -275,6 +278,7 @@ public class ReportTemplateService {
     ensureTemplate("attendance_register");
     ensureTemplate("admission_register");
     ensureTemplate("student_directory");
+    ensureTemplate("class_gender_count");
     ensureTemplate("student_profile");
     ensureFeeReceiptEnriched();
     ensureTransferCertificateEnriched();
@@ -425,6 +429,7 @@ public class ReportTemplateService {
     if ("attendance_register".equals(key)
         || "admission_register".equals(key)
         || "student_directory".equals(key)
+        || "class_gender_count".equals(key)
         || "student_profile".equals(key)) {
       return tabularTemplate(key);
     }

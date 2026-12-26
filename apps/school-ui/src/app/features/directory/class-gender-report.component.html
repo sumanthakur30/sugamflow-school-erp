@@ -1,0 +1,103 @@
+<sf-students-workspace>
+  <section class="page class-gender-report">
+    <div class="page-head">
+      <div>
+        <h2>Class-wise Boys and Girls</h2>
+        <p>
+          Each student is counted once for the current campus and academic session. Change campus or
+          session in the header, then filter by class or status.
+        </p>
+      </div>
+      <div class="report-actions">
+        <button type="button" class="btn secondary" (click)="exportCsv()" [disabled]="loading">Export CSV</button>
+        <button type="button" class="btn secondary" (click)="exportFile('EXCEL')" [disabled]="loading">Export Excel</button>
+        <button type="button" class="btn" (click)="exportFile('PDF')" [disabled]="loading">Export PDF</button>
+      </div>
+    </div>
+
+    @if (error) {
+      <p class="error panel" role="alert">{{ error }}</p>
+    }
+
+    <form class="panel filters" (ngSubmit)="reload()">
+      <label>
+        Status
+        <select name="status" [(ngModel)]="status">
+          <option value="">All statuses</option>
+          <option value="ACTIVE">Active</option>
+          <option value="INACTIVE">Inactive</option>
+        </select>
+      </label>
+      <label>
+        Class
+        <select name="className" [(ngModel)]="className">
+          <option value="">All classes</option>
+          @for (item of classes; track item) {
+            <option [value]="item">{{ item }}</option>
+          }
+        </select>
+      </label>
+      <p class="scope-note">
+        Campus {{ branchId || 'all' }} · Session {{ academicSessionId || 'all' }}
+      </p>
+      <button type="submit" class="btn" [disabled]="loading">Apply</button>
+    </form>
+
+    @if (loading) {
+      <p class="panel">Loading class counts…</p>
+    } @else {
+      <section class="kpi-grid" aria-label="Gender summary">
+        <div class="panel kpi"><span>Total students</span><strong>{{ totals.total }}</strong></div>
+        <div class="panel kpi"><span>Boys</span><strong>{{ totals.boys }}</strong></div>
+        <div class="panel kpi"><span>Girls</span><strong>{{ totals.girls }}</strong></div>
+        <div class="panel kpi"><span>Unspecified</span><strong>{{ totals.unspecified }}</strong></div>
+      </section>
+
+      @if (!rows.length) {
+        <p class="panel">No students match these filters.</p>
+      } @else {
+        <div class="panel table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Class</th>
+                <th class="num">Total Students</th>
+                <th class="num">Boys</th>
+                <th class="num">Girls</th>
+                <th class="num">Unspecified</th>
+                <th>Share</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of rows; track row.className) {
+                <tr>
+                  <td>{{ row.className }}</td>
+                  <td class="num">{{ row.total }}</td>
+                  <td class="num">{{ row.boys }}</td>
+                  <td class="num">{{ row.girls }}</td>
+                  <td class="num">{{ row.unspecified }}</td>
+                  <td>
+                    <div class="share" [attr.aria-label]="row.className + ' boys and girls'">
+                      <span class="boys" [style.width]="barWidth(row.boys)"></span>
+                      <span class="girls" [style.width]="barWidth(row.girls)"></span>
+                    </div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+            <tfoot>
+              <tr>
+                <th>Total</th>
+                <th class="num">{{ totals.total }}</th>
+                <th class="num">{{ totals.boys }}</th>
+                <th class="num">{{ totals.girls }}</th>
+                <th class="num">{{ totals.unspecified }}</th>
+                <th></th>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      }
+    }
+  </section>
+</sf-students-workspace>

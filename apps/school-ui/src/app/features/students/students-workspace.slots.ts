@@ -105,6 +105,11 @@ export function buildStudentsWorkspaceSlots(
 
   // UDISE+ file download stays a Directory overflow action (existing API).
   // Reports slot only deep-links real report desks (D8a).
+  push(reports, studentMaster, {
+    id: 'class-gender',
+    label: 'Boys and Girls',
+    path: '/admin/reports/class-gender',
+  });
   push(reports, reportBuilder && reportAdmin, {
     id: 'id-cards',
     label: 'ID Card Management',

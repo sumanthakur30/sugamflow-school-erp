@@ -51,6 +51,7 @@ const adminRoutes = [
   '/admin/workflows',
   '/admin/rules',
   '/admin/reports-hub',
+  '/admin/reports/class-gender',
   '/admin/reports',
   '/admin/notifications',
   '/admin/menus',

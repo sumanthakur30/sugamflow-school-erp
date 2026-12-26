@@ -415,4 +415,38 @@ public interface StudentRecordRepository extends JpaRepository<StudentRecordEnti
       @Param("branchBlank") boolean branchBlank,
       @Param("session") String session,
       @Param("sessionBlank") boolean sessionBlank);
+
+  /**
+   * One count per student id. Class label prefers the stored grade, then class-section, then the
+   * class applied for. Gender is the raw recorded value so the report can use the same boys/girls
+   * rule as the directory summary.
+   */
+  @Query(
+      value =
+          """
+          SELECT coalesce(
+                   nullif(btrim(s.answers->>'classGrade'), ''),
+                   nullif(btrim(s.answers->>'classSection'), ''),
+                   nullif(btrim(s.answers->>'classApplied'), ''),
+                   ''
+                 ) AS cls,
+                 coalesce(s.answers->>'gender', '') AS gender,
+                 count(*) AS cnt
+          FROM student_record s
+          WHERE s.organization_id = :org
+            AND s.deleted_at IS NULL
+            AND (:branchBlank = true OR s.branch_id = :branch)
+            AND (:sessionBlank = true OR s.academic_session_id = :session)
+            AND (:statusBlank = true OR upper(s.status) = upper(:status))
+          GROUP BY 1, 2
+          """,
+      nativeQuery = true)
+  List<Object[]> countGenderByClassLabel(
+      @Param("org") String org,
+      @Param("branch") String branch,
+      @Param("branchBlank") boolean branchBlank,
+      @Param("session") String session,
+      @Param("sessionBlank") boolean sessionBlank,
+      @Param("status") String status,
+      @Param("statusBlank") boolean statusBlank);
 }

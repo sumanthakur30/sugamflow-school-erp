@@ -46,7 +46,10 @@ describe('buildStudentsWorkspaceSlots (PRE-STU)', () => {
         role: 'TEACHER',
       }),
     );
-    expect(visible.find((s) => s.id === 'reports')?.items.map((i) => i.id)).toEqual(['promotion']);
+    expect(visible.find((s) => s.id === 'reports')?.items.map((i) => i.id)).toEqual([
+      'class-gender',
+      'promotion',
+    ]);
     expect(visible.find((s) => s.id === 'add')?.items.map((i) => i.id)).toEqual(['admit']);
     expect(visible.find((s) => s.id === 'settings')?.items.map((i) => i.id)).toEqual([
       'udise-columns',

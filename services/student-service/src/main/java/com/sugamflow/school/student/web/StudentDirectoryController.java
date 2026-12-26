@@ -2,6 +2,7 @@ package com.sugamflow.school.student.web;
 
 import com.sugamflow.school.common.api.ApiResponse;
 import com.sugamflow.school.common.api.PageResult;
+import com.sugamflow.school.student.directory.ClassGenderReportService;
 import com.sugamflow.school.student.directory.SensitiveExportAuditService;
 import com.sugamflow.school.student.directory.StudentDirectoryService;
 import com.sugamflow.school.student.directory.UdiseExportService;
@@ -23,14 +24,17 @@ import org.springframework.web.bind.annotation.RestController;
 public class StudentDirectoryController {
 
   private final StudentDirectoryService service;
+  private final ClassGenderReportService classGender;
   private final UdiseExportService udise;
   private final SensitiveExportAuditService exportAudit;
 
   public StudentDirectoryController(
       StudentDirectoryService service,
+      ClassGenderReportService classGender,
       UdiseExportService udise,
       SensitiveExportAuditService exportAudit) {
     this.service = service;
+    this.classGender = classGender;
     this.udise = udise;
     this.exportAudit = exportAudit;
   }
@@ -54,6 +58,29 @@ public class StudentDirectoryController {
   @GetMapping("/summary")
   public ApiResponse<Map<String, Object>> summary() {
     return ApiResponse.ok(service.summary());
+  }
+
+  @GetMapping("/class-gender")
+  public ApiResponse<Map<String, Object>> classGender(@RequestParam Map<String, String> params) {
+    return ApiResponse.ok(classGender.report(params != null ? params : Map.of()));
+  }
+
+  @GetMapping(value = "/class-gender.csv", produces = "text/csv")
+  public ResponseEntity<byte[]> classGenderCsv(@RequestParam Map<String, String> params) {
+    byte[] body = classGender.exportCsv(params != null ? new LinkedHashMap<>(params) : Map.of());
+    return ResponseEntity.ok()
+        .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"class-gender-count.csv\"")
+        .contentType(new MediaType("text", "csv"))
+        .body(body);
+  }
+
+  @GetMapping("/class-gender/export")
+  public ApiResponse<Map<String, Object>> classGenderExport(
+      @RequestParam Map<String, String> params,
+      @RequestParam(name = "format", defaultValue = "EXCEL") String format) {
+    Map<String, String> p = params != null ? new LinkedHashMap<>(params) : new LinkedHashMap<>();
+    p.remove("format");
+    return ApiResponse.ok(classGender.exportWorkbook(p, format));
   }
 
   @GetMapping(value = "/export.csv", produces = "text/csv")

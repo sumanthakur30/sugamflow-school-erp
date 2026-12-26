@@ -46,6 +46,13 @@ export class ReportsHubComponent implements OnInit {
       feature: 'FEATURE_STUDENT_MASTER',
     },
     {
+      category: 'student',
+      title: 'Boys and Girls',
+      description: 'Class-wise student counts for boys, girls, and the class total.',
+      path: '/admin/reports/class-gender',
+      feature: 'FEATURE_STUDENT_MASTER',
+    },
+    {
       category: 'academic',
       title: 'Attendance summary',
       description: 'Daily and class-wise attendance registers.',

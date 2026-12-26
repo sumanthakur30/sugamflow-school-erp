@@ -23,6 +23,14 @@ public final class ClassLabelGroups {
 
   public record ClassGroup(String name, List<SectionGroup> sections) {}
 
+  /** Class name for a stored label such as {@code Grade 6-A}. Blank labels stay blank. */
+  public static String className(String label) {
+    if (label == null || label.isBlank()) {
+      return "";
+    }
+    return split(label.trim()).className();
+  }
+
   public static List<ClassGroup> group(List<String> labels) {
     Map<String, MutableClass> byKey = new LinkedHashMap<>();
     if (labels != null) {
