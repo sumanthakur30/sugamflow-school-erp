@@ -410,7 +410,7 @@ export class ShellComponent implements OnInit {
         isUnhealthyRoute: (route) => this.runtimeHealth.isNavPathUnhealthy(route),
       },
     });
-    // D3c hybrid: opted-in modules keep primary List/Home child; siblings live in-page.
+    // Sidebar keeps every role-visible catalog link; workspace tabs stay in-page.
     this.sections.set(
       applyHybridSidebar(buildNavSections(this.presets.current(), groups, this.catalog, keep)),
     );

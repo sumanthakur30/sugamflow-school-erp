@@ -1,3 +1,5 @@
+import { STAFF_DASHBOARD_ROLES } from '../core/route-roles';
+
 export interface NavItem {
   /** Route path only. A `?` here is URL-encoded by routerLink; put query values in `queryParams`. */
   path: string;
@@ -36,7 +38,12 @@ export const TOP_NAV: NavGroup[] = [
       label: 'Students',
       icon: 'users',
       items: [
-        { path: '/admin/leads', label: 'Leads / Inquiry', feature: 'FEATURE_ADMISSION' },
+        {
+          path: '/admin/leads',
+          label: 'Leads / Inquiry',
+          feature: 'FEATURE_ADMISSION',
+          appendWhenUnsaved: true,
+        },
         { path: '/admin/admission', label: 'Admission', feature: 'FEATURE_ADMISSION' },
         {
           path: '/admin/admission/form-settings',
@@ -411,6 +418,12 @@ export const SIDE_NAV: NavGroup[] = [
           roles: ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN'],
         },
         {
+          path: '/admin/ask',
+          label: 'Ask the school',
+          roles: ['SHOP_OWNER', 'SUPER_ADMIN', 'ADMIN', 'PRINCIPAL', 'ACCOUNTANT'],
+          appendWhenUnsaved: true,
+        },
+        {
           path: '/admin/ai',
           label: 'AI Config',
           feature: 'FEATURE_AI',
@@ -469,8 +482,18 @@ export const SIDE_NAV: NavGroup[] = [
       label: 'Support',
       icon: 'help',
       items: [
-        { path: '/admin/support/new', label: 'Report issue' },
-        { path: '/admin/support/tickets', label: 'My tickets' },
+        {
+          path: '/admin/support/tickets',
+          label: 'My Ticket',
+          roles: STAFF_DASHBOARD_ROLES,
+          appendWhenUnsaved: true,
+        },
+        {
+          path: '/admin/support/new',
+          label: 'Report issue',
+          roles: STAFF_DASHBOARD_ROLES,
+          appendWhenUnsaved: true,
+        },
       ],
     },
   ];
