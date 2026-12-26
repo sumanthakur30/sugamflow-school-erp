@@ -17,10 +17,9 @@ type ClassGenderRow = {
 type ClassGenderReport = {
   rows: ClassGenderRow[];
   totals: ClassGenderRow;
+  classes?: string[];
   scope?: { branchId?: string; academicSessionId?: string };
 };
-
-type ClassOption = { name: string };
 
 @Component({
   selector: 'sf-class-gender-report',
@@ -56,18 +55,11 @@ export class ClassGenderReportComponent implements OnInit, OnDestroy {
     this.loading = true;
     this.error = '';
     const params = this.query();
-    this.api.get<{ classes?: ClassOption[] }>(`/api/student/directory/class-options${params}`).subscribe({
-      next: (res) => {
-        this.classes = (res?.classes ?? []).map((item) => item.name).filter(Boolean);
-      },
-      error: () => {
-        this.classes = [];
-      },
-    });
     this.api.get<ClassGenderReport>(`/api/student/directory/class-gender${params}`).subscribe({
       next: (report) => {
         this.rows = report?.rows ?? [];
         this.totals = report?.totals ?? this.totals;
+        this.classes = (report?.classes ?? []).filter(Boolean);
         this.branchId = report?.scope?.branchId ?? '';
         this.academicSessionId = report?.scope?.academicSessionId ?? '';
         this.loading = false;

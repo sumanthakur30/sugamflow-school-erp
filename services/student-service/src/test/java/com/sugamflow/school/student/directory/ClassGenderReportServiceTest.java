@@ -93,6 +93,7 @@ class ClassGenderReportServiceTest {
     assertEquals(1, rows.size());
     assertEquals("Grade 8", rows.get(0).get("className"));
     assertEquals(3L, rows.get(0).get("total"));
+    assertEquals(List.of("Nursery", "Grade 8"), report.get("classes"));
   }
 
   @Test

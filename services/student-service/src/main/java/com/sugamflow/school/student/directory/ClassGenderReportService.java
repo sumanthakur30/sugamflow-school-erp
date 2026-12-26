@@ -52,11 +52,13 @@ public class ClassGenderReportService {
             query.statusBlank());
 
     Map<String, MutableRow> byClass = new LinkedHashMap<>();
+    Map<String, MutableRow> classChoices = new LinkedHashMap<>();
     for (Object[] row : raw) {
       String label = row[0] == null ? "" : String.valueOf(row[0]).trim();
       String gender = row[1] == null ? "" : String.valueOf(row[1]);
       long count = row[2] instanceof Number n ? n.longValue() : 0L;
       String className = className(label);
+      classChoices.computeIfAbsent(className, MutableRow::new);
       if (!query.classBlank() && !matchesClass(className, label, query.className())) {
         continue;
       }
@@ -88,6 +90,9 @@ public class ClassGenderReportService {
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("rows", rows);
     out.put("totals", totals);
+    out.put(
+        "classes",
+        orderRows(classChoices).stream().map(row -> row.className).toList());
     out.put(
         "filters",
         Map.of(
